@@ -1,0 +1,187 @@
+/**
+ * Los parámetros de los casos de inversión (`F13-08`, modelo §10), cada uno
+ * con su fuente y su fecha, o marcado como supuesto del proyecto cuando no hay
+ * una fuente que lo fije. El owner puede discutir cualquiera: un cambio es una
+ * versión nueva, nunca un número que se mueve solo.
+ *
+ * Sin impuestos, tasas ni indexación (owner, ADR 0089). Todo en dólares.
+ */
+export const DEAL_PARAMETERS_VERSION = "deal-parameters-cordoba-1.0.0";
+
+export type ParameterSource =
+  | {
+      readonly kind: "published";
+      readonly label: string;
+      readonly url: string;
+      /** Cuándo se leyó la fuente. */
+      readonly accessedOn: string;
+    }
+  | {
+      /** Sin fuente que fije el número: un supuesto con su razón. */
+      readonly kind: "assumption";
+      readonly rationale: string;
+      /** Lo que se consultó para elegirlo, aunque no lo fije. */
+      readonly consulted: readonly {
+        readonly label: string;
+        readonly url: string;
+      }[];
+    };
+
+/** `transaction-costs-cordoba-1.0.0`: porcentajes sobre el precio (§10). */
+export const TRANSACTION_COSTS = {
+  version: "transaction-costs-cordoba-1.0.0",
+  /** Sellos, escribano y certificados del comprador. */
+  buyCostPct: 0.035,
+  /** Sellos y certificados del vendedor. */
+  sellCostPct: 0.0175,
+  /** Comisión inmobiliaria, por lado. */
+  commissionPct: 0.035,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Punto medio de los rangos medidos en 2026 para Córdoba (compra 3–4 %, venta 1–2,5 %, comisión 3–4 % por lado), fijados en el modelo de mercado antes de este slice.",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/**
+ * El Índice del Costo de la Construcción de Córdoba (ICC-Cba): el costo de una
+ * vivienda social tipo de 50,25 m², sin terreno ni infraestructura. Se
+ * transcribe a mano cada mes (owner, 2026-11-30): sin fuente automática.
+ */
+export const DECLARED_ICC_CORDOBA = {
+  version: "declared-icc-cordoba-1.0.0",
+  /** El mes que mide el índice. */
+  month: "2026-10",
+  arsPerM2: "1066368.8",
+  source: {
+    kind: "published",
+    label:
+      "Dirección General de Estadística y Censos de Córdoba, ICC-Cba de octubre de 2026 (prensa del Gobierno de Córdoba)",
+    url: "https://prensa.cba.gov.ar/en-octubre-el-costo-de-la-construccion-en-cordoba-aumento-23/",
+    accessedOn: "2026-11-30",
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+export const REMODEL_SCOPES = ["finishes", "systems", "full"] as const;
+export type RemodelScope = (typeof REMODEL_SCOPES)[number];
+
+/**
+ * `remodel-scope-1.0.0`: el costo de obra por m² cubierto como múltiplo del
+ * ICC-Cba en dólares (≈ USD 694/m² en octubre de 2026). No hay una fuente que
+ * fije la relación entre reformar y construir; los múltiplos se eligieron
+ * contra los rangos publicados en 2026 y quedan como supuestos.
+ */
+export const REMODEL_SCOPE = {
+  version: "remodel-scope-1.0.0",
+  multipliers: {
+    /** Pisos, pintura, aberturas y terminaciones; sin tocar instalaciones. */
+    finishes: 0.45,
+    /** Reciclaje con instalaciones nuevas (eléctrica, sanitaria, gas), cocina y baño. */
+    systems: 0.75,
+    /** A fondo: todo lo anterior más cubiertas, estructura menor y redistribución. */
+    full: 1,
+  } satisfies Record<RemodelScope, number>,
+  /** Obra nueva de calidad media para el desarrollo. */
+  newBuildMultiplier: 1.4,
+  /** Sensibilidad de la obra: ±25 %. */
+  sensitivity: 0.25,
+  source: {
+    kind: "assumption",
+    rationale:
+      "El ICC-Cba mide vivienda social; reformas integrales en 2026 van de USD 350 a 1.200/m² en CABA según el nivel, y construir en Córdoba capital de USD 700 a 1.300/m². Los múltiplos dejan la reforma básica cerca de USD 310/m², el reciclaje con instalaciones cerca de 520, a fondo cerca de 690 y la obra nueva cerca de 970.",
+    consulted: [
+      {
+        label: "IA Espacio, reforma integral en Buenos Aires, precios 2026",
+        url: "https://iaespacio.com/blog/precio-reforma-integral-buenos-aires/",
+      },
+      {
+        label: "Hacé Cuentas, costo del m² de construcción en Córdoba",
+        url: "https://hacecuentas.com/argentina/cordoba/calculadora-costo-m2-construccion-argentina",
+      },
+    ],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/** Demolición, USD por m² cubierto demolido, con retiro de escombros. */
+export const DEMOLITION = {
+  version: "demolition-cordoba-1.0.0",
+  usdPerM2: 30,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Ninguna fuente de 2026 da un precio por m² para Córdoba. La UTN publica en abril de 2026 la demolición completa de una vivienda de 60–100 m² como un global de $315.905 sin volquetes, unos USD 3/m²; el supuesto suma el retiro y queda chico frente a la obra, así que mueve poco el caso.",
+    consulted: [
+      {
+        label: "UTN Villa María, precios de referencia, abril de 2026",
+        url: "https://frvt.utn.edu.ar/wp-content/uploads/2026/06/UTN-187-PR-ABRIL-2026.pdf",
+      },
+    ],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/** El desarrollo: cuánto se vende de lo construido y qué gana el desarrollador. */
+export const DEVELOPMENT = {
+  version: "development-cordoba-1.0.0",
+  /** Superficie vendible sobre construida: ~20 % es circulación y comunes. */
+  sellableEfficiency: 0.8,
+  /** Margen del desarrollador sobre el costo, como divisor del residual. */
+  developerMargin: 0.2,
+  /**
+   * Costos blandos sobre la obra: honorarios, permisos y derechos,
+   * comercialización (owner, 2026-11-30, con la incidencia medida).
+   */
+  softCostPct: 0.15,
+  /** El departamento tipo que se vende: dos ambientes de 60 m², a estrenar. */
+  typicalUnit: { areaM2: 60, rooms: 2, bathrooms: 1 },
+  source: {
+    kind: "assumption",
+    rationale:
+      "Las guías de incidencia ponen la circulación y los comunes cerca del 20 % de los m² de un proyecto, y el margen objetivo del desarrollador entre 15 y 25 % (otra fuente, 20–35 %); se toma 20 %. Sin costos blandos el lote se llevaba el 26 % del valor de venta contra el 16 % que piden los 370 lotes de Production (2026-11-30); con 15 % de honorarios, permisos y comercialización sobre la obra queda cerca del 18 %, dentro del 12–20 % de las guías.",
+    consulted: [
+      {
+        label: "Somos Inmobiliarios, incidencia de terreno",
+        url: "https://somosinmobiliarios.com/blog/incidencia-de-terreno/",
+      },
+      {
+        label: "Factibilidades, incidencia de un terreno",
+        url: "https://www.factibilidades.com/blog/incidencia-que-es",
+      },
+    ],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/** Remodelar y revender: cuánto dura la obra y la venta. */
+export const FLIP = {
+  version: "flip-cordoba-1.0.0",
+  months: 6,
+  /** Sensibilidad de los meses: ±50 %. */
+  monthsSensitivity: 0.5,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Seis meses entre compra, obra y venta; la sensibilidad muestra tres y nueve. Sin costo de tenencia: sin impuestos ni tasas (owner).",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/**
+ * `finished-value-1.0.0`: lo que pediría la misma casa terminada. El AVM
+ * aprendió el estado de 44 avisos y en casas da terminada ÷ a reciclar =
+ * 2,57×, un artefacto; hasta tener 30 avisos por estado, una casa recién
+ * terminada pide como el cuartil alto de las parecidas: el p75 de su propia
+ * banda (owner, 2026-11-30). La cifra al p50 se muestra al lado.
+ */
+export const FINISHED_VALUE = {
+  version: "finished-value-1.0.0",
+  quantile: "p75",
+  source: {
+    kind: "assumption",
+    rationale:
+      "Decisión del owner del 2026-11-30 con la tabla medida: el contrafactual del modelo con estado «bueno» no es confiable con 44 avisos de estado conocido.",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/** El descuento de cierre por defecto, dentro de la sensibilidad 0/5/10 %. */
+export const DEFAULT_CLOSING_DISCOUNT = 0.05;

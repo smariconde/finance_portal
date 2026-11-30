@@ -696,3 +696,26 @@ Medido antes en Production, los extremos del orden eran avisos con precios
 imposibles (un terreno a 3 USD/m²). En vez de esconderlos, una marca factual
 —«menos de la mitad del p25», 18 de 655— los separa a la vista; el orden no
 cambia. La página nunca dice «comprar» ni «barato».
+
+## Enmienda del 2026-11-30: los motores de inversión, tanda 1 (`F13-08`)
+
+Los motores van antes que la casa (owner). `F13-08` se parte en dos tandas
+porque no había un solo aviso de alquiler: vivir, flip y desarrollo ahora;
+renta, cocheras y la cochera como etapa del desarrollo cuando el barrido
+—que ahora también recorre los alquileres de Capital— junte 30 por tipo.
+Remax tiene 2 cocheras en alquiler en Capital, así que esa banda depende de
+`F13-04` o de alquileres que declare el owner.
+
+Los parámetros son código declarado (`deal-parameters-cordoba-1.0.0`), cada
+uno con su fuente o como supuesto con lo consultado; el ICC-Cba se transcribe
+a mano cada mes, sin fuente automática (owner). Los casos se calculan al leer
+con el hash de sus entradas; una corrida guardada llega cuando el owner elige
+un caso (`F13-09`).
+
+Dos decisiones del owner con la tabla medida corrigen el modelo §11: la casa
+terminada pide el **p75 de su propia banda** (`finished-value-1.0.0`), porque
+el contrafactual del AVM con estado «bueno» daba 2,57× en casas con 44
+avisos de estado conocido; y el desarrollo suma **15 % de costos blandos**,
+porque sin ellos el lote se llevaba el 26 % del valor de venta contra el 16 %
+que piden los lotes de Córdoba. El uso de cochera (Ord. 8133) se marcará
+«sin confirmar» en lugar de negar el caso.

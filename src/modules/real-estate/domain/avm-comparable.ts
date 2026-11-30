@@ -366,6 +366,13 @@ export type AvmSegment =
         readonly miscalibrated: boolean;
       };
       readonly units: ReadonlyMap<string, AvmUnitReading>;
+      /**
+       * El modelo ajustado con todo el segmento y los cuantiles de los
+       * residuos fuera de muestra: lo que `predictBand` necesita para un
+       * aviso que no existe (la misma casa terminada, un departamento nuevo).
+       */
+      readonly model: AvmModel;
+      readonly residualQuantiles: AvmBand;
     }
   | {
       readonly status: "comparable_band_unavailable";
@@ -497,6 +504,39 @@ export function readSegment(input: {
       miscalibrated: isMiscalibrated(coverage),
     },
     units: readings,
+    model: full,
+    residualQuantiles: q,
+  };
+}
+
+/**
+ * La banda de un aviso hipotético con el modelo del segmento entero y los
+ * residuos fuera de muestra (`F13-08`): la misma casa con otro estado, o un
+ * departamento a estrenar en el barrio de un lote. No es la banda fuera de
+ * muestra de un aviso publicado, que sale de los modelos sin su grupo.
+ */
+export function predictBand(
+  segment: Extract<AvmSegment, { status: "published" }>,
+  unit: AvmUnit,
+): { readonly perM2: AvmBand; readonly total: AvmBand } {
+  const center = predictLog(segment.model, unit);
+  const q = segment.residualQuantiles;
+  const perM2 = {
+    p25: Math.exp(center + q.p25),
+    p50: Math.exp(center + q.p50),
+    p75: Math.exp(center + q.p75),
+  };
+  return {
+    perM2: {
+      p25: round(perM2.p25),
+      p50: round(perM2.p50),
+      p75: round(perM2.p75),
+    },
+    total: {
+      p25: round(perM2.p25 * unit.areaM2),
+      p50: round(perM2.p50 * unit.areaM2),
+      p75: round(perM2.p75 * unit.areaM2),
+    },
   };
 }
 

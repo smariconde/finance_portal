@@ -2217,6 +2217,22 @@ focus) live in the URL and an invalid one does not filter
 (`opportunity-query`). It never says «comprar» or «barato». Measured: 655
 ranked, 164 below p25 (18 under half), 43 new below p25.
 
+Since `F13-08` tanda 1 (in progress, ADR 0089 amendment of 2026-11-30, no
+migration) the listing sheet carries «Casos»: `deal-livein-1.0.0`,
+`deal-flip-1.0.0` and `deal-develop-1.0.0`, computed at read time with an
+`inputHash` over `deal-parameters-cordoba-1.0.0` (declared ICC-Cba, transcribed
+by hand each month; remodel scopes as ICC multiples; transaction costs;
+demolition; 80 % sellable, 20 % developer margin, 15 % soft costs), each
+parameter with its source or marked as an assumption with what was consulted.
+Owner decisions with the measured table: a finished house asks the **p75 of
+its own band** (`finished-value-1.0.0`; the AVM's «good» counterfactual gave
+2.57× on houses), and soft costs bring the lot to 17.7 % of sales against
+the market's 16 %. `predictBand` prices a hypothetical unit (the new two-room
+apartment of a lot's barrio) with the whole-segment model and the
+out-of-sample residual quantiles. Gaps are named, never zero. The extension
+also sweeps Remax rentals in Capital (136, only 2 parking spaces): rental and
+parking cases are tanda 2.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

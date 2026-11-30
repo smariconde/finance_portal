@@ -9608,3 +9608,44 @@ Production, las fuentes de ubicación apagadas y una visita sembrada, a 1440
 claro y oscuro y 390 claro y oscuro, con foco y filtros: 0 desborde y 0
 hallazgos de axe. Las alertas de baja, republicación y estancado quedan
 probadas con fixtures hasta que el barrido las produzca.
+
+**`F13-08`, 2026-11-30 (en curso, tanda 1 de 2).** Orden del owner: los
+motores antes que la casa. Medido antes: **0 avisos de alquiler** (el barrido
+sólo recorría la venta), 44 de 325 casas con estado conocido, 662 de 727 con
+zonificación oficial y los usos admitidos (Ord. 8133) sin ingerir. Decisiones
+del owner: dos tandas —vivir, flip y desarrollo ahora; renta, cocheras y la
+cochera como etapa previa cuando haya 30 avisos de alquiler por tipo—, el
+ICC-Cba declarado a mano con fuente y fecha, y las cocheras calculadas y
+marcadas «uso sin confirmar» en vez de negadas. Hecho en la tanda 1:
+
+- `deal-parameters-cordoba-1.0.0`: `transaction-costs-cordoba-1.0.0`,
+  `declared-icc-cordoba-1.0.0` (octubre de 2026, $1.066.368,8/m² ≈ USD 694),
+  `remodel-scope-1.0.0` (0,45× / 0,75× / 1× ICC, obra nueva 1,4×),
+  demolición, desarrollo y flip, cada uno con su fuente o como supuesto con
+  lo consultado;
+- `deal-livein-1.0.0`, `deal-flip-1.0.0` y `deal-develop-1.0.0`, calculados
+  al leer con el hash de sus entradas y su sensibilidad; lo que falta, por
+  código (`finished_band_unavailable`, `no_location`, `zoning_unknown`…);
+- `predictBand` en `avm-comparable` (modelo entero y cuantiles de residuos)
+  para el departamento a estrenar del barrio de un lote;
+- la ficha suma «Casos» con los parámetros y sus fuentes plegados, y avisa
+  cuando el precio pide menos de la mitad del p25;
+- la extensión barre también los alquileres de Capital (medidos en el
+  navegador: 136 avisos, **sólo 2 cocheras**).
+
+Medido con los primeros números y decidido por el owner: el contrafactual del
+AVM con estado «bueno» daba 2,57× en casas, así que terminada es el **p75 de
+la propia banda** (`finished-value-1.0.0`); y el desarrollo le dejaba al lote
+el 26 % del valor de venta contra el 16 % del mercado, así que suma **15 % de
+costos blandos** (queda 17,7 %). Con eso, sobre Production: vivir 532
+calculados, flip con margen mediano −30 % (p90 +2 %), desarrollo 370
+calculados con oferta máxima mediana de 1,01× el precio pedido.
+
+Evidencia: unitarios de los tres casos con cuentas a mano, de `predictBand` y
+de la conversión del ICC; lint, tipos y build; revisión renderizada en una
+réplica con los avisos de Production y el mayorista del BCRA, tres avisos
+(casa a reciclar, terreno, departamento) a 1440 y 390 px en claro y oscuro: 0
+desborde y 0 axe. Falta la tanda 2: renta y cocheras con su banda de
+alquiler. Remax tiene 2 cocheras en alquiler en Capital: la banda de
+cocheras va a necesitar otros portales (`F13-04`) o alquileres declarados
+por el owner.

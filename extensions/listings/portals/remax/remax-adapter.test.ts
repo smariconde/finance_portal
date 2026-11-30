@@ -424,6 +424,7 @@ describe("remax-ng-state-1.0.0", () => {
     expect(remaxAdapter.normalizeSearch("no es url")).toBeNull();
     expect(remaxAdapter.defaultSearches).toEqual([
       "https://www.remax.com.ar/listings/buy?filterCount=0&landingPath=propiedades-en-venta-en-capital-cordoba&pageSize=24&sort=-createdAt&viewMode=listViewMode",
+      "https://www.remax.com.ar/listings/rent?filterCount=0&landingPath=propiedades-en-alquiler-en-capital-cordoba&pageSize=24&sort=-createdAt&viewMode=listViewMode",
     ]);
     expect(
       remaxAdapter.pageKindOf(new URL(remaxAdapter.defaultSearches[0])),
