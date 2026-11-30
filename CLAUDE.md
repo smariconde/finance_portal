@@ -2237,6 +2237,17 @@ sale unit per case with `deals-summary-1.0.0`; lot incidences are computed
 once for the whole market (`lotIncidences`), and far-below-band prices are
 left out, counted, unless shown.
 
+Since `F13-14` (ADR 0089 amendment of 2026-11-30, no migration) the model is
+relative to the zone: `barrio-adjacency-1.0.0` reads which barrios touch
+(a vertex within 30 m, cached per layer release), `avm-comparable-1.1.0` fits
+each segment with the barrio shrunk toward its neighbors and toward the city
+and keeps the one with the lower out-of-sample median error (`barrioPrior`;
+retail keeps the city), houses and PH price the covered m² with land as a
+feature, `opportunity-ranking-1.1.0` and the develop incidence compare with
+the zone (barrio + neighbors) when the barrio has fewer than three peers, and
+`deal-develop-1.1.0` names `lot_too_large` above 2,500 m². Measured: median
+error apartments 21.3 → 20.2 %, houses 33.3 → 30.8 %, land 46.7 → 46.1 %.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

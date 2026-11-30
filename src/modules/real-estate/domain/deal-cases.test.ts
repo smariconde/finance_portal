@@ -44,7 +44,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
     finished: { p50: 160_000, p75: 180_000, areaM2: 200 },
     newApartmentPerM2: { p25: 1_400, p50: 1_600, p75: 1_800 },
     envelope: ENVELOPE,
-    barrioIncidence: { medianUsdPerM2: 150, n: 4 },
+    barrioIncidence: { medianUsdPerM2: 150, n: 4, scope: "barrio" },
     located: true,
     ...overrides,
   };
@@ -205,6 +205,16 @@ describe("deal-develop-1.0.0", () => {
     );
     if (poor.status !== "computed") throw new Error(poor.status);
     expect(poor.residualUsd).toBeLessThan(0);
+  });
+
+  it("un lote de más de 2.500 m² es un loteo y se nombra", () => {
+    const big = { ...ENVELOPE, landAreaM2: "2500.01" };
+    expect(developCase(context({ envelope: big }))).toEqual({
+      status: "unavailable",
+      gaps: ["lot_too_large"],
+    });
+    const edge = { ...ENVELOPE, landAreaM2: "2500.00" };
+    expect(developCase(context({ envelope: edge })).status).toBe("computed");
   });
 
   it("sin lote propio, sin zonificación o sin banda nueva se nombra", () => {

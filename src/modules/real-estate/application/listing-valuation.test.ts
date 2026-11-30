@@ -46,9 +46,9 @@ describe("listing-valuation-1.0.0", () => {
     expect(units.size).toBe(1);
     const [unit] = [...units];
     expect(unit.priceUsd).toBe(179_000);
-    // Casa: la superficie total.
-    expect(unit.areaM2).toBe(210);
-    expect(unit.usdPerM2).toBeCloseTo(179_000 / 210, 9);
+    // Casa: la superficie cubierta desde `avm-comparable-1.1.0`.
+    expect(unit.areaM2).toBe(180);
+    expect(unit.usdPerM2).toBeCloseTo(179_000 / 180, 9);
     expect(reading.units.size).toBe(3);
     expect(reading.segments.get("house")).toMatchObject({
       status: "comparable_band_unavailable",

@@ -1,4 +1,8 @@
-import { predictBand, type AvmUnit } from "../domain/avm-comparable";
+import {
+  predictBand,
+  type AvmUnit,
+  type BarrioNeighbors,
+} from "../domain/avm-comparable";
 import {
   developCase,
   flipCase,
@@ -116,6 +120,8 @@ export function readListingDeals(input: {
   readonly listingKey: string;
   /** Precalculadas para todo el mercado; sin ellas se calculan acá. */
   readonly incidences?: LotIncidences;
+  /** Los barrios que se tocan, para la incidencia de la zona. */
+  readonly neighbors?: BarrioNeighbors;
   readonly market: ListingMarketReading;
   readonly valuation: ListingValuationReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
@@ -185,13 +191,22 @@ export function readListingDeals(input: {
   if (barrio !== null) {
     const index =
       input.incidences ?? lotIncidences({ market, valuation, locations });
-    const peers = [...index]
-      .filter(([key, entry]) => key !== unit?.key && entry.barrio === barrio)
-      .map(([, entry]) => entry.usdPerM2);
-    if (peers.length >= 3)
+    const peersIn = (barrios: ReadonlySet<string>) =>
+      [...index]
+        .filter(
+          ([key, entry]) => key !== unit?.key && barrios.has(entry.barrio),
+        )
+        .map(([, entry]) => entry.usdPerM2);
+    const own = peersIn(new Set([barrio]));
+    const zone =
+      own.length >= 3
+        ? own
+        : peersIn(new Set([barrio, ...(input.neighbors?.get(barrio) ?? [])]));
+    if (zone.length >= 3)
       barrioIncidence = {
-        medianUsdPerM2: Math.round(median(peers)),
-        n: peers.length,
+        medianUsdPerM2: Math.round(median(zone)),
+        n: zone.length,
+        scope: own.length >= 3 ? "barrio" : "zone",
       };
   }
 
@@ -233,6 +248,7 @@ export function readAllDeals(input: {
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly rates: readonly UsdArsRate[];
   readonly now: string;
+  readonly neighbors?: BarrioNeighbors;
 }): DealRow[] {
   const incidences = lotIncidences(input);
   const rows: DealRow[] = [];

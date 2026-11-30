@@ -1,3 +1,4 @@
+import type { BarrioNeighbors } from "../domain/avm-comparable";
 import {
   rankOpportunities,
   type OpportunityCandidate,
@@ -18,6 +19,7 @@ export function readListingOpportunities(input: {
   readonly valuation: ListingValuationReading;
   readonly now: string;
   readonly baseline: string | null;
+  readonly neighbors?: BarrioNeighbors;
 }): OpportunityReading {
   const { market, valuation } = input;
   const candidates: OpportunityCandidate[] = [];
@@ -63,5 +65,6 @@ export function readListingOpportunities(input: {
     candidates,
     now: input.now,
     baseline: input.baseline,
+    neighbors: input.neighbors,
   });
 }

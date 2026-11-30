@@ -41,8 +41,16 @@ import { metersBetween } from "./listing-dedup";
  * técnicos); lo que sale en dólares se redondea a dólares enteros. Es
  * determinista: el reparto, el orden y el álgebra no dependen del reloj ni del
  * azar.
+ *
+ * **`1.1.0` (`F13-14`, medido sobre Production el 2026-11-30).** El barrio se
+ * contrae hacia sus **vecinos** (`barrio-adjacency-1.0.0`) y ellos hacia la
+ * ciudad, en vez de ir directo a la ciudad: el error mediano fuera de muestra
+ * baja en departamentos (21,3 → 20,2 %), casas (33,3 → 31,7 %) y terrenos
+ * (46,7 → 46,1 %), y un barrio sin avisos toma el de sus vecinos. Casas y PH
+ * miden el m² **cubierto**, con el terreno como atributo: una casa con mucho
+ * terreno dejaba de parecer una mansión (casas 31,7 → 30,8 %).
  */
-export const AVM_COMPARABLE_VERSION = "avm-comparable-1.0.0";
+export const AVM_COMPARABLE_VERSION = "avm-comparable-1.1.0";
 
 export const AVM_PARAMETERS = {
   lambda: 1,
@@ -63,8 +71,8 @@ export const SURFACE_BASIS: Readonly<Record<PropertyType, SurfaceBasis>> = {
   office: "covered",
   retail: "covered",
   parking: "covered",
-  house: "total",
-  ph: "total",
+  house: "covered",
+  ph: "covered",
   land: "land",
 };
 
@@ -285,7 +293,51 @@ function ridge(rows: number[][], y: number[], lambda: number) {
   return { intercept, beta };
 }
 
-export function fitAvm(units: readonly AvmUnit[]): AvmModel {
+/** Los barrios que se tocan, por clave (`barrio-adjacency-1.0.0`). */
+export type BarrioNeighbors = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * El efecto de cada barrio a partir de la media y el `n` de sus residuos.
+ * Sin vecinos, la media contraída hacia la ciudad: `media × n / (n + k)`.
+ * Con vecinos, la contracción va hacia la media de los barrios que lo tocan,
+ * que a su vez se contrae hacia la ciudad con su propio `n`; un barrio sin
+ * avisos toma la de sus vecinos.
+ */
+function barrioEffects(
+  raw: ReadonlyMap<string, { readonly mean: number; readonly n: number }>,
+  neighbors: BarrioNeighbors | undefined,
+): Map<string, { effect: number; n: number }> {
+  const k = AVM_PARAMETERS.barrioShrinkK;
+  const effects = new Map<string, { effect: number; n: number }>();
+  const keys = new Set([...raw.keys(), ...(neighbors?.keys() ?? [])]);
+  for (const barrio of [...keys].sort()) {
+    const own = raw.get(barrio);
+    let prior = 0;
+    if (neighbors !== undefined) {
+      let sum = 0;
+      let count = 0;
+      for (const neighbor of neighbors.get(barrio) ?? []) {
+        const near = raw.get(neighbor);
+        if (near === undefined) continue;
+        sum += near.mean * near.n;
+        count += near.n;
+      }
+      prior = sum / (count + k);
+    }
+    const n = own?.n ?? 0;
+    if (n === 0 && prior === 0) continue;
+    effects.set(barrio, {
+      effect: ((own?.mean ?? 0) * n + k * prior) / (n + k),
+      n,
+    });
+  }
+  return effects;
+}
+
+export function fitAvm(
+  units: readonly AvmUnit[],
+  neighbors?: BarrioNeighbors,
+): AvmModel {
   if (units.length === 0) throw new Error("avm_without_units");
   const design = designOf(units);
   const rows = units.map((unit) => rowOf(design, unit));
@@ -308,11 +360,11 @@ export function fitAvm(units: readonly AvmUnit[]): AvmModel {
       const current = sums.get(unit.barrio) ?? { sum: 0, n: 0 };
       sums.set(unit.barrio, { sum: current.sum + residual, n: current.n + 1 });
     });
-    barrioEffect = new Map(
-      [...sums].map(([barrio, { sum, n }]) => [
-        barrio,
-        { effect: (sum / n) * (n / (n + AVM_PARAMETERS.barrioShrinkK)), n },
-      ]),
+    barrioEffect = barrioEffects(
+      new Map(
+        [...sums].map(([barrio, { sum, n }]) => [barrio, { mean: sum / n, n }]),
+      ),
+      neighbors,
     );
   }
   return { design, ...fit, barrios: barrioEffect };
@@ -353,6 +405,8 @@ export type AvmSegment =
       readonly status: "published";
       readonly version: typeof AVM_COMPARABLE_VERSION;
       readonly propertyType: PropertyType;
+      /** Hacia dónde se contrae un barrio con pocos avisos: la que menos erró. */
+      readonly barrioPrior: "city" | "neighbors";
       readonly surfaceBasis: SurfaceBasis;
       readonly n: number;
       readonly window: { readonly from: string; readonly to: string };
@@ -398,6 +452,12 @@ export function readSegment(input: {
   readonly units: readonly AvmUnit[];
   /** Fechas de la primera y la última observación del segmento. */
   readonly window: { readonly from: string; readonly to: string };
+  /**
+   * Los barrios que se tocan. Con ellos se ajustan las dos variantes —el
+   * barrio contraído hacia sus vecinos y hacia la ciudad— y el segmento se
+   * queda con la de menor error mediano fuera de muestra (`barrioPrior`).
+   */
+  readonly neighbors?: BarrioNeighbors;
 }): AvmSegment {
   const units = [...input.units].sort((a, b) =>
     a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
@@ -411,14 +471,34 @@ export function readSegment(input: {
       missing: AVM_PARAMETERS.minUnits - units.length,
     };
   }
+  const city = publishedSegment(input, units, undefined);
+  if (input.neighbors === undefined || input.neighbors.size === 0) return city;
+  const zone = publishedSegment(input, units, input.neighbors);
+  return zone.validation.medianAbsError < city.validation.medianAbsError
+    ? zone
+    : city;
+}
 
+type PublishedSegment = Extract<AvmSegment, { status: "published" }>;
+
+function publishedSegment(
+  input: {
+    readonly propertyType: PropertyType;
+    readonly window: { readonly from: string; readonly to: string };
+  },
+  units: readonly AvmUnit[],
+  neighbors: BarrioNeighbors | undefined,
+): PublishedSegment {
   // Predicción fuera de muestra de cada aviso.
   const oos = new Map<string, number>();
   const fold = new Map(units.map((unit) => [unit.key, foldOf(unit.key)]));
   for (let f = 0; f < AVM_PARAMETERS.folds; f += 1) {
     const held = units.filter((unit) => fold.get(unit.key) === f);
     if (held.length === 0) continue;
-    const model = fitAvm(units.filter((unit) => fold.get(unit.key) !== f));
+    const model = fitAvm(
+      units.filter((unit) => fold.get(unit.key) !== f),
+      neighbors,
+    );
     for (const unit of held) oos.set(unit.key, predictLog(model, unit));
   }
   const residual = new Map(
@@ -457,7 +537,7 @@ export function readSegment(input: {
     )
     .sort((a, b) => a - b);
 
-  const full = fitAvm(units);
+  const full = fitAvm(units, neighbors);
   const readings = new Map<string, AvmUnitReading>();
   for (const unit of units) {
     const center = oos.get(unit.key)!;
@@ -493,6 +573,7 @@ export function readSegment(input: {
     status: "published",
     version: AVM_COMPARABLE_VERSION,
     propertyType: input.propertyType,
+    barrioPrior: neighbors === undefined ? "city" : "neighbors",
     surfaceBasis: SURFACE_BASIS[input.propertyType],
     n: units.length,
     window: input.window,

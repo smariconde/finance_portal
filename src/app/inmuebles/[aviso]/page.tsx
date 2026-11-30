@@ -30,6 +30,7 @@ import {
   type ListingDeals,
 } from "@/modules/real-estate/application/listing-deals";
 import type { StoredListingHistory } from "@/modules/real-estate/application/listing-store";
+import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import {
   readListingValuation,
   type ListingValuationReading,
@@ -132,13 +133,19 @@ async function ListingSheet({
   let deals: ListingDeals | null = null;
   try {
     const now = new Date().toISOString();
-    const [read, locations, rates] = await Promise.all([
+    const [read, locations, rates, neighbors] = await Promise.all([
       loadListingMarket(getListingStore(), now),
       getLocationStore().listListingLocations(),
       readUsdArsRates(now),
+      loadBarrioNeighbors(getLocationStore()),
     ]);
     market = read;
-    valuation = readListingValuation({ market, locations, rates });
+    valuation = readListingValuation({
+      market,
+      locations,
+      rates,
+      neighbors,
+    });
     deals = readListingDeals({
       listingKey: listingSlug(source, externalId),
       market,
@@ -146,6 +153,7 @@ async function ListingSheet({
       locations,
       rates,
       now,
+      neighbors,
     });
   } catch (error) {
     console.error(

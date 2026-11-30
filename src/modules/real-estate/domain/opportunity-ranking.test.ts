@@ -307,6 +307,7 @@ describe("opportunity-ranking-1.0.0", () => {
     ]);
     expect(compared).toEqual({
       status: "compared",
+      scope: "barrio",
       medianUsdPerM2: 1750,
       n: 4,
       gap: 1200 / 1750 - 1,
@@ -317,6 +318,24 @@ describe("opportunity-ranking-1.0.0", () => {
     });
     expect(barrioComparison({ ...subject, barrio: null }, peers)).toEqual({
       status: "no_barrio",
+    });
+    // Con dos en el barrio y uno al lado, la zona alcanza y lo dice.
+    const nextDoor = avmUnit("remax-ar.z", {
+      barrio: "general-paz",
+      usdPerM2: 3000,
+    });
+    expect(
+      barrioComparison(
+        subject,
+        [subject, ...peers.slice(0, 2), nextDoor],
+        new Map([["nueva-cordoba", ["general-paz"]]]),
+      ),
+    ).toEqual({
+      status: "compared",
+      scope: "zone",
+      medianUsdPerM2: 1500,
+      n: 3,
+      gap: 1200 / 1500 - 1,
     });
   });
 

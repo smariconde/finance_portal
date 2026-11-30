@@ -1,4 +1,5 @@
 import {
+  type BarrioNeighbors,
   nearestComparables,
   readSegment,
   SURFACE_BASIS,
@@ -59,6 +60,8 @@ export function readListingValuation(input: {
   readonly market: ListingMarketReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly rates: readonly UsdArsRate[];
+  /** Los barrios que se tocan; sin ellos, el barrio se contrae hacia la ciudad. */
+  readonly neighbors?: BarrioNeighbors;
 }): ListingValuationReading {
   const { market } = input;
   const excluded: Record<ExclusionReason, number> = {
@@ -178,7 +181,12 @@ export function readListingValuation(input: {
   for (const [propertyType, units] of byType) {
     segments.set(
       propertyType,
-      readSegment({ propertyType, units, window: windows.get(propertyType)! }),
+      readSegment({
+        propertyType,
+        units,
+        window: windows.get(propertyType)!,
+        neighbors: input.neighbors,
+      }),
     );
   }
   return {
