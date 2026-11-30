@@ -585,6 +585,27 @@ export function createPostgresLocationStore(db: Database): LocationStore {
       });
     },
 
+    async listListingLocations() {
+      const rows = await db
+        .selectDistinctOn([locations.listingId], {
+          sourceId: schema.reListings.sourceId,
+          externalId: schema.reListings.externalId,
+          reading: locations.reading,
+        })
+        .from(locations)
+        .innerJoin(
+          schema.reListings,
+          eq(schema.reListings.listingId, locations.listingId),
+        )
+        .orderBy(locations.listingId, desc(locations.revision));
+      return new Map(
+        rows.map((row) => [
+          `${row.sourceId}.${row.externalId}`,
+          locationReadingSchema.parse(row.reading),
+        ]),
+      );
+    },
+
     async readListingLocation(source, externalId) {
       const [row] = await db
         .select({

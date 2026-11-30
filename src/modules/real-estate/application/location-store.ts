@@ -91,6 +91,13 @@ export type LocationStore = {
     resolvedAt: string,
   ) => Promise<number>;
   readonly recordZoningQuery: (query: ZoningQuery) => Promise<number>;
+  /**
+   * La última lectura de cada aviso que tenga una, por su clave en el portal
+   * (`portal.id`): lo que lee el valor de referencia (`F13-07`).
+   */
+  readonly listListingLocations: () => Promise<
+    ReadonlyMap<string, LocationReading>
+  >;
   /** La última lectura de un aviso, por su clave en el portal. */
   readonly readListingLocation: (
     source: RealEstatePortal,

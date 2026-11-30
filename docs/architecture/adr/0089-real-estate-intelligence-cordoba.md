@@ -629,3 +629,45 @@ reales, y la baja por ficha. Un aviso cuya ficha ya no está publicada hoy se
 cuenta como `status_not_published` y no viaja; qué devuelve Remax para un
 aviso finalizado (otro `listingStatus`, un `404` o una redirección) se mide
 cuando el barrido visite una ficha así, antes de escribir `removed`.
+
+## Enmienda del 2026-11-30: el valor de referencia (`F13-07`)
+
+**Medido antes de decidir.** En Production, 727 avisos de venta de Remax, la
+mitad todavía sin ubicar: 325 casas (150 con barrio, en 99 barrios), 208
+departamentos (117 con barrio, en 30), 85 terrenos, 38 locales, 28 PH, 24
+oficinas y 19 cocheras. Con tres días de barrido no hay backtest a 90 días.
+
+**Decisión del owner (2026-11-30):** mientras no haya historia, la banda se
+valida fuera de muestra con diez grupos fijos (FNV-1a de la clave del aviso):
+cada grupo se predice con el modelo de los otros nueve, y la cobertura de un
+grupo se mide con la banda que sale de los residuos de los demás. El
+backtest temporal a 90 días se suma cuando haya 90 días; mientras tanto la
+página dice qué validación usó.
+
+`avm-comparable-1.0.0` ajusta por segmento (tipo × ciudad, sólo venta) un
+ridge con `λ = 1` sobre `log(USD/m²)`: log de la superficie de su base
+(cubierta en departamentos, oficinas, locales y cocheras; total en casas y
+PH; de terreno en terrenos), log del terreno en casas y PH, ambientes, baños,
+cocheras, antigüedad, piso, amenities, estado, rasgos legales y mes. Un
+atributo que falta toma la media y prende su indicador, nunca cero. El barrio
+es la media de los residuos contraída con `n / (n + 30)`, alternada tres
+veces con el ridge. Corre en `number`, como los indicadores técnicos, y lo
+que sale en dólares se redondea a enteros.
+
+`listing-valuation-1.0.0` arma una unidad por casa (`listing-units-1.0.0`)
+con su precio vigente más bajo entre los avisos activos y los atributos del
+aviso que lo pide; los pesos pasan a dólares al mayorista del BCRA
+(variable 5) del día del precio o del último publicado antes, hasta siete
+días (`fx_unavailable` si no). Lo que no entra se cuenta por motivo. La ficha
+muestra lo que pide, la referencia (p50), la banda p25–p75 en dólares y por
+m², el percentil, el descuento de cierre 0/5/10 % (`closing-discount-1.0.0`)
+y los ocho comparables más cercanos con superficie dentro de ±30 %; la lista
+suma el percentil.
+
+Medido en Production con la ubicación de hoy: error mediano del p50 de 22 %
+en departamentos, 33 % en casas, 47 % en terrenos y 50 % en locales, con
+cobertura de 45 a 49 %; PH (faltan 2), oficinas (6) y cocheras (11) no
+publican banda. Un barrio con pocos avisos tira la referencia hacia la
+ciudad: en Alberdi (14 avisos) un departamento queda con referencia de
+1.099 USD/m² cuando sus comparables piden 1.100–1.971. El error tendría que
+bajar con los 363 avisos que faltan ubicar.

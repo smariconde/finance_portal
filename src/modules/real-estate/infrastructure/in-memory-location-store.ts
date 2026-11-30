@@ -115,5 +115,8 @@ export function createInMemoryLocationStore(
     async readListingLocation() {
       return null;
     },
+    async listListingLocations() {
+      return new Map();
+    },
   };
 }

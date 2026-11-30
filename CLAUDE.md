@@ -2180,6 +2180,26 @@ bound: Remax publishes no date), cuts, cumulative cut, relists, spread and
 are provisional until a week of real fingerprints, and removal by a visited
 detail is still unmeasured.
 
+Since `F13-07` (ADR 0089 amendment of 2026-11-30, no migration) every sale
+listing has a reference value. `listing-valuation-1.0.0` builds one unit per
+house (`listing-units-1.0.0`) at its lowest active asking price, converts pesos
+at the BCRA wholesale rate (variable 5) of the price's day or up to seven days
+before (`fx_unavailable` otherwise) and counts every exclusion by reason.
+`avm-comparable-1.0.0` fits, per property type, a ridge (`λ = 1`) on
+`log(USD/m²)` over the surface basis (covered for flats, offices, retail and
+parking; total for houses and PH; land for land), with missing attributes
+mean-imputed plus a missing flag, never zero, and a barrio effect shrunk by
+`n/(n+30)` in three backfitting rounds; it runs in `number` and rounds dollar
+outputs. The band is predictive and out of sample: ten fixed folds by FNV-1a
+of the key, quantiles 25/50/75 of the held-out residuals, coverage measured
+per fold against the other folds' band, «mal calibrada» beyond 10 points from
+50 % (owner's decision until 90 days of sweep allow the temporal backtest).
+Fewer than 30 units is `comparable_band_unavailable`. The sheet shows asking
+price, reference, band, percentile, `closing-discount-1.0.0` (0/5/10 %) and the
+eight nearest comparables within ±30 % of surface; the list shows the
+percentile. Measured in Production: median error 22 % flats, 33 % houses, 47 %
+land, 50 % retail; coverage 45–49 %; PH, offices and parking refused.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

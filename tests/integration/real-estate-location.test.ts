@@ -277,6 +277,11 @@ describe("PostgreSQL location store (migration 0061)", () => {
       revision: 1,
       reading: { parcel: { status: "matched" } },
     });
+    // La lectura en bloque del valor de referencia (`F13-07`): la misma lectura.
+    const all = await store.listListingLocations();
+    expect(
+      all.get(`${parsed.capture.source}.loc-${suffix}`)?.parcel.status,
+    ).toBe("matched");
 
     const query = {
       nomenclature: NOMENCLATURE,
