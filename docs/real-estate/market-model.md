@@ -246,6 +246,9 @@ Se ajusta sin los últimos 90 días y se miden dos cosas por segmento:
   aleja del 50 % por más de 10 puntos, la banda se publica marcada «mal
   calibrada».
 
+**Mientras no haya 90 días** (owner, 2026-11-30, `F13-07`): la misma medición
+fuera de muestra con diez grupos fijos; el backtest temporal se suma después.
+
 ### Comparables a la vista
 
 Los ocho avisos más cercanos del mismo tipo, con superficie dentro de ±30 % y

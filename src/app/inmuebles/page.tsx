@@ -21,6 +21,10 @@ import {
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
 import {
+  readListingValuation,
+  type ListingValuationReading,
+} from "@/modules/real-estate/application/listing-valuation";
+import {
   CONDITION_LABELS,
   OPERATION_LABELS,
   PORTAL_LABELS,
@@ -29,6 +33,8 @@ import {
 } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
+import { getLocationStore } from "@/server/persistence/get-location-store";
+import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { formatArea, formatListingPrice } from "./_components/listing-format";
 import { ListingsUnavailable } from "./_components/listings-unavailable";
@@ -88,11 +94,16 @@ export default async function RealEstatePage() {
 
 async function RecentListings() {
   let market: ListingMarketReading;
+  let valuation: ListingValuationReading;
   try {
-    market = await loadListingMarket(
-      getListingStore(),
-      new Date().toISOString(),
-    );
+    const now = new Date().toISOString();
+    const [read, locations, rates] = await Promise.all([
+      loadListingMarket(getListingStore(), now),
+      getLocationStore().listListingLocations(),
+      readUsdArsRates(now),
+    ]);
+    market = read;
+    valuation = readListingValuation({ market, locations, rates });
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -104,6 +115,14 @@ async function RecentListings() {
   const listings = [...market.listings.values()]
     .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
     .slice(0, RECENT_LIMIT);
+  const percentileOf = (key: string): number | null => {
+    const unit = valuation.units.get(key);
+    if (unit === undefined) return null;
+    const segment = valuation.segments.get(unit.propertyType);
+    return segment?.status === "published"
+      ? (segment.units.get(unit.key)?.percentile ?? null)
+      : null;
+  };
   const historyOf = (key: string) => {
     const unit = market.units.unitOf.get(key);
     return unit === undefined ? undefined : market.histories.get(unit);
@@ -153,6 +172,14 @@ async function RecentListings() {
             </TableHead>
             <TableHead scope="col" className="text-right">
               Bajas
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              <abbr
+                title="Percentil del precio en su valor de referencia: bajo es que la mayoría de los parecidos pide más"
+                className="no-underline"
+              >
+                Pctl.
+              </abbr>
             </TableHead>
             <TableHead scope="col">Visto</TableHead>
           </TableRow>
@@ -207,6 +234,9 @@ async function RecentListings() {
                   }
                 >
                   {history?.priceCutCount ?? "—"}
+                </TableCell>
+                <TableCell className="numeric text-right">
+                  {percentileOf(key) ?? "—"}
                 </TableCell>
                 <TableCell className="numeric whitespace-nowrap text-muted-foreground">
                   <time dateTime={listing.lastSeenAt}>

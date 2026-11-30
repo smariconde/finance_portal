@@ -26,6 +26,10 @@ import {
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
 import type { StoredListingHistory } from "@/modules/real-estate/application/listing-store";
+import {
+  readListingValuation,
+  type ListingValuationReading,
+} from "@/modules/real-estate/application/listing-valuation";
 import type { StoredListingLocation } from "@/modules/real-estate/application/location-store";
 import {
   AMENITY_LABELS,
@@ -48,10 +52,12 @@ import { formatPercent } from "@/modules/valuation/domain/display-format";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
+import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { formatArea, formatListingPrice } from "../_components/listing-format";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
+import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
   MarketSignals,
   SameHouseSection,
@@ -117,11 +123,16 @@ async function ListingSheet({
   // El mercado entero, para la misma casa y el historial de la unidad. Si no
   // se puede leer, la ficha se ve igual sin esas dos secciones.
   let market: ListingMarketReading | null = null;
+  let valuation: ListingValuationReading | null = null;
   try {
-    market = await loadListingMarket(
-      getListingStore(),
-      new Date().toISOString(),
-    );
+    const now = new Date().toISOString();
+    const [read, locations, rates] = await Promise.all([
+      loadListingMarket(getListingStore(), now),
+      getLocationStore().listListingLocations(),
+      readUsdArsRates(now),
+    ]);
+    market = read;
+    valuation = readListingValuation({ market, locations, rates });
   } catch (error) {
     console.error(
       "listing market read failed",
@@ -264,6 +275,19 @@ async function ListingSheet({
           </Badge>
         ))}
       </section>
+
+      {valuation === null || market === null ? null : (
+        <ReferenceValueSection
+          listingKey={listingKey}
+          facts={facts}
+          active={latest.status === "active"}
+          valuation={valuation}
+          addressOf={(key) =>
+            market!.listings.get(key)?.revisions.at(-1)?.facts
+              .addressDeclared ?? null
+          }
+        />
+      )}
 
       {unitHistory === undefined || unitStaleness === undefined ? null : (
         <MarketSignals history={unitHistory} staleness={unitStaleness} />

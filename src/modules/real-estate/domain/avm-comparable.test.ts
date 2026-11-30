@@ -1,0 +1,233 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  AVM_PARAMETERS,
+  closingPrices,
+  fitAvm,
+  foldOf,
+  isMiscalibrated,
+  nearestComparables,
+  predictLog,
+  quantileSorted,
+  readSegment,
+  solveLinear,
+  type AvmUnit,
+} from "./avm-comparable";
+
+/** Ruido determinista en [−a, a]. */
+function noise(index: number, amplitude: number): number {
+  const x = Math.sin(index * 12.9898) * 43758.5453;
+  return (x - Math.floor(x) - 0.5) * 2 * amplitude;
+}
+
+const BARRIOS = ["centro", "norte", "sur", "cerro"] as const;
+const BARRIO_EFFECT: Record<(typeof BARRIOS)[number], number> = {
+  centro: 0.3,
+  norte: 0,
+  sur: -0.2,
+  cerro: 0.5,
+};
+
+function unit(index: number, overrides: Partial<AvmUnit> = {}): AvmUnit {
+  const barrio = BARRIOS[index % BARRIOS.length];
+  const areaM2 = 40 + ((index * 37) % 160);
+  const logPerM2 =
+    Math.log(1500) -
+    0.25 * Math.log(areaM2 / 80) +
+    BARRIO_EFFECT[barrio] +
+    noise(index, 0.15);
+  const usdPerM2 = Math.exp(logPerM2);
+  return {
+    key: `remax-ar.u${String(index).padStart(3, "0")}`,
+    propertyType: "apartment",
+    usdPerM2,
+    priceUsd: usdPerM2 * areaM2,
+    areaM2,
+    landAreaM2: null,
+    rooms: 1 + (index % 4),
+    bathrooms: index % 3 === 0 ? null : 1,
+    parkingSpaces: null,
+    ageYears: index % 5 === 0 ? null : (index * 7) % 40,
+    floor: null,
+    amenities: index % 2 === 0 ? ["balcony"] : [],
+    condition: index % 7 === 0 ? "to_renovate" : "unknown",
+    legalFlags: [],
+    barrio,
+    month: "2026-11",
+    latitude: -31.4 + (index % 10) * 0.001,
+    longitude: -64.18 + Math.floor(index / 10) * 0.001,
+    ...overrides,
+  };
+}
+
+const UNITS = Array.from({ length: 120 }, (_, index) => unit(index));
+const WINDOW = {
+  from: "2026-11-27T00:00:00.000Z",
+  to: "2026-11-30T00:00:00.000Z",
+};
+
+describe("avm-comparable-1.0.0", () => {
+  it("resuelve un sistema lineal y nombra uno singular", () => {
+    expect(
+      solveLinear(
+        [
+          [2, 1],
+          [1, 3],
+        ],
+        [3, 5],
+      ).map((x) => +x.toFixed(10)),
+    ).toEqual([0.8, 1.4]);
+    expect(() =>
+      solveLinear(
+        [
+          [1, 2],
+          [2, 4],
+        ],
+        [1, 2],
+      ),
+    ).toThrow("singular_system");
+  });
+
+  it("calcula cuantiles por interpolación lineal", () => {
+    expect(quantileSorted([1, 2, 3, 4], 0.5)).toBe(2.5);
+    expect(quantileSorted([1, 2, 3, 4], 0.25)).toBe(1.75);
+    expect(quantileSorted([7], 0.75)).toBe(7);
+    expect(() => quantileSorted([], 0.5)).toThrow("empty_quantile");
+  });
+
+  it("reparte en grupos fijos, sin reloj ni azar", () => {
+    expect(foldOf("remax-ar.u001")).toBe(foldOf("remax-ar.u001"));
+    const folds = new Set(UNITS.map((u) => foldOf(u.key)));
+    expect(folds.size).toBe(AVM_PARAMETERS.folds);
+  });
+
+  it("recupera el efecto de barrio, contraído hacia la ciudad", () => {
+    const model = fitAvm(UNITS);
+    const effect = (b: string) => model.barrios.get(b)!.effect;
+    expect(effect("cerro")).toBeGreaterThan(effect("centro"));
+    expect(effect("centro")).toBeGreaterThan(effect("norte"));
+    expect(effect("norte")).toBeGreaterThan(effect("sur"));
+    // 30 avisos por barrio: la mitad del efecto, contraído.
+    expect(model.barrios.get("cerro")!.n).toBe(30);
+    expect(effect("cerro") - effect("sur")).toBeLessThan(0.7);
+  });
+
+  it("un atributo que falta toma la media del segmento, nunca cero", () => {
+    const model = fitAvm(UNITS);
+    const base = unit(3, { ageYears: null });
+    const zero = unit(3, { ageYears: 0 });
+    expect(predictLog(model, base)).not.toBe(predictLog(model, zero));
+    expect(Number.isFinite(predictLog(model, unit(3, { barrio: null })))).toBe(
+      true,
+    );
+  });
+
+  it("publica una banda fuera de muestra calibrada", () => {
+    const segment = readSegment({
+      propertyType: "apartment",
+      units: UNITS,
+      window: WINDOW,
+    });
+    if (segment.status !== "published") throw new Error("refused");
+    expect(segment.n).toBe(120);
+    expect(segment.surfaceBasis).toBe("covered");
+    expect(segment.validation.method).toBe("out_of_sample_folds");
+    expect(Math.abs(segment.validation.coverage - 0.5)).toBeLessThanOrEqual(
+      0.1,
+    );
+    expect(segment.validation.miscalibrated).toBe(false);
+    expect(segment.validation.medianAbsError).toBeLessThan(0.15);
+    for (const reading of segment.units.values()) {
+      expect(reading.bandPerM2.p25).toBeLessThanOrEqual(reading.bandPerM2.p50);
+      expect(reading.bandPerM2.p50).toBeLessThanOrEqual(reading.bandPerM2.p75);
+      expect(reading.percentile).toBeGreaterThanOrEqual(0);
+      expect(reading.percentile).toBeLessThanOrEqual(100);
+      expect(Number.isInteger(reading.bandTotal.p50)).toBe(true);
+    }
+  });
+
+  it("un aviso muy por debajo de lo esperado cae en un percentil bajo", () => {
+    const cheap = unit(500, {
+      barrio: "cerro",
+      usdPerM2: 600,
+      priceUsd: 600 * 80,
+      areaM2: 80,
+    });
+    const segment = readSegment({
+      propertyType: "apartment",
+      units: [...UNITS, cheap],
+      window: WINDOW,
+    });
+    if (segment.status !== "published") throw new Error("refused");
+    expect(segment.units.get(cheap.key)!.percentile).toBeLessThan(5);
+  });
+
+  it("es determinista: el orden de entrada no cambia nada", () => {
+    const a = readSegment({
+      propertyType: "apartment",
+      units: UNITS,
+      window: WINDOW,
+    });
+    const b = readSegment({
+      propertyType: "apartment",
+      units: [...UNITS].reverse(),
+      window: WINDOW,
+    });
+    expect(b).toEqual(a);
+  });
+
+  it("niega la banda con menos de 30 unidades y dice cuántas faltan", () => {
+    expect(
+      readSegment({
+        propertyType: "ph",
+        units: UNITS.slice(0, 28),
+        window: WINDOW,
+      }),
+    ).toEqual({
+      status: "comparable_band_unavailable",
+      version: "avm-comparable-1.0.0",
+      propertyType: "ph",
+      n: 28,
+      missing: 2,
+    });
+  });
+
+  it("mal calibrada: la cobertura a más de 10 puntos del 50 %", () => {
+    expect(isMiscalibrated(0.5)).toBe(false);
+    expect(isMiscalibrated(0.4)).toBe(false);
+    expect(isMiscalibrated(0.6)).toBe(false);
+    expect(isMiscalibrated(0.399)).toBe(true);
+    expect(isMiscalibrated(0.601)).toBe(true);
+    expect(isMiscalibrated(1)).toBe(true);
+  });
+
+  it("elige ocho comparables cercanos con superficie de ±30 %", () => {
+    const subject = UNITS[0];
+    const comps = nearestComparables(subject, UNITS);
+    expect(comps.length).toBeLessThanOrEqual(8);
+    for (const comp of comps) {
+      const peer = UNITS.find((u) => u.key === comp.key)!;
+      expect(Math.abs(peer.areaM2 - subject.areaM2)).toBeLessThanOrEqual(
+        0.3 * subject.areaM2,
+      );
+      expect(comp.key).not.toBe(subject.key);
+    }
+    const distances = comps.map((c) => c.distanceM!);
+    expect([...distances].sort((a, b) => a - b)).toEqual(distances);
+  });
+
+  it("sin pin, los comparables del mismo barrio van primero", () => {
+    const subject = unit(0, { latitude: null, longitude: null });
+    const comps = nearestComparables(subject, UNITS);
+    expect(comps[0].distanceM).toBeNull();
+    expect(comps[0].sameBarrio).toBe(true);
+  });
+
+  it("descuento de cierre: 0, 5 y 10 %", () => {
+    expect(closingPrices(100_000)).toEqual([
+      { discount: 0, priceUsd: 100_000 },
+      { discount: 0.05, priceUsd: 95_000 },
+      { discount: 0.1, priceUsd: 90_000 },
+    ]);
+  });
+});
