@@ -2232,6 +2232,10 @@ apartment of a lot's barrio) with the whole-segment model and the
 out-of-sample residual quantiles. Gaps are named, never zero. The extension
 also sweeps Remax rentals in Capital (136, only 2 parking spaces): rental and
 parking cases are tanda 2.
+`/inmuebles/casos` (sibling route, «Oportunidades · Casos») ranks every active
+sale unit per case with `deals-summary-1.0.0`; lot incidences are computed
+once for the whole market (`lotIncidences`), and far-below-band prices are
+left out, counted, unless shown.
 
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 

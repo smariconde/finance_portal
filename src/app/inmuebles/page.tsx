@@ -41,6 +41,7 @@ import {
   OpportunityList,
   UnrankedTable,
 } from "./_components/opportunity-list";
+import { RealEstateNav } from "./_components/real-estate-nav";
 import { RecentListingsTable } from "./_components/recent-listings-table";
 import { VisitRecorder } from "./_components/visit-recorder";
 
@@ -81,6 +82,7 @@ export default async function RealEstatePage({
       <PageHeader
         id="inmuebles-title"
         title="Inmuebles"
+        nav={<RealEstateNav current="opportunities" />}
         lead={
           <>
             Avisos de venta por su lugar en la banda
