@@ -97,7 +97,11 @@ describe("listing-sweep-1.0.0 · runner", () => {
       captures: 600,
       status: "done",
     });
-    expect(h.state().rotation.page).toBe(25);
+    // Las primeras páginas de venta y alquiler van antes; la rotación sigue.
+    expect(h.visited).toContain(
+      remaxAdapter.searchPageUrl(remaxAdapter.defaultSearches[1], 0),
+    );
+    expect(h.state().rotation.page).toBe(24);
     expect(h.finished()).toBe(1);
     // El mismo día ya no vuelve a barrer.
     expect(await sweepTick(remaxAdapter, h.deps)).toEqual({

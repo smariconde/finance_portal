@@ -422,6 +422,15 @@ const DEFAULT_SEARCH = normalizeSearch(
   `${ORIGIN}/listings/buy?page=0&pageSize=24&sort=-createdAt&landingPath=propiedades-en-venta-en-capital-cordoba&viewMode=listViewMode&filterCount=0`,
 )!;
 
+/**
+ * Alquileres en Capital, Córdoba (`F13-08`): la renta y las cocheras necesitan
+ * su banda. Medida el 2026-11-30 en el navegador: 136 avisos, operación
+ * `rent`, sin redirección; sólo 2 son cocheras.
+ */
+const DEFAULT_RENT_SEARCH = normalizeSearch(
+  `${ORIGIN}/listings/rent?page=0&pageSize=24&sort=-createdAt&landingPath=propiedades-en-alquiler-en-capital-cordoba&viewMode=listViewMode&filterCount=0`,
+)!;
+
 function read(document: PortalDocument): PortalReading {
   const url = URL.canParse(document.url) ? new URL(document.url) : null;
   const pageKind = url === null ? null : pageKindOf(url);
@@ -638,7 +647,7 @@ export const remaxAdapter: PortalAdapter = {
   pageKindOf,
   normalizeSearch,
   searchPageUrl,
-  defaultSearches: [DEFAULT_SEARCH],
+  defaultSearches: [DEFAULT_SEARCH, DEFAULT_RENT_SEARCH],
   read,
   readPhotos,
 };

@@ -25,6 +25,10 @@ import {
   loadListingMarket,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
+import {
+  readListingDeals,
+  type ListingDeals,
+} from "@/modules/real-estate/application/listing-deals";
 import type { StoredListingHistory } from "@/modules/real-estate/application/listing-store";
 import {
   readListingValuation,
@@ -57,6 +61,7 @@ import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 import { formatArea, formatListingPrice } from "../_components/listing-format";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
+import { DealsSection } from "../_components/deals-section";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
   MarketSignals,
@@ -124,6 +129,7 @@ async function ListingSheet({
   // se puede leer, la ficha se ve igual sin esas dos secciones.
   let market: ListingMarketReading | null = null;
   let valuation: ListingValuationReading | null = null;
+  let deals: ListingDeals | null = null;
   try {
     const now = new Date().toISOString();
     const [read, locations, rates] = await Promise.all([
@@ -133,6 +139,14 @@ async function ListingSheet({
     ]);
     market = read;
     valuation = readListingValuation({ market, locations, rates });
+    deals = readListingDeals({
+      listingKey: listingSlug(source, externalId),
+      market,
+      valuation,
+      locations,
+      rates,
+      now,
+    });
   } catch (error) {
     console.error(
       "listing market read failed",
@@ -287,6 +301,10 @@ async function ListingSheet({
               .addressDeclared ?? null
           }
         />
+      )}
+
+      {deals === null ? null : (
+        <DealsSection deals={deals} farBelowBand={deals.farBelowBand} />
       )}
 
       {unitHistory === undefined || unitStaleness === undefined ? null : (

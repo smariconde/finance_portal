@@ -340,6 +340,25 @@ Todos: costo en USD, corrida con hash y sensibilidad sobre sus dos variables
 más fuertes. `gastos_pct` es un porcentaje del ingreso que el owner puede
 cambiar; no hay impuestos ni tasas.
 
+**Medido en `F13-08` (2026-11-30).** Los parámetros viven en
+`deal-parameters-cordoba-1.0.0` (`src/modules/real-estate/domain/deal-parameters.ts`),
+cada uno con su fuente o marcado como supuesto: ICC-Cba de octubre de 2026,
+$1.066.368,8/m² ≈ USD 694 al mayorista del 30/10; obra por alcance 0,45× /
+0,75× / 1× ICC y obra nueva 1,4×; demolición USD 30/m²; vendible 80 %;
+margen del desarrollador 20 %; **costos blandos 15 %** sobre la obra nueva;
+flip de seis meses. Dos decisiones del owner con la tabla medida:
+
+- **Terminada = p75 de la propia banda** (`finished-value-1.0.0`), no el
+  contrafactual del modelo con estado «bueno»: con 44 avisos de estado
+  conocido el modelo daba terminada ÷ a reciclar = 2,57× en casas. La cifra
+  al p50 se muestra al lado. Donde abajo dice `p50_terminado`, léase el p75
+  de la banda del propio aviso.
+- **Costos blandos del 15 %:** sin ellos el lote se llevaba el 26 % del valor
+  de venta contra el 16 % que piden 370 lotes de Production; con ellos, 17,7 %.
+
+Los casos se calculan al leer, con el hash de sus entradas (`inputHash`); no
+se guarda una corrida hasta que el owner elija un caso (`F13-09`).
+
 ### `deal-parking-1.0.0` — cocheras mensuales con tinglado
 
 La idea del owner: una inversión baja sobre el **lote**, no sobre la casa.
@@ -423,7 +442,7 @@ Sensibilidad: alquiler p25/p50/p75 × vacancia 0/8/16 %.
 construible     = buildable-envelope (§9)
 vendible        = construible × eficiencia            # se investiga en F13-08
 ventas_netas    = vendible × p50_nuevo × (1 − descuento) × (1 − sell_cost_pct − commission_pct)
-costo_obra      = construible × costo_m2_obra_nueva + demolicion
+costo_obra      = construible × costo_m2_obra_nueva × (1 + blandos) + demolicion
 residual        = (ventas_netas − costo_obra) / (1 + margen_desarrollador)
 oferta_maxima   = residual / (1 + buy_cost_pct + commission_pct)
 incidencia      = precio / construible                  # USD por m² construible

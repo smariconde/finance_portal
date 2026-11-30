@@ -7,6 +7,7 @@ import {
   foldOf,
   isMiscalibrated,
   nearestComparables,
+  predictBand,
   predictLog,
   quantileSorted,
   readSegment,
@@ -173,7 +174,42 @@ describe("avm-comparable-1.0.0", () => {
       units: [...UNITS].reverse(),
       window: WINDOW,
     });
-    expect(b).toEqual(a);
+    if (a.status !== "published" || b.status !== "published")
+      throw new Error("published");
+    // El modelo lleva las funciones de su diseño: se compara lo que predice.
+    const { model: modelA, ...restA } = a;
+    const { model: modelB, ...restB } = b;
+    expect(restB).toEqual(restA);
+    for (const unit of UNITS.slice(0, 10))
+      expect(predictBand(b, unit)).toEqual(predictBand(a, unit));
+    expect(modelB.beta).toEqual(modelA.beta);
+  });
+
+  it("predice la banda de una casa hipotética con el modelo entero", () => {
+    const segment = readSegment({
+      propertyType: "apartment",
+      units: UNITS,
+      window: WINDOW,
+    });
+    if (segment.status !== "published") throw new Error("published");
+    const subject = UNITS[0];
+    const band = predictBand(segment, subject);
+    expect(band.perM2.p25).toBeLessThan(band.perM2.p50);
+    expect(band.perM2.p50).toBeLessThan(band.perM2.p75);
+    expect(band.total.p50).toBe(
+      Math.round(
+        Math.exp(
+          predictLog(segment.model, subject) + segment.residualQuantiles.p50,
+        ) * subject.areaM2,
+      ),
+    );
+    // Terminada vale más que a reciclar en un modelo que aprendió el estado.
+    const renovated = predictBand(segment, { ...subject, condition: "good" });
+    const toRenovate = predictBand(segment, {
+      ...subject,
+      condition: "to_renovate",
+    });
+    expect(renovated.perM2.p50).not.toBe(toRenovate.perM2.p50);
   });
 
   it("niega la banda con menos de 30 unidades y dice cuántas faltan", () => {
