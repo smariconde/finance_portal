@@ -9,6 +9,7 @@ import type { LocationRefreshStatus } from "@/modules/real-estate/application/li
 import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
+import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import {
   ensureLocationRefreshForRequest,
   startLocationRefreshWorker,
@@ -102,5 +103,33 @@ export async function decideListingMatch(
       error instanceof Error ? error.name : typeof error,
     );
     return "unavailable";
+  }
+}
+
+/**
+ * Anota la vista de `/inmuebles` después de mostrarse (`F13-11`, ADR 0079),
+ * así la sesión siguiente marca sólo lo que llegó después de ésta. Endpoint
+ * público (`TM-03`): sin entrada —la superficie y el instante son del
+ * servidor—, una fila bajo un lock, y responde sólo si la escribió.
+ */
+export async function recordRealEstateVisit(
+  input?: unknown,
+): Promise<{ readonly recorded: boolean }> {
+  if (input !== undefined) return { recorded: false };
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return { recorded: false };
+
+  try {
+    await getSurfaceVisitRepository().record(
+      "inmuebles",
+      new Date().toISOString(),
+    );
+    return { recorded: true };
+  } catch (error) {
+    console.error(
+      "real estate visit record failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return { recorded: false };
   }
 }

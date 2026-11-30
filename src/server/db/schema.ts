@@ -3550,7 +3550,7 @@ export const surfaceVisits = pgTable(
   (table) => [
     check(
       "surface_visits_surface_check",
-      sql`${table.surface} in ('argentina')`,
+      sql`${table.surface} in ('argentina', 'inmuebles')`,
     ),
     check(
       "surface_visits_timeline_check",

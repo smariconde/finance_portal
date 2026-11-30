@@ -13,7 +13,7 @@ import { z } from "zod";
 export const SURFACE_VISIT_VERSION = "surface-visit-1.0.0";
 
 /** Surfaces that remember a visit. Closed: an action never names another. */
-export const SURFACE_CODES = ["argentina"] as const;
+export const SURFACE_CODES = ["argentina", "inmuebles"] as const;
 
 export const surfaceCodeSchema = z.enum(SURFACE_CODES);
 
