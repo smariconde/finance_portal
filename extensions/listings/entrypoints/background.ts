@@ -346,13 +346,24 @@ async function visit(url: string): Promise<VisitOutcome> {
   return loaded;
 }
 
-/** Al terminar, la pestaña del barrido se cierra (y con ella la ventana que haya creado). */
+/**
+ * Al terminar, la pestaña del barrido se cierra sólo si su ventana tiene
+ * otras: cerrar la última pestaña cierra la ventana y, si era la última del
+ * perfil, el navegador entero, y entonces las alarmas del día siguiente no
+ * tienen dónde correr. En ese caso queda en blanco y el owner la cierra.
+ */
 async function closeSweepTab() {
   const tabId = await liveSweepTab();
   await rememberSweepTab(null);
   if (tabId === null) return;
   try {
-    await browser.tabs.remove(tabId);
+    const tab = await browser.tabs.get(tabId);
+    const siblings =
+      tab.windowId === undefined
+        ? []
+        : await browser.tabs.query({ windowId: tab.windowId });
+    if (siblings.length > 1) await browser.tabs.remove(tabId);
+    else await browser.tabs.update(tabId, { url: "about:blank" });
   } catch {
     // Ya estaba cerrada.
   }
