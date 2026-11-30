@@ -671,3 +671,28 @@ publican banda. Un barrio con pocos avisos tira la referencia hacia la
 ciudad: en Alberdi (14 avisos) un departamento queda con referencia de
 1.099 USD/m² cuando sus comparables piden 1.100–1.971. El error tendría que
 bajar con los 363 avisos que faltan ubicar.
+
+## Enmienda del 2026-11-30: la superficie abre con oportunidades (`F13-11`)
+
+La Decisión 11 se cumple sin mapa y antes de las búsquedas guardadas como
+filtro, que llegan con `F13-12` y `F13-10`. `opportunity-ranking-1.0.0`
+ordena las unidades de venta activas por su percentil en la banda de
+`avm-comparable-1.0.0` y dice por qué una unidad sin banda no tiene orden.
+Cada fila lleva su zona (debajo del p25, p25–p50, p50–p75, arriba del p75),
+el USD/m² contra la mediana de las **otras** unidades del mismo tipo y barrio
+—con tres como mínimo; menos, o sin barrio, se nombra y nunca cae a la
+ciudad—, los días publicado y las bajas.
+
+Las alertas llevan su cifra: bajas y baja acumulada, estancado contra el p75
+de su segmento (sólo cuando `staleness` decide), nuevo bajo p25 (primer
+avistaje en siete días y no en el primer día del barrido, que vio lo que ya
+estaba) y republicación. Lo nuevo desde la visita usa `surface_visits`
+(ADR 0079) con la superficie `inmuebles` (migración `0063`): una unidad vista
+por primera vez, o con una baja, después de la línea de base;
+`listing-price-history-1.1.0` suma `lastPriceCutAt` para eso. La primera
+sesión no marca nada.
+
+Medido antes en Production, los extremos del orden eran avisos con precios
+imposibles (un terreno a 3 USD/m²). En vez de esconderlos, una marca factual
+—«menos de la mitad del p25», 18 de 655— los separa a la vista; el orden no
+cambia. La página nunca dice «comprar» ni «barato».

@@ -57,7 +57,7 @@ function member(revisions: ListingRevision[], key = "remax-ar.a"): UnitMember {
 const NOW = "2026-11-30T12:00:00.000Z";
 const START = "2026-09-01T00:00:00.000Z";
 
-describe("listing-price-history-1.0.0", () => {
+describe("listing-price-history-1.1.0", () => {
   it("un cambio de moneda no es una baja y la acumulada se mide en la moneda actual", () => {
     const history = unitHistory({
       members: [
@@ -80,6 +80,7 @@ describe("listing-price-history-1.0.0", () => {
       coverageStart: START,
     });
     expect(history.priceCutCount).toBe(1);
+    expect(history.lastPriceCutAt).toBe("2026-11-25T00:00:00.000Z");
     expect(history.initialPrice).toEqual({ amount: "120000", currency: "USD" });
     expect(Number(history.priceCutTotal)).toBeCloseTo(1 - 110 / 120, 12);
     expect(history.seenSinceCoverageStart).toBe(false);
@@ -149,6 +150,7 @@ describe("listing-price-history-1.0.0", () => {
     expect(history.priceCutCount).toBe(0);
     expect(history.priceCutTotal).toBe("-0.05");
     expect(history.lastPriceChangeAt).toBe("2026-11-25T00:00:00.000Z");
+    expect(history.lastPriceCutAt).toBeNull();
   });
 
   it("una casa dada de baja cuenta los días hasta la baja", () => {

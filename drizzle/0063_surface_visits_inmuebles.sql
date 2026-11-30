@@ -1,0 +1,2 @@
+ALTER TABLE "surface_visits" DROP CONSTRAINT "surface_visits_surface_check";--> statement-breakpoint
+ALTER TABLE "surface_visits" ADD CONSTRAINT "surface_visits_surface_check" CHECK ("surface_visits"."surface" in ('argentina', 'inmuebles'));

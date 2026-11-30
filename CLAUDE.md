@@ -2200,6 +2200,23 @@ eight nearest comparables within ±30 % of surface; the list shows the
 percentile. Measured in Production: median error 22 % flats, 33 % houses, 47 %
 land, 50 % retail; coverage 45–49 %; PH, offices and parking refused.
 
+Since `F13-11` (ADR 0089 amendment of 2026-11-30, migration `0063`)
+`/inmuebles` opens with opportunities. `opportunity-ranking-1.0.0` orders active
+sale units by their band percentile (lowest first), names why a unit without a
+band has no place (`excludedUnits` in `listing-valuation`, or
+`comparable_band_unavailable` with what the segment lacks), marks a price under
+half the p25 (`farBelowBand`, a fact, not a cause), compares USD/m² with the
+median of the **other** units of the same type and barrio (three at least,
+never the city), and carries alerts with their figure —price cuts and the
+cumulative cut, stale against the p75 only when `staleness` decides, new below
+p25 (first seen within seven days and not on the sweep's first day), relist.
+What arrived since the previous visit uses `surface_visits` with the
+`inmuebles` surface and `listing-price-history-1.1.0`'s `lastPriceCutAt`;
+`recordRealEstateVisit` takes no input. Filters (type, barrio, USD range,
+focus) live in the URL and an invalid one does not filter
+(`opportunity-query`). It never says «comprar» or «barato». Measured: 655
+ranked, 164 below p25 (18 under half), 43 new below p25.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

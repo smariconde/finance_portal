@@ -35,6 +35,8 @@ export type ListingValuationReading = {
   /** La unidad de cada aviso que entró, por su clave. */
   readonly units: ReadonlyMap<string, AvmUnit>;
   readonly excluded: Readonly<Record<ExclusionReason, number>>;
+  /** El motivo de cada unidad que no entró, por la clave de la unidad. */
+  readonly excludedUnits: ReadonlyMap<string, ExclusionReason>;
 };
 
 /** El tipo del día o el último antes, hasta siete días (un sábado usa el viernes). */
@@ -69,6 +71,11 @@ export function readListingValuation(input: {
   const byType = new Map<PropertyType, AvmUnit[]>();
   const windows = new Map<PropertyType, { from: string; to: string }>();
   const unitOfListing = new Map<string, AvmUnit>();
+  const excludedUnits = new Map<string, ExclusionReason>();
+  const exclude = (unitKey: string, reason: ExclusionReason) => {
+    excluded[reason] += 1;
+    excludedUnits.set(unitKey, reason);
+  };
 
   for (const [unitKey, members] of market.units.members) {
     const history = market.histories.get(unitKey)!;
@@ -78,16 +85,16 @@ export function readListingValuation(input: {
       .filter(({ listing }) => listing.revisions.at(-1)!.status === "active");
     const first = market.listings.get(members[0])!.revisions.at(-1)!.facts;
     if (first.operation !== "sale") {
-      excluded.not_for_sale += 1;
+      exclude(unitKey, "not_for_sale");
       continue;
     }
     if (active.length === 0) {
-      excluded.not_active += 1;
+      exclude(unitKey, "not_active");
       continue;
     }
     const price = history.currentPrice;
     if (price === null) {
-      excluded.no_price += 1;
+      exclude(unitKey, "no_price");
       continue;
     }
     const asking = active.find(({ listing }) => {
@@ -108,7 +115,7 @@ export function readListingValuation(input: {
           : (facts.totalAreaM2 ?? facts.coveredAreaM2),
     );
     if (!(area > 0)) {
-      excluded.no_area += 1;
+      exclude(unitKey, "no_area");
       continue;
     }
     const pricedOn = latest.observedAt.slice(0, 10);
@@ -116,7 +123,7 @@ export function readListingValuation(input: {
     if (price.currency === "ARS") {
       const rate = rateOn(input.rates, pricedOn);
       if (rate === null) {
-        excluded.fx_unavailable += 1;
+        exclude(unitKey, "fx_unavailable");
         continue;
       }
       priceUsd /= rate.arsPerUsd;
@@ -179,6 +186,7 @@ export function readListingValuation(input: {
     segments,
     units: unitOfListing,
     excluded,
+    excludedUnits,
   };
 }
 

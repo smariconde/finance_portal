@@ -2,61 +2,73 @@ import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { Fold } from "@/app/_components/fold";
 import { InfoTip } from "@/app/_components/info-tip";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { formatDateTime } from "@/app/_components/trading-format";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
+import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
+import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
+import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
+import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
+import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
 import {
-  loadListingMarket,
-  type ListingMarketReading,
-} from "@/modules/real-estate/application/listing-market";
+  opportunityHref,
+  parseOpportunityQuery,
+} from "@/modules/real-estate/domain/opportunity-query";
 import {
-  readListingValuation,
-  type ListingValuationReading,
-} from "@/modules/real-estate/application/listing-valuation";
-import {
-  CONDITION_LABELS,
-  OPERATION_LABELS,
-  PORTAL_LABELS,
-  PROPERTY_TYPE_LABELS,
-  listingSlug,
-} from "@/modules/real-estate/domain/listing-view";
+  OPPORTUNITY_PARAMETERS,
+  OPPORTUNITY_RANKING_VERSION,
+  filterOpportunities,
+} from "@/modules/real-estate/domain/opportunity-ranking";
+import { visitBaseline } from "@/modules/surface-visits/domain/surface-visit";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
+import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
-import { formatArea, formatListingPrice } from "./_components/listing-format";
 import { ListingsUnavailable } from "./_components/listings-unavailable";
 import { LocationRefresh } from "./_components/location-refresh";
+import {
+  OpportunityFilters,
+  OpportunitySummaryTiles,
+} from "./_components/opportunity-controls";
+import {
+  BandLegend,
+  OpportunityList,
+  UnrankedTable,
+} from "./_components/opportunity-list";
+import { RecentListingsTable } from "./_components/recent-listings-table";
+import { VisitRecorder } from "./_components/visit-recorder";
 
 export const metadata: Metadata = {
   title: "Inmuebles | Portal Financiero",
   description:
-    "Los avisos inmobiliarios que capturó la extensión, con su historial.",
+    "Avisos de venta ordenados por su lugar en la banda de referencia, con sus alertas.",
 };
 
 /** Ver [ADR 0005](../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
 export const instant = false;
 
-const RECENT_LIMIT = 100;
+/** Filas antes de «Ver todos». */
+const FIRST_ROWS = 40;
+
+type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * Los avisos vistos más recientemente (`F13-02`, ADR 0089). La extensión los
- * captura al verlos; esta página sólo lee lo guardado, nunca va al portal.
- * La superficie completa —lo nuevo, el mapa, la banda— es `F13-10`.
+ * `/inmuebles` abre con las decisiones (`F13-11`, ADR 0089 Decisión 11): los
+ * avisos de venta ordenados por su percentil en la banda de `F13-07`, las
+ * alertas de `F13-05` y lo nuevo desde la visita anterior (ADR 0079). Sólo
+ * lee lo guardado; la ubicación se pone al día al abrir (`F13-06`).
  */
-export default async function RealEstatePage() {
+export default async function RealEstatePage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<SearchParams>;
+}) {
   const health = await getRequestConfigHealth();
   if (!servesRealData(health)) {
     return (
@@ -71,12 +83,16 @@ export default async function RealEstatePage() {
         title="Inmuebles"
         lead={
           <>
-            Avisos vistos en el navegador, con su historial
+            Avisos de venta por su lugar en la banda
             <InfoTip title="De dónde salen">
               <p>
                 La extensión del perfil Inmuebles de Brave lee cada ficha y
                 listado que se abre y los envía acá. Una revisión nueva sólo
                 aparece cuando algo del aviso cambió.
+              </p>
+              <p>
+                El orden describe precios pedidos frente a avisos parecidos; no
+                es una recomendación.
               </p>
             </InfoTip>
           </>
@@ -86,24 +102,64 @@ export default async function RealEstatePage() {
       <Suspense
         fallback={<RouteLoading label="Cargando los avisos" shape="list" />}
       >
-        <RecentListings />
+        <Opportunities searchParams={searchParams} />
       </Suspense>
     </PageContainer>
   );
 }
 
-async function RecentListings() {
-  let market: ListingMarketReading;
-  let valuation: ListingValuationReading;
+async function readBaseline(readAt: string): Promise<string | null> {
   try {
-    const now = new Date().toISOString();
-    const [read, locations, rates] = await Promise.all([
-      loadListingMarket(getListingStore(), now),
+    return visitBaseline(
+      await getSurfaceVisitRepository().read("inmuebles"),
+      readAt,
+    );
+  } catch (error) {
+    // Sin visita no se marca nada; la página sigue.
+    console.error(
+      "real estate visit read failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return null;
+  }
+}
+
+function barrioNames(
+  locations: ReadonlyMap<string, LocationReading>,
+): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const location of locations.values())
+    if (location.barrio !== null)
+      names.set(location.barrio.barrioKey, location.barrio.name);
+  return names;
+}
+
+async function Opportunities({
+  searchParams,
+}: {
+  readonly searchParams: Promise<SearchParams>;
+}) {
+  const readAt = new Date().toISOString();
+  let loaded;
+  try {
+    const [market, locations, rates, baseline] = await Promise.all([
+      loadListingMarket(getListingStore(), readAt),
       getLocationStore().listListingLocations(),
-      readUsdArsRates(now),
+      readUsdArsRates(readAt),
+      readBaseline(readAt),
     ]);
-    market = read;
-    valuation = readListingValuation({ market, locations, rates });
+    const valuation = readListingValuation({ market, locations, rates });
+    loaded = {
+      market,
+      locations,
+      valuation,
+      reading: readListingOpportunities({
+        market,
+        valuation,
+        now: readAt,
+        baseline,
+      }),
+    };
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -112,23 +168,9 @@ async function RecentListings() {
     );
     return <ListingsUnavailable />;
   }
-  const listings = [...market.listings.values()]
-    .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
-    .slice(0, RECENT_LIMIT);
-  const percentileOf = (key: string): number | null => {
-    const unit = valuation.units.get(key);
-    if (unit === undefined) return null;
-    const segment = valuation.segments.get(unit.propertyType);
-    return segment?.status === "published"
-      ? (segment.units.get(unit.key)?.percentile ?? null)
-      : null;
-  };
-  const historyOf = (key: string) => {
-    const unit = market.units.unitOf.get(key);
-    return unit === undefined ? undefined : market.histories.get(unit);
-  };
+  const { market, locations, valuation, reading } = loaded;
 
-  if (listings.length === 0) {
+  if (market.listings.size === 0) {
     return (
       <p className="text-sm text-muted-foreground">
         Todavía no hay avisos: se capturan al abrir una ficha o un listado en el
@@ -137,117 +179,131 @@ async function RecentListings() {
     );
   }
 
+  const names = barrioNames(locations);
+  const query = parseOpportunityQuery(
+    await searchParams,
+    new Set(names.keys()),
+  );
+  const view = filterOpportunities(reading, query.filter);
+  const barrioOptions = [...names]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const addressOf = (key: string) =>
+    market.listings.get(key)?.revisions.at(-1)?.facts.addressDeclared ?? null;
+  const barrioNameOf = (key: string | null) =>
+    key === null ? null : (names.get(key) ?? null);
+  const shown = query.showAll ? view.ranked : view.ranked.slice(0, FIRST_ROWS);
+
   return (
-    <section aria-labelledby="recent-title" className="flex flex-col gap-3">
-      <h2
-        id="recent-title"
-        className="flex items-baseline gap-1.5 text-lg font-semibold"
-      >
-        Vistos últimamente
-        <span className="numeric text-sm font-normal text-muted-foreground">
-          {listings.length}
-        </span>
-      </h2>
-      <Table containerLabel="Avisos vistos últimamente, tabla desplazable">
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">Aviso</TableHead>
-            <TableHead scope="col" className="text-right">
-              Precio
-            </TableHead>
-            <TableHead scope="col" className="text-right">
-              Cubierta
-            </TableHead>
-            <TableHead scope="col" className="text-right">
-              Terreno
-            </TableHead>
-            <TableHead scope="col" className="text-right">
-              Amb.
-            </TableHead>
-            <TableHead scope="col">Estado</TableHead>
-            <TableHead scope="col" className="text-right">
-              <abbr title="Días publicado, al menos" className="no-underline">
-                Días
-              </abbr>
-            </TableHead>
-            <TableHead scope="col" className="text-right">
-              Bajas
-            </TableHead>
-            <TableHead scope="col" className="text-right">
-              <abbr
-                title="Percentil del precio en su valor de referencia: bajo es que la mayoría de los parecidos pide más"
-                className="no-underline"
-              >
-                Pctl.
-              </abbr>
-            </TableHead>
-            <TableHead scope="col">Visto</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {listings.map((listing) => {
-            const facts = listing.revisions.at(-1)!.facts;
-            const key = listingSlug(listing.source, listing.externalId);
-            const history = historyOf(key);
-            return (
-              <TableRow key={key}>
-                <TableCell className="max-w-72">
-                  <Link
-                    href={`/inmuebles/${key}` as Route}
-                    className="block truncate font-medium underline-offset-4 hover:underline"
-                  >
-                    {facts.addressDeclared ?? "Sin dirección publicada"}
-                  </Link>
-                  <span className="text-xs text-muted-foreground">
-                    {PROPERTY_TYPE_LABELS[facts.propertyType]} ·{" "}
-                    {OPERATION_LABELS[facts.operation]} ·{" "}
-                    {PORTAL_LABELS[listing.source]}
-                  </span>
-                </TableCell>
-                <TableCell className="numeric text-right whitespace-nowrap">
-                  {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
-                </TableCell>
-                <TableCell className="numeric text-right whitespace-nowrap">
-                  {formatArea(facts.coveredAreaM2) ?? "—"}
-                </TableCell>
-                <TableCell className="numeric text-right whitespace-nowrap">
-                  {formatArea(facts.landAreaM2) ?? "—"}
-                </TableCell>
-                <TableCell className="numeric text-right">
-                  {facts.rooms ?? "—"}
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {CONDITION_LABELS[facts.condition]}
-                </TableCell>
-                <TableCell className="numeric text-right">
-                  {history === undefined
-                    ? "—"
-                    : history.seenSinceCoverageStart
-                      ? `≥ ${history.daysListed}`
-                      : history.daysListed}
-                </TableCell>
-                <TableCell
-                  className={
-                    history !== undefined && history.priceCutCount > 0
-                      ? "numeric text-right font-semibold"
-                      : "numeric text-right text-muted-foreground"
-                  }
-                >
-                  {history?.priceCutCount ?? "—"}
-                </TableCell>
-                <TableCell className="numeric text-right">
-                  {percentileOf(key) ?? "—"}
-                </TableCell>
-                <TableCell className="numeric whitespace-nowrap text-muted-foreground">
-                  <time dateTime={listing.lastSeenAt}>
-                    {formatDateTime(listing.lastSeenAt)}
-                  </time>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </section>
+    <div className="flex flex-col gap-6">
+      <VisitRecorder readAt={readAt} />
+      <OpportunitySummaryTiles
+        summary={view.summary}
+        reading={reading}
+        query={query}
+      />
+      <OpportunityFilters query={query} barrios={barrioOptions} />
+
+      <section aria-labelledby="ranked-title" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2
+            id="ranked-title"
+            className="flex items-center gap-1 text-lg font-semibold"
+          >
+            Por su lugar en la banda
+            <span className="numeric text-sm font-normal text-muted-foreground">
+              {view.ranked.length}
+            </span>
+            <InfoTip title="Cómo se ordena">
+              <p>
+                Cada casa entra una vez, con el precio más bajo que se pide por
+                ella. El percentil dice dónde cae ese precio entre avisos
+                parecidos: 10 es que el 90 % pide más de lo esperado.
+              </p>
+              <p>
+                La mediana del barrio es de los otros avisos del mismo tipo y
+                barrio, con al menos {OPPORTUNITY_PARAMETERS.barrioMinUnits}.
+                «Nuevo» es visto en los últimos{" "}
+                {OPPORTUNITY_PARAMETERS.newWithinDays} días y no en el primer
+                barrido.
+              </p>
+              <p>
+                Reglas{" "}
+                <code className="font-mono">{OPPORTUNITY_RANKING_VERSION}</code>{" "}
+                y <code className="font-mono">{AVM_COMPARABLE_VERSION}</code>.
+              </p>
+            </InfoTip>
+          </h2>
+          <BandLegend />
+        </div>
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Ningún aviso con banda en esta vista.
+          </p>
+        ) : (
+          <OpportunityList
+            items={shown}
+            addressOf={addressOf}
+            barrioNameOf={barrioNameOf}
+          />
+        )}
+        {!query.showAll && view.ranked.length > FIRST_ROWS ? (
+          <Link
+            href={opportunityHref(query, { showAll: true }) as Route}
+            scroll={false}
+            className="w-fit text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Ver los {view.ranked.length}
+          </Link>
+        ) : null}
+      </section>
+
+      {view.unranked.length > 0 ? (
+        <section
+          aria-labelledby="unranked-title"
+          className="flex flex-col gap-3"
+        >
+          <h2
+            id="unranked-title"
+            className="flex items-baseline gap-1.5 text-lg font-semibold"
+          >
+            Sin orden
+            <span className="numeric text-sm font-normal text-muted-foreground">
+              {view.unranked.length}
+            </span>
+          </h2>
+          <UnrankedTable
+            items={view.unranked}
+            addressOf={addressOf}
+            barrioNameOf={barrioNameOf}
+          />
+        </section>
+      ) : null}
+
+      <p className="numeric text-xs text-muted-foreground">
+        Remax · barrido desde{" "}
+        {market.coverageStart === null ? (
+          "—"
+        ) : (
+          <time dateTime={market.coverageStart}>
+            {formatDateTime(market.coverageStart)}
+          </time>
+        )}{" "}
+        · leído <time dateTime={readAt}>{formatDateTime(readAt)}</time>
+        {reading.baseline === null ? null : (
+          <>
+            {" "}
+            · tu visita anterior{" "}
+            <time dateTime={reading.baseline}>
+              {formatDateTime(reading.baseline)}
+            </time>
+          </>
+        )}
+      </p>
+
+      <Fold summary="Capturas recientes">
+        <RecentListingsTable market={market} valuation={valuation} />
+      </Fold>
+    </div>
   );
 }

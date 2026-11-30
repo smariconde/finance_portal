@@ -66,6 +66,7 @@ describe("listing-valuation-1.0.0", () => {
     });
     expect(reading.units.size).toBe(0);
     expect(reading.excluded.no_area).toBe(1);
+    expect([...reading.excludedUnits.values()]).toEqual(["no_area"]);
 
     const withArea = await marketOf([
       { ...LAND_IN_PESOS_WITHOUT_AREA, landAreaM2: "300" },

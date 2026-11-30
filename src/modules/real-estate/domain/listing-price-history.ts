@@ -35,8 +35,12 @@ import type { ListingRevision } from "./listing-revisions";
  *   activos en la misma moneda, con dos o más.
  * - **No visto desde**: la unidad sigue activa pero ningún aviso se vio en los
  *   últimos siete días. No es una baja.
+ *
+ * `1.1.0` (`F13-11`) suma `lastPriceCutAt`, el instante de la última baja
+ * —dentro de una cadena o por republicación más barata—, para marcar lo que
+ * bajó desde la visita anterior; el resto sale igual que en `1.0.0`.
  */
-export const LISTING_PRICE_HISTORY_VERSION = "listing-price-history-1.0.0";
+export const LISTING_PRICE_HISTORY_VERSION = "listing-price-history-1.1.0";
 
 export const NOT_SEEN_AFTER_DAYS = 7;
 
@@ -77,6 +81,8 @@ export type UnitHistory = {
   readonly priceCutTotal: string | null;
   readonly priceCutTotalGap: "no_price" | null;
   readonly lastPriceChangeAt: string | null;
+  /** La última baja, o `null` sin bajas. */
+  readonly lastPriceCutAt: string | null;
   readonly relistCount: number;
   /** Agencias distintas que la publican hoy o la publicaron. */
   readonly agencies: number;
@@ -129,6 +135,11 @@ export function unitHistory(input: {
   // Bajas dentro de cada cadena, en la misma moneda.
   let priceCutCount = 0;
   let lastPriceChangeAt: string | null = null;
+  let lastPriceCutAt: string | null = null;
+  const noteCut = (at: string) => {
+    if (lastPriceCutAt === null || Date.parse(at) > Date.parse(lastPriceCutAt))
+      lastPriceCutAt = at;
+  };
   for (const member of members) {
     let previous: PricePoint | null = null;
     for (const revision of member.revisions) {
@@ -144,7 +155,10 @@ export function unitHistory(input: {
             Date.parse(revision.observedAt) > Date.parse(lastPriceChangeAt)
           )
             lastPriceChangeAt = revision.observedAt;
-          if (change < 0) priceCutCount += 1;
+          if (change < 0) {
+            priceCutCount += 1;
+            noteCut(revision.observedAt);
+          }
         }
       }
       previous = price;
@@ -180,6 +194,7 @@ export function unitHistory(input: {
       ) {
         priceCutCount += 1;
         const at = group[index].firstSeenAt;
+        noteCut(at);
         if (
           lastPriceChangeAt === null ||
           Date.parse(at) > Date.parse(lastPriceChangeAt)
@@ -277,6 +292,7 @@ export function unitHistory(input: {
     priceCutTotal,
     priceCutTotalGap: priceCutTotal === null ? "no_price" : null,
     lastPriceChangeAt,
+    lastPriceCutAt,
     relistCount,
     agencies: byAgency.size,
     duplicateSpread,

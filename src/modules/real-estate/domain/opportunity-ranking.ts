@@ -1,0 +1,434 @@
+import type { AvmBand, AvmUnit, AvmUnitReading } from "./avm-comparable";
+import type { PropertyType } from "./listing-capture";
+import type { Staleness, UnitHistory } from "./listing-price-history";
+
+/**
+ * Las oportunidades de `/inmuebles` (`opportunity-ranking-1.0.0`, `F13-11`,
+ * ADR 0089 Decisión 11). Ordena, no recomienda: dice dónde cae lo que pide
+ * cada casa en su banda de `avm-comparable-1.0.0` y qué le pasó en el
+ * mercado; nunca dice «comprar» ni «barato».
+ *
+ * - **Orden.** Las unidades con banda, por su percentil ascendente (debajo del
+ *   p25 primero); empates por clave. Una unidad sin banda no se ordena y dice
+ *   por qué: el motivo de `listing-valuation-1.0.0` o
+ *   `comparable_band_unavailable` con cuántas unidades le faltan al segmento.
+ * - **Zona.** El precio en dólares enteros contra la banda total: debajo del
+ *   p25, p25–p50, p50–p75 o arriba del p75.
+ * - **Alertas**, cada una con su cifra: baja de precio (cuántas y la baja
+ *   acumulada), estancado (días publicado contra el p75 de su segmento, sólo
+ *   cuando `staleness` lo puede decir), nuevo debajo del p25 (primer avistaje
+ *   en los últimos siete días y no en el primer día del barrido, que vio lo
+ *   que ya estaba) y republicación.
+ * - **Desde la visita** (ADR 0079): una unidad vista por primera vez después
+ *   de la línea de base, o con una baja después de ella. Sin línea de base
+ *   —la primera sesión— no se marca nada.
+ * - **Lejos de la banda.** Un precio menor que la mitad del p25 se marca
+ *   (`farBelowBand`): en el primer barrido son terrenos a 3 USD/m² o casas a
+ *   un quinto de su banda, que suelen ser un error del aviso (pesos marcados
+ *   como dólares, otro inmueble). La marca dice el hecho, no la causa.
+ * - **Barrio.** USD/m² contra la mediana de las **otras** unidades valuadas
+ *   del mismo tipo y barrio, con al menos tres; menos es `barrio_too_small`
+ *   con su `n`, y sin barrio `no_barrio`. Nunca la ciudad en su lugar.
+ *
+ * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
+ * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
+ * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
+ * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
+ * tres pares alcanza a 321 de las 655.
+ */
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.0.0";
+
+export const OPPORTUNITY_PARAMETERS = {
+  newWithinDays: 7,
+  barrioMinUnits: 3,
+  /** Fracción del p25 debajo de la cual el precio se marca lejos de la banda. */
+  farBelowFraction: 0.5,
+} as const;
+
+const DAY_MS = 86_400_000;
+
+export type UnrankedReason =
+  | "not_for_sale"
+  | "not_active"
+  | "no_price"
+  | "no_area"
+  | "fx_unavailable"
+  | "comparable_band_unavailable";
+
+export type OpportunityCandidate = {
+  /** El aviso que representa a la unidad (`portal.id`). */
+  readonly key: string;
+  readonly unitKey: string;
+  readonly history: UnitHistory;
+  readonly staleness: Staleness;
+  readonly valuation:
+    | {
+        readonly status: "ranked";
+        readonly unit: AvmUnit;
+        readonly reading: AvmUnitReading;
+      }
+    | {
+        readonly status: "band_unavailable";
+        readonly unit: AvmUnit;
+        readonly missingUnits: number;
+      }
+    | {
+        readonly status: "excluded";
+        readonly reason: Exclude<UnrankedReason, "comparable_band_unavailable">;
+      };
+};
+
+export type BandZone = "below_p25" | "p25_p50" | "p50_p75" | "above_p75";
+
+export type OpportunityAlert =
+  | {
+      readonly kind: "price_cut";
+      readonly count: number;
+      /** Fracción positiva, o `null` sin precio en la moneda actual. */
+      readonly cumulative: string | null;
+    }
+  | {
+      readonly kind: "stale";
+      readonly daysListed: number;
+      readonly p75Days: number;
+    }
+  | { readonly kind: "new_below_p25"; readonly firstSeenAt: string }
+  | { readonly kind: "relist"; readonly count: number };
+
+export type AlertKind = OpportunityAlert["kind"];
+
+export type SinceVisitMark = "new" | "price_cut";
+
+export type BarrioComparison =
+  | {
+      readonly status: "compared";
+      readonly medianUsdPerM2: number;
+      readonly n: number;
+      /** `usdPerM2 / mediana − 1`. */
+      readonly gap: number;
+    }
+  | { readonly status: "no_barrio" }
+  | { readonly status: "barrio_too_small"; readonly n: number };
+
+type OpportunityBase = {
+  readonly key: string;
+  readonly unitKey: string;
+  readonly propertyType: PropertyType;
+  readonly firstSeenAt: string;
+  readonly daysListed: number;
+  /** Vista desde el primer barrido: los días son «al menos». */
+  readonly daysListedAtLeast: boolean;
+  readonly priceCutCount: number;
+  readonly priceCutTotal: string | null;
+  readonly alerts: readonly OpportunityAlert[];
+  readonly sinceVisit: readonly SinceVisitMark[];
+};
+
+export type RankedOpportunity = OpportunityBase & {
+  readonly status: "ranked";
+  readonly barrio: string | null;
+  /** Dólares enteros. */
+  readonly priceUsd: number;
+  readonly usdPerM2: number;
+  readonly areaM2: number;
+  readonly band: AvmBand;
+  readonly bandPerM2: AvmBand;
+  readonly percentile: number;
+  readonly zone: BandZone;
+  /** Pide menos de la mitad del p25. */
+  readonly farBelowBand: boolean;
+  readonly barrioComparison: BarrioComparison;
+};
+
+export type UnrankedOpportunity = OpportunityBase & {
+  readonly status: "unranked";
+  readonly reason: UnrankedReason;
+  /** Unidades que le faltan al segmento para publicar banda. */
+  readonly missingUnits: number | null;
+  readonly barrio: string | null;
+  readonly priceUsd: number | null;
+};
+
+export type Opportunity = RankedOpportunity | UnrankedOpportunity;
+
+export type OpportunityReading = {
+  readonly version: typeof OPPORTUNITY_RANKING_VERSION;
+  readonly baseline: string | null;
+  readonly ranked: readonly RankedOpportunity[];
+  readonly unranked: readonly UnrankedOpportunity[];
+  /** Por qué ningún aviso puede estar estancado todavía, o `null`. */
+  readonly staleGap: "coverage_too_short" | "segment_too_small" | null;
+};
+
+export function bandZone(priceUsd: number, band: AvmBand): BandZone {
+  if (priceUsd < band.p25) return "below_p25";
+  if (priceUsd <= band.p50) return "p25_p50";
+  if (priceUsd <= band.p75) return "p50_p75";
+  return "above_p75";
+}
+
+function median(sorted: readonly number[]): number {
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/** USD/m² contra la mediana de las otras unidades del mismo tipo y barrio. */
+export function barrioComparison(
+  subject: AvmUnit,
+  units: readonly AvmUnit[],
+): BarrioComparison {
+  if (subject.barrio === null) return { status: "no_barrio" };
+  const others = units
+    .filter(
+      (unit) =>
+        unit.key !== subject.key &&
+        unit.propertyType === subject.propertyType &&
+        unit.barrio === subject.barrio,
+    )
+    .map((unit) => unit.usdPerM2)
+    .sort((a, b) => a - b);
+  if (others.length < OPPORTUNITY_PARAMETERS.barrioMinUnits)
+    return { status: "barrio_too_small", n: others.length };
+  const value = median(others);
+  return {
+    status: "compared",
+    medianUsdPerM2: Math.round(value),
+    n: others.length,
+    gap: subject.usdPerM2 / value - 1,
+  };
+}
+
+function isNew(history: UnitHistory, now: string): boolean {
+  return (
+    !history.seenSinceCoverageStart &&
+    Date.parse(now) - Date.parse(history.firstSeenAt) <
+      OPPORTUNITY_PARAMETERS.newWithinDays * DAY_MS
+  );
+}
+
+function sinceVisitOf(
+  history: UnitHistory,
+  baseline: string | null,
+): SinceVisitMark[] {
+  if (baseline === null) return [];
+  const at = Date.parse(baseline);
+  const marks: SinceVisitMark[] = [];
+  if (Date.parse(history.firstSeenAt) > at) marks.push("new");
+  if (
+    history.lastPriceCutAt !== null &&
+    Date.parse(history.lastPriceCutAt) > at
+  )
+    marks.push("price_cut");
+  return marks;
+}
+
+function baseOf(
+  candidate: OpportunityCandidate,
+  zone: BandZone | null,
+  input: { readonly now: string; readonly baseline: string | null },
+): OpportunityBase {
+  const { history, staleness } = candidate;
+  const alerts: OpportunityAlert[] = [];
+  if (history.priceCutCount > 0)
+    alerts.push({
+      kind: "price_cut",
+      count: history.priceCutCount,
+      cumulative: history.priceCutTotal,
+    });
+  if (staleness.stale === true)
+    alerts.push({
+      kind: "stale",
+      daysListed: history.daysListed,
+      p75Days: staleness.p75Days,
+    });
+  if (zone === "below_p25" && isNew(history, input.now))
+    alerts.push({ kind: "new_below_p25", firstSeenAt: history.firstSeenAt });
+  if (history.relistCount > 0)
+    alerts.push({ kind: "relist", count: history.relistCount });
+  return {
+    key: candidate.key,
+    unitKey: candidate.unitKey,
+    propertyType: history.propertyType,
+    firstSeenAt: history.firstSeenAt,
+    daysListed: history.daysListed,
+    daysListedAtLeast: history.seenSinceCoverageStart,
+    priceCutCount: history.priceCutCount,
+    priceCutTotal: history.priceCutTotal,
+    alerts,
+    sinceVisit: sinceVisitOf(history, input.baseline),
+  };
+}
+
+export function rankOpportunities(input: {
+  readonly candidates: readonly OpportunityCandidate[];
+  readonly now: string;
+  /** La última vista de la sesión anterior (`surface-visit-1.0.0`), o `null`. */
+  readonly baseline: string | null;
+}): OpportunityReading {
+  const valued = input.candidates.flatMap((candidate) =>
+    candidate.valuation.status === "excluded" ? [] : [candidate.valuation.unit],
+  );
+  const ranked: RankedOpportunity[] = [];
+  const unranked: UnrankedOpportunity[] = [];
+  let staleGap: OpportunityReading["staleGap"] = null;
+  let anyStaleDecided = false;
+
+  for (const candidate of input.candidates) {
+    const { valuation, staleness } = candidate;
+    if (staleness.stale === null) staleGap ??= staleness.reason;
+    else anyStaleDecided = true;
+
+    if (valuation.status === "ranked") {
+      const { unit, reading } = valuation;
+      const priceUsd = Math.round(unit.priceUsd);
+      const zone = bandZone(priceUsd, reading.bandTotal);
+      ranked.push({
+        ...baseOf(candidate, zone, input),
+        status: "ranked",
+        barrio: unit.barrio,
+        priceUsd,
+        usdPerM2: Math.round(unit.usdPerM2),
+        areaM2: unit.areaM2,
+        band: reading.bandTotal,
+        bandPerM2: reading.bandPerM2,
+        percentile: reading.percentile,
+        zone,
+        farBelowBand:
+          priceUsd <
+          reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
+        barrioComparison: barrioComparison(unit, valued),
+      });
+    } else {
+      unranked.push({
+        ...baseOf(candidate, null, input),
+        status: "unranked",
+        reason:
+          valuation.status === "excluded"
+            ? valuation.reason
+            : "comparable_band_unavailable",
+        missingUnits:
+          valuation.status === "band_unavailable"
+            ? valuation.missingUnits
+            : null,
+        barrio: valuation.status === "excluded" ? null : valuation.unit.barrio,
+        priceUsd:
+          valuation.status === "excluded"
+            ? null
+            : Math.round(valuation.unit.priceUsd),
+      });
+    }
+  }
+
+  ranked.sort((a, b) =>
+    a.percentile !== b.percentile
+      ? a.percentile - b.percentile
+      : a.key < b.key
+        ? -1
+        : a.key > b.key
+          ? 1
+          : 0,
+  );
+  unranked.sort((a, b) =>
+    a.reason !== b.reason
+      ? a.reason < b.reason
+        ? -1
+        : 1
+      : a.key < b.key
+        ? -1
+        : a.key > b.key
+          ? 1
+          : 0,
+  );
+  return {
+    version: OPPORTUNITY_RANKING_VERSION,
+    baseline: input.baseline,
+    ranked,
+    unranked,
+    staleGap: anyStaleDecided ? null : staleGap,
+  };
+}
+
+// ── Filtros ─────────────────────────────────────────────────────────────────
+
+export type OpportunityFilter = {
+  readonly propertyType: PropertyType | null;
+  readonly barrio: string | null;
+  /** Dólares; un filtro de precio activo deja afuera lo que no tiene precio. */
+  readonly minUsd: number | null;
+  readonly maxUsd: number | null;
+  readonly focus: AlertKind | "below_p25" | "since_visit" | null;
+};
+
+export const NO_FILTER: OpportunityFilter = {
+  propertyType: null,
+  barrio: null,
+  minUsd: null,
+  maxUsd: null,
+  focus: null,
+};
+
+function matchesScope(item: Opportunity, filter: OpportunityFilter): boolean {
+  if (filter.propertyType !== null && item.propertyType !== filter.propertyType)
+    return false;
+  if (filter.barrio !== null && item.barrio !== filter.barrio) return false;
+  if (filter.minUsd !== null || filter.maxUsd !== null) {
+    if (item.priceUsd === null) return false;
+    if (filter.minUsd !== null && item.priceUsd < filter.minUsd) return false;
+    if (filter.maxUsd !== null && item.priceUsd > filter.maxUsd) return false;
+  }
+  return true;
+}
+
+function matchesFocus(
+  item: Opportunity,
+  focus: OpportunityFilter["focus"],
+): boolean {
+  if (focus === null) return true;
+  if (focus === "below_p25")
+    return item.status === "ranked" && item.zone === "below_p25";
+  if (focus === "since_visit") return item.sinceVisit.length > 0;
+  return item.alerts.some((alert) => alert.kind === focus);
+}
+
+export type OpportunitySummary = {
+  readonly belowP25: number;
+  readonly sinceVisit: number;
+  readonly alerts: Readonly<Record<AlertKind, number>>;
+};
+
+export function filterOpportunities(
+  reading: OpportunityReading,
+  filter: OpportunityFilter,
+): {
+  readonly ranked: readonly RankedOpportunity[];
+  readonly unranked: readonly UnrankedOpportunity[];
+  /** Conteos dentro del tipo, barrio y precio elegidos, sin el foco. */
+  readonly summary: OpportunitySummary;
+} {
+  const scopedRanked = reading.ranked.filter((item) =>
+    matchesScope(item, filter),
+  );
+  const scopedUnranked = reading.unranked.filter((item) =>
+    matchesScope(item, filter),
+  );
+  const all: Opportunity[] = [...scopedRanked, ...scopedUnranked];
+  const count = (kind: AlertKind) =>
+    all.filter((item) => item.alerts.some((alert) => alert.kind === kind))
+      .length;
+  return {
+    ranked: scopedRanked.filter((item) => matchesFocus(item, filter.focus)),
+    unranked: scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
+    summary: {
+      belowP25: scopedRanked.filter((item) => item.zone === "below_p25").length,
+      sinceVisit: all.filter((item) => item.sinceVisit.length > 0).length,
+      alerts: {
+        price_cut: count("price_cut"),
+        stale: count("stale"),
+        new_below_p25: count("new_below_p25"),
+        relist: count("relist"),
+      },
+    },
+  };
+}
