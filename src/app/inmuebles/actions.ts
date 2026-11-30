@@ -1,11 +1,14 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import type { LocationRefreshStatus } from "@/modules/real-estate/application/listing-location-refresh";
+import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
+import { getListingStore } from "@/server/persistence/get-listing-store";
 import {
   ensureLocationRefreshForRequest,
   startLocationRefreshWorker,
@@ -52,5 +55,52 @@ export async function refreshListingLocations(
       error instanceof Error ? error.name : typeof error,
     );
     return { state: "unavailable" };
+  }
+}
+
+const matchDecisionSchema = z
+  .object({
+    a: z.string().max(96),
+    b: z.string().max(96),
+    decision: z.enum(["confirmed", "dismissed"]),
+  })
+  .strict();
+
+export type MatchDecisionResult =
+  "recorded" | "unchanged" | "unknown_listing" | "unavailable";
+
+/**
+ * El owner dice si dos avisos son la misma casa (`F13-05`,
+ * `listing-units-1.0.0`). Entrada cerrada: dos claves de aviso
+ * (`portal.id`, las mismas de la URL de la ficha) y la decisión; nunca una
+ * URL ni un precio. Escribe una revisión append-only del par y no abre red.
+ */
+export async function decideListingMatch(
+  input: unknown,
+): Promise<MatchDecisionResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = matchDecisionSchema.safeParse(input);
+  if (!request.success) return "unavailable";
+  const a = parseListingSlug(request.data.a);
+  const b = parseListingSlug(request.data.b);
+  if (a === null || b === null) return "unavailable";
+
+  try {
+    const result = await getListingStore().recordMatchDecision({
+      a,
+      b,
+      decision: request.data.decision,
+      decidedAt: new Date().toISOString(),
+    });
+    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    return result;
+  } catch (error) {
+    console.error(
+      "match decision failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
   }
 }

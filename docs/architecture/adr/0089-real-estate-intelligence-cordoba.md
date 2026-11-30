@@ -555,3 +555,77 @@ Production, y decidido con el owner a la vista de la tabla:
 La nomenclatura provincial que asumía `F13-01` con guiones no se publica en
 ningún lado: es de 16 dígitos corridos, y una parcela en propiedad horizontal
 se publica además con 21 (los 16 y cinco del régimen), que se unen a la misma.
+
+## Enmienda del 2026-11-30: la misma casa y su historial, sólo sobre Remax (`F13-05`)
+
+El owner reordenó la fase el 2026-11-30: primero resultados para decidir,
+sólo con Remax; Zonaprop, Argenprop y Mercado Libre (`F13-04`) quedan al
+final. La deduplicación se arma con un solo portal —la misma casa publicada
+por dos oficinas de Remax, o republicada— y los pesos no cambian cuando
+entren los otros.
+
+**Medido antes de decidir.** En Production había 727 avisos de venta, todos
+de Remax. Sin fotos, el pin y la superficie solos dan pares falsos: en los
+loteos de Docta, Valle Cercano o Manantiales varios terrenos de 250 m²
+comparten el pin del barrio cerrado, y en un edificio dos unidades iguales
+comparten dirección y metros. Con la regla de abajo y sin huellas de fotos,
+los 727 avisos dejan **un** candidato (dos avisos de Juan Posse 1800, misma
+oficina, mismo precio y metros) y ninguna afirmación. Remax no publica la
+fecha de publicación (`publishedAt` sigue `null`), así que los días publicados
+son siempre «al menos».
+
+**Las fotos, medidas en Brave por un subagente.** La tarjeta muestra
+`listings/<aviso>/360x200/<foto>.webp` y la ficha la misma foto en 860×440,
+con otro recorte. El CDN (`d1acdg20u0pmxj.cloudfront.net`) responde `403` a
+un cliente sin User-Agent de navegador y `200` al del navegador. Decisiones:
+
+- `photo-dhash-1.0.0`: el service worker baja **siempre la foto de 360×200**
+  —la ficha y el listado dan la misma huella—, hasta cinco por aviso en el
+  orden del portal, la decodifica con `OffscreenCanvas`, la pasa a luma
+  entera y la reduce a 9×8 por promedio de celda (no por vecino más
+  cercano, que depende del tamaño). El permiso de host es
+  `https://d1acdg20u0pmxj.cloudfront.net/listings/*` y nada más. Una caché
+  por aviso evita bajar dos veces las mismas fotos; ninguna URL ni foto sale
+  de la extensión. Una foto que no baja se omite.
+- **Las huellas no son un hecho del aviso.** Una foto recomprimida mueve un
+  bit sin que el aviso cambie, y si entraran en el hash del contenido cada
+  aviso guardado ganaría una revisión espuria. `factsOf` las deja vacías
+  —como en todas las revisiones anteriores, así ningún hash guardado
+  cambia— y se guardan en `re_listing_photo_fingerprints` (migración
+  `0062`), append-only, con fila nueva sólo cuando cambian.
+- `listing-dedup-1.0.0` compara dentro de la misma operación y tipo. Primero
+  **vetos**: superficie cubierta o de terreno fuera de ±5 %, ambientes o
+  dormitorios distintos, pines a más de 1 km. Después pesos: cada foto en
+  común (dHash a ≤ 8 bits) 0,35 hasta dos, descripción en común (SimHash a
+  ≤ 6 bits) 0,20, superficie 0,15, mismo precio 0,15, pines a ≤ 30 m 0,10,
+  mismos ambientes 0,05. Con 0,85 **y** dos fotos en común se afirma; desde
+  0,45 es candidato. Sin fotos no hay afirmación. Una foto que aparece en
+  cuatro avisos o más (el frente de un edificio, el render de un loteo) y
+  una foto lisa no son evidencia. Los umbrales son **provisionales** hasta
+  medirlos sobre los dHash reales del barrido.
+- `listing-units-1.0.0`: una unidad es un componente conexo de los pares
+  afirmados que el owner no descartó y de los que confirmó. Se calcula al
+  leer —no hay identidad de unidad guardada que quede vieja—; las
+  decisiones del owner son revisiones append-only en
+  `re_listing_match_decisions`, con el par ordenado. Un candidato no entra en
+  ninguna cifra.
+- `listing-price-history-1.0.0` por unidad: días publicado desde el primer
+  avistaje de cualquiera de sus avisos (hasta la última baja si todos se
+  dieron de baja), bajas dentro de cada cadena y republicaciones más
+  baratas de la misma oficina, baja acumulada en la moneda del precio
+  actual, republicaciones (misma oficina, mismo portal), dispersión entre los
+  activos y «no visto desde» a los siete días. Dos oficinas con precios
+  distintos no son una baja: son dispersión. Estancado exige 60 días de
+  barrido y 30 unidades activas del tipo; hasta entonces es `null` con su
+  motivo.
+
+La ficha muestra «En el mercado» y «Misma casa» (los avisos unidos y los
+candidatos, con «Es la misma» / «Es otra» por `decideListingMatch`, una
+Server Action con dos claves de aviso y la decisión); la lista suma días y
+bajas.
+
+Queda abierto en `F13-05`: medir los umbrales con una semana de huellas
+reales, y la baja por ficha. Un aviso cuya ficha ya no está publicada hoy se
+cuenta como `status_not_published` y no viaja; qué devuelve Remax para un
+aviso finalizado (otro `listingStatus`, un `404` o una redirección) se mide
+cuando el barrido visite una ficha así, antes de escribir `removed`.

@@ -12,6 +12,8 @@ export type PageReadMessage = {
   readonly source: RealEstatePortal;
   readonly adapterVersion: string;
   readonly reading: PortalReading;
+  /** Las fotos chicas de cada aviso, para su dHash; nunca salen del worker. */
+  readonly photoUrls: Readonly<Record<string, readonly string[]>>;
 };
 
 export type ChallengeMessage = {

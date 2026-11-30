@@ -430,3 +430,88 @@ describe("remax-ng-state-1.0.0", () => {
     ).toBe("search_result");
   });
 });
+
+describe("fotos para el dHash (F13-05)", () => {
+  const LISTING = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const photo = (index: number) =>
+    `listings/${LISTING}/0000000${index}-0000-4000-8000-000000000000`;
+
+  it("toma la foto de 360×200 de la tarjeta, hasta cinco, en su orden", () => {
+    const card = cardListing(1, {
+      entityId: LISTING,
+      photos: [5, 4, 3, 2, 1, 0].map((index) => ({ rawValue: photo(index) })),
+    });
+    const photos = remaxAdapter.readPhotos(
+      document(
+        "https://www.remax.com.ar/listings/buy?page=0",
+        ngState([
+          {
+            u: `${API}/listings/findAllWithEntrepreneurships?page=0`,
+            data: { data: [card] },
+          },
+        ]),
+      ),
+    );
+    expect(photos[LISTING]).toEqual(
+      [5, 4, 3, 2, 1].map(
+        (index) =>
+          `https://d1acdg20u0pmxj.cloudfront.net/listings/${LISTING}/360x200/0000000${index}-0000-4000-8000-000000000000.webp`,
+      ),
+    );
+  });
+
+  it("en la ficha ordena por posición y usa la misma medida que la tarjeta", () => {
+    const detail = detailListing({
+      id: LISTING,
+      photos: [
+        { value: `${photo(2)}.jpg`, rawValue: photo(2), position: 1 },
+        { value: `${photo(1)}.jpg`, rawValue: photo(1), position: 0 },
+      ],
+    });
+    const photos = remaxAdapter.readPhotos(
+      document(
+        "https://www.remax.com.ar/listings/venta-casa-3-dorm-con-patio",
+        ngState([
+          {
+            u: `${API}/listings/findBySlug/venta-casa-3-dorm-con-patio`,
+            data: detail,
+          },
+        ]),
+      ),
+    );
+    expect(photos[LISTING]).toEqual([
+      `https://d1acdg20u0pmxj.cloudfront.net/listings/${LISTING}/360x200/00000001-0000-4000-8000-000000000000.webp`,
+      `https://d1acdg20u0pmxj.cloudfront.net/listings/${LISTING}/360x200/00000002-0000-4000-8000-000000000000.webp`,
+    ]);
+  });
+
+  it("descarta rutas que no son de una foto del aviso y avisos que no viajan", () => {
+    const photos = remaxAdapter.readPhotos(
+      document(
+        "https://www.remax.com.ar/listings/buy?page=0",
+        ngState([
+          {
+            u: `${API}/listings/findAllWithEntrepreneurships?page=0`,
+            data: {
+              data: [
+                cardListing(1, {
+                  entityId: LISTING,
+                  photos: [
+                    { rawValue: "https://evil.example/x" },
+                    { rawValue: "listings/../agents/x" },
+                    {},
+                  ],
+                }),
+                cardListing(2, {
+                  entrepreneurship: true,
+                  photos: [{ rawValue: photo(1) }],
+                }),
+              ],
+            },
+          },
+        ]),
+      ),
+    );
+    expect(photos).toEqual({});
+  });
+});

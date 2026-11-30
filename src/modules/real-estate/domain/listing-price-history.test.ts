@@ -1,0 +1,220 @@
+import { describe, expect, it } from "vitest";
+
+import { parseListingCapture } from "./listing-capture";
+import {
+  factsOf,
+  listingContentHash,
+  type ListingRevision,
+} from "./listing-revisions";
+import { PRICE_CUTS_TWICE } from "../infrastructure/synthetic-listings";
+import {
+  staleness,
+  unitHistory,
+  type UnitHistory,
+  type UnitMember,
+} from "./listing-price-history";
+
+const base = parseListingCapture(PRICE_CUTS_TWICE.captures[0]);
+if (!base.ok) throw new Error("fixture");
+const FACTS = factsOf(base.capture);
+
+function revision(
+  number: number,
+  observedAt: string,
+  price: { amount: string | null; currency: "USD" | "ARS" | null },
+  status: "active" | "removed" = "active",
+): ListingRevision {
+  const facts = {
+    ...FACTS,
+    priceAmount: price.amount,
+    priceCurrency: price.currency,
+    priceStatus:
+      price.amount === null ? ("on_request" as const) : ("published" as const),
+  };
+  return {
+    revision: number,
+    observedAt,
+    pageKind: "listing_detail",
+    parseBasis: "embedded_state",
+    status,
+    removalEvidence: status === "removed" ? "portal_finished" : null,
+    detailSeen: true,
+    facts,
+    contentHash: listingContentHash(facts),
+  };
+}
+
+function member(revisions: ListingRevision[], key = "remax-ar.a"): UnitMember {
+  return {
+    key,
+    source: "remax-ar",
+    firstSeenAt: revisions[0].observedAt,
+    lastSeenAt: revisions.at(-1)!.observedAt,
+    revisions,
+  };
+}
+
+const NOW = "2026-11-30T12:00:00.000Z";
+const START = "2026-09-01T00:00:00.000Z";
+
+describe("listing-price-history-1.0.0", () => {
+  it("un cambio de moneda no es una baja y la acumulada se mide en la moneda actual", () => {
+    const history = unitHistory({
+      members: [
+        member([
+          revision(1, "2026-10-01T00:00:00.000Z", {
+            amount: "150000000",
+            currency: "ARS",
+          }),
+          revision(2, "2026-10-10T00:00:00.000Z", {
+            amount: "120000",
+            currency: "USD",
+          }),
+          revision(3, "2026-11-25T00:00:00.000Z", {
+            amount: "110000",
+            currency: "USD",
+          }),
+        ]),
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history.priceCutCount).toBe(1);
+    expect(history.initialPrice).toEqual({ amount: "120000", currency: "USD" });
+    expect(Number(history.priceCutTotal)).toBeCloseTo(1 - 110 / 120, 12);
+    expect(history.seenSinceCoverageStart).toBe(false);
+  });
+
+  it("«consultar precio» no corta la cadena ni cuenta como baja", () => {
+    const history = unitHistory({
+      members: [
+        member([
+          revision(1, "2026-10-01T00:00:00.000Z", {
+            amount: "100000",
+            currency: "USD",
+          }),
+          revision(2, "2026-10-05T00:00:00.000Z", {
+            amount: null,
+            currency: null,
+          }),
+          revision(3, "2026-11-25T00:00:00.000Z", {
+            amount: "100000",
+            currency: "USD",
+          }),
+        ]),
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history.priceCutCount).toBe(0);
+    expect(history.priceCutTotal).toBe("0");
+    expect(history.lastPriceChangeAt).toBeNull();
+  });
+
+  it("sin precio publicado no hay acumulada: es null con su motivo, nunca cero", () => {
+    const history = unitHistory({
+      members: [
+        member([
+          revision(1, "2026-11-25T00:00:00.000Z", {
+            amount: null,
+            currency: null,
+          }),
+        ]),
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history.currentPrice).toBeNull();
+    expect(history.priceCutTotal).toBeNull();
+    expect(history.priceCutTotalGap).toBe("no_price");
+  });
+
+  it("una suba es un cambio, no una baja, y la acumulada queda negativa", () => {
+    const history = unitHistory({
+      members: [
+        member([
+          revision(1, "2026-11-01T00:00:00.000Z", {
+            amount: "100000",
+            currency: "USD",
+          }),
+          revision(2, "2026-11-25T00:00:00.000Z", {
+            amount: "105000",
+            currency: "USD",
+          }),
+        ]),
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history.priceCutCount).toBe(0);
+    expect(history.priceCutTotal).toBe("-0.05");
+    expect(history.lastPriceChangeAt).toBe("2026-11-25T00:00:00.000Z");
+  });
+
+  it("una casa dada de baja cuenta los días hasta la baja", () => {
+    const history = unitHistory({
+      members: [
+        member([
+          revision(1, "2026-10-01T00:00:00.000Z", {
+            amount: "100000",
+            currency: "USD",
+          }),
+          revision(
+            2,
+            "2026-10-21T00:00:00.000Z",
+            { amount: "100000", currency: "USD" },
+            "removed",
+          ),
+        ]),
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history.removed).toBe(true);
+    expect(history.daysListed).toBe(20);
+    expect(history.notSeenSince).toBeNull();
+    expect(history.currentPrice).toEqual({ amount: "100000", currency: "USD" });
+  });
+
+  it("estancado: arriba del p75 de su tipo y sin cambio, con 30 unidades y 60 días", () => {
+    const units: UnitHistory[] = Array.from({ length: 40 }, (_, index) =>
+      unitHistory({
+        members: [
+          member(
+            [
+              revision(
+                1,
+                new Date(
+                  Date.parse(NOW) - (index + 1) * 86_400_000 - 1000,
+                ).toISOString(),
+                { amount: "100000", currency: "USD" },
+              ),
+            ],
+            `k${index}`,
+          ),
+        ],
+        now: NOW,
+        coverageStart: START,
+      }),
+    );
+    const read = staleness({ units, now: NOW, coverageStart: START });
+    expect(read(units[39])).toEqual({ stale: true, p75Days: 30, n: 40 });
+    expect(read(units[0])).toMatchObject({ stale: false });
+    expect(
+      staleness({ units: units.slice(0, 10), now: NOW, coverageStart: START })(
+        units[0],
+      ),
+    ).toEqual({ stale: null, reason: "segment_too_small", n: 10 });
+    expect(
+      staleness({ units, now: NOW, coverageStart: "2026-11-01T00:00:00.000Z" })(
+        units[0],
+      ),
+    ).toEqual({ stale: null, reason: "coverage_too_short", n: 40 });
+  });
+
+  it("una unidad sin avisos es un error, no una unidad vacía", () => {
+    expect(() =>
+      unitHistory({ members: [], now: NOW, coverageStart: START }),
+    ).toThrow("unit_without_listings");
+  });
+});

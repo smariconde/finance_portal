@@ -20,6 +20,11 @@ import {
   countPage,
   type CaptureStatus,
 } from "../capture/status";
+import {
+  dhashFromUrl,
+  type PhotoCache,
+  withPhotoFingerprints,
+} from "../capture/photo-fingerprints";
 import { PORTAL_ADAPTERS } from "../portals/registry";
 import { applySweepCommand } from "../sweep/commands";
 import { sweepTick } from "../sweep/runner";
@@ -155,9 +160,18 @@ async function recordPage(
     );
     return;
   }
+  const { photoCache } = await browser.storage.local.get("photoCache");
+  const fingerprinted = await withPhotoFingerprints({
+    captures: reading.captures,
+    photoUrls: message.photoUrls ?? {},
+    cache: (photoCache as PhotoCache | undefined) ?? {},
+    now,
+    dhashOf: dhashFromUrl,
+  });
+  await browser.storage.local.set({ photoCache: fingerprinted.cache });
   const queue = enqueue(
     await readQueue(),
-    reading.captures.map((capture) => ({
+    fingerprinted.captures.map((capture) => ({
       adapterVersion: message.adapterVersion,
       capture,
     })),

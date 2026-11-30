@@ -4,7 +4,10 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { parseListingCapture } from "@/modules/real-estate/domain/listing-capture";
-import { PRICE_CUTS_TWICE } from "@/modules/real-estate/infrastructure/synthetic-listings";
+import {
+  PRICE_CUTS_TWICE,
+  SAME_HOUSE_THREE_AGENCIES,
+} from "@/modules/real-estate/infrastructure/synthetic-listings";
 import { createInMemoryListingStore } from "@/modules/real-estate/infrastructure/in-memory-listing-store";
 import { createPostgresListingStore } from "@/server/db/postgres-listing-store";
 import * as schema from "@/server/db/schema";
@@ -22,14 +25,33 @@ const captures = PRICE_CUTS_TWICE.captures.map((raw) => {
   return parsed.capture;
 });
 const { source, externalId } = captures[0];
+const houses = SAME_HOUSE_THREE_AGENCIES.captures.map((raw) => {
+  const parsed = parseListingCapture(raw);
+  if (!parsed.ok) throw new Error("fixture capture must parse");
+  return parsed.capture;
+});
 
 async function cleanup() {
   const rows = await database
     .select({ listingId: schema.reListings.listingId })
     .from(schema.reListings)
-    .where(inArray(schema.reListings.externalId, [externalId]));
+    .where(
+      inArray(schema.reListings.externalId, [
+        externalId,
+        ...houses.map((house) => house.externalId),
+      ]),
+    );
   const ids = rows.map((row) => row.listingId);
   if (ids.length === 0) return;
+  await database
+    .delete(schema.reListingMatchDecisions)
+    .where(inArray(schema.reListingMatchDecisions.listingA, ids));
+  await database
+    .delete(schema.reListingMatchDecisions)
+    .where(inArray(schema.reListingMatchDecisions.listingB, ids));
+  await database
+    .delete(schema.reListingPhotoFingerprints)
+    .where(inArray(schema.reListingPhotoFingerprints.listingId, ids));
   await database
     .delete(schema.reListingRevisions)
     .where(inArray(schema.reListingRevisions.listingId, ids));
@@ -90,5 +112,91 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     expect(
       (await store.readListing(source, externalId))?.revisions,
     ).toHaveLength(1);
+  });
+
+  it("guarda las huellas aparte, sólo cuando cambian, y las decisiones como el doble (F13-05)", async () => {
+    await cleanup();
+    const store = createPostgresListingStore(database);
+    const memory = createInMemoryListingStore();
+    for (const house of houses) {
+      await store.applyCapture(house, RECORDED_AT);
+      await memory.applyCapture(house, RECORDED_AT);
+    }
+    // La misma captura un día después: ni revisión ni huella nueva.
+    const again = {
+      ...houses[0],
+      capturedAt: "2026-11-05T15:00:00.000Z",
+    };
+    expect(await store.applyCapture(again, RECORDED_AT)).toBe("seen");
+    // Otra foto: huella nueva, sin revisión del aviso.
+    expect(
+      await store.applyCapture(
+        {
+          ...again,
+          capturedAt: "2026-11-06T15:00:00.000Z",
+          photoDhashes: ["1111111111111111"],
+        },
+        RECORDED_AT,
+      ),
+    ).toBe("seen");
+
+    const [listing] = await database
+      .select()
+      .from(schema.reListings)
+      .where(inArray(schema.reListings.externalId, [houses[0].externalId]));
+    const prints = await database
+      .select()
+      .from(schema.reListingPhotoFingerprints)
+      .where(
+        inArray(schema.reListingPhotoFingerprints.listingId, [
+          listing.listingId,
+        ]),
+      );
+    expect(prints.map((row) => row.revision).sort()).toEqual([1, 2]);
+
+    const ref = (index: number) => ({
+      source: houses[index].source,
+      externalId: houses[index].externalId,
+    });
+    for (const target of [store, memory]) {
+      expect(
+        await target.recordMatchDecision({
+          a: ref(2),
+          b: ref(0),
+          decision: "dismissed",
+          decidedAt: RECORDED_AT,
+        }),
+      ).toBe("recorded");
+      expect(
+        await target.recordMatchDecision({
+          a: ref(0),
+          b: ref(2),
+          decision: "dismissed",
+          decidedAt: RECORDED_AT,
+        }),
+      ).toBe("unchanged");
+    }
+
+    const market = await store.readMarket();
+    const mine = market.listings.filter((entry) =>
+      houses.some((house) => house.externalId === entry.externalId),
+    );
+    expect(mine).toHaveLength(3);
+    expect(
+      mine.find((entry) => entry.externalId === houses[0].externalId)
+        ?.photoDhashes,
+    ).toEqual(["1111111111111111"]);
+    expect(
+      mine.every((entry) =>
+        entry.revisions.every(
+          (revision) => revision.facts.photoDhashes.length === 0,
+        ),
+      ),
+    ).toBe(true);
+    const decisions = market.decisions.filter((decision) =>
+      houses.some((house) => house.externalId === decision.a.externalId),
+    );
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].decision).toBe("dismissed");
   });
 });

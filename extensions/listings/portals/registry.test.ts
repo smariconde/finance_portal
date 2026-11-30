@@ -11,7 +11,7 @@ import {
   matchesPattern,
   portalHostPermissions,
 } from "./registry";
-import { PORTAL_MATCHES } from "./portal-matches";
+import { PORTAL_MATCHES, PORTAL_PHOTO_HOSTS } from "./portal-matches";
 
 const IDENTITY_FIELDS = new Set([
   "source",
@@ -129,7 +129,18 @@ describe("portals/registry", () => {
     );
   });
 
-  it("deriva los permisos de host de los patrones", () => {
-    expect(portalHostPermissions()).toEqual(["https://www.remax.com.ar/*"]);
+  it("deriva los permisos de host de los patrones y la CDN de fotos", () => {
+    expect(portalHostPermissions()).toEqual([
+      "https://www.remax.com.ar/*",
+      "https://d1acdg20u0pmxj.cloudfront.net/listings/*",
+    ]);
+  });
+
+  it("cada adapter declara la CDN de fotos de su portal", () => {
+    for (const adapter of PORTAL_ADAPTERS) {
+      expect(adapter.photoHosts).toEqual(
+        PORTAL_PHOTO_HOSTS[adapter.sourceId as keyof typeof PORTAL_PHOTO_HOSTS],
+      );
+    }
   });
 });

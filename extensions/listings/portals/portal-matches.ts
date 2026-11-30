@@ -8,6 +8,14 @@ export const PORTAL_MATCHES = {
   "remax-ar": ["https://www.remax.com.ar/listings/*"],
 } as const;
 
+/**
+ * La CDN de fotos de cada portal: el service worker baja de acá la foto chica
+ * de la tarjeta para su dHash (`F13-05`) y nada más.
+ */
+export const PORTAL_PHOTO_HOSTS = {
+  "remax-ar": ["d1acdg20u0pmxj.cloudfront.net"],
+} as const;
+
 export const ALL_PORTAL_MATCHES: readonly string[] =
   Object.values(PORTAL_MATCHES).flat();
 
@@ -22,5 +30,8 @@ export function portalHostPermissions(): readonly string[] {
         return `https://${host}/*`;
       }),
     ),
+    ...Object.values(PORTAL_PHOTO_HOSTS)
+      .flat()
+      .map((host) => `https://${host}/listings/*`),
   ];
 }

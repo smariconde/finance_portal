@@ -16,7 +16,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
-import type { StoredListing } from "@/modules/real-estate/domain/listing-revisions";
+import {
+  loadListingMarket,
+  type ListingMarketReading,
+} from "@/modules/real-estate/application/listing-market";
 import {
   CONDITION_LABELS,
   OPERATION_LABELS,
@@ -84,9 +87,12 @@ export default async function RealEstatePage() {
 }
 
 async function RecentListings() {
-  let listings: readonly StoredListing[];
+  let market: ListingMarketReading;
   try {
-    listings = await getListingStore().listRecent(RECENT_LIMIT);
+    market = await loadListingMarket(
+      getListingStore(),
+      new Date().toISOString(),
+    );
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -95,6 +101,13 @@ async function RecentListings() {
     );
     return <ListingsUnavailable />;
   }
+  const listings = [...market.listings.values()]
+    .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
+    .slice(0, RECENT_LIMIT);
+  const historyOf = (key: string) => {
+    const unit = market.units.unitOf.get(key);
+    return unit === undefined ? undefined : market.histories.get(unit);
+  };
 
   if (listings.length === 0) {
     return (
@@ -134,21 +147,26 @@ async function RecentListings() {
             </TableHead>
             <TableHead scope="col">Estado</TableHead>
             <TableHead scope="col" className="text-right">
-              Rev.
+              <abbr title="Días publicado, al menos" className="no-underline">
+                Días
+              </abbr>
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Bajas
             </TableHead>
             <TableHead scope="col">Visto</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {listings.map((listing) => {
-            const facts = listing.latest.facts;
+            const facts = listing.revisions.at(-1)!.facts;
+            const key = listingSlug(listing.source, listing.externalId);
+            const history = historyOf(key);
             return (
-              <TableRow key={`${listing.source}:${listing.externalId}`}>
+              <TableRow key={key}>
                 <TableCell className="max-w-72">
                   <Link
-                    href={
-                      `/inmuebles/${listingSlug(listing.source, listing.externalId)}` as Route
-                    }
+                    href={`/inmuebles/${key}` as Route}
                     className="block truncate font-medium underline-offset-4 hover:underline"
                   >
                     {facts.addressDeclared ?? "Sin dirección publicada"}
@@ -175,7 +193,20 @@ async function RecentListings() {
                   {CONDITION_LABELS[facts.condition]}
                 </TableCell>
                 <TableCell className="numeric text-right">
-                  {listing.latest.revision}
+                  {history === undefined
+                    ? "—"
+                    : history.seenSinceCoverageStart
+                      ? `≥ ${history.daysListed}`
+                      : history.daysListed}
+                </TableCell>
+                <TableCell
+                  className={
+                    history !== undefined && history.priceCutCount > 0
+                      ? "numeric text-right font-semibold"
+                      : "numeric text-right text-muted-foreground"
+                  }
+                >
+                  {history?.priceCutCount ?? "—"}
                 </TableCell>
                 <TableCell className="numeric whitespace-nowrap text-muted-foreground">
                   <time dateTime={listing.lastSeenAt}>
