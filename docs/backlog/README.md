@@ -9649,3 +9649,21 @@ desborde y 0 axe. Falta la tanda 2: renta y cocheras con su banda de
 alquiler. Remax tiene 2 cocheras en alquiler en Capital: la banda de
 cocheras va a necesitar otros portales (`F13-04`) o alquileres declarados
 por el owner.
+
+**`F13-08`, resumen de casos, 2026-11-30 (pedido del owner).** Para no
+abrir aviso por aviso, `/inmuebles/casos` es ruta hermana de las
+oportunidades («Oportunidades · Casos» al lado del título) con un selector
+Vivir · Flip · Desarrollo. `deals-summary-1.0.0` ordena cada caso por su
+cifra —vivir por la diferencia sobre comprarla terminada, flip por el margen
+anual, desarrollo por la oferta máxima sobre el precio pedido—, cuenta lo que
+da a favor y lo que no se calculó por motivo, y deja afuera (contados, con
+«Mostrar») los avisos que piden menos de la mitad del p25. Una fila por
+unidad activa en venta; la incidencia de los lotes se calcula una vez para
+todo el mercado (`lotIncidences`). Medido en Production: 727 avisos en 147
+ms; vivir 520 calculados y 105 a favor, flip 47 con ganancia, desarrollo 370
+y 187 con oferta ≥ precio. Lo que el orden deja a la vista para el owner: en
+desarrollo encabezan lotes periurbanos de 15.000 a 92.000 m², donde el FOT
+sobre todo el terreno da miles de m² construibles que el mercado no absorbe,
+y en vivir casas con mucho terreno, porque la banda de las casas mide la
+superficie total. Revisión renderizada en réplica, cuatro vistas a 1440 y
+390 px en claro y oscuro: 0 desborde y 0 axe.

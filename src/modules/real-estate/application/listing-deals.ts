@@ -10,6 +10,7 @@ import {
 } from "../domain/deal-cases";
 import { DECLARED_ICC_CORDOBA, DEVELOPMENT } from "../domain/deal-parameters";
 import type { LocationReading } from "../domain/listing-location";
+import type { DealRow } from "../domain/deals-summary";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import type { ListingMarketReading } from "./listing-market";
@@ -78,8 +79,43 @@ function incidenceOf(
   return buildable > 0 ? unit.priceUsd / buildable : null;
 }
 
+/**
+ * La incidencia de cada lote valuado (casa, PH o terreno con envolvente), por
+ * la clave de su unidad, con su barrio. Se calcula una vez para todo el
+ * mercado: la ficha de un aviso y el resumen de casos la comparten.
+ */
+export type LotIncidences = ReadonlyMap<
+  string,
+  { readonly barrio: string; readonly usdPerM2: number }
+>;
+
+export function lotIncidences(input: {
+  readonly market: ListingMarketReading;
+  readonly valuation: ListingValuationReading;
+  readonly locations: ReadonlyMap<string, LocationReading>;
+}): LotIncidences {
+  const index = new Map<string, { barrio: string; usdPerM2: number }>();
+  for (const unit of new Set(input.valuation.units.values())) {
+    if (
+      unit.barrio === null ||
+      !(
+        unit.propertyType === "house" ||
+        unit.propertyType === "ph" ||
+        unit.propertyType === "land"
+      )
+    )
+      continue;
+    const value = incidenceOf(unit, input.market, input.locations);
+    if (value !== null)
+      index.set(unit.key, { barrio: unit.barrio, usdPerM2: value });
+  }
+  return index;
+}
+
 export function readListingDeals(input: {
   readonly listingKey: string;
+  /** Precalculadas para todo el mercado; sin ellas se calculan acá. */
+  readonly incidences?: LotIncidences;
   readonly market: ListingMarketReading;
   readonly valuation: ListingValuationReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
@@ -147,17 +183,11 @@ export function readListingDeals(input: {
 
   let barrioIncidence: DealContext["barrioIncidence"] = null;
   if (barrio !== null) {
-    const peers = [...new Set(valuation.units.values())]
-      .filter(
-        (peer) =>
-          peer.key !== unit?.key &&
-          peer.barrio === barrio &&
-          (peer.propertyType === "house" ||
-            peer.propertyType === "ph" ||
-            peer.propertyType === "land"),
-      )
-      .map((peer) => incidenceOf(peer, market, locations))
-      .filter((value): value is number => value !== null);
+    const index =
+      input.incidences ?? lotIncidences({ market, valuation, locations });
+    const peers = [...index]
+      .filter(([key, entry]) => key !== unit?.key && entry.barrio === barrio)
+      .map(([, entry]) => entry.usdPerM2);
     if (peers.length >= 3)
       barrioIncidence = {
         medianUsdPerM2: Math.round(median(peers)),
@@ -190,4 +220,41 @@ export function readListingDeals(input: {
       Math.round(unit.priceUsd) <
         reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
   };
+}
+
+/**
+ * Los casos de todo el mercado (`deals-summary-1.0.0`): una fila por unidad
+ * activa en venta, con el aviso que pide el precio vigente. Lo que no está en
+ * venta o ya no está activo no es un caso.
+ */
+export function readAllDeals(input: {
+  readonly market: ListingMarketReading;
+  readonly valuation: ListingValuationReading;
+  readonly locations: ReadonlyMap<string, LocationReading>;
+  readonly rates: readonly UsdArsRate[];
+  readonly now: string;
+}): DealRow[] {
+  const incidences = lotIncidences(input);
+  const rows: DealRow[] = [];
+  for (const [unitKey, members] of input.market.units.members) {
+    const excluded = input.valuation.excludedUnits.get(unitKey);
+    if (excluded === "not_for_sale" || excluded === "not_active") continue;
+    const key = input.valuation.units.get(members[0])?.key ?? members[0];
+    const deals = readListingDeals({ ...input, listingKey: key, incidences });
+    if (deals === null) continue;
+    rows.push({
+      key,
+      propertyType: deals.context.propertyType,
+      barrio: input.locations.get(key)?.barrio?.barrioKey ?? null,
+      priceUsd:
+        deals.context.priceUsd === null
+          ? null
+          : Math.round(deals.context.priceUsd),
+      farBelowBand: deals.farBelowBand,
+      liveIn: deals.liveIn,
+      flip: deals.flip,
+      develop: deals.develop,
+    });
+  }
+  return rows;
 }

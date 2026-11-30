@@ -43,6 +43,11 @@ describe("breadcrumbsFor", () => {
       { label: "Diario", href: "/diario" },
       { label: "Estadísticas", href: null },
     ]);
+    expect(breadcrumbsFor("/inmuebles/casos")).toEqual([
+      { label: "Análisis", href: null },
+      { label: "Inmuebles", href: "/inmuebles" },
+      { label: "Casos", href: null },
+    ]);
     expect(breadcrumbsFor("/plan/finviz")).toEqual([
       { label: "Trading", href: null },
       { label: "Plan", href: "/plan" },

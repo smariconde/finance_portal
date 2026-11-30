@@ -21,6 +21,26 @@ test("la lista de avisos dice que la base no respondió", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("los casos dicen que la base no respondió y marcan su ruta hermana", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.realEstateDeals);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Inmuebles" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Secciones de inmuebles" })
+      .getByRole("link", { name: "Casos" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    withinMain(page).getByText(
+      "Avisos no disponibles: la base personal no respondió.",
+    ),
+  ).toBeVisible();
+});
+
 test("un aviso de un portal que no existe es la ruta inexistente", async ({
   page,
 }) => {
