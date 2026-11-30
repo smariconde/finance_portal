@@ -6,8 +6,11 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type {
+  ListingRef,
   ListingStore,
+  MarketListing,
   StoredListingHistory,
+  StoredMatchDecision,
 } from "@/modules/real-estate/application/listing-store";
 import {
   LISTING_CAPTURE_VERSION,
@@ -16,9 +19,11 @@ import {
 import {
   LISTING_REVISION_VERSION,
   planListingCapture,
+  planPhotoFingerprint,
   type ListingRevision,
   type StoredListing,
 } from "@/modules/real-estate/domain/listing-revisions";
+import { PHOTO_DHASH_VERSION } from "@/modules/real-estate/domain/photo-dhash";
 
 import * as schema from "./schema";
 
@@ -120,6 +125,22 @@ function listingOf(row: ListingRow) {
 export function createPostgresListingStore(database: Database): ListingStore {
   const listings = schema.reListings;
   const revisions = schema.reListingRevisions;
+  const fingerprints = schema.reListingPhotoFingerprints;
+  const decisions = schema.reListingMatchDecisions;
+
+  async function listingIdOf(ref: ListingRef): Promise<string | null> {
+    const [row] = await database
+      .select({ listingId: listings.listingId })
+      .from(listings)
+      .where(
+        and(
+          eq(listings.sourceId, ref.source),
+          eq(listings.externalId, ref.externalId),
+        ),
+      )
+      .limit(1);
+    return row?.listingId ?? null;
+  }
 
   return {
     async applyCapture(capture, recordedAt) {
@@ -150,9 +171,11 @@ export function createPostgresListingStore(database: Database): ListingStore {
         }
 
         const plan = planListingCapture({ existing, capture });
+        let fingerprintListingId: string | null = listing?.listingId ?? null;
         switch (plan.kind) {
           case "new_listing": {
             const listingId = randomUUID();
+            fingerprintListingId = listingId;
             await tx.insert(listings).values({
               listingId,
               sourceId: plan.listing.source,
@@ -196,6 +219,30 @@ export function createPostgresListingStore(database: Database): ListingStore {
               .where(eq(listings.listingId, listing!.listingId));
             break;
         }
+
+        // Las huellas de fotos van aparte de las revisiones (`F13-05`).
+        if (plan.kind !== "out_of_order" && fingerprintListingId !== null) {
+          const [current] = await tx
+            .select()
+            .from(fingerprints)
+            .where(eq(fingerprints.listingId, fingerprintListingId))
+            .orderBy(desc(fingerprints.revision))
+            .limit(1);
+          const next = planPhotoFingerprint(
+            current?.photoDhashes ?? null,
+            capture,
+          );
+          if (next !== null) {
+            await tx.insert(fingerprints).values({
+              listingId: fingerprintListingId,
+              revision: (current?.revision ?? 0) + 1,
+              dhashVersion: PHOTO_DHASH_VERSION,
+              photoDhashes: [...next],
+              observedAt: new Date(capture.capturedAt),
+              recordedAt: new Date(recordedAt),
+            });
+          }
+        }
         return plan.kind;
       });
     },
@@ -222,6 +269,102 @@ export function createPostgresListingStore(database: Database): ListingStore {
         revisions: rows.map(revisionOf),
       };
       return history;
+    },
+
+    async readMarket() {
+      const [listingRows, revisionRows, fingerprintRows, decisionRows] =
+        await Promise.all([
+          database.select().from(listings),
+          database
+            .select()
+            .from(revisions)
+            .orderBy(revisions.listingId, asc(revisions.revision)),
+          database
+            .selectDistinctOn([fingerprints.listingId])
+            .from(fingerprints)
+            .orderBy(fingerprints.listingId, desc(fingerprints.revision)),
+          database
+            .selectDistinctOn([decisions.listingA, decisions.listingB])
+            .from(decisions)
+            .orderBy(
+              decisions.listingA,
+              decisions.listingB,
+              desc(decisions.revision),
+            ),
+        ]);
+      const chains = new Map<string, ListingRevision[]>();
+      for (const row of revisionRows) {
+        const chain = chains.get(row.listingId);
+        if (chain === undefined) chains.set(row.listingId, [revisionOf(row)]);
+        else chain.push(revisionOf(row));
+      }
+      const hashes = new Map(
+        fingerprintRows.map((row) => [row.listingId, row.photoDhashes]),
+      );
+      const refs = new Map<string, ListingRef>();
+      const market: MarketListing[] = [];
+      for (const row of listingRows) {
+        const chain = chains.get(row.listingId);
+        if (chain === undefined) continue;
+        refs.set(row.listingId, {
+          source: row.sourceId as RealEstatePortal,
+          externalId: row.externalId,
+        });
+        market.push({
+          ...listingOf(row),
+          revisions: chain,
+          photoDhashes: hashes.get(row.listingId) ?? [],
+        });
+      }
+      const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap(
+        (row) => {
+          const a = refs.get(row.listingA);
+          const b = refs.get(row.listingB);
+          return a === undefined || b === undefined
+            ? []
+            : [
+                {
+                  a,
+                  b,
+                  decision: row.decision as StoredMatchDecision["decision"],
+                  decidedAt: row.decidedAt.toISOString(),
+                },
+              ];
+        },
+      );
+      return { listings: market, decisions: ownerDecisions };
+    },
+
+    async recordMatchDecision({ a, b, decision, decidedAt }) {
+      const [idA, idB] = await Promise.all([listingIdOf(a), listingIdOf(b)]);
+      if (idA === null || idB === null || idA === idB) return "unknown_listing";
+      const [listingA, listingB] = idA < idB ? [idA, idB] : [idB, idA];
+      return database.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(${LISTING_LOCK_NAMESPACE}::int4, hashtext(${`pair:${listingA}:${listingB}`}::text))`,
+        );
+        const [current] = await tx
+          .select()
+          .from(decisions)
+          .where(
+            and(
+              eq(decisions.listingA, listingA),
+              eq(decisions.listingB, listingB),
+            ),
+          )
+          .orderBy(desc(decisions.revision))
+          .limit(1);
+        if (current?.decision === decision) return "unchanged" as const;
+        await tx.insert(decisions).values({
+          listingA,
+          listingB,
+          revision: (current?.revision ?? 0) + 1,
+          decision,
+          decidedAt: new Date(decidedAt),
+          recordedAt: new Date(),
+        });
+        return "recorded" as const;
+      });
     },
 
     async listRecent(limit) {

@@ -152,6 +152,14 @@ dentro de un mismo portal.
 
 `duplicate_spread_pct = (max_precio − min_precio) / min_precio`.
 
+Implementado en `F13-05` (enmienda del 2026-11-30 de la ADR 0089): vetos por
+superficie (±5 %), ambientes, dormitorios y pines a más de 1 km; pesos foto
+0,35 (hasta dos), descripción 0,20, superficie 0,15, mismo precio 0,15, pines a
+≤ 30 m 0,10 y ambientes 0,05; afirmado con 0,85 y dos fotos, candidato desde
+0,45. Las huellas de fotos (`photo-dhash-1.0.0`, la foto de 360×200 de la
+tarjeta) viven aparte de las revisiones, y la unidad se calcula al leer
+(`listing-units-1.0.0`). Umbrales provisionales hasta medirlos.
+
 ## 6. Historial y señales
 
 | Señal                  | Definición                                                                            |
@@ -164,6 +172,11 @@ dentro de un mismo portal.
 | `is_stale`             | `days_listed` sobre el p75 de su segmento y sin cambios                               |
 | `avm_percentile`       | Percentil del precio en la banda (§8)                                                 |
 | `duplicate_spread_pct` | §5                                                                                    |
+
+Implementado como `listing-price-history-1.0.0`: una baja es un precio menor
+en la misma cadena o una republicación más barata de la misma oficina; dos
+oficinas con precios distintos son dispersión, no baja; `is_stale` exige 60
+días de barrido y 30 unidades activas del tipo.
 
 `days_listed` es una cota inferior. Cuando el portal declara `published_at`,
 se muestran las dos y se nombra la diferencia.

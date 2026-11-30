@@ -46,6 +46,7 @@ export default defineContentScript({
           source: adapter.sourceId,
           adapterVersion: adapter.version,
           reading: adapter.read(snapshot),
+          photoUrls: adapter.readPhotos(snapshot),
         };
     void browser.runtime.sendMessage(message).catch(() => undefined);
   },

@@ -95,6 +95,13 @@ const rollback = readFileSync(
   "utf8",
 );
 const up = readFileSync("drizzle/0060_real_estate_identity.sql", "utf8");
+const dedupRollbackBody = readFileSync(
+  "drizzle/rollback/0062_real_estate_dedup.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+const dedupUp = readFileSync("drizzle/0062_real_estate_dedup.sql", "utf8");
 const locationRollbackBody = readFileSync(
   "drizzle/rollback/0061_real_estate_location.down.sql",
   "utf8",
@@ -110,7 +117,9 @@ describe("PostgreSQL real-estate identity (migration 0060)", () => {
   it("supports the paired rollback and a clean reapply on the disposable test database", async () => {
     await expect(
       database.transaction(async (transaction) => {
-        // La 0061 cuelga de estas tablas: se deshace primero.
+        // La 0062 y la 0061 cuelgan de estas tablas: se deshacen primero.
+        await transaction.execute(sql`delete from re_listing_match_decisions`);
+        await transaction.execute(sql.raw(dedupRollbackBody));
         await transaction.execute(sql`delete from re_listing_locations`);
         await transaction.execute(sql`delete from re_zoning_queries`);
         await transaction.execute(sql.raw(locationRollbackBody));
@@ -131,6 +140,54 @@ describe("PostgreSQL real-estate identity (migration 0060)", () => {
         throw new Error("rollback-test-complete");
       }),
     ).rejects.toThrow("rollback-test-complete");
+  });
+
+  it("rolls 0062 back and reapplies it, and refuses while an owner decision exists (F13-05)", async () => {
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql`delete from re_listing_match_decisions`);
+        await transaction.execute(sql.raw(dedupRollbackBody));
+        const [absent] = await transaction.execute(
+          sql`select to_regclass('public.re_listing_photo_fingerprints') as name`,
+        );
+        expect(absent!.name).toBeNull();
+        for (const statement of dedupUp.split("--> statement-breakpoint")) {
+          await transaction.execute(sql.raw(statement));
+        }
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+
+    const first = await insertListing(PRICE_CUTS_TWICE.captures[0]);
+    const second = await insertListing({
+      ...PRICE_CUTS_TWICE.captures[0],
+      externalId: `SYN-DEDUP-${randomUUID().slice(0, 8)}`,
+    });
+    const [a, b] = [first.listingId, second.listingId].sort();
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.insert(schema.reListingMatchDecisions).values({
+          listingA: a,
+          listingB: b,
+          revision: 1,
+          decision: "dismissed",
+          decidedAt: new Date(),
+          recordedAt: new Date(),
+        });
+        await transaction.execute(sql.raw(dedupRollbackBody));
+      }),
+    ).rejects.toThrow(/owner match decisions exist/u);
+    // El par va ordenado: al revés lo niega el check.
+    await expect(
+      database.insert(schema.reListingMatchDecisions).values({
+        listingA: b,
+        listingB: a,
+        revision: 1,
+        decision: "confirmed",
+        decidedAt: new Date(),
+        recordedAt: new Date(),
+      }),
+    ).rejects.toThrow();
   });
 
   it("refuses to roll back while captured listings exist", async () => {

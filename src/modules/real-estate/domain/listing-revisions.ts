@@ -116,7 +116,16 @@ export class ListingRevisionError extends Error {
   }
 }
 
-/** Los conjuntos se ordenan: el orden en que el portal los lista no es un hecho. */
+/**
+ * Los conjuntos se ordenan: el orden en que el portal los lista no es un hecho.
+ *
+ * Los dHash de las fotos **no** son un hecho del aviso (`F13-05`): son una
+ * huella que la extensión calcula, y una foto recomprimida movería un bit sin
+ * que el aviso cambie. Viajan en la captura y se guardan aparte
+ * (`re_listing_photo_fingerprints`); en los hechos quedan vacíos, como en
+ * todas las revisiones anteriores a `F13-05`, así ningún hash del contenido
+ * guardado cambia.
+ */
 export function factsOf(capture: ListingCapture): ListingFacts {
   const {
     source: _source,
@@ -133,6 +142,7 @@ export function factsOf(capture: ListingCapture): ListingFacts {
     ...facts,
     amenities: [...facts.amenities].sort(),
     legalFlags: [...facts.legalFlags].sort(),
+    photoDhashes: [],
   };
 }
 
@@ -304,4 +314,24 @@ export function listingRevisionAt(
       current = revision;
   }
   return current;
+}
+
+/**
+ * Si una captura trae huellas de fotos nuevas (`F13-05`): sin huellas —la
+ * extensión no pudo bajar las fotos— no se escribe nada; con las mismas que la
+ * vigente, tampoco.
+ */
+export function planPhotoFingerprint(
+  current: readonly string[] | null,
+  capture: Pick<ListingCapture, "photoDhashes">,
+): readonly string[] | null {
+  const next = capture.photoDhashes;
+  if (next.length === 0) return null;
+  if (
+    current !== null &&
+    current.length === next.length &&
+    current.every((hash, index) => hash === next[index])
+  )
+    return null;
+  return [...next];
 }

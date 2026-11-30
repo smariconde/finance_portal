@@ -2160,6 +2160,26 @@ command; an urban agreement (Ord. 12077) gives no parameters and a 0 is
 height, moves FOT ±0.3, and is computed at read time. The provincial
 nomenclature is 16 digits (21 under horizontal property, joined to its 16).
 
+Since `F13-05` (in progress, ADR 0089 amendment of 2026-11-30, migration
+`0062`; the owner reordered Phase 13 that day: Remax only, `F13-04` last) the
+extension's service worker computes `photo-dhash-1.0.0` from each card's
+360×200 photo (`listings/<id>/360x200/<photo>.webp`, measured in Brave; the
+CDN answers `403` without a browser User-Agent), up to five per listing with a
+per-listing cache, and sends only the hashes. Fingerprints are **not facts**:
+`factsOf` empties them so no stored content hash moves, and they live in
+`re_listing_photo_fingerprints`, append-only when they change.
+`listing-dedup-1.0.0` vetoes on surface (±5 %), rooms, bedrooms and pins over
+1 km, then weighs photos (0.35 each, up to two), description, surface, price,
+pin and rooms; it affirms only with two photos in common and 0.85, candidates
+from 0.45, and ignores a photo shared by four listings. `listing-units-1.0.0`
+builds units at read time from affirmed pairs and the owner's append-only
+decisions (`re_listing_match_decisions`, `decideListingMatch`); a candidate
+never enters a figure. `listing-price-history-1.0.0` reads days listed (a lower
+bound: Remax publishes no date), cuts, cumulative cut, relists, spread and
+«not seen since»; stale needs 60 days of sweep and 30 active units. Thresholds
+are provisional until a week of real fingerprints, and removal by a visited
+detail is still unmeasured.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

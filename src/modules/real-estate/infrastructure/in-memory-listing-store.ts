@@ -1,9 +1,11 @@
 import type {
   ListingStore,
   StoredListingHistory,
+  StoredMatchDecision,
 } from "../application/listing-store";
 import {
   planListingCapture,
+  planPhotoFingerprint,
   type StoredListing,
 } from "../domain/listing-revisions";
 
@@ -12,6 +14,8 @@ export function createInMemoryListingStore(): ListingStore & {
   readonly snapshot: () => readonly StoredListingHistory[];
 } {
   const listings = new Map<string, StoredListingHistory>();
+  const fingerprints = new Map<string, readonly string[]>();
+  const decisions = new Map<string, StoredMatchDecision>();
   const keyOf = (source: string, externalId: string) =>
     `${source}\u0000${externalId}`;
 
@@ -32,6 +36,13 @@ export function createInMemoryListingStore(): ListingStore & {
         existing: current === undefined ? null : latestOf(current),
         capture,
       });
+      if (plan.kind !== "out_of_order") {
+        const fingerprint = planPhotoFingerprint(
+          fingerprints.get(key) ?? null,
+          capture,
+        );
+        if (fingerprint !== null) fingerprints.set(key, fingerprint);
+      }
       switch (plan.kind) {
         case "new_listing":
           listings.set(key, { ...plan.listing, revisions: [plan.revision] });
@@ -65,6 +76,26 @@ export function createInMemoryListingStore(): ListingStore & {
         .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
         .slice(0, limit)
         .map(latestOf);
+    },
+    async readMarket() {
+      return {
+        listings: [...listings.entries()].map(([key, history]) => ({
+          ...history,
+          photoDhashes: fingerprints.get(key) ?? [],
+        })),
+        decisions: [...decisions.values()],
+      };
+    },
+    async recordMatchDecision({ a, b, decision, decidedAt }) {
+      const keyA = keyOf(a.source, a.externalId);
+      const keyB = keyOf(b.source, b.externalId);
+      if (!listings.has(keyA) || !listings.has(keyB) || keyA === keyB)
+        return "unknown_listing";
+      const [first, second] = keyA < keyB ? [a, b] : [b, a];
+      const pair = [keyA, keyB].sort().join("|");
+      if (decisions.get(pair)?.decision === decision) return "unchanged";
+      decisions.set(pair, { a: first, b: second, decision, decidedAt });
+      return "recorded";
     },
     snapshot: () => [...listings.values()],
   };

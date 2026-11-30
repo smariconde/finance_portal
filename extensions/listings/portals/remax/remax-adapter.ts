@@ -19,7 +19,7 @@ import {
   positiveDecimal,
   publishedText,
 } from "../normalize";
-import { PORTAL_MATCHES } from "../portal-matches";
+import { PORTAL_MATCHES, PORTAL_PHOTO_HOSTS } from "../portal-matches";
 import type {
   PortalAdapter,
   PortalDocument,
@@ -485,11 +485,86 @@ function read(document: PortalDocument): PortalReading {
   };
 }
 
+const PHOTO_HOST = PORTAL_PHOTO_HOSTS["remax-ar"][0];
+const PHOTO_PATH = /^listings\/([0-9a-f-]{36})\/([0-9a-f-]{36})$/u;
+export const MAX_PHOTOS = 5;
+
+const photoSchema = z.looseObject({
+  rawValue: z.string().nullish(),
+  position: z.number().nullish(),
+});
+
+/**
+ * La foto de 360×200 que muestra la tarjeta, medida en Brave el 2026-11-30:
+ * `listings/<aviso>/360x200/<foto>.webp`. La ficha muestra 860×440 con otro
+ * recorte; se usa siempre la de la tarjeta, así el dHash de una foto vista en
+ * la ficha y en el listado es el mismo.
+ */
+export function remaxPhotoUrl(rawValue: string): string | null {
+  const match = PHOTO_PATH.exec(rawValue);
+  if (match === null) return null;
+  return `https://${PHOTO_HOST}/listings/${match[1]}/360x200/${match[2]}.webp`;
+}
+
+function readPhotos(
+  document: PortalDocument,
+): Readonly<Record<string, readonly string[]>> {
+  const reading = read(document);
+  if (reading.kind !== "captures") return {};
+  const entries = stateEntries(
+    document.embeddedStates["script#ng-state"] ?? null,
+  );
+  if (entries === null) return {};
+  const raws: unknown[] = [];
+  for (const response of [
+    ...responsesFor(entries, DETAIL_API),
+    ...responsesFor(entries, SEARCH_API),
+  ]) {
+    const data = response.b.data as { data?: unknown } | null;
+    if (Array.isArray(data?.data)) raws.push(...data.data);
+    else raws.push(data);
+  }
+  const wanted = new Set(reading.captures.map((capture) => capture.externalId));
+  const photos: Record<string, readonly string[]> = {};
+  for (const raw of raws) {
+    const parsed = z
+      .looseObject({
+        id: z.union([z.string(), z.number()]),
+        entityId: z.string().nullish(),
+        photos: z.array(z.unknown()).nullish(),
+      })
+      .safeParse(raw);
+    if (!parsed.success) continue;
+    const externalId =
+      reading.pageKind === "listing_detail"
+        ? parsed.data.id
+        : parsed.data.entityId;
+    if (typeof externalId !== "string" || !wanted.has(externalId)) continue;
+    const ordered = (parsed.data.photos ?? [])
+      .map((photo, index) => {
+        const item = photoSchema.safeParse(photo);
+        return item.success
+          ? { rawValue: item.data.rawValue, order: item.data.position ?? index }
+          : null;
+      })
+      .filter((item) => item !== null)
+      .sort((a, b) => a.order - b.order);
+    const urls = ordered
+      .map((item) =>
+        typeof item.rawValue === "string" ? remaxPhotoUrl(item.rawValue) : null,
+      )
+      .filter((url): url is string => url !== null)
+      .slice(0, MAX_PHOTOS);
+    if (urls.length > 0) photos[externalId] = urls;
+  }
+  return photos;
+}
+
 export const remaxAdapter: PortalAdapter = {
   sourceId: "remax-ar",
   version: REMAX_ADAPTER_VERSION,
   matches: PORTAL_MATCHES["remax-ar"],
-  photoHosts: ["d1acdg20u0pmxj.cloudfront.net"],
+  photoHosts: PORTAL_PHOTO_HOSTS["remax-ar"],
   embeddedStateSelectors: ["script#ng-state"],
   challengeSelectors: [
     "#challenge-form",
@@ -551,7 +626,10 @@ export const remaxAdapter: PortalAdapter = {
       basis: "embedded_state",
       path: "description (sólo ficha)",
     },
-    photoDhashes: { absent: "computed_later", note: "dHash en F13-05" },
+    photoDhashes: {
+      basis: "embedded_state",
+      path: "photos[].rawValue → 360x200 .webp, dHash en el service worker (photo-dhash-1.0.0)",
+    },
     photoCount: {
       basis: "embedded_state",
       path: "photos.length (la tarjeta trae 5 como máximo)",
@@ -562,4 +640,5 @@ export const remaxAdapter: PortalAdapter = {
   searchPageUrl,
   defaultSearches: [DEFAULT_SEARCH],
   read,
+  readPhotos,
 };

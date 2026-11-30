@@ -65,6 +65,9 @@ afterAll(async () => {
       .delete(schema.reListingLocations)
       .where(inArray(schema.reListingLocations.listingId, listingIds));
     await database
+      .delete(schema.reListingPhotoFingerprints)
+      .where(inArray(schema.reListingPhotoFingerprints.listingId, listingIds));
+    await database
       .delete(schema.reListingRevisions)
       .where(inArray(schema.reListingRevisions.listingId, listingIds));
     await database

@@ -21,6 +21,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
+import {
+  loadListingMarket,
+  type ListingMarketReading,
+} from "@/modules/real-estate/application/listing-market";
 import type { StoredListingHistory } from "@/modules/real-estate/application/listing-store";
 import type { StoredListingLocation } from "@/modules/real-estate/application/location-store";
 import {
@@ -29,6 +33,7 @@ import {
   CONDITION_LABELS,
   LEGAL_FLAG_LABELS,
   LISTING_VIEW_VERSION,
+  listingSlug,
   OPERATION_LABELS,
   PAGE_KIND_LABELS,
   PARSE_BASIS_LABELS,
@@ -47,6 +52,10 @@ import { getLocationStore } from "@/server/persistence/get-location-store";
 import { formatArea, formatListingPrice } from "../_components/listing-format";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
+import {
+  MarketSignals,
+  SameHouseSection,
+} from "../_components/same-house-section";
 
 export const metadata: Metadata = {
   title: "Aviso | Inmuebles | Portal Financiero",
@@ -104,6 +113,25 @@ async function ListingSheet({
     return <DataUnavailableNotice surface="La ficha del aviso" />;
   }
   if (listing === null) notFound();
+
+  // El mercado entero, para la misma casa y el historial de la unidad. Si no
+  // se puede leer, la ficha se ve igual sin esas dos secciones.
+  let market: ListingMarketReading | null = null;
+  try {
+    market = await loadListingMarket(
+      getListingStore(),
+      new Date().toISOString(),
+    );
+  } catch (error) {
+    console.error(
+      "listing market read failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+  }
+  const listingKey = listingSlug(listing.source, listing.externalId);
+  const unit = market?.units.unitOf.get(listingKey) ?? null;
+  const unitHistory = unit === null ? undefined : market!.histories.get(unit);
+  const unitStaleness = unit === null ? undefined : market!.staleness.get(unit);
 
   const latest = listing.revisions[listing.revisions.length - 1];
   const facts = latest.facts;
@@ -236,6 +264,14 @@ async function ListingSheet({
           </Badge>
         ))}
       </section>
+
+      {unitHistory === undefined || unitStaleness === undefined ? null : (
+        <MarketSignals history={unitHistory} staleness={unitStaleness} />
+      )}
+
+      {market === null ? null : (
+        <SameHouseSection listingKey={listingKey} market={market} />
+      )}
 
       <LocationRefresh />
 

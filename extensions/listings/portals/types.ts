@@ -74,4 +74,12 @@ export type PortalAdapter = {
   /** Lo que el barrido recorre si el owner no guardó ninguna búsqueda. */
   readonly defaultSearches: readonly string[];
   readonly read: (document: PortalDocument) => PortalReading;
+  /**
+   * Las fotos chicas de cada aviso de la página, hasta cinco, por su id
+   * externo (`F13-05`). Nunca salen de la extensión: el service worker las
+   * baja de `photoHosts`, calcula su dHash y manda sólo la huella.
+   */
+  readonly readPhotos: (
+    document: PortalDocument,
+  ) => Readonly<Record<string, readonly string[]>>;
 };

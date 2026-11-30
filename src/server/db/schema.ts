@@ -4222,3 +4222,80 @@ export const reListingLocations = pgTable(
     ),
   ],
 );
+
+/**
+ * Las huellas de las fotos de un aviso (`photo-dhash-1.0.0`, `F13-05`):
+ * hasta cinco dHash de 64 bits que la extensión calcula de la foto chica de
+ * la tarjeta. No son un hecho del aviso —una foto recomprimida movería un bit
+ * sin que el aviso cambie—, así que viven aparte de sus revisiones, también
+ * append-only: hay fila nueva sólo cuando las huellas cambian.
+ */
+export const reListingPhotoFingerprints = pgTable(
+  "re_listing_photo_fingerprints",
+  {
+    listingId: uuid("listing_id").notNull(),
+    revision: integer("revision").notNull(),
+    dhashVersion: varchar("dhash_version", { length: 32 }).notNull(),
+    photoDhashes: char("photo_dhashes", { length: 16 }).array().notNull(),
+    observedAt: instant("observed_at").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "re_listing_photo_fingerprints_listing_fk",
+      columns: [table.listingId],
+      foreignColumns: [reListings.listingId],
+    }),
+    primaryKey({ columns: [table.listingId, table.revision] }),
+    check(
+      "re_listing_photo_fingerprints_revision_check",
+      sql`${table.revision} > 0`,
+    ),
+    check(
+      "re_listing_photo_fingerprints_hashes_check",
+      sql`cardinality(${table.photoDhashes}) between 1 and 5 and array_to_string(${table.photoDhashes}, '') ~ '^[0-9a-f]+$'`,
+    ),
+  ],
+);
+
+/**
+ * Lo que el owner decidió sobre un par de avisos que la deduplicación dejó
+ * como candidato o afirmó (`listing-units-1.0.0`): append-only, vale la
+ * última revisión del par. El par va ordenado (`listing_a < listing_b`).
+ */
+export const reListingMatchDecisions = pgTable(
+  "re_listing_match_decisions",
+  {
+    listingA: uuid("listing_a").notNull(),
+    listingB: uuid("listing_b").notNull(),
+    revision: integer("revision").notNull(),
+    decision: varchar("decision", { length: 16 }).notNull(),
+    decidedAt: instant("decided_at").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "re_listing_match_decisions_a_fk",
+      columns: [table.listingA],
+      foreignColumns: [reListings.listingId],
+    }),
+    foreignKey({
+      name: "re_listing_match_decisions_b_fk",
+      columns: [table.listingB],
+      foreignColumns: [reListings.listingId],
+    }),
+    primaryKey({ columns: [table.listingA, table.listingB, table.revision] }),
+    check(
+      "re_listing_match_decisions_order_check",
+      sql`${table.listingA} < ${table.listingB}`,
+    ),
+    check(
+      "re_listing_match_decisions_revision_check",
+      sql`${table.revision} > 0`,
+    ),
+    check(
+      "re_listing_match_decisions_decision_check",
+      sql`${table.decision} in ('confirmed', 'dismissed')`,
+    ),
+  ],
+);
