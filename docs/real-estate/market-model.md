@@ -189,6 +189,9 @@ se muestran las dos y se nombra la diferencia.
 2. Pin del portal, si existe.
 3. Punto en polígono: barrio (Municipalidad), zona (Ord. 8256 de IDECOR) y,
    sólo si el punto ubica la parcela, la parcela bajo el punto (IDECOR).
+4. Valor de la tierra alrededor del mejor punto, también de una cuadra o un pin
+   compartido (`land-value-index-1.0.0`, `F13-15`): IDECOR, un pedido por
+   punto, dentro del mismo tope diario que las parcelas.
 
 | Precisión           | Qué significa                                                   | Parcela |
 | ------------------- | --------------------------------------------------------------- | ------- |
@@ -268,6 +271,33 @@ o con la de la ciudad según cuál erró menos fuera de muestra (`barrioPrior`).
 Casas y PH miden el m² cubierto con el terreno como atributo. Las
 comparaciones contra la mediana usan la zona —el barrio y sus vecinos— cuando
 el barrio no llega a tres pares.
+
+### Por ubicación (`avm-comparable-1.2.0`, `F13-15`)
+
+Con `k = 30` y una mediana de un aviso por barrio, el barrio casi no pesaba y
+la lista ordenaba barrios baratos (ver la enmienda de la ADR 0089 del
+2026-12-01). Desde `1.2.0`:
+
+- **Valor de la tierra.** `land-value-index-1.0.0`: la mediana del $/m² de
+  `idecor:valor_tierra_urbana_2025` de las parcelas que tocan una caja de
+  ~66 m alrededor del mejor punto del aviso, un pedido por punto
+  (`re_point_land_value_lookups`). Entra como `log(valor)` con su indicador
+  «falta»; es un índice en pesos de la valuación, nunca un precio en dólares.
+- **`k` elegido.** Cada segmento ajusta `k ∈ {30, 10, 3, 1}` con la
+  contracción hacia la ciudad y hacia los vecinos y se queda con la de menor
+  error mediano fuera de muestra (`barrioShrinkK`).
+- **Sesgo por ubicación.** Por tercil del valor de la tierra, la fracción que
+  cae debajo del p25 de los otros grupos; a más de 10 puntos del 25 % la
+  banda se marca «sesgada por ubicación». Pide 30 avisos por tercil.
+
+| Segmento      | `1.1.0` | `1.2.0` |
+| ------------- | ------- | ------- |
+| Casas         | 31,4 %  | 23,3 %  |
+| Departamentos | 22,7 %  | 20,6 %  |
+| Terrenos      | 49,1 %  | 38,3 %  |
+
+Error mediano fuera de muestra en Production el 2026-12-01, con el valor de la
+tierra de la parcela del aviso para 581 puntos.
 
 ## 9. Zonificación y envolvente
 
@@ -457,7 +487,11 @@ oferta_maxima   = residual / (1 + buy_cost_pct + commission_pct)
 incidencia      = precio / construible                  # USD por m² construible
 ```
 
-`p50_nuevo` sale de la banda de departamentos a estrenar de la zona. La
+`p50_nuevo` sale de la banda de departamentos a estrenar de la zona. Desde
+`deal-develop-1.2.0` (`F13-15`) el departamento tipo se valúa con el valor de
+la tierra del lote, y sin tres departamentos en venta en el barrio y los que
+lo tocan el caso se nombra `no_apartment_market`: no hay evidencia de que ahí
+se vendan departamentos. La
 incidencia del aviso se compara con la mediana de incidencia de los terrenos y
 casas a demoler del mismo barrio. `margen_desarrollador` se investiga en
 `F13-08`. Sensibilidad: FOT ±0,3 × precio nuevo p25/p50/p75. Sin
@@ -536,6 +570,7 @@ ubicación más precisa de sus avisos y cuenta lo que no tiene punto por motivo.
 | `zoning_unknown`              | Parcela sin zonificación; el caso va con sensibilidad de FOT |
 | `location_imprecise`          | Sin dirección con número ni pin propio; sin parcela          |
 | `comparable_band_unavailable` | Menos de 30 avisos del segmento                              |
+| `no_apartment_market`         | Menos de 3 departamentos en venta en el barrio y su zona     |
 | `parking_use_not_allowed`     | El patrón urbanístico no admite cocheras en esa parcela      |
 | `rent_band_unavailable`       | Menos de 30 avisos de alquiler (o de cochera) en la zona     |
 | `remodel_scope_undeclared`    | Sin alcance de obra ni presupuesto propio                    |
