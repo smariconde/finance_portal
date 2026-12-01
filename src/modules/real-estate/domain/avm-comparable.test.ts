@@ -5,6 +5,7 @@ import {
   closingPrices,
   fitAvm,
   foldOf,
+  isLocationBiased,
   isMiscalibrated,
   nearestComparables,
   predictBand,
@@ -54,6 +55,7 @@ function unit(index: number, overrides: Partial<AvmUnit> = {}): AvmUnit {
     condition: index % 7 === 0 ? "to_renovate" : "unknown",
     legalFlags: [],
     barrio,
+    landValue: null,
     month: "2026-11",
     latitude: -31.4 + (index % 10) * 0.001,
     longitude: -64.18 + Math.floor(index / 10) * 0.001,
@@ -264,7 +266,7 @@ describe("avm-comparable-1.1.0", () => {
       }),
     ).toEqual({
       status: "comparable_band_unavailable",
-      version: "avm-comparable-1.1.0",
+      version: "avm-comparable-1.2.0",
       propertyType: "ph",
       n: 28,
       missing: 2,
@@ -308,5 +310,88 @@ describe("avm-comparable-1.1.0", () => {
       { discount: 0.05, priceUsd: 95_000 },
       { discount: 0.1, priceUsd: 90_000 },
     ]);
+  });
+});
+
+describe("avm-comparable-1.2.0 (F13-15)", () => {
+  /**
+   * Un mercado donde el precio sigue al valor de la tierra dentro de cada
+   * barrio: un barrio solo no alcanza a explicarlo, la tierra sí.
+   */
+  const LAND = Array.from({ length: 150 }, (_, index) => {
+    const landValue = 50_000 * Math.exp((index % 15) / 5);
+    const base = unit(index);
+    const usdPerM2 =
+      base.usdPerM2 *
+      Math.pow(landValue / 150_000, 0.6) *
+      Math.exp(noise(index + 7, 0.05));
+    return { ...base, landValue, usdPerM2, priceUsd: usdPerM2 * base.areaM2 };
+  });
+
+  const published = (units: readonly AvmUnit[]) => {
+    const segment = readSegment({
+      propertyType: "apartment",
+      units,
+      window: WINDOW,
+    });
+    if (segment.status !== "published") throw new Error(segment.status);
+    return segment;
+  };
+
+  it("el valor de la tierra entra como atributo y baja el error fuera de muestra", () => {
+    const withLand = published(LAND);
+    const without = published(LAND.map((u) => ({ ...u, landValue: null })));
+    expect(withLand.validation.medianAbsError).toBeLessThan(
+      without.validation.medianAbsError / 2,
+    );
+    // Más tierra, más caro: el modelo lo recupera para un aviso hipotético.
+    const cheap = predictLog(withLand.model, { ...LAND[0], landValue: 60_000 });
+    const dear = predictLog(withLand.model, { ...LAND[0], landValue: 600_000 });
+    expect(dear).toBeGreaterThan(cheap);
+  });
+
+  it("un valor de la tierra que falta toma la media, nunca cero", () => {
+    const segment = published(LAND);
+    const missing = predictLog(segment.model, { ...LAND[3], landValue: null });
+    expect(Number.isFinite(missing)).toBe(true);
+    expect(missing).not.toBe(
+      predictLog(segment.model, { ...LAND[3], landValue: 1 }),
+    );
+  });
+
+  it("elige k de la grilla por el menor error y lo publica", () => {
+    const segment = published(UNITS);
+    expect(AVM_PARAMETERS.barrioShrinkGrid).toContain(segment.barrioShrinkK);
+    // 30 avisos por barrio con efectos fuertes: contraer poco erra menos.
+    expect(segment.barrioShrinkK).toBeLessThan(30);
+    const strict = fitAvm(UNITS, undefined, 30);
+    const loose = fitAvm(UNITS, undefined, 1);
+    expect(loose.barrios.get("cerro")!.effect).toBeGreaterThan(
+      strict.barrios.get("cerro")!.effect,
+    );
+  });
+
+  it("mide el sesgo por tercil de la tierra con 90 avisos o más", () => {
+    const bias = published(LAND).validation.locationBias;
+    if (bias.status !== "measured") throw new Error(bias.status);
+    expect(bias.terciles.map((t) => t.n)).toEqual([50, 50, 50]);
+    expect(bias.terciles[0].fromLandValue).toBeLessThan(
+      bias.terciles[2].fromLandValue,
+    );
+    expect(bias.biased).toBe(
+      bias.terciles.some((t) => isLocationBiased(t.belowP25)),
+    );
+    expect(published(UNITS).validation.locationBias).toEqual({
+      status: "insufficient",
+      withLandValue: 0,
+    });
+  });
+
+  it("sesgada: un tercil a más de 10 puntos del 25 % debajo del p25", () => {
+    expect(isLocationBiased(0.25)).toBe(false);
+    expect(isLocationBiased(0.15)).toBe(false);
+    expect(isLocationBiased(0.35)).toBe(false);
+    expect(isLocationBiased(0.149)).toBe(true);
+    expect(isLocationBiased(0.351)).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ import type {
 } from "../application/location-store";
 import type { GeorefResult } from "../domain/georef-addresses";
 import { withBox, type ParcelAtPoint } from "../domain/idecor-wfs";
+import { LAND_VALUE_LAYER, type LandValueParcel } from "../domain/land-value";
 import type { LocationListing } from "../domain/listing-location";
 import type { ZoningQuery } from "../domain/zoning-resolution";
 
@@ -27,6 +28,16 @@ export function createInMemoryLocationStore(
   >();
   const geocodes = new Map<string, GeorefResult>();
   const lookups = new Map<string, readonly ParcelAtPoint[]>();
+  const landValues = new Map<
+    string,
+    { layer: string; parcels: readonly LandValueParcel[] }
+  >();
+  const declaredLandValues = () =>
+    new Map(
+      [...landValues]
+        .filter(([, entry]) => entry.layer === LAND_VALUE_LAYER)
+        .map(([point, entry]) => [point, entry.parcels]),
+    );
   const queries = new Map<string, ZoningQuery>();
   const readings = new Map<
     string,
@@ -48,6 +59,7 @@ export function createInMemoryLocationStore(
         ),
         geocodes,
         lookups,
+        landValues: declaredLandValues(),
         queries,
       };
     },
@@ -91,6 +103,14 @@ export function createInMemoryLocationStore(
       runs.push({ datasetId: run.datasetId, finishedAt: run.recordedAt });
       lookups.set(point, parcels);
       return run.runId;
+    },
+    async recordLandValueLookup(run, point, layer, parcels) {
+      runs.push({ datasetId: run.datasetId, finishedAt: run.recordedAt });
+      landValues.set(point, { layer, parcels });
+      return run.runId;
+    },
+    async listLandValueLookups() {
+      return declaredLandValues();
     },
     async recordReadings(entries, resolvedAt) {
       let written = 0;

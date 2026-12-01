@@ -463,6 +463,13 @@
       "when": 1796144382858,
       "tag": "0065_real_estate_portfolio",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796162280533,
+      "tag": "0066_real_estate_land_value",
+      "breakpoints": true
     }
   ]
 }

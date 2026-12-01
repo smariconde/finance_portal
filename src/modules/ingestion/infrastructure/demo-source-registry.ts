@@ -1602,14 +1602,19 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
     }),
     sourceRegistryEntrySchema.parse({
       sourceId: "idecor-geoserver",
-      displayName: "IDECOR — parcelario y Ocupación del Suelo de Córdoba",
+      displayName:
+        "IDECOR — parcelario, Ocupación del Suelo y valor de la tierra de Córdoba",
       owner: "Infraestructura de Datos Espaciales de la Provincia de Córdoba",
       canonicalUrl: "https://www.idecor.gob.ar/",
       documentationUrls: [
         "https://www.idecor.gob.ar/terminos-y-condiciones/",
         "https://www.idecor.gob.ar/web-service-y-apis/",
       ],
-      datasets: ["idecor.cba-ordenanza-8256", "idecor.parcelas"],
+      datasets: [
+        "idecor.cba-ordenanza-8256",
+        "idecor.parcelas",
+        "idecor.valor-tierra-urbana-2025",
+      ],
       endpoints: ["https://idecor-ws.mapascordoba.gob.ar/geoserver/idecor/wfs"],
       authentication: "none",
       applicablePlan: null,
@@ -1618,7 +1623,7 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       attribution:
         "IDECOR (CC BY-SA 4.0); Ocupación del Suelo: Municipalidad de Córdoba",
       expectedCadence:
-        "la capa 8256 cada 30 días; una consulta de parcela por punto nuevo",
+        "la capa 8256 cada 30 días; una consulta de parcela y una de valor de la tierra por punto nuevo",
       freshnessTarget: "la release vigente de la capa",
       timezone: "America/Argentina/Buenos_Aires",
       units: ["m²", "%", "m"],

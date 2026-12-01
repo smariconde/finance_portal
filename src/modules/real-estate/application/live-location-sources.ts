@@ -25,6 +25,9 @@ import {
 } from "../domain/georef-addresses";
 import {
   IdecorParseError,
+  LAND_VALUE_DATASET,
+  landValuesNearUrl,
+  parseLandValuesNear,
   PARCELS_DATASET,
   parcelsAtUrl,
   parseParcelsAt,
@@ -35,6 +38,7 @@ import {
   type ParsedLayerFeature,
   type ZoningFeatureProperties,
 } from "../domain/idecor-wfs";
+import { LAND_VALUE_LAYER, type LandValueParcel } from "../domain/land-value";
 
 export const GEOREF_SOURCE_ID = "georef-ar";
 export const IDECOR_SOURCE_ID = "idecor-geoserver";
@@ -138,6 +142,12 @@ export type LocationSources = {
   readonly parcelsAt: (
     point: GeoPoint,
   ) => Promise<{ parcels: ParcelAtPoint[]; observedAt: string }>;
+  /** Las parcelas con valor de la tierra alrededor de un punto (`F13-15`). */
+  readonly landValuesNear: (point: GeoPoint) => Promise<{
+    layer: string;
+    parcels: LandValueParcel[];
+    observedAt: string;
+  }>;
   readonly barrios: () => Promise<{
     features: ParsedLayerFeature<BarrioProperties>[];
     observedAt: string;
@@ -194,6 +204,23 @@ export function createLiveLocationSources(
       try {
         return {
           parcels: parseParcelsAt(decode(response.body)),
+          observedAt: response.fetchedAt,
+        };
+      } catch (cause) {
+        return schemaChanged(IDECOR_SOURCE_ID, cause);
+      }
+    },
+    async landValuesNear(point) {
+      await assertRights(sourceRegistry, IDECOR_SOURCE_ID, LAND_VALUE_DATASET);
+      const response = await fetchOk(fetch, {
+        sourceId: IDECOR_SOURCE_ID,
+        url: landValuesNearUrl(point),
+        accept: "application/json",
+      });
+      try {
+        return {
+          layer: LAND_VALUE_LAYER,
+          parcels: parseLandValuesNear(decode(response.body)),
           observedAt: response.fetchedAt,
         };
       } catch (cause) {

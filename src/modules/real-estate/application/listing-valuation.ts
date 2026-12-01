@@ -8,7 +8,7 @@ import {
   type Comparable,
 } from "../domain/avm-comparable";
 import type { PropertyType } from "../domain/listing-capture";
-import type { LocationReading } from "../domain/listing-location";
+import { pointKey, type LocationReading } from "../domain/listing-location";
 import type { ListingMarketReading } from "./listing-market";
 
 /**
@@ -19,8 +19,11 @@ import type { ListingMarketReading } from "./listing-market";
  * base; los pesos pasan a dólares al mayorista del BCRA del día del precio o
  * del último publicado antes, con siete días como máximo (§10). Lo que no
  * entra se cuenta por motivo, nunca se completa.
+ *
+ * `1.1.0` (`F13-15`): cada unidad lleva el valor de la tierra alrededor del
+ * punto de su lectura de ubicación, el atributo de `avm-comparable-1.2.0`.
  */
-export const LISTING_VALUATION_VERSION = "listing-valuation-1.0.0";
+export const LISTING_VALUATION_VERSION = "listing-valuation-1.1.0";
 
 const FX_MAX_AGE_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -62,6 +65,11 @@ export function readListingValuation(input: {
   readonly rates: readonly UsdArsRate[];
   /** Los barrios que se tocan; sin ellos, el barrio se contrae hacia la ciudad. */
   readonly neighbors?: BarrioNeighbors;
+  /**
+   * El valor de la tierra alrededor de cada punto, en $/m² de la valuación
+   * (`land-value-index-1.0.0`), por `pointKey`. Sin él, el atributo falta.
+   */
+  readonly landValues?: ReadonlyMap<string, number>;
 }): ListingValuationReading {
   const { market } = input;
   const excluded: Record<ExclusionReason, number> = {
@@ -152,6 +160,10 @@ export function readListingValuation(input: {
       condition: facts.condition,
       legalFlags: facts.legalFlags,
       barrio: location?.barrio?.barrioKey ?? null,
+      landValue:
+        point === null
+          ? null
+          : (input.landValues?.get(pointKey(point)) ?? null),
       month: pricedOn.slice(0, 7),
       latitude:
         point?.latitude ??

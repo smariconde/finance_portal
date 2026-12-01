@@ -4,6 +4,7 @@ import {
   GEOREF_NOT_FOUND,
   syntheticBarriosKml,
   syntheticGeorefMatch,
+  syntheticLandValuesNear,
   syntheticParcelsAt,
   syntheticZoningLayer,
   ZONE_WEST,
@@ -25,7 +26,9 @@ import {
 import {
   canonicalArea,
   IdecorParseError,
+  landValuesNearUrl,
   parcelsAtUrl,
+  parseLandValuesNear,
   parseParcelsAt,
   parseZoningLayer,
   withBox,
@@ -251,6 +254,63 @@ describe("idecor-wfs-geojson-1.0.0", () => {
       "INTERSECTS(geom,SRID=4326;POINT(-64.1813320 -31.4247610))",
     );
     expect(url.searchParams.get("propertyName")).not.toContain("Cuenta");
+  });
+
+  it("reads land values around a point, distinct, with no value as null (F13-15)", () => {
+    expect(
+      parseLandValuesNear(
+        syntheticLandValuesNear([
+          { nomenclature: "1101010409014066", value: 494460 },
+          { nomenclature: "1101010409014065", value: 219760.5 },
+          { nomenclature: "1101010409014065", value: 219760.5 },
+          { nomenclature: "1101010409014067", value: 0 },
+          { nomenclature: "1101010409014068", value: null },
+        ]),
+      ),
+    ).toEqual([
+      { nomenclature: "1101010409014065", arsPerM2: 219760.5 },
+      { nomenclature: "1101010409014066", arsPerM2: 494460 },
+      { nomenclature: "1101010409014067", arsPerM2: null },
+      { nomenclature: "1101010409014068", arsPerM2: null },
+    ]);
+    expect(parseLandValuesNear(syntheticLandValuesNear([]))).toEqual([]);
+    expect(() =>
+      parseLandValuesNear(
+        syntheticLandValuesNear(
+          [{ nomenclature: "1101010409014065", value: 1 }],
+          { numberMatched: 2 },
+        ),
+      ),
+    ).toThrow("wfs_truncated");
+    expect(() =>
+      parseLandValuesNear(
+        syntheticLandValuesNear(
+          [{ nomenclature: "1101010409014065", value: 1 }],
+          { drop: "vut_pesos" },
+        ),
+      ),
+    ).toThrow("wfs_columns_changed");
+    expect(() =>
+      parseLandValuesNear(
+        syntheticLandValuesNear([
+          { nomenclature: "110101040901406500001", value: 1 },
+        ]),
+      ),
+    ).toThrow("wfs_body_invalid");
+  });
+
+  it("asks a box of about 66 m around the point, without geometry", () => {
+    const url = new URL(
+      landValuesNearUrl({ latitude: -31.4053348, longitude: -64.1599368 }),
+    );
+    expect(url.pathname).toBe("/geoserver/idecor/wfs");
+    expect(url.searchParams.get("typeNames")).toBe(
+      "idecor:valor_tierra_urbana_2025",
+    );
+    expect(url.searchParams.get("propertyName")).toBe("nomenclatura,vut_pesos");
+    expect(url.searchParams.get("cql_filter")).toBe(
+      "BBOX(geom,-64.1602868,-31.4056348,-64.1595868,-31.4050348,'EPSG:4326')",
+    );
   });
 });
 

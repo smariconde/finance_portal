@@ -31,6 +31,8 @@ export type OpportunityQuery = {
   readonly filter: OpportunityFilter;
   /** Lista entera en vez de las primeras. */
   readonly showAll: boolean;
+  /** Incluye los precios a revisar: menos de la mitad del p25 (`revisar=1`). */
+  readonly review: boolean;
 };
 
 export function parseOpportunityQuery(
@@ -57,6 +59,7 @@ export function parseOpportunityQuery(
       focus: focus.success ? focus.data : null,
     },
     showAll: single(params.ver) === "todos",
+    review: single(params.revisar) === "1",
   };
 }
 
@@ -70,12 +73,14 @@ export function opportunityHref(
   change: Partial<{
     focus: FocusCode | null;
     showAll: boolean;
+    review: boolean;
   }>,
   path: OpportunityPath = "/inmuebles",
 ): string {
   const filter = query.filter;
   const focus = change.focus === undefined ? filter.focus : change.focus;
   const showAll = change.showAll ?? query.showAll;
+  const review = change.review ?? query.review;
   const search = new URLSearchParams();
   if (filter.propertyType !== null) search.set("tipo", filter.propertyType);
   if (filter.barrio !== null) search.set("barrio", filter.barrio);
@@ -83,6 +88,7 @@ export function opportunityHref(
   if (filter.maxUsd !== null) search.set("hasta", String(filter.maxUsd));
   if (focus !== null) search.set("foco", focus);
   if (showAll) search.set("ver", "todos");
+  if (review) search.set("revisar", "1");
   const text = search.toString();
   return text === "" ? path : `${path}?${text}`;
 }

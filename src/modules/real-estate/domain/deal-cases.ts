@@ -24,6 +24,11 @@ import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
  * `deal-develop-1.1.0` (`F13-14`) nombra `lot_too_large` arriba de 2.500 m²
  * de terreno: un loteo no se lee como un edificio.
  *
+ * `deal-develop-1.2.0` (`F13-15`) pide departamentos en venta en el barrio o
+ * su zona antes de suponer que se venden departamentos nuevos
+ * (`no_apartment_market`), valúa el departamento tipo con el valor de la
+ * tierra del lote, y una incidencia sin superficie construible es `null`.
+ *
  * Cada caso se calcula al leer con los parámetros de
  * `deal-parameters-cordoba-1.0.0` y lleva el hash de sus entradas, así una
  * cifra se puede reproducir. Es una estimación en `number`, como el valor de
@@ -32,7 +37,7 @@ import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
  */
 export const DEAL_LIVEIN_VERSION = "deal-livein-1.0.0";
 export const DEAL_FLIP_VERSION = "deal-flip-1.0.0";
-export const DEAL_DEVELOP_VERSION = "deal-develop-1.1.0";
+export const DEAL_DEVELOP_VERSION = "deal-develop-1.2.0";
 
 export const CLOSING_DISCOUNT_STEPS = [0, 0.05, 0.1] as const;
 
@@ -42,6 +47,7 @@ export type DealGap =
   | "fx_unavailable"
   | "finished_band_unavailable"
   | "new_band_unavailable"
+  | "no_apartment_market"
   | "no_own_lot"
   | "no_location"
   | "lot_too_large"
@@ -77,6 +83,11 @@ export type DealContext = {
   } | null;
   /** USD/m² de un departamento tipo a estrenar en el barrio del lote. */
   readonly newApartmentPerM2: AvmBand | null;
+  /**
+   * Departamentos en venta valuados en el barrio del lote y los que lo tocan
+   * (`deal-develop-1.2.0`); `null` sin barrio.
+   */
+  readonly apartmentPeers: number | null;
   /** `null` cuando el inmueble no tiene lote propio o no tiene ubicación leída. */
   readonly envelope: BuildableEnvelope | null;
   /** Si hay una lectura de ubicación del aviso (`F13-06`). */
@@ -399,8 +410,8 @@ export type DevelopCase =
       readonly residualUsd: number;
       /** El residual sin los gastos de compra: la oferta máxima por el aviso. */
       readonly maxOfferUsd: number;
-      /** Precio pedido sobre m² construible. */
-      readonly incidenceUsdPerM2: number;
+      /** Precio pedido sobre m² construible; `null` sin superficie construible. */
+      readonly incidenceUsdPerM2: number | null;
       readonly barrioIncidence: DealContext["barrioIncidence"];
       /** Residual: FOT −0,3/publicado/+0,3 × precio nuevo p25/p50/p75. */
       readonly sensitivity: readonly {
@@ -421,7 +432,13 @@ export function developCase(context: DealContext): DevelopCase {
   const gaps: DealGap[] = [];
   if (context.priceUsd === null) gaps.push("no_price");
   if (context.icc === null) gaps.push("fx_unavailable");
-  if (context.newApartmentPerM2 === null) gaps.push("new_band_unavailable");
+  if (
+    context.apartmentPeers !== null &&
+    context.apartmentPeers < DEVELOPMENT.minApartmentPeers
+  )
+    gaps.push("no_apartment_market");
+  else if (context.newApartmentPerM2 === null)
+    gaps.push("new_band_unavailable");
   if (context.envelope.status === "unavailable")
     gaps.push(context.envelope.reason);
   else if (Number(context.envelope.landAreaM2) > DEVELOPMENT.maxLotM2)
@@ -476,7 +493,8 @@ export function developCase(context: DealContext): DevelopCase {
     demolitionUsd: round(demolition),
     residualUsd: round(base.residual),
     maxOfferUsd: round(base.residual / buyFactor()),
-    incidenceUsdPerM2: buildable > 0 ? round(context.priceUsd! / buildable) : 0,
+    incidenceUsdPerM2:
+      buildable > 0 ? round(context.priceUsd! / buildable) : null,
     barrioIncidence: context.barrioIncidence,
     sensitivity: envelope.sensitivity.map((row) => ({
       fot: row.fot,

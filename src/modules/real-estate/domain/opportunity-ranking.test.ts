@@ -58,6 +58,7 @@ function avmUnit(key: string, overrides: Partial<AvmUnit> = {}): AvmUnit {
     condition: "unknown",
     legalFlags: [],
     barrio: "nueva-cordoba",
+    landValue: null,
     month: "2026-11",
     latitude: null,
     longitude: null,
@@ -144,6 +145,21 @@ describe("opportunity-ranking-1.0.0", () => {
       ["remax-ar.far", true],
       ["remax-ar.edge", false],
     ]);
+    // `1.2.0`: fuera de la lista y de los conteos salvo que se pida.
+    const hidden = filterOpportunities(result, NO_FILTER);
+    expect(hidden.ranked.map((item) => item.key)).toEqual(["remax-ar.edge"]);
+    expect(hidden.hiddenFarBelow).toBe(1);
+    expect(hidden.summary.belowP25).toBe(
+      hidden.ranked.filter((item) => item.zone === "below_p25").length,
+    );
+    const shown = filterOpportunities(result, NO_FILTER, {
+      includeFarBelow: true,
+    });
+    expect(shown.ranked.map((item) => item.key)).toEqual([
+      "remax-ar.far",
+      "remax-ar.edge",
+    ]);
+    expect(shown.hiddenFarBelow).toBe(0);
   });
 
   it("una unidad sin banda no se ordena y dice por qué, con lo que falta", () => {

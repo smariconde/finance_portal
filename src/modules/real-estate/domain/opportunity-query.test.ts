@@ -26,12 +26,31 @@ describe("parseOpportunityQuery", () => {
         focus: "price_cut",
       },
       showAll: true,
+      review: false,
     });
     expect(opportunityHref(query, {})).toBe(
       "/inmuebles?tipo=house&barrio=general-paz&desde=50000&hasta=150000&foco=price_cut&ver=todos",
     );
     expect(opportunityHref(query, { focus: null, showAll: false })).toBe(
       "/inmuebles?tipo=house&barrio=general-paz&desde=50000&hasta=150000",
+    );
+  });
+
+  it("incluye los precios a revisar sólo con revisar=1 y lo conserva en los enlaces", () => {
+    expect(parseOpportunityQuery({}, BARRIOS).review).toBe(false);
+    expect(parseOpportunityQuery({ revisar: "si" }, BARRIOS).review).toBe(
+      false,
+    );
+    const query = parseOpportunityQuery(
+      { revisar: "1", foco: "below_p25" },
+      BARRIOS,
+    );
+    expect(query.review).toBe(true);
+    expect(opportunityHref(query, { focus: null })).toBe(
+      "/inmuebles?revisar=1",
+    );
+    expect(opportunityHref(query, { review: false })).toBe(
+      "/inmuebles?foco=below_p25",
     );
   });
 

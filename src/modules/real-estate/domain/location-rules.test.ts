@@ -11,6 +11,7 @@ import { parseZoningLayer, withBox, type ParcelAtPoint } from "./idecor-wfs";
 import {
   locationInputHash,
   matchParcel,
+  pendingLandValuePoint,
   pendingLookups,
   pointKey,
   resolveListingLocation,
@@ -418,6 +419,36 @@ describe("listing-location-1.0.0", () => {
     expect(pointKey({ latitude: -31.4, longitude: -64.2 })).toBe(
       "-31.4000000,-64.2000000",
     );
+  });
+
+  it("asks the land value of the best point, even a block or a shared pin (F13-15)", () => {
+    const ask = (
+      overrides: Partial<LocationListing>,
+      options: {
+        pinShared?: boolean;
+        asked?: boolean;
+        geocode?: undefined | null;
+      } = {},
+    ) =>
+      pendingLandValuePoint({
+        listing: listing(overrides),
+        pinShared: options.pinShared ?? false,
+        geocode: "geocode" in options ? options.geocode : undefined,
+        landValueAt: () => (options.asked ? [] : undefined),
+      });
+    // Una altura redonda es la cuadra: el pin manda y no espera a Georef.
+    expect(ask({})).toBe("-31.4280000,-64.1880000");
+    // Una altura exacta sin respuesta de Georef todavía puede mover el punto.
+    expect(ask({ addressDeclared: "Rondeau 517" })).toBeNull();
+    // Un pin compartido es un índice de ubicación igual de útil.
+    expect(ask({}, { pinShared: true })).toBe("-31.4280000,-64.1880000");
+    expect(ask({}, { asked: true })).toBeNull();
+    expect(
+      ask(
+        { latitude: null, longitude: null, addressDeclared: "Sin número" },
+        { geocode: null },
+      ),
+    ).toBeNull();
   });
 
   it("hashes what the reading read, not the listing revision or its price", () => {

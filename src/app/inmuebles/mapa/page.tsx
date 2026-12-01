@@ -8,6 +8,7 @@ import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { formatDateTime } from "@/app/_components/trading-format";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import {
   LISTING_MAP_VERSION,
   readListingMap,
@@ -124,18 +125,21 @@ async function ListingMap({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates, neighbors, portfolio] = await Promise.all([
-      loadListingMarket(getListingStore(), readAt),
-      getLocationStore().listListingLocations(),
-      readUsdArsRates(readAt),
-      loadBarrioNeighbors(getLocationStore()),
-      getPortfolioStore().listAll(),
-    ]);
+    const [market, locations, rates, neighbors, landValues, portfolio] =
+      await Promise.all([
+        loadListingMarket(getListingStore(), readAt),
+        getLocationStore().listListingLocations(),
+        readUsdArsRates(readAt),
+        loadBarrioNeighbors(getLocationStore()),
+        loadLandValues(getLocationStore()),
+        getPortfolioStore().listAll(),
+      ]);
     const valuation = readListingValuation({
       market,
       locations,
       rates,
       neighbors,
+      landValues,
     });
     loaded = {
       market,

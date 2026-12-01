@@ -22,6 +22,10 @@ import {
   parcelAtPointSchema,
   type ParcelAtPoint,
 } from "@/modules/real-estate/domain/idecor-wfs";
+import {
+  LAND_VALUE_LAYER,
+  landValueParcelSchema,
+} from "@/modules/real-estate/domain/land-value";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
 import {
   locationReadingHash,
@@ -48,6 +52,7 @@ const {
   reParcelVersions: parcelVersions,
   reParcels: parcels,
   rePointParcelLookups: lookups,
+  rePointLandValueLookups: landValueLookups,
   reZoningQueries: queries,
 } = schema;
 
@@ -219,52 +224,74 @@ export function createPostgresLocationStore(db: Database): LocationStore {
       sql`select pg_advisory_xact_lock(${LOCATION_LOCK_NAMESPACE}, hashtext(${key}))`,
     );
 
+  /** La última consulta de cada punto; sólo cuentan las de la capa declarada. */
+  const readLandValues = async () => {
+    const rows = await db
+      .selectDistinctOn([landValueLookups.pointKey], {
+        pointKey: landValueLookups.pointKey,
+        layer: landValueLookups.layer,
+        parcels: landValueLookups.parcels,
+      })
+      .from(landValueLookups)
+      .orderBy(landValueLookups.pointKey, desc(landValueLookups.revision));
+    return new Map(
+      rows
+        .filter((row) => row.layer === LAND_VALUE_LAYER)
+        .map((row) => [
+          row.pointKey,
+          landValueParcelSchema.array().parse(row.parcels),
+        ]),
+    );
+  };
+
   return {
     async readState(): Promise<LocationState> {
-      const [latest, located, coded, looked, declared] = await Promise.all([
-        db
-          .selectDistinctOn([revisions.listingId], {
-            listingId: revisions.listingId,
-            revision: revisions.revision,
-            propertyType: revisions.propertyType,
-            addressDeclared: revisions.addressDeclared,
-            neighborhood: revisions.neighborhood,
-            latitude: revisions.latitude,
-            longitude: revisions.longitude,
-            landAreaM2: revisions.landAreaM2,
-          })
-          .from(revisions)
-          .orderBy(revisions.listingId, desc(revisions.revision)),
-        db
-          .selectDistinctOn([locations.listingId], {
-            listingId: locations.listingId,
-            inputHash: locations.inputHash,
-            listingRevision: locations.listingRevision,
-          })
-          .from(locations)
-          .orderBy(locations.listingId, desc(locations.revision)),
-        db
-          .selectDistinctOn([geocodes.addressKey], {
-            addressKey: geocodes.addressKey,
-            result: geocodes.result,
-          })
-          .from(geocodes)
-          .orderBy(geocodes.addressKey, desc(geocodes.revision)),
-        db
-          .selectDistinctOn([lookups.pointKey], {
-            pointKey: lookups.pointKey,
-            parcels: lookups.parcels,
-          })
-          .from(lookups)
-          .orderBy(lookups.pointKey, desc(lookups.revision)),
-        db
-          .selectDistinctOn([queries.nomenclature], {
-            nomenclature: queries.nomenclature,
-            query: queries.query,
-          })
-          .from(queries)
-          .orderBy(queries.nomenclature, desc(queries.revision)),
-      ]);
+      const [latest, located, coded, looked, declared, landValues] =
+        await Promise.all([
+          db
+            .selectDistinctOn([revisions.listingId], {
+              listingId: revisions.listingId,
+              revision: revisions.revision,
+              propertyType: revisions.propertyType,
+              addressDeclared: revisions.addressDeclared,
+              neighborhood: revisions.neighborhood,
+              latitude: revisions.latitude,
+              longitude: revisions.longitude,
+              landAreaM2: revisions.landAreaM2,
+            })
+            .from(revisions)
+            .orderBy(revisions.listingId, desc(revisions.revision)),
+          db
+            .selectDistinctOn([locations.listingId], {
+              listingId: locations.listingId,
+              inputHash: locations.inputHash,
+              listingRevision: locations.listingRevision,
+            })
+            .from(locations)
+            .orderBy(locations.listingId, desc(locations.revision)),
+          db
+            .selectDistinctOn([geocodes.addressKey], {
+              addressKey: geocodes.addressKey,
+              result: geocodes.result,
+            })
+            .from(geocodes)
+            .orderBy(geocodes.addressKey, desc(geocodes.revision)),
+          db
+            .selectDistinctOn([lookups.pointKey], {
+              pointKey: lookups.pointKey,
+              parcels: lookups.parcels,
+            })
+            .from(lookups)
+            .orderBy(lookups.pointKey, desc(lookups.revision)),
+          db
+            .selectDistinctOn([queries.nomenclature], {
+              nomenclature: queries.nomenclature,
+              query: queries.query,
+            })
+            .from(queries)
+            .orderBy(queries.nomenclature, desc(queries.revision)),
+          readLandValues(),
+        ]);
       return {
         listings: latest.map((row) => ({
           listingId: row.listingId,
@@ -296,6 +323,7 @@ export function createPostgresLocationStore(db: Database): LocationStore {
             parcelAtPointSchema.array().parse(row.parcels),
           ]),
         ),
+        landValues,
         queries: new Map(
           declared.map((row) => [
             row.nomenclature,
@@ -487,6 +515,45 @@ export function createPostgresLocationStore(db: Database): LocationStore {
         }
         return run.runId;
       });
+    },
+
+    async recordLandValueLookup(run, pointKey, layer, found) {
+      const content = { layer, parcels: found };
+      return db.transaction(async (tx) => {
+        await lock(tx, `land-value:${pointKey}`);
+        await insertRun(tx, run, content, {
+          fetched: found.length,
+          duplicate: 0,
+        });
+        const [prior] = await tx
+          .select({
+            revision: landValueLookups.revision,
+            layer: landValueLookups.layer,
+            parcels: landValueLookups.parcels,
+          })
+          .from(landValueLookups)
+          .where(eq(landValueLookups.pointKey, pointKey))
+          .orderBy(desc(landValueLookups.revision))
+          .limit(1);
+        if (
+          prior === undefined ||
+          computeContentHash({ layer: prior.layer, parcels: prior.parcels }) !==
+            computeContentHash(content)
+        )
+          await tx.insert(landValueLookups).values({
+            pointKey,
+            revision: (prior?.revision ?? 0) + 1,
+            runId: run.runId,
+            layer,
+            parcels: landValueParcelSchema.array().parse(found),
+            observedAt: new Date(run.observedAt),
+          });
+        return run.runId;
+      });
+    },
+
+    async listLandValueLookups() {
+      return readLandValues();
     },
 
     async recordReadings(readings, resolvedAt) {

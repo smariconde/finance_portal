@@ -42,6 +42,7 @@ import {
   type ListingNegotiation,
 } from "@/modules/real-estate/application/listing-negotiation";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import {
   readListingValuation,
   type ListingValuationReading,
@@ -151,21 +152,30 @@ async function ListingSheet({
   let visitScope: VisitScope | null = null;
   const now = new Date().toISOString();
   try {
-    const [read, locations, rates, neighbors, entries, portfolioEntries] =
-      await Promise.all([
-        loadListingMarket(getListingStore(), now),
-        getLocationStore().listListingLocations(),
-        readUsdArsRates(now),
-        loadBarrioNeighbors(getLocationStore()),
-        getNegotiationStore().readEntries({ source, externalId }),
-        getPortfolioStore().listAll(),
-      ]);
+    const [
+      read,
+      locations,
+      rates,
+      neighbors,
+      landValues,
+      entries,
+      portfolioEntries,
+    ] = await Promise.all([
+      loadListingMarket(getListingStore(), now),
+      getLocationStore().listListingLocations(),
+      readUsdArsRates(now),
+      loadBarrioNeighbors(getLocationStore()),
+      loadLandValues(getLocationStore()),
+      getNegotiationStore().readEntries({ source, externalId }),
+      getPortfolioStore().listAll(),
+    ]);
     market = read;
     valuation = readListingValuation({
       market,
       locations,
       rates,
       neighbors,
+      landValues,
     });
     deals = readListingDeals({
       listingKey: listingSlug(source, externalId),
@@ -175,6 +185,7 @@ async function ListingSheet({
       rates,
       now,
       neighbors,
+      landValues,
       portfolio: portfolioEntries,
     });
     portfolio = foldPortfolio(

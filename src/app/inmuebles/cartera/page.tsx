@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import {
@@ -272,18 +273,21 @@ async function Portfolio({
   const readAt = new Date().toISOString();
   let view;
   try {
-    const [market, locations, rates, neighbors, portfolio] = await Promise.all([
-      loadListingMarket(getListingStore(), readAt),
-      getLocationStore().listListingLocations(),
-      readUsdArsRates(readAt),
-      loadBarrioNeighbors(getLocationStore()),
-      getPortfolioStore().listAll(),
-    ]);
+    const [market, locations, rates, neighbors, landValues, portfolio] =
+      await Promise.all([
+        loadListingMarket(getListingStore(), readAt),
+        getLocationStore().listListingLocations(),
+        readUsdArsRates(readAt),
+        loadBarrioNeighbors(getLocationStore()),
+        loadLandValues(getLocationStore()),
+        getPortfolioStore().listAll(),
+      ]);
     const valuation = readListingValuation({
       market,
       locations,
       rates,
       neighbors,
+      landValues,
     });
     view = readPortfolioView({ portfolio, market, valuation, locations });
   } catch (error) {

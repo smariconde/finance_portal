@@ -224,6 +224,34 @@ export function pendingLookups(input: {
   return { addressKey, pointKey: point };
 }
 
+/**
+ * El punto cuyo valor de la tierra falta preguntar (`F13-15`): el mejor punto
+ * del aviso —también un pin compartido o una cuadra, porque es un índice de
+ * ubicación y no la parcela—, o `null` si no hay punto, si ya se preguntó, o
+ * si una altura exacta todavía espera a Georef.
+ */
+export function pendingLandValuePoint(input: {
+  readonly listing: LocationListing;
+  readonly pinShared: boolean;
+  readonly geocode: GeorefResult | null | undefined;
+  readonly landValueAt: (key: string) => unknown;
+}): string | null {
+  const fix = fixLocation({
+    listing: input.listing,
+    pinShared: input.pinShared,
+    geocode: input.geocode ?? null,
+  });
+  if (
+    fix.address.kind === "street_number" &&
+    !fix.address.rounded &&
+    input.geocode === undefined
+  )
+    return null;
+  if (fix.point === null) return null;
+  const key = pointKey(fix.point);
+  return input.landValueAt(key) === undefined ? key : null;
+}
+
 export function resolveListingLocation(input: {
   readonly listing: LocationListing;
   readonly pinShared: boolean;

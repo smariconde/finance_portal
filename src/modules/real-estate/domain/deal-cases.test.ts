@@ -43,6 +43,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
     },
     finished: { p50: 160_000, p75: 180_000, areaM2: 200 },
     newApartmentPerM2: { p25: 1_400, p50: 1_600, p75: 1_800 },
+    apartmentPeers: 12,
     envelope: ENVELOPE,
     barrioIncidence: { medianUsdPerM2: 150, n: 4, scope: "barrio" },
     located: true,
@@ -205,6 +206,29 @@ describe("deal-develop-1.0.0", () => {
     );
     if (poor.status !== "computed") throw new Error(poor.status);
     expect(poor.residualUsd).toBeLessThan(0);
+  });
+
+  it("sin departamentos en venta en la zona no supone que se venden (1.2.0)", () => {
+    expect(developCase(context({ apartmentPeers: 2 }))).toEqual({
+      status: "unavailable",
+      gaps: ["no_apartment_market"],
+    });
+    expect(developCase(context({ apartmentPeers: 3 })).status).toBe("computed");
+    // Sin barrio no se cuenta: decide la banda del departamento, como antes.
+    expect(developCase(context({ apartmentPeers: null })).status).toBe(
+      "computed",
+    );
+  });
+
+  it("sin superficie construible la incidencia es null, nunca cero (1.2.0)", () => {
+    const none = {
+      ...ENVELOPE,
+      buildableM2: "0",
+      sensitivity: [{ fot: "2", buildableM2: "0" }],
+    };
+    const result = developCase(context({ envelope: none }));
+    if (result.status !== "computed") throw new Error(result.status);
+    expect(result.incidenceUsdPerM2).toBeNull();
   });
 
   it("un lote de más de 2.500 m² es un loteo y se nombra", () => {

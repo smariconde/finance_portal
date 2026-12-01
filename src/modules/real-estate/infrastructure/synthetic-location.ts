@@ -125,6 +125,35 @@ export function syntheticParcelsAt(
   });
 }
 
+/**
+ * La respuesta de `idecor:valor_tierra_urbana_2025` alrededor de un punto,
+ * sintética y con la forma medida: sin geometría (`propertyName`), la
+ * nomenclatura de 16 dígitos y el valor en $/m² o `null`.
+ */
+export function syntheticLandValuesNear(
+  parcels: readonly { nomenclature: string; value: number | null }[],
+  options: { readonly numberMatched?: number; readonly drop?: string } = {},
+): string {
+  const features = parcels.map((parcel, index) => ({
+    type: "Feature",
+    id: `valor_tierra_urbana_2025.fid-${index}`,
+    geometry: null,
+    properties: Object.fromEntries(
+      Object.entries({
+        nomenclatura: parcel.nomenclature,
+        vut_pesos: parcel.value,
+      }).filter(([key]) => key !== options.drop),
+    ),
+  }));
+  return JSON.stringify({
+    type: "FeatureCollection",
+    features,
+    totalFeatures: features.length,
+    numberMatched: options.numberMatched ?? features.length,
+    numberReturned: features.length,
+  });
+}
+
 /** Una dirección de un lote de Georef, aplanada como la pide el portal. */
 export function syntheticGeorefMatch(input: {
   street: string;

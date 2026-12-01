@@ -142,6 +142,15 @@ export const DEVELOPMENT = {
   maxLotM2: 2500,
   /** El departamento tipo que se vende: dos ambientes de 60 m², a estrenar. */
   typicalUnit: { areaM2: 60, rooms: 2, bathrooms: 1 },
+  /**
+   * Departamentos en venta en el barrio y los que lo tocan para suponer que
+   * ahí se venden departamentos nuevos (`deal-develop-1.2.0`, `F13-15`):
+   * medido el 2026-12-01, 306 de 459 lotes estaban en barrios sin un solo
+   * departamento publicado y el caso los vendía igual a 1.500–1.800 USD/m².
+   * Con menos se nombra `no_apartment_market`; tres es el mismo mínimo de
+   * pares que la mediana del barrio (`opportunity-ranking`).
+   */
+  minApartmentPeers: 3,
   source: {
     kind: "assumption",
     rationale:
