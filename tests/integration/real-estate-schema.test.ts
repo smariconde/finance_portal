@@ -102,6 +102,12 @@ const dedupRollbackBody = readFileSync(
   .replace(/^BEGIN;$/mu, "")
   .replace(/^COMMIT;$/mu, "");
 const dedupUp = readFileSync("drizzle/0062_real_estate_dedup.sql", "utf8");
+const portfolioRollbackBody = readFileSync(
+  "drizzle/rollback/0065_real_estate_portfolio.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
 const negotiationRollbackBody = readFileSync(
   "drizzle/rollback/0064_real_estate_negotiation.down.sql",
   "utf8",
@@ -123,7 +129,9 @@ describe("PostgreSQL real-estate identity (migration 0060)", () => {
   it("supports the paired rollback and a clean reapply on the disposable test database", async () => {
     await expect(
       database.transaction(async (transaction) => {
-        // La 0064, la 0062 y la 0061 cuelgan de estas tablas: se deshacen primero.
+        // La 0065, la 0064, la 0062 y la 0061 cuelgan de estas tablas: se deshacen primero.
+        await transaction.execute(sql`delete from re_portfolio`);
+        await transaction.execute(sql.raw(portfolioRollbackBody));
         await transaction.execute(sql`delete from re_negotiation`);
         await transaction.execute(sql.raw(negotiationRollbackBody));
         await transaction.execute(sql`delete from re_listing_match_decisions`);

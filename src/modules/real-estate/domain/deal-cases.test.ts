@@ -255,3 +255,36 @@ describe("precio de compra máximo de cada caso (F13-09)", () => {
     expect(result.maxPurchaseUsd).toBe(102_357);
   });
 });
+
+describe("alcance desde la visita (`visit-remodel-scope-1.0.0`)", () => {
+  const visitScope = {
+    version: "visit-remodel-scope-1.0.0",
+    scope: "full",
+    basis: "visit_rule",
+    visitedOn: "2026-11-30",
+    reasons: ["humidity_severe"],
+  } as const;
+
+  it("vivir y remodelar usan el alcance de la visita y lo nombran", () => {
+    const live = liveInCase(context({ condition: "good", visitScope }));
+    const flip = flipCase(context({ condition: "good", visitScope }));
+    if (live.status !== "computed" || flip.status !== "computed")
+      throw new Error("unavailable");
+    expect(live.defaultScope).toBe("full");
+    expect(live.scopeBasis).toBe("visit_rule");
+    expect(flip.scope).toBe("full");
+    expect(flip.remodelUsd).toBe(70_000);
+  });
+
+  it("sin visita el hash no se mueve y la base es el estado publicado", () => {
+    const without = liveInCase(context());
+    const withField = liveInCase(context({ visitScope }));
+    if (without.status !== "computed" || withField.status !== "computed")
+      throw new Error("unavailable");
+    expect(without.scopeBasis).toBe("published_condition");
+    expect(without.inputHash).not.toBe(withField.inputHash);
+    const again = liveInCase(context());
+    if (again.status !== "computed") throw new Error("unavailable");
+    expect(again.inputHash).toBe(without.inputHash);
+  });
+});

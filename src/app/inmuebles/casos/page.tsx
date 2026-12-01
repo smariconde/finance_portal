@@ -32,6 +32,7 @@ import {
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
+import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
@@ -178,11 +179,12 @@ async function Deals({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates, neighbors] = await Promise.all([
+    const [market, locations, rates, neighbors, portfolio] = await Promise.all([
       loadListingMarket(getListingStore(), readAt),
       getLocationStore().listListingLocations(),
       readUsdArsRates(readAt),
       loadBarrioNeighbors(getLocationStore()),
+      getPortfolioStore().listAll(),
     ]);
     const valuation = readListingValuation({
       market,
@@ -200,6 +202,7 @@ async function Deals({
         rates,
         now: readAt,
         neighbors,
+        portfolio,
       }),
     };
   } catch (error) {

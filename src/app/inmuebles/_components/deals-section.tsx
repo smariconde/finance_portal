@@ -16,6 +16,7 @@ import type {
   DevelopCase,
   FlipCase,
   LiveInCase,
+  ScopeBasis,
 } from "@/modules/real-estate/domain/deal-cases";
 import {
   DEAL_PARAMETERS_VERSION,
@@ -27,8 +28,9 @@ import {
   REMODEL_SCOPE,
   TRANSACTION_COSTS,
   type ParameterSource,
-  type RemodelScope,
 } from "@/modules/real-estate/domain/deal-parameters";
+
+import { SCOPE_LABELS } from "./portfolio-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat("es-AR", {
@@ -48,10 +50,11 @@ const exactPercent = (fraction: number) =>
 const plainPercent = (fraction: number) =>
   `${integer.format(Math.round(fraction * 100))} %`;
 
-const SCOPE_LABELS: Readonly<Record<RemodelScope, string>> = {
-  finishes: "Terminaciones",
-  systems: "Reciclaje con instalaciones",
-  full: "A fondo",
+/** De dónde sale el alcance que usan vivir y remodelar (`F13-10`). */
+const SCOPE_BASIS_TAG: Readonly<Record<ScopeBasis, string>> = {
+  published_condition: "sugerido",
+  visit_rule: "por la visita",
+  owner: "elegido",
 };
 
 const GAP_LABELS: Readonly<Record<DealGap, string>> = {
@@ -144,7 +147,9 @@ function LiveIn({ result }: { readonly result: LiveInCase }) {
                 label={
                   <>
                     {SCOPE_LABELS[scope.scope]}
-                    {scope.scope === result.defaultScope ? " · sugerido" : ""}
+                    {scope.scope === result.defaultScope
+                      ? ` · ${SCOPE_BASIS_TAG[result.scopeBasis]}`
+                      : ""}
                   </>
                 }
                 value={
@@ -240,7 +245,7 @@ function Flip({ result }: { readonly result: FlipCase }) {
               size="sm"
               label="Costo total"
               value={money(result.totalCostUsd)}
-              detail={`obra ${money(result.remodelUsd)} · ${SCOPE_LABELS[result.scope].toLowerCase()}`}
+              detail={`obra ${money(result.remodelUsd)} · ${SCOPE_LABELS[result.scope].toLowerCase()} (${SCOPE_BASIS_TAG[result.scopeBasis]})`}
             />
           </div>
           <SensitivityTable

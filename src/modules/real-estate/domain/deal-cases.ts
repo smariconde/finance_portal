@@ -14,6 +14,7 @@ import {
   type RemodelScope,
 } from "./deal-parameters";
 import type { Condition, PropertyType } from "./listing-capture";
+import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
 
 /**
  * Tres de los cinco casos (`F13-08`, tanda 1; modelo §11): vivir, remodelar y
@@ -87,6 +88,12 @@ export type DealContext = {
     /** El barrio solo, o el barrio y los que lo tocan. */
     readonly scope: "barrio" | "zone";
   } | null;
+  /**
+   * El alcance que sugiere la última visita del owner
+   * (`visit-remodel-scope-1.0.0`, `F13-10`). Sólo está cuando la visita
+   * decide algo, así un aviso sin visitas conserva su hash.
+   */
+  readonly visitScope?: VisitScope;
 };
 
 type Unavailable = {
@@ -110,7 +117,26 @@ const sellFactor = () =>
 
 /** El alcance que sugiere el estado publicado; sin estado, reciclaje. */
 export function defaultScope(condition: Condition): RemodelScope {
-  return condition === "good" || condition === "new" ? "finishes" : "systems";
+  return publishedConditionScope(condition);
+}
+
+/** De dónde sale el alcance que usan vivir y remodelar. */
+export type ScopeBasis = "published_condition" | "visit_rule" | "owner";
+
+/** El alcance del caso: el de la visita si lo hay, si no el del estado publicado. */
+export function scopeOf(context: DealContext): {
+  readonly scope: RemodelScope;
+  readonly basis: ScopeBasis;
+} {
+  if (context.visitScope !== undefined)
+    return {
+      scope: context.visitScope.scope,
+      basis: context.visitScope.basis,
+    };
+  return {
+    scope: defaultScope(context.condition),
+    basis: "published_condition",
+  };
 }
 
 function remodelCost(
@@ -165,6 +191,7 @@ export type LiveInCase =
       readonly inputHash: string;
       readonly purchaseUsd: number;
       readonly defaultScope: RemodelScope;
+      readonly scopeBasis: ScopeBasis;
       readonly conditionKnown: boolean;
       readonly closingDiscount: number;
       readonly scopes: readonly LiveInScopeResult[];
@@ -197,7 +224,7 @@ export function liveInCase(context: DealContext): LiveInCase {
   const finished = context.finished!;
   const alternative = (discount: number, value = finished.p75) =>
     value * (1 - discount) * buyFactor();
-  const scope = defaultScope(context.condition);
+  const { scope, basis } = scopeOf(context);
   const result = (s: RemodelScope): LiveInScopeResult => {
     const remodelUsd = remodelCost(context, s);
     const own = purchaseUsd + remodelUsd;
@@ -216,6 +243,7 @@ export function liveInCase(context: DealContext): LiveInCase {
     inputHash: hashOf(DEAL_LIVEIN_VERSION, context),
     purchaseUsd: round(purchaseUsd),
     defaultScope: scope,
+    scopeBasis: basis,
     conditionKnown: context.condition !== "unknown",
     closingDiscount: DEFAULT_CLOSING_DISCOUNT,
     scopes: REMODEL_SCOPES.map(result),
@@ -257,6 +285,7 @@ export type FlipCase =
       readonly version: typeof DEAL_FLIP_VERSION;
       readonly inputHash: string;
       readonly scope: RemodelScope;
+      readonly scopeBasis: ScopeBasis;
       readonly months: number;
       readonly closingDiscount: number;
       readonly purchaseUsd: number;
@@ -296,7 +325,7 @@ export function flipCase(context: DealContext): FlipCase {
     return { status: "unavailable", gaps: ["not_applicable"] };
   const gaps = remodelGaps(context);
   if (gaps.length > 0) return { status: "unavailable", gaps };
-  const scope = defaultScope(context.condition);
+  const { scope, basis } = scopeOf(context);
   const purchase = context.priceUsd! * buyFactor();
   const finished = context.finished!;
   const netSaleOf = (value: number) =>
@@ -320,6 +349,7 @@ export function flipCase(context: DealContext): FlipCase {
     version: DEAL_FLIP_VERSION,
     inputHash: hashOf(DEAL_FLIP_VERSION, context),
     scope,
+    scopeBasis: basis,
     months: FLIP.months,
     closingDiscount: DEFAULT_CLOSING_DISCOUNT,
     purchaseUsd: round(purchase),

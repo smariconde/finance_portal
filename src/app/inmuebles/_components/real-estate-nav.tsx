@@ -1,10 +1,10 @@
 import { SectionNav } from "@/app/_components/section-nav";
 
-/** Las oportunidades y el resumen de casos son rutas hermanas (`F13-08`). */
+/** Las oportunidades, el resumen de casos (`F13-08`) y la cartera (`F13-10`) son rutas hermanas. */
 export function RealEstateNav({
   current,
 }: {
-  readonly current: "opportunities" | "deals";
+  readonly current: "opportunities" | "deals" | "portfolio";
 }) {
   return (
     <SectionNav
@@ -13,6 +13,7 @@ export function RealEstateNav({
       items={[
         { key: "opportunities", label: "Oportunidades", href: "/inmuebles" },
         { key: "deals", label: "Casos", href: "/inmuebles/casos" },
+        { key: "portfolio", label: "Cartera", href: "/inmuebles/cartera" },
       ]}
     />
   );

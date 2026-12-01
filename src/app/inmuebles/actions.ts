@@ -11,6 +11,10 @@ import { readListingDeals } from "@/modules/real-estate/application/listing-deal
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { caseOption } from "@/modules/real-estate/application/listing-negotiation";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
+import {
+  portfolioRequestSchema,
+  type PortfolioEntryInput,
+} from "@/modules/real-estate/domain/listing-portfolio";
 import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
 import {
   negotiationRequestSchema,
@@ -20,6 +24,7 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getNegotiationStore } from "@/server/persistence/get-negotiation-store";
+import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import {
   ensureLocationRefreshForRequest,
@@ -245,6 +250,70 @@ export async function recordNegotiationEntry(
   } catch (error) {
     console.error(
       "negotiation entry failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
+  }
+}
+
+export type PortfolioEntryResult =
+  | "recorded"
+  | "unchanged"
+  | "unknown_listing"
+  /** Una visita con fecha posterior a hoy en Buenos Aires. */
+  | "future_date"
+  | "unavailable";
+
+/**
+ * Anota una etapa de la cartera o una visita del owner (`F13-10`,
+ * `listing-portfolio-1.0.0`). Endpoint público (`TM-03`): esquema cerrado
+ * por clase —una etapa es un código; una visita, rubros de conjuntos
+ * cerrados, un alcance opcional y notas en texto plano—, nunca una URL ni un
+ * precio. Escribe una fila append-only, no abre red y responde un código.
+ */
+export async function recordPortfolioEntry(
+  input: unknown,
+): Promise<PortfolioEntryResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = portfolioRequestSchema.safeParse(input);
+  if (!request.success) return "unavailable";
+  const ref = parseListingSlug(request.data.listing);
+  if (ref === null) return "unavailable";
+  const now = new Date();
+  if (
+    request.data.kind === "visit" &&
+    request.data.visitedOn > todayInBuenosAires(now)
+  )
+    return "future_date";
+
+  try {
+    const data = request.data;
+    const entry: PortfolioEntryInput =
+      data.kind === "stage"
+        ? { kind: "stage", stage: data.stage }
+        : {
+            kind: "visit",
+            visitedOn: data.visitedOn,
+            humidity: data.humidity,
+            structure: data.structure,
+            installations: data.installations,
+            orientation: data.orientation,
+            noise: data.noise,
+            chosenScope: data.chosenScope,
+            notes: data.notes,
+          };
+    const result = await getPortfolioStore().append(
+      ref,
+      entry,
+      now.toISOString(),
+    );
+    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    return result;
+  } catch (error) {
+    console.error(
+      "portfolio entry failed",
       error instanceof Error ? error.name : typeof error,
     );
     return "unavailable";

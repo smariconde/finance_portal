@@ -41,6 +41,26 @@ test("los casos dicen que la base no respondió y marcan su ruta hermana", async
   ).toBeVisible();
 });
 
+test("la cartera dice que la base no respondió y marca su ruta hermana", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.realEstatePortfolio);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Inmuebles" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Secciones de inmuebles" })
+      .getByRole("link", { name: "Cartera" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    withinMain(page).getByText(
+      "Avisos no disponibles: la base personal no respondió.",
+    ),
+  ).toBeVisible();
+});
+
 test("un aviso de un portal que no existe es la ruta inexistente", async ({
   page,
 }) => {

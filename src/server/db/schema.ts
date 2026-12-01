@@ -4367,3 +4367,55 @@ export const reNegotiation = pgTable(
     ),
   ],
 );
+
+/**
+ * La cartera del owner (`F13-10`, `listing-portfolio-1.0.0`): etapas y notas
+ * de visita por aviso, append-only. Cada rubro de una visita es `null` si el
+ * owner no lo miró; el check lo exige explícito en cada rama.
+ */
+export const rePortfolio = pgTable(
+  "re_portfolio",
+  {
+    listingId: uuid("listing_id").notNull(),
+    sequence: integer("sequence").notNull(),
+    kind: varchar("kind", { length: 8 }).notNull(),
+    stage: varchar("stage", { length: 16 }),
+    visitedOn: date("visited_on", { mode: "string" }),
+    humidity: varchar("humidity", { length: 16 }),
+    structure: varchar("structure", { length: 16 }),
+    installations: varchar("installations", { length: 16 }),
+    orientation: varchar("orientation", { length: 2 }),
+    noise: varchar("noise", { length: 16 }),
+    chosenScope: varchar("chosen_scope", { length: 16 }),
+    notes: varchar("notes", { length: 500 }),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "re_portfolio_listing_fk",
+      columns: [table.listingId],
+      foreignColumns: [reListings.listingId],
+    }),
+    primaryKey({ columns: [table.listingId, table.sequence] }),
+    check("re_portfolio_sequence_check", sql`${table.sequence} > 0`),
+    check(
+      "re_portfolio_kind_check",
+      sql`(${table.kind} = 'stage'
+        and ${table.stage} is not null
+        and ${table.stage} in ('following', 'visited', 'negotiating', 'purchased', 'discarded')
+        and ${table.visitedOn} is null and ${table.humidity} is null
+        and ${table.structure} is null and ${table.installations} is null
+        and ${table.orientation} is null and ${table.noise} is null
+        and ${table.chosenScope} is null and ${table.notes} is null)
+      or (${table.kind} = 'visit'
+        and ${table.stage} is null
+        and ${table.visitedOn} is not null
+        and (${table.humidity} is null or ${table.humidity} in ('none', 'minor', 'severe'))
+        and (${table.structure} is null or ${table.structure} in ('sound', 'minor_cracks', 'compromised'))
+        and (${table.installations} is null or ${table.installations} in ('current', 'dated'))
+        and (${table.orientation} is null or ${table.orientation} in ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'))
+        and (${table.noise} is null or ${table.noise} in ('low', 'moderate', 'high'))
+        and (${table.chosenScope} is null or ${table.chosenScope} in ('finishes', 'systems', 'full')))`,
+    ),
+  ],
+);
