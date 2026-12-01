@@ -60,8 +60,9 @@ export function parseOpportunityQuery(
   };
 }
 
-/** Las vistas que leen los mismos filtros: la lista y el mapa (`F13-10`). */
-export type OpportunityPath = "/inmuebles" | "/inmuebles/mapa";
+/** Las vistas que leen los mismos filtros: la lista, el mapa y los casos (`F13-10`). */
+export type OpportunityPath =
+  "/inmuebles" | "/inmuebles/mapa" | "/inmuebles/casos";
 
 /** La URL de la misma vista con un cambio; `null` borra el parámetro. */
 export function opportunityHref(
