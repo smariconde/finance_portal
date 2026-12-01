@@ -132,6 +132,14 @@ export const DEVELOPMENT = {
    * comercialización (owner, 2026-11-30, con la incidencia medida).
    */
   softCostPct: 0.15,
+  /**
+   * El lote más grande que se lee como un edificio (`F13-14`): medido sobre
+   * Production, hasta 2.500 m² la oferta máxima mediana es 0,97–1,54× lo que
+   * piden y arriba salta a 16× y más (9 lotes periurbanos de hasta 92.000 m²,
+   * donde el FOT sobre todo el terreno da miles de m² que nadie absorbe). Un
+   * lote así es un loteo, otro caso, y se nombra.
+   */
+  maxLotM2: 2500,
   /** El departamento tipo que se vende: dos ambientes de 60 m², a estrenar. */
   typicalUnit: { areaM2: 60, rooms: 2, bathrooms: 1 },
   source: {

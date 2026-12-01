@@ -260,6 +260,15 @@ en la ventana, con distancia, precio, USD/m² y en qué difieren.
 Mudafy (mediana 0 %, noviembre de 2026) se cita como la de una sola
 inmobiliaria.
 
+### Por zona (`avm-comparable-1.1.0`, `F13-14`)
+
+El barrio se contrae hacia sus vecinos (`barrio-adjacency-1.0.0`: un vértice a
+30 m o menos) y ellos hacia la ciudad; cada segmento se queda con esa variante
+o con la de la ciudad según cuál erró menos fuera de muestra (`barrioPrior`).
+Casas y PH miden el m² cubierto con el terreno como atributo. Las
+comparaciones contra la mediana usan la zona —el barrio y sus vecinos— cuando
+el barrio no llega a tres pares.
+
 ## 9. Zonificación y envolvente
 
 ### `zoning-resolution-1.0.0`

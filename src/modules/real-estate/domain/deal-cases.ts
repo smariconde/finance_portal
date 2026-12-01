@@ -20,6 +20,9 @@ import type { Condition, PropertyType } from "./listing-capture";
  * revender, y demoler y desarrollar. Renta y cocheras llegan en la tanda 2,
  * cuando el barrido junte avisos de alquiler.
  *
+ * `deal-develop-1.1.0` (`F13-14`) nombra `lot_too_large` arriba de 2.500 m²
+ * de terreno: un loteo no se lee como un edificio.
+ *
  * Cada caso se calcula al leer con los parámetros de
  * `deal-parameters-cordoba-1.0.0` y lleva el hash de sus entradas, así una
  * cifra se puede reproducir. Es una estimación en `number`, como el valor de
@@ -28,7 +31,7 @@ import type { Condition, PropertyType } from "./listing-capture";
  */
 export const DEAL_LIVEIN_VERSION = "deal-livein-1.0.0";
 export const DEAL_FLIP_VERSION = "deal-flip-1.0.0";
-export const DEAL_DEVELOP_VERSION = "deal-develop-1.0.0";
+export const DEAL_DEVELOP_VERSION = "deal-develop-1.1.0";
 
 export const CLOSING_DISCOUNT_STEPS = [0, 0.05, 0.1] as const;
 
@@ -40,6 +43,7 @@ export type DealGap =
   | "new_band_unavailable"
   | "no_own_lot"
   | "no_location"
+  | "lot_too_large"
   | "land_area_missing"
   | "zoning_unknown"
   | "fos_not_published"
@@ -80,6 +84,8 @@ export type DealContext = {
   readonly barrioIncidence: {
     readonly medianUsdPerM2: number;
     readonly n: number;
+    /** El barrio solo, o el barrio y los que lo tocan. */
+    readonly scope: "barrio" | "zone";
   } | null;
 };
 
@@ -352,10 +358,7 @@ export type DevelopCase =
       readonly maxOfferUsd: number;
       /** Precio pedido sobre m² construible. */
       readonly incidenceUsdPerM2: number;
-      readonly barrioIncidence: {
-        readonly medianUsdPerM2: number;
-        readonly n: number;
-      } | null;
+      readonly barrioIncidence: DealContext["barrioIncidence"];
       /** Residual: FOT −0,3/publicado/+0,3 × precio nuevo p25/p50/p75. */
       readonly sensitivity: readonly {
         readonly fot: string;
@@ -378,6 +381,8 @@ export function developCase(context: DealContext): DevelopCase {
   if (context.newApartmentPerM2 === null) gaps.push("new_band_unavailable");
   if (context.envelope.status === "unavailable")
     gaps.push(context.envelope.reason);
+  else if (Number(context.envelope.landAreaM2) > DEVELOPMENT.maxLotM2)
+    gaps.push("lot_too_large");
   if (gaps.length > 0) return { status: "unavailable", gaps };
   const envelope = context.envelope as Extract<
     BuildableEnvelope,

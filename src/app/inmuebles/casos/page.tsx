@@ -19,6 +19,7 @@ import {
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { readAllDeals } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
+import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import type { DealGap } from "@/modules/real-estate/domain/deal-cases";
 import { DEAL_PARAMETERS_VERSION } from "@/modules/real-estate/domain/deal-parameters";
@@ -83,6 +84,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   new_band_unavailable: "sin banda de departamentos o sin barrio",
   no_own_lot: "sin lote propio",
   no_location: "sin ubicación",
+  lot_too_large: "lote de más de 2.500 m²: un loteo, no un edificio",
   land_area_missing: "sin superficie de terreno",
   zoning_unknown: "zonificación desconocida",
   fos_not_published: "sin FOS publicado",
@@ -176,16 +178,29 @@ async function Deals({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates] = await Promise.all([
+    const [market, locations, rates, neighbors] = await Promise.all([
       loadListingMarket(getListingStore(), readAt),
       getLocationStore().listListingLocations(),
       readUsdArsRates(readAt),
+      loadBarrioNeighbors(getLocationStore()),
     ]);
-    const valuation = readListingValuation({ market, locations, rates });
+    const valuation = readListingValuation({
+      market,
+      locations,
+      rates,
+      neighbors,
+    });
     loaded = {
       market,
       locations,
-      rows: readAllDeals({ market, valuation, locations, rates, now: readAt }),
+      rows: readAllDeals({
+        market,
+        valuation,
+        locations,
+        rates,
+        now: readAt,
+        neighbors,
+      }),
     };
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
@@ -529,7 +544,9 @@ function DealsTable({
                 {integer.format(develop.incidenceUsdPerM2)} USD/m²
                 {develop.barrioIncidence === null ? null : (
                   <span className="block text-xs text-muted-foreground">
-                    barrio{" "}
+                    {develop.barrioIncidence.scope === "zone"
+                      ? "zona"
+                      : "barrio"}{" "}
                     {integer.format(develop.barrioIncidence.medianUsdPerM2)}
                   </span>
                 )}

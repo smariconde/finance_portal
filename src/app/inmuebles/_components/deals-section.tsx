@@ -62,6 +62,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   new_band_unavailable: "sin banda de departamentos o sin barrio",
   no_own_lot: "no tiene lote propio",
   no_location: "sin ubicación leída",
+  lot_too_large: "lote de más de 2.500 m²: un loteo, no un edificio",
   land_area_missing: "sin superficie de terreno",
   zoning_unknown: "zonificación desconocida",
   fos_not_published: "la zona no publica FOS",
@@ -300,8 +301,8 @@ function Develop({ result }: { readonly result: DevelopCase }) {
               value={`${integer.format(result.incidenceUsdPerM2)} USD/m²`}
               detail={
                 result.barrioIncidence === null
-                  ? "barrio sin tres lotes para comparar"
-                  : `mediana del barrio ${integer.format(result.barrioIncidence.medianUsdPerM2)} (n ${result.barrioIncidence.n})`
+                  ? "barrio y vecinos sin tres lotes para comparar"
+                  : `mediana ${result.barrioIncidence.scope === "zone" ? "de la zona" : "del barrio"} ${integer.format(result.barrioIncidence.medianUsdPerM2)} (n ${result.barrioIncidence.n})`
               }
             />
             <StatTile

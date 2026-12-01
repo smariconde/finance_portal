@@ -1,4 +1,9 @@
-import type { AvmBand, AvmUnit, AvmUnitReading } from "./avm-comparable";
+import type {
+  AvmBand,
+  AvmUnit,
+  AvmUnitReading,
+  BarrioNeighbors,
+} from "./avm-comparable";
 import type { PropertyType } from "./listing-capture";
 import type { Staleness, UnitHistory } from "./listing-price-history";
 
@@ -27,8 +32,10 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  *   un quinto de su banda, que suelen ser un error del aviso (pesos marcados
  *   como dólares, otro inmueble). La marca dice el hecho, no la causa.
  * - **Barrio.** USD/m² contra la mediana de las **otras** unidades valuadas
- *   del mismo tipo y barrio, con al menos tres; menos es `barrio_too_small`
- *   con su `n`, y sin barrio `no_barrio`. Nunca la ciudad en su lugar.
+ *   del mismo tipo y barrio, con al menos tres. Desde `1.1.0` (`F13-14`), con
+ *   menos se compara con la **zona** —el barrio y los que lo tocan
+ *   (`barrio-adjacency-1.0.0`)— y se dice cuál; si tampoco alcanza,
+ *   `barrio_too_small` con su `n`, y sin barrio `no_barrio`. Nunca la ciudad.
  *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
@@ -36,7 +43,7 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.0.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.1.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -102,6 +109,8 @@ export type SinceVisitMark = "new" | "price_cut";
 export type BarrioComparison =
   | {
       readonly status: "compared";
+      /** El barrio solo, o el barrio y sus vecinos. */
+      readonly scope: "barrio" | "zone";
       readonly medianUsdPerM2: number;
       readonly n: number;
       /** `usdPerM2 / mediana − 1`. */
@@ -174,30 +183,52 @@ function median(sorted: readonly number[]): number {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-/** USD/m² contra la mediana de las otras unidades del mismo tipo y barrio. */
+/**
+ * USD/m² contra la mediana de las otras unidades del mismo tipo y barrio; con
+ * menos de tres, del barrio y sus vecinos.
+ */
 export function barrioComparison(
   subject: AvmUnit,
   units: readonly AvmUnit[],
+  neighbors?: BarrioNeighbors,
 ): BarrioComparison {
   if (subject.barrio === null) return { status: "no_barrio" };
-  const others = units
-    .filter(
-      (unit) =>
-        unit.key !== subject.key &&
-        unit.propertyType === subject.propertyType &&
-        unit.barrio === subject.barrio,
-    )
-    .map((unit) => unit.usdPerM2)
-    .sort((a, b) => a - b);
-  if (others.length < OPPORTUNITY_PARAMETERS.barrioMinUnits)
-    return { status: "barrio_too_small", n: others.length };
-  const value = median(others);
-  return {
-    status: "compared",
-    medianUsdPerM2: Math.round(value),
-    n: others.length,
-    gap: subject.usdPerM2 / value - 1,
+  const peersIn = (barrios: ReadonlySet<string>) =>
+    units
+      .filter(
+        (unit) =>
+          unit.key !== subject.key &&
+          unit.propertyType === subject.propertyType &&
+          unit.barrio !== null &&
+          barrios.has(unit.barrio),
+      )
+      .map((unit) => unit.usdPerM2)
+      .sort((a, b) => a - b);
+  const compared = (
+    scope: "barrio" | "zone",
+    values: readonly number[],
+  ): BarrioComparison => {
+    const value = median(values);
+    return {
+      status: "compared",
+      scope,
+      medianUsdPerM2: Math.round(value),
+      n: values.length,
+      gap: subject.usdPerM2 / value - 1,
+    };
   };
+  const own = peersIn(new Set([subject.barrio]));
+  if (own.length >= OPPORTUNITY_PARAMETERS.barrioMinUnits)
+    return compared("barrio", own);
+  const zone = peersIn(
+    new Set([subject.barrio, ...(neighbors?.get(subject.barrio) ?? [])]),
+  );
+  if (
+    zone.length >= OPPORTUNITY_PARAMETERS.barrioMinUnits &&
+    zone.length > own.length
+  )
+    return compared("zone", zone);
+  return { status: "barrio_too_small", n: own.length };
 }
 
 function isNew(history: UnitHistory, now: string): boolean {
@@ -266,6 +297,8 @@ export function rankOpportunities(input: {
   readonly now: string;
   /** La última vista de la sesión anterior (`surface-visit-1.0.0`), o `null`. */
   readonly baseline: string | null;
+  /** Los barrios que se tocan, para comparar con la zona. */
+  readonly neighbors?: BarrioNeighbors;
 }): OpportunityReading {
   const valued = input.candidates.flatMap((candidate) =>
     candidate.valuation.status === "excluded" ? [] : [candidate.valuation.unit],
@@ -298,7 +331,7 @@ export function rankOpportunities(input: {
         farBelowBand:
           priceUsd <
           reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
-        barrioComparison: barrioComparison(unit, valued),
+        barrioComparison: barrioComparison(unit, valued, input.neighbors),
       });
     } else {
       unranked.push({

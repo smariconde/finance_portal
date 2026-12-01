@@ -92,9 +92,9 @@ function cutsText(item: {
 function barrioText(comparison: BarrioComparison): string {
   switch (comparison.status) {
     case "compared":
-      return `${signedPercent(comparison.gap)} vs. mediana del barrio (${integer.format(comparison.medianUsdPerM2)}, n ${comparison.n})`;
+      return `${signedPercent(comparison.gap)} vs. mediana ${comparison.scope === "zone" ? "de la zona" : "del barrio"} (${integer.format(comparison.medianUsdPerM2)}, n ${comparison.n})`;
     case "barrio_too_small":
-      return `sin mediana de barrio (n ${comparison.n})`;
+      return `sin mediana de barrio ni zona (n ${comparison.n})`;
     case "no_barrio":
       return "sin barrio";
   }

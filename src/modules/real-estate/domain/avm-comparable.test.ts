@@ -67,7 +67,7 @@ const WINDOW = {
   to: "2026-11-30T00:00:00.000Z",
 };
 
-describe("avm-comparable-1.0.0", () => {
+describe("avm-comparable-1.1.0", () => {
   it("resuelve un sistema lineal y nombra uno singular", () => {
     expect(
       solveLinear(
@@ -185,6 +185,49 @@ describe("avm-comparable-1.0.0", () => {
     expect(modelB.beta).toEqual(modelA.beta);
   });
 
+  it("con vecinos, un barrio sin avisos toma el efecto de los que lo tocan", () => {
+    const neighbors = new Map([
+      ["centro", ["nuevo"]],
+      ["nuevo", ["centro", "cerro"]],
+      ["cerro", ["nuevo"]],
+    ]);
+    const model = fitAvm(UNITS, neighbors);
+    const nuevo = model.barrios.get("nuevo")!;
+    expect(nuevo.n).toBe(0);
+    // Centro y cerro están arriba de la media de la ciudad: el barrio sin
+    // avisos también, contraído hacia la ciudad por el n de sus vecinos.
+    expect(nuevo.effect).toBeGreaterThan(0.1);
+    expect(nuevo.effect).toBeGreaterThan(model.barrios.get("sur")!.effect);
+    // Sin vecinos no hay efecto para un barrio sin avisos.
+    expect(fitAvm(UNITS).barrios.has("nuevo")).toBe(false);
+  });
+
+  it("el segmento se queda con la contracción que menos erró fuera de muestra", () => {
+    const neighbors = new Map([
+      ["centro", ["norte"]],
+      ["norte", ["centro", "sur"]],
+      ["sur", ["norte"]],
+    ]);
+    const chosen = readSegment({
+      propertyType: "apartment",
+      units: UNITS,
+      window: WINDOW,
+      neighbors,
+    });
+    const city = readSegment({
+      propertyType: "apartment",
+      units: UNITS,
+      window: WINDOW,
+    });
+    if (chosen.status !== "published" || city.status !== "published")
+      throw new Error("published");
+    expect(city.barrioPrior).toBe("city");
+    expect(chosen.validation.medianAbsError).toBeLessThanOrEqual(
+      city.validation.medianAbsError,
+    );
+    if (chosen.barrioPrior === "city") expect(chosen).toEqual(city);
+  });
+
   it("predice la banda de una casa hipotética con el modelo entero", () => {
     const segment = readSegment({
       propertyType: "apartment",
@@ -221,7 +264,7 @@ describe("avm-comparable-1.0.0", () => {
       }),
     ).toEqual({
       status: "comparable_band_unavailable",
-      version: "avm-comparable-1.0.0",
+      version: "avm-comparable-1.1.0",
       propertyType: "ph",
       n: 28,
       missing: 2,

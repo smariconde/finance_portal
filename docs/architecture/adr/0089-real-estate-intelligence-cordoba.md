@@ -719,3 +719,17 @@ avisos de estado conocido; y el desarrollo suma **15 % de costos blandos**,
 porque sin ellos el lote se llevaba el 26 % del valor de venta contra el 16 %
 que piden los lotes de Córdoba. El uso de cochera (Ord. 8133) se marcará
 «sin confirmar» en lugar de negar el caso.
+
+## Enmienda del 2026-11-30: el modelo por zona (`F13-14`)
+
+El owner pide que el análisis sea relativo al barrio y a los barrios
+parecidos. Un barrio con pocos avisos ya no se contrae directo hacia la
+ciudad: `avm-comparable-1.1.0` lo contrae hacia la media de los barrios que
+lo tocan (`barrio-adjacency-1.0.0`, desde la capa municipal), y esa hacia la
+ciudad. Para no imponer la regla donde no sirve, cada segmento ajusta las dos
+variantes y se queda con la de menor error mediano fuera de muestra: los
+locales eligen la ciudad. Casas y PH miden el m² cubierto con el terreno como
+atributo. Las comparaciones de USD/m² y de incidencia usan la zona cuando el
+barrio no llega a tres pares, diciendo cuál usaron, y un lote de más de 2.500 m²
+se nombra como loteo en vez de leerse como un edificio. Las cifras medidas
+están en el backlog.

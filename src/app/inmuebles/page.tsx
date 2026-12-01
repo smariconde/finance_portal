@@ -11,6 +11,7 @@ import { formatDateTime } from "@/app/_components/trading-format";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
+import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
@@ -144,13 +145,19 @@ async function Opportunities({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates, baseline] = await Promise.all([
+    const [market, locations, rates, neighbors, baseline] = await Promise.all([
       loadListingMarket(getListingStore(), readAt),
       getLocationStore().listListingLocations(),
       readUsdArsRates(readAt),
+      loadBarrioNeighbors(getLocationStore()),
       readBaseline(readAt),
     ]);
-    const valuation = readListingValuation({ market, locations, rates });
+    const valuation = readListingValuation({
+      market,
+      locations,
+      rates,
+      neighbors,
+    });
     loaded = {
       market,
       locations,
@@ -160,6 +167,7 @@ async function Opportunities({
         valuation,
         now: readAt,
         baseline,
+        neighbors,
       }),
     };
   } catch (error) {

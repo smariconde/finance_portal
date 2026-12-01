@@ -116,7 +116,8 @@ export function ReferenceValueSection({
         <p>
           Un modelo por tipo de propiedad aprende cuánto se pide por m² según
           superficie, ambientes, baños, antigüedad, estado, amenities y barrio.
-          Un barrio con pocos avisos se acerca al promedio de la ciudad.
+          Un barrio con pocos avisos se acerca a los barrios que lo tocan, o a
+          la ciudad si con vecinos el modelo erraba más.
         </p>
         <p>
           La banda es donde cae la mitad central de los avisos parecidos, medida
@@ -378,7 +379,10 @@ export function ReferenceValueSection({
         </time>{" "}
         · validado en {segment.validation.folds} grupos no vistos: error mediano{" "}
         {pct(segment.validation.medianAbsError)},{" "}
-        {pct(segment.validation.coverage)} dentro de p25–p75
+        {pct(segment.validation.coverage)} dentro de p25–p75 ·{" "}
+        {segment.barrioPrior === "neighbors"
+          ? "un barrio con pocos avisos se apoya en sus vecinos"
+          : "un barrio con pocos avisos se apoya en la ciudad"}
         {facts.priceCurrency === "ARS"
           ? " · pesos al mayorista del BCRA del día"
           : ""}
