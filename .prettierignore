@@ -15,3 +15,6 @@ extensions/listings/corpus/files
 tests/fixtures/sec/*.html
 node_modules
 pnpm-lock.yaml
+# Archivos del mapa (F13-10): el worker de MapLibre se compara byte a byte con
+# node_modules y el extracto PMTiles es binario.
+public/maps

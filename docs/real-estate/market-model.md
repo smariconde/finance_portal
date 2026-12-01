@@ -503,6 +503,32 @@ congelada y el resultado (`open`, `accepted`, `rejected`, `withdrawn`).
 - Palancas con su cifra: días publicado, bajas, republicaciones, dispersión
   entre duplicados y percentil en la banda.
 
+## 12 bis. Cartera, visitas y mapa
+
+`re_portfolio` (`listing-portfolio-1.0.0`) guarda por aviso, append-only, la
+etapa del owner y sus visitas: humedad (`none`/`minor`/`severe`), estructura
+(`sound`/`minor_cracks`/`compromised`), instalaciones (`current`/`dated`),
+orientación (ocho rumbos), ruido (`low`/`moderate`/`high`), un alcance elegido
+y notas en texto plano de hasta 500 caracteres. Un rubro no mirado es `null`.
+
+`visit-remodel-scope-1.0.0`, sobre la visita más reciente de la casa:
+
+| Visita                                             | Alcance                |
+| -------------------------------------------------- | ---------------------- |
+| Alcance elegido por el owner                       | el elegido             |
+| Estructura comprometida o humedad grave            | `full`                 |
+| Fisuras, humedad leve o instalaciones viejas       | `systems`              |
+| Humedad, estructura e instalaciones vistas y sanas | `finishes`             |
+| Alguno de los tres sin mirar                       | sólo sube el publicado |
+
+Orientación y ruido no mueven la obra. Sin visita, los casos usan el estado
+publicado (`good`/`new` → terminaciones, el resto → reciclaje).
+
+`portfolio-view-1.0.0` marca por aviso seguido el precio movido desde que se
+sigue (misma moneda), la baja confirmada por la ficha, la republicación y
+«no visto desde». `listing-map-1.0.0` pone una casa por punto con la
+ubicación más precisa de sus avisos y cuenta lo que no tiene punto por motivo.
+
 ## 13. Lo que falta y cómo se nombra
 
 | Código                        | Qué falta                                                    |

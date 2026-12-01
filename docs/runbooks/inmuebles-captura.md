@@ -3,8 +3,8 @@
 La extensión del perfil Inmuebles de Brave lee cada ficha y listado de un
 portal declarado que se abre y los envía al portal
 ([ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md)).
-Este runbook cubre instalarla, conectarla, actualizarla, frenarla y congelar
-una página como corpus.
+Este runbook cubre instalarla, conectarla, actualizarla, frenarla, revocarla,
+congelar una página como corpus y regenerar el mapa base de `/inmuebles/mapa`.
 
 ## Perfil dedicado
 
@@ -113,14 +113,47 @@ hora estaba cerrado, corre al abrirlo ese mismo día.
 Cerrar la pestaña del barrido lo detiene por el día. Un desafío bloquea el
 portal por el día; dos días seguidos lo pausan.
 
+### «Bloqueado hoy» y «Detenido»
+
+El popup dice por qué se cortó el barrido del día:
+
+| Estado                                 | Causa                                               | Qué hacer                                                             |
+| -------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------- |
+| Bloqueado hoy: desafío del portal      | Cloudflare o un captcha en una página               | Nada: no se resuelve ni se relanza. Mañana vuelve a su hora           |
+| Pausado: desafíos dos días seguidos    | Dos días seguidos con desafío                       | Abrir el portal a mano; si navega normal, **Reactivar tras desafíos** |
+| Detenido: captura apagada en el portal | El kill switch (`503`, `X-Capture-State: disabled`) | Ver **Frenar**; **Barrer ahora** después de habilitarla               |
+| Detenido: tope diario del portal       | `inmuebles-captura` llegó a 300 en el día UTC       | Esperar; lo visto queda en la cola                                    |
+| Detenido: token o bypass inválido      | `401`/`403` del portal o de Vercel                  | Ver **Revocar**: el token del popup no es el del entorno              |
+| Detenido: el portal no recibe capturas | Runtime no `personal` o sin `CAPTURE_TOKEN`         | Revisar el entorno del portal                                         |
+| Detenido: se cerró la ventana          | Se cerró la ventana del barrido                     | **Barrer ahora**                                                      |
+
+Un día **bloqueado** nunca se relanza con **Barrer ahora**: insistir contra un
+desafío es lo que hace que un portal cierre la puerta.
+
 ## Frenar
 
 ```sh
 pnpm ingestion:sources --source inmuebles-captura --disable --reason "…" --apply
 ```
 
-Revocar: rotar `CAPTURE_TOKEN` en el entorno. La extensión encola hasta que
-reciba el nuevo.
+## Revocar
+
+Si el token pudo filtrarse o se deja de usar un perfil:
+
+1. Generar uno nuevo:
+
+   ```sh
+   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+   ```
+
+2. Reemplazar `CAPTURE_TOKEN` en `.env.local` (y reiniciar `pnpm dev`) o en las
+   variables de Production de Vercel y redesplegar. Desde ese momento el token
+   viejo recibe `401`.
+3. En el popup, **Conexión**: pegar el nuevo y **Guardar**. Lo que se capturó
+   mientras tanto quedó en la cola y se envía solo.
+
+Para dejar de recibir capturas sin rotar nada alcanza con **Frenar**. Quitar la
+extensión de `brave://extensions` borra su cola y su configuración.
 
 ## Actualizar
 
@@ -141,3 +174,32 @@ Después de cambiar el código de la extensión: `pnpm extension:build` y ↻ en
 3. Revisar el `.expected.json` contra la página y buscar contacto en el
    archivo reducido antes de commitear. El exportado crudo no se copia: borrarlo
    de Descargas.
+
+## Mapa base
+
+`/inmuebles/mapa` dibuja los avisos sobre un extracto propio de Córdoba
+(`cordoba-basemap-1.0.0`): Protomaps sobre OpenStreetMap (ODbL), servido desde
+`public/maps/` por rangos HTTP del mismo origen, sin proveedor de teselas ni
+cambios en la CSP. Se regenera a mano, rara vez (calles nuevas, otro recorte):
+
+```sh
+gh release download --repo protomaps/go-pmtiles --pattern 'go-pmtiles_*_Linux_x86_64.tar.gz'
+tar xzf go-pmtiles_*_Linux_x86_64.tar.gz pmtiles
+./pmtiles extract https://build.protomaps.com/AAAAMMDD.pmtiles public/maps/cordoba.pmtiles \
+  --bbox=-64.33,-31.54,-64.04,-31.29 --maxzoom=14
+sha256sum public/maps/cordoba.pmtiles && stat -c %s public/maps/cordoba.pmtiles
+```
+
+`AAAAMMDD` es un build reciente de `build.protomaps.com`. Después, actualizar
+`build`, `sha256` y `bytes` (y `bounds` si cambió el recorte) en
+`src/modules/real-estate/domain/cordoba-basemap.ts`: un test recalcula el hash
+y lee la cabecera. El extracto de 2026-11-30 pesa 2,9 MB.
+
+Las tipografías (`public/maps/fonts/`, Noto Sans, SIL OFL) vienen de
+`protomaps/basemaps-assets`; el estilo no usa sprites. El worker de MapLibre
+(`public/maps/maplibre-gl-worker.mjs`) es copia exacta del paquete instalado:
+al actualizar `maplibre-gl`, el test falla hasta copiarlo de nuevo:
+
+```sh
+cp node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs public/maps/
+```

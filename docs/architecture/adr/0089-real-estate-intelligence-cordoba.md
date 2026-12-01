@@ -757,3 +757,38 @@ la negociación; si las entradas cambian, la ficha muestra la cifra de hoy al
 lado y elegirlo otra vez la pone al día. Es la «corrida guardada» que la
 enmienda de `F13-08` dejaba para este slice. La cifra viaja del servidor,
 nunca del navegador.
+
+## Enmienda del 2026-12-01: cartera, visitas y mapa (`F13-10`)
+
+**Decisiones del owner (2026-12-01):**
+
+- **Cartera = avisos que sigue.** `re_portfolio` (migración `0065`) guarda por
+  aviso, append-only, la etapa —sigo, visité, negocio, compré, descarté— y las
+  visitas. Con visitas y sin etapa elegida, la etapa leída es «visité». Las
+  bajas confirmadas y las republicaciones se leen por aviso seguido
+  (`portfolio-view-1.0.0`); las búsquedas guardadas viven en la extensión y
+  las declaradas llegan con `F13-12`.
+- **Las visitas sugieren la obra.** Cinco rubros cerrados (humedad,
+  estructura, instalaciones, orientación, ruido), cada uno `null` si no se
+  miró. `visit-remodel-scope-1.0.0`: estructura comprometida o humedad grave
+  → a fondo; fisuras, humedad leve o instalaciones viejas → reciclaje; los
+  tres rubros que deciden la obra vistos y sanos → terminaciones. Sin ver los
+  tres, la visita sólo **sube** el alcance que pide el estado publicado. Un
+  alcance elegido por el owner pisa la regla. Vivir y flip lo usan y dicen de
+  dónde salió; las visitas cuentan para toda la casa (`listing-units`). El
+  contexto de los casos sólo gana `visitScope` cuando hay visita, así que los
+  hashes de los casos congelados por `F13-09` no se mueven.
+- **El mapa se sirve como archivo propio.** Un extracto PMTiles del build de
+  Protomaps (OpenStreetMap, ODbL) recortado a la capital hasta el zoom 14
+  (2,9 MB) se commitea en `public/maps/` con sus tipografías Noto Sans (OFL) y
+  el worker de MapLibre, copiado del paquete y verificado byte a byte. No hay
+  proveedor nuevo, ni salida a la red, ni cambio en la CSP: el navegador lee
+  por rangos del mismo origen. `cordoba-basemap-1.0.0` fija build, recorte y
+  hash; un test lo recalcula. Se regenera a mano (runbook).
+
+`/inmuebles/mapa` dibuja los mismos avisos y filtros que la lista
+(`listing-map-1.0.0`): una casa es un punto con la ubicación más precisa de
+sus avisos; la cuadra o un pin repetido se dibujan huecos; lo que sólo tiene
+barrio se cuenta, nunca se ubica en el centro del barrio. El tono es el lugar
+en la banda en un solo color, y la tabla equivalente lleva lo mismo que cada
+punto.

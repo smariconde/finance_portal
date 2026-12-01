@@ -154,6 +154,8 @@ export default defineConfig([
     "extensions/listings/.output/**",
     "extensions/listings/.wxt/**",
     "out/**",
+    // El worker de MapLibre copiado tal cual (F13-10).
+    "public/maps/**",
     "next-env.d.ts",
   ]),
 ]);
