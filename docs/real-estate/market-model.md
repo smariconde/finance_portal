@@ -485,15 +485,21 @@ de cochera p25/p50/p75.
 
 ## 12. Negociación
 
-`re_negotiation` guarda por unidad: fecha, parte, monto, moneda, condiciones y
-resultado (`open`, `accepted`, `rejected`, `withdrawn`).
+`re_negotiation` (`negotiation-log-1.0.0`) guarda por aviso, append-only:
+fecha, parte, monto, moneda, condiciones, el caso elegido con su cifra
+congelada y el resultado (`open`, `accepted`, `rejected`, `withdrawn`).
 
 `negotiation-leverage-1.0.0`:
 
-- Rango de oferta: del `p25` de la banda al precio del aviso, descontada la
-  baja ya observada.
-- Punto de retirada: el menor entre el `p50` y lo que el caso elegido tolera
-  (equilibrio del flip, oferta máxima del desarrollo).
+- Rango de oferta: de `min(p25, precio × 0,90)` a `min(p50, precio)`. Un
+  aviso que pide en el `p25` o debajo va del 90 % al 100 % de lo que pide,
+  marcado; la baja ya observada es una palanca y no se resta (owner,
+  2026-12-01: el rango literal se invertía en 149 de 638 avisos).
+- Punto de retirada: `min(p50, precio, máximo del caso elegido)` —vivir: el
+  precio que iguala comprarla terminada; flip: el que deja ganancia cero;
+  desarrollo: su oferta máxima—, con el caso congelado al elegirlo. Un caso
+  debajo del inicio del rango se marca con la diferencia; el rango no se
+  mueve.
 - Palancas con su cifra: días publicado, bajas, republicaciones, dispersión
   entre duplicados y percentil en la banda.
 

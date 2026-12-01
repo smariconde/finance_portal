@@ -733,3 +733,27 @@ atributo. Las comparaciones de USD/m² y de incidencia usan la zona cuando el
 barrio no llega a tres pares, diciendo cuál usaron, y un lote de más de 2.500 m²
 se nombra como loteo en vez de leerse como un edificio. Las cifras medidas
 están en el backlog.
+
+## Enmienda del 2026-12-01: la negociación medida (`F13-09`)
+
+**Medido antes de decidir.** En Production, 638 unidades de venta activas con
+banda: 149 (23 %) pedían ya en el p25 o debajo, así que el rango literal
+«del p25 al precio» quedaba invertido en una de cada cuatro; ninguna tenía
+todavía bajas, republicaciones ni dispersión; y el precio de compra máximo
+del flip caía debajo del p25 en 501 de 522 (el de vivir, en 423).
+
+**Decisiones del owner (2026-12-01):**
+
+- Rango de `min(p25, precio × 0,90)` a `min(p50, precio)`; pidiendo en el p25
+  o debajo, del 90 % al 100 % del precio, marcado. La baja observada es una
+  palanca y no se resta.
+- Retirada `min(p50, precio, máximo del caso elegido)`. Si el caso queda
+  debajo del inicio del rango se marca con la diferencia y el rango no se
+  mueve: es la cifra que dice que ese caso no cierra a un precio negociable.
+
+El caso elegido se **congela** en `re_negotiation` (versión, hash de entradas,
+máximo y precio al elegirlo), así la retirada no se mueve sola mientras dura
+la negociación; si las entradas cambian, la ficha muestra la cifra de hoy al
+lado y elegirlo otra vez la pone al día. Es la «corrida guardada» que la
+enmienda de `F13-08` dejaba para este slice. La cifra viaja del servidor,
+nunca del navegador.
