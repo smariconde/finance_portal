@@ -2,6 +2,7 @@ import type { BarrioProperties } from "../domain/cordoba-barrios";
 import type { GeorefResult } from "../domain/georef-addresses";
 import type { RealEstatePortal } from "../domain/listing-capture";
 import type { ParsedLayerFeature, ParcelAtPoint } from "../domain/idecor-wfs";
+import type { LandValueParcel } from "../domain/land-value";
 import type { ZoningFeatureProperties } from "../domain/idecor-wfs";
 import type {
   LayerRelease,
@@ -29,6 +30,8 @@ export type LocationState = {
   >;
   readonly geocodes: ReadonlyMap<string, GeorefResult>;
   readonly lookups: ReadonlyMap<string, readonly ParcelAtPoint[]>;
+  /** El valor de la tierra alrededor de cada punto, sólo de la capa declarada. */
+  readonly landValues: ReadonlyMap<string, readonly LandValueParcel[]>;
   readonly queries: ReadonlyMap<string, ZoningQuery>;
 };
 
@@ -81,6 +84,21 @@ export type LocationStore = {
     pointKey: string,
     parcels: readonly ParcelAtPoint[],
   ) => Promise<string>;
+  /**
+   * Las parcelas con valor de la tierra alrededor de un punto
+   * (`land-value-index-1.0.0`): una revisión nueva sólo si cambió la capa o
+   * lo que devolvió.
+   */
+  readonly recordLandValueLookup: (
+    run: LocationRun,
+    pointKey: string,
+    layer: string,
+    parcels: readonly LandValueParcel[],
+  ) => Promise<string>;
+  /** La última consulta de cada punto en la capa declarada, por `pointKey`. */
+  readonly listLandValueLookups: () => Promise<
+    ReadonlyMap<string, readonly LandValueParcel[]>
+  >;
   /** Escribe sólo las lecturas cuya entrada cambió; devuelve cuántas. */
   readonly recordReadings: (
     readings: readonly {

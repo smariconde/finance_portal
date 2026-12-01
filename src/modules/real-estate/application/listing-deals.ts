@@ -13,7 +13,7 @@ import {
   type LiveInCase,
 } from "../domain/deal-cases";
 import { DECLARED_ICC_CORDOBA, DEVELOPMENT } from "../domain/deal-parameters";
-import type { LocationReading } from "../domain/listing-location";
+import { pointKey, type LocationReading } from "../domain/listing-location";
 import {
   foldPortfolio,
   visitRemodelScope,
@@ -122,6 +122,22 @@ export function lotIncidences(input: {
   return index;
 }
 
+/** Departamentos en venta valuados en un conjunto de barrios, una vez por unidad. */
+function apartmentsIn(
+  valuation: ListingValuationReading,
+  barrios: ReadonlySet<string>,
+): number {
+  let count = 0;
+  for (const unit of new Set(valuation.units.values()))
+    if (
+      unit.propertyType === "apartment" &&
+      unit.barrio !== null &&
+      barrios.has(unit.barrio)
+    )
+      count += 1;
+  return count;
+}
+
 export function readListingDeals(input: {
   readonly listingKey: string;
   /** Precalculadas para todo el mercado; sin ellas se calculan acá. */
@@ -135,6 +151,8 @@ export function readListingDeals(input: {
   readonly now: string;
   /** La cartera del owner por aviso (`F13-10`): sus visitas mueven el alcance. */
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
+  /** El valor de la tierra por punto (`land-value-index-1.0.0`). */
+  readonly landValues?: ReadonlyMap<string, number>;
 }): ListingDeals | null {
   const { listingKey, market, valuation, locations } = input;
   const listing = market.listings.get(listingKey);
@@ -180,11 +198,23 @@ export function readListingDeals(input: {
           condition: "new",
           legalFlags: [],
           barrio,
+          // El departamento se vende donde está el lote: su tierra es la del lote.
+          landValue:
+            location?.point == null
+              ? null
+              : (input.landValues?.get(pointKey(location.point)) ?? null),
           month: input.now.slice(0, 7),
           latitude: null,
           longitude: null,
         }).perM2
       : null;
+  const apartmentPeers =
+    barrio === null
+      ? null
+      : apartmentsIn(
+          valuation,
+          new Set([barrio, ...(input.neighbors?.get(barrio) ?? [])]),
+        );
 
   const envelope =
     location === null
@@ -232,6 +262,7 @@ export function readListingDeals(input: {
     icc: iccInUsd(input.rates),
     finished,
     newApartmentPerM2,
+    apartmentPeers,
     envelope,
     located: location !== null,
     barrioIncidence,
@@ -292,6 +323,7 @@ export function readAllDeals(input: {
   readonly now: string;
   readonly neighbors?: BarrioNeighbors;
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
+  readonly landValues?: ReadonlyMap<string, number>;
 }): DealRow[] {
   const incidences = lotIncidences(input);
   const rows: DealRow[] = [];

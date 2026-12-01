@@ -193,6 +193,15 @@ export function ReferenceValueSection({
             Mal calibrada
           </Badge>
         ) : null}
+        {segment.validation.locationBias.status === "measured" &&
+        segment.validation.locationBias.biased ? (
+          <Badge
+            variant="outline"
+            className="border-warning-border bg-warning-surface text-warning"
+          >
+            Sesgada por ubicación
+          </Badge>
+        ) : null}
         {unit.barrio === null ? (
           <Badge variant="outline">Sin barrio</Badge>
         ) : reading.barrioShrunk ? (
@@ -382,7 +391,11 @@ export function ReferenceValueSection({
         {pct(segment.validation.coverage)} dentro de p25–p75 ·{" "}
         {segment.barrioPrior === "neighbors"
           ? "un barrio con pocos avisos se apoya en sus vecinos"
-          : "un barrio con pocos avisos se apoya en la ciudad"}
+          : "un barrio con pocos avisos se apoya en la ciudad"}{" "}
+        (k {segment.barrioShrinkK}) ·{" "}
+        {unit.landValue === null
+          ? "sin valor de la tierra de IDECOR"
+          : `tierra IDECOR 2025 ${usd.format(Math.round(unit.landValue))} $/m²`}
         {facts.priceCurrency === "ARS"
           ? " · pesos al mayorista del BCRA del día"
           : ""}

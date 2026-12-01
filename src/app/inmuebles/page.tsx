@@ -12,6 +12,7 @@ import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
@@ -145,18 +146,21 @@ async function Opportunities({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates, neighbors, baseline] = await Promise.all([
-      loadListingMarket(getListingStore(), readAt),
-      getLocationStore().listListingLocations(),
-      readUsdArsRates(readAt),
-      loadBarrioNeighbors(getLocationStore()),
-      readBaseline(readAt),
-    ]);
+    const [market, locations, rates, neighbors, landValues, baseline] =
+      await Promise.all([
+        loadListingMarket(getListingStore(), readAt),
+        getLocationStore().listListingLocations(),
+        readUsdArsRates(readAt),
+        loadBarrioNeighbors(getLocationStore()),
+        loadLandValues(getLocationStore()),
+        readBaseline(readAt),
+      ]);
     const valuation = readListingValuation({
       market,
       locations,
       rates,
       neighbors,
+      landValues,
     });
     loaded = {
       market,
@@ -194,7 +198,9 @@ async function Opportunities({
     await searchParams,
     new Set(names.keys()),
   );
-  const view = filterOpportunities(reading, query.filter);
+  const view = filterOpportunities(reading, query.filter, {
+    includeFarBelow: query.review,
+  });
   const barrioOptions = [...names]
     .map(([key, name]) => ({ key, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
@@ -212,7 +218,11 @@ async function Opportunities({
         reading={reading}
         query={query}
       />
-      <OpportunityFilters query={query} barrios={barrioOptions} />
+      <OpportunityFilters
+        query={query}
+        barrios={barrioOptions}
+        keep={query.review ? { revisar: "1" } : undefined}
+      />
 
       <section aria-labelledby="ranked-title" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -244,7 +254,22 @@ async function Opportunities({
               </p>
             </InfoTip>
           </h2>
-          <BandLegend />
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <BandLegend />
+            {query.review || view.hiddenFarBelow > 0 ? (
+              <Link
+                href={
+                  opportunityHref(query, { review: !query.review }) as Route
+                }
+                scroll={false}
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                {query.review
+                  ? "Ocultar precios a revisar"
+                  : `Mostrar precios a revisar (${view.hiddenFarBelow})`}
+              </Link>
+            ) : null}
+          </div>
         </div>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">

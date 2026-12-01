@@ -4145,6 +4145,48 @@ export const rePointParcelLookups = pgTable(
   ],
 );
 
+/**
+ * El valor de la tierra que IDECOR devolvió alrededor de un punto
+ * (`land-value-index-1.0.0`, `F13-15`): las parcelas de la caja con su $/m² de
+ * la valuación de la capa declarada. Append-only: una revisión nueva sólo
+ * cuando cambia la capa o lo que devolvió.
+ */
+export const rePointLandValueLookups = pgTable(
+  "re_point_land_value_lookups",
+  {
+    pointKey: varchar("point_key", { length: 32 }).notNull(),
+    revision: integer("revision").notNull(),
+    runId: uuid("run_id").notNull(),
+    layer: varchar("layer", { length: 64 }).notNull(),
+    parcels: jsonb("parcels").notNull(),
+    observedAt: instant("observed_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "re_point_land_value_lookups_run_fk",
+      columns: [table.runId],
+      foreignColumns: [ingestionRuns.runId],
+    }),
+    primaryKey({ columns: [table.pointKey, table.revision] }),
+    check(
+      "re_point_land_value_lookups_revision_check",
+      sql`${table.revision} > 0`,
+    ),
+    check(
+      "re_point_land_value_lookups_key_check",
+      sql`${table.pointKey} ~ '^-?[0-9]{1,3}[.][0-9]{7},-?[0-9]{1,3}[.][0-9]{7}$'`,
+    ),
+    check(
+      "re_point_land_value_lookups_layer_check",
+      sql`${table.layer} ~ '^idecor:valor_tierra_urbana_[0-9]{4}$'`,
+    ),
+    check(
+      "re_point_land_value_lookups_json_check",
+      sql`jsonb_typeof(${table.parcels}) = 'array'`,
+    ),
+  ],
+);
+
 /** La consulta del owner al municipio por una parcela (`zoning-query-1.0.0`). */
 export const reZoningQueries = pgTable(
   "re_zoning_queries",

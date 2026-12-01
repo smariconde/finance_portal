@@ -22,6 +22,7 @@ const BASE: DealContext = {
   },
   finished: { p50: 160_000, p75: 180_000, areaM2: 200 },
   newApartmentPerM2: { p25: 1_400, p50: 1_600, p75: 1_800 },
+  apartmentPeers: 12,
   envelope: {
     status: "computed",
     areaBasis: "parcel",

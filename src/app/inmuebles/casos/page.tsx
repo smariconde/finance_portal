@@ -25,6 +25,7 @@ import {
 import { matchesListingScope } from "@/modules/real-estate/domain/opportunity-ranking";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import type { DealGap } from "@/modules/real-estate/domain/deal-cases";
 import { DEAL_PARAMETERS_VERSION } from "@/modules/real-estate/domain/deal-parameters";
@@ -89,6 +90,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   fx_unavailable: "sin tipo de cambio",
   finished_band_unavailable: "su tipo no tiene banda",
   new_band_unavailable: "sin banda de departamentos o sin barrio",
+  no_apartment_market: "sin departamentos en venta en el barrio ni la zona",
   no_own_lot: "sin lote propio",
   no_location: "sin ubicación",
   lot_too_large: "lote de más de 2.500 m²: un loteo, no un edificio",
@@ -196,18 +198,21 @@ async function Deals({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates, neighbors, portfolio] = await Promise.all([
-      loadListingMarket(getListingStore(), readAt),
-      getLocationStore().listListingLocations(),
-      readUsdArsRates(readAt),
-      loadBarrioNeighbors(getLocationStore()),
-      getPortfolioStore().listAll(),
-    ]);
+    const [market, locations, rates, neighbors, landValues, portfolio] =
+      await Promise.all([
+        loadListingMarket(getListingStore(), readAt),
+        getLocationStore().listListingLocations(),
+        readUsdArsRates(readAt),
+        loadBarrioNeighbors(getLocationStore()),
+        loadLandValues(getLocationStore()),
+        getPortfolioStore().listAll(),
+      ]);
     const valuation = readListingValuation({
       market,
       locations,
       rates,
       neighbors,
+      landValues,
     });
     loaded = {
       market,
@@ -219,6 +224,7 @@ async function Deals({
         rates,
         now: readAt,
         neighbors,
+        landValues,
         portfolio,
       }),
     };
@@ -587,7 +593,9 @@ function DealsTable({
                 {integer.format(develop.buildableM2)} m²
               </TableCell>
               <TableCell className={right}>
-                {integer.format(develop.incidenceUsdPerM2)} USD/m²
+                {develop.incidenceUsdPerM2 === null
+                  ? "—"
+                  : `${integer.format(develop.incidenceUsdPerM2)} USD/m²`}
                 {develop.barrioIncidence === null ? null : (
                   <span className="block text-xs text-muted-foreground">
                     {develop.barrioIncidence.scope === "zone"

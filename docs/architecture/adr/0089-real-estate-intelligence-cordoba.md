@@ -792,3 +792,71 @@ sus avisos; la cuadra o un pin repetido se dibujan huecos; lo que sólo tiene
 barrio se cuenta, nunca se ubica en el centro del barrio. El tono es el lugar
 en la banda en un solo color, y la tabla equivalente lleva lo mismo que cada
 punto.
+
+## Enmienda del 2026-12-01: el modelo por ubicación (`F13-15`)
+
+Una revisión crítica de la fase, pedida por el owner, midió sobre los 908
+avisos de Production (sólo lectura) que la lista ordenaba **barrios baratos**,
+no precios: con `k = 30` y una mediana de un aviso por barrio, el barrio casi
+no pesaba en el modelo. Las casas del quinto de barrios más baratos caían
+debajo del p25 el 31 % de las veces y las del quinto más caro el 0 % (nivel del
+barrio medido sin el propio aviso; lo esperado es ~25 % en todos). La
+cobertura global de 49 % no lo mostraba, porque es un promedio. El caso de
+desarrollo vendía departamentos nuevos a 1.484–1.833 USD/m² en cualquier lote,
+incluidos 306 de 459 lotes de barrios sin un solo departamento publicado. El
+owner pidió arreglar el motor antes de seguir con partes nuevas.
+
+- **Valor de la tierra de IDECOR como atributo.** El mismo WFS que ya da
+  parcelas y zonificación publica `idecor:valor_tierra_urbana_2025`: la
+  valuación unitaria de la tierra urbana ($/m²) de la valuación masiva
+  provincial, para 370.777 parcelas de Capital. `land-value-index-1.0.0` toma
+  la mediana de las parcelas que tocan una caja de ~66 m alrededor del mejor
+  punto de cada aviso —también una cuadra o un pin compartido: es un índice de
+  ubicación, no la parcela—, un pedido por punto como la parcela (medido: 2 a
+  29 parcelas, 4–7 KB, ~1 s). Se guarda en `re_point_land_value_lookups`
+  (migración `0066`, append-only por punto y capa). Entra al modelo como `log`
+  con su indicador «falta»; es pesos de la valuación y nunca se pasa a
+  dólares. Antes de codificar, el residuo del modelo correlacionaba 0,47 con
+  ese valor en casas y 0,68 en terrenos.
+- **`k` elegido por error.** `avm-comparable-1.2.0` ajusta cada segmento con
+  `k` en `30, 10, 3, 1` y las dos contracciones (ciudad y vecinos), y se
+  queda con la de menor error mediano fuera de muestra, como ya se elegía la
+  contracción. Estimado desde los datos, `k` ronda 1.
+- **Sesgo por ubicación.** La validación suma la parte que cae debajo del p25
+  de los otros grupos por tercil del valor de la tierra; un tercil a más de
+  10 puntos del 25 % marca la banda «sesgada por ubicación». Se mide con 30
+  avisos por tercil o más.
+- **Desarrollo con mercado.** `deal-develop-1.2.0` pide tres departamentos en
+  venta en el barrio y los que lo tocan (`no_apartment_market` si no) y valúa
+  el departamento tipo con el valor de la tierra del lote. Una incidencia sin
+  superficie construible es `null`, nunca cero.
+- **Los precios a revisar salen de la lista.** `opportunity-ranking-1.2.0`
+  deja fuera de la lista y de sus conteos los avisos que piden menos de la
+  mitad del p25, salvo `revisar=1`, como ya hacían los casos: con el modelo
+  nuevo eran 15 de los 15 primeros.
+
+Medido sobre Production en memoria, con el valor de la tierra de la propia
+parcela para 581 puntos (Production lo completa por caja al abrir
+`/inmuebles`):
+
+| Segmento      | `1.1.0` | `k` elegido | `k` + tierra |
+| ------------- | ------- | ----------- | ------------ |
+| Casas         | 31,4 %  | 24,1 %      | 23,3 %       |
+| Departamentos | 22,7 %  | 21,9 %      | 20,6 %       |
+| Terrenos      | 49,1 %  | 40,5 %      | 38,3 %       |
+| Locales       | 48,3 %  | 40,9 %      | 41,3 %       |
+| PH            | 32,0 %  | 25,3 %      | 25,8 %       |
+
+Casas debajo del p25 por quinto de barrio: 31/19/11/3/0 % → 22/22/24/16/11 %;
+por tercil de la tierra, 28/29/24 % en casas y 27/24/27 % en departamentos. El
+departamento nuevo del caso de desarrollo pasa a 900–2.448 USD/m² según la
+zona; 299 lotes quedan `no_apartment_market` y 2 de 216 calculados dan una
+oferta máxima mayor o igual a lo que piden. La valuación de todo el mercado
+pasa de ~100 ms a ~400 ms por lectura (mediana de cinco).
+
+La capa `idecor:alquileres_parcela_urbano_2026` («Valor Unitario de Alquiler
+enero/26 ($/m²)», 369.937 parcelas de Capital, 7.900–12.500 $/m² entre p10 y
+p90 en las parcelas de los avisos) puede destrabar el caso de renta sin
+esperar avisos de alquiler, pero su metadato no dice si es mensual ni sobre
+qué superficie: se confirma antes de usarla en la tanda 2 de `F13-08`. Pedirla
+junto con la de tierra en un solo `GetFeature` devolvió `500`.

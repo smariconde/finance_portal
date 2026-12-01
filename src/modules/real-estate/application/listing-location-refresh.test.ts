@@ -8,6 +8,7 @@ import { createInMemorySourceBudgetStore } from "@/modules/ingestion/infrastruct
 
 import { parseBarriosKml } from "../domain/cordoba-barrios";
 import { parseZoningLayer, type ParcelAtPoint } from "../domain/idecor-wfs";
+import { LAND_VALUE_LAYER, landValueIndexes } from "../domain/land-value";
 import type { LocationListing } from "../domain/listing-location";
 import { createInMemoryLocationStore } from "../infrastructure/in-memory-location-store";
 import {
@@ -96,6 +97,18 @@ function setup(options: { failParcels?: boolean } = {}) {
       ];
       return { observedAt: NOW, parcels };
     },
+    async landValuesNear(point) {
+      calls.push(`land:${point.latitude}`);
+      return {
+        observedAt: NOW,
+        layer: LAND_VALUE_LAYER,
+        parcels: [
+          { nomenclature: "1101010409014065", arsPerM2: 200_000 },
+          { nomenclature: "1101010409014066", arsPerM2: 240_000 },
+          { nomenclature: "1101010409014067", arsPerM2: null },
+        ],
+      };
+    },
   };
   const dependencies = { jobs, store, budgets, now: () => NOW };
 
@@ -136,7 +149,7 @@ describe("listing-location-refresh-1.0.0", () => {
   it("plans what is missing, runs layers before Georef before IDECOR, then is fresh", async () => {
     const { store, calls, runOpen, ensure } = setup();
     const first = await ensure();
-    expect(first.status).toEqual({ state: "running", pending: 5, done: 0 });
+    expect(first.status).toEqual({ state: "running", pending: 7, done: 0 });
     expect(first.runWorker).toBe(true);
 
     await runOpen();
@@ -146,7 +159,15 @@ describe("listing-location-refresh-1.0.0", () => {
       "georef:2",
       "parcel:-31.425",
       "parcel:-31.428",
+      "land:-31.425",
+      "land:-31.428",
     ]);
+    // El valor de la tierra de cada punto: la mediana de las parcelas con valor.
+    expect(
+      landValueIndexes(await store.listLandValueLookups()).get(
+        "-31.4280000,-64.1880000",
+      ),
+    ).toBe(220_000);
     expect(store.readings.get("a")?.reading).toMatchObject({
       precision: "portal_pin",
       parcel: { status: "matched" },
@@ -161,7 +182,7 @@ describe("listing-location-refresh-1.0.0", () => {
     // Todo respondido: nada que pedir ni que releer.
     expect((await ensure()).status).toEqual({ state: "fresh" });
     await runOpen();
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(7);
   });
 
   it("reports an open job instead of planning another", async () => {
@@ -169,7 +190,7 @@ describe("listing-location-refresh-1.0.0", () => {
     await ensure();
     expect((await ensure()).status).toMatchObject({
       state: "running",
-      pending: 5,
+      pending: 7,
     });
   });
 

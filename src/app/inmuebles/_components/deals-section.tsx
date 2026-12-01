@@ -63,6 +63,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   fx_unavailable: "sin tipo de cambio para el ICC",
   finished_band_unavailable: "su tipo no tiene banda",
   new_band_unavailable: "sin banda de departamentos o sin barrio",
+  no_apartment_market: "sin departamentos en venta en el barrio ni la zona",
   no_own_lot: "no tiene lote propio",
   no_location: "sin ubicación leída",
   lot_too_large: "lote de más de 2.500 m²: un loteo, no un edificio",
@@ -303,7 +304,11 @@ function Develop({ result }: { readonly result: DevelopCase }) {
               variant="inset"
               size="sm"
               label="Incidencia"
-              value={`${integer.format(result.incidenceUsdPerM2)} USD/m²`}
+              value={
+                result.incidenceUsdPerM2 === null
+                  ? "—"
+                  : `${integer.format(result.incidenceUsdPerM2)} USD/m²`
+              }
               detail={
                 result.barrioIncidence === null
                   ? "barrio y vecinos sin tres lotes para comparar"

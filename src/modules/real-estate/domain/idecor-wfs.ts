@@ -7,6 +7,11 @@ import {
   type LayerFeature,
   type MultiPolygon,
 } from "./geo-geometry";
+import {
+  LAND_VALUE_BOX,
+  LAND_VALUE_LAYER,
+  type LandValueParcel,
+} from "./land-value";
 
 /**
  * Las capas de IDECOR que lee la Fase 13, por su WFS
@@ -283,4 +288,62 @@ export function parseParcelsAt(text: string): ParcelAtPoint[] {
 /** Una release guardada vuelve con su caja calculada. */
 export function withBox<P>(feature: ParsedLayerFeature<P>): LayerFeature<P> {
   return { ...feature, box: boundingBoxOf(feature.geometry) };
+}
+
+// ── Valor de la tierra (`F13-15`) ───────────────────────────────────────────
+
+/**
+ * El dataset de la consulta del valor de la tierra alrededor de un punto:
+ * `idecor:valor_tierra_urbana_2025`, la valuación unitaria de la tierra urbana
+ * ($/m²) por parcela. Medido el 2026-12-01: 370.777 parcelas en Capital,
+ * nomenclatura siempre de 16 dígitos, y entre 2 y 29 parcelas en una caja de
+ * ~66 m en el centro. Un pedido por punto, como la parcela.
+ */
+export const LAND_VALUE_DATASET = "idecor.valor-tierra-urbana-2025";
+const LAND_VALUE_COLUMNS = ["nomenclatura", "vut_pesos"] as const;
+/** Más de esto en una caja de ~66 m no es una cuadra: la respuesta se rechaza. */
+const LAND_VALUE_MAX_PARCELS = 200;
+
+/** Las parcelas que tocan la caja de `land-value-index-1.0.0` alrededor del punto. */
+export function landValuesNearUrl(point: GeoPoint): string {
+  const { latitude: dLat, longitude: dLon } = LAND_VALUE_BOX;
+  const coordinate = (value: number) => value.toFixed(7);
+  return wfsQuery({
+    typeNames: LAND_VALUE_LAYER,
+    propertyName: LAND_VALUE_COLUMNS.join(","),
+    count: String(LAND_VALUE_MAX_PARCELS),
+    cql_filter: `BBOX(geom,${coordinate(point.longitude - dLon)},${coordinate(point.latitude - dLat)},${coordinate(point.longitude + dLon)},${coordinate(point.latitude + dLat)},'EPSG:4326')`,
+  });
+}
+
+/**
+ * Las parcelas distintas de la caja con su valor. Un valor que no es un número
+ * positivo es `null` («no publicado»), nunca cero; una columna que dejó de
+ * venir o una nomenclatura que no son 16 dígitos rechazan la respuesta.
+ */
+export function parseLandValuesNear(text: string): LandValueParcel[] {
+  const features = readCollection(text);
+  if (features.length > LAND_VALUE_MAX_PARCELS)
+    throw new IdecorParseError("wfs_too_many_features");
+  const byNomenclature = new Map<string, LandValueParcel>();
+  for (const feature of features) {
+    for (const column of LAND_VALUE_COLUMNS)
+      if (!(column in feature.properties))
+        throw new IdecorParseError("wfs_columns_changed");
+    const nomenclature = feature.properties.nomenclatura;
+    if (typeof nomenclature !== "string" || !/^\d{16}$/u.test(nomenclature))
+      throw new IdecorParseError("wfs_body_invalid");
+    if (byNomenclature.has(nomenclature)) continue;
+    const value = feature.properties.vut_pesos;
+    byNomenclature.set(nomenclature, {
+      nomenclature,
+      arsPerM2:
+        typeof value === "number" && Number.isFinite(value) && value > 0
+          ? value
+          : null,
+    });
+  }
+  return [...byNomenclature.values()].sort((a, b) =>
+    a.nomenclature < b.nomenclature ? -1 : 1,
+  );
 }

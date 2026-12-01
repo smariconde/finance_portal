@@ -37,13 +37,19 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  *   (`barrio-adjacency-1.0.0`)— y se dice cuál; si tampoco alcanza,
  *   `barrio_too_small` con su `n`, y sin barrio `no_barrio`. Nunca la ciudad.
  *
+ * Desde `1.2.0` (`F13-15`) un precio lejos de la banda queda **fuera** de la
+ * lista y de sus conteos salvo que se pida (`includeFarBelow`), como ya hacían
+ * los casos: con el modelo por ubicación, 15 de los 15 primeros eran avisos
+ * a revisar (pesos cargados como dólares, terrenos a 3 USD/m²) y tapaban el
+ * resto. Se cuentan (`hiddenFarBelow`).
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.1.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.2.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -449,15 +455,21 @@ export type OpportunitySummary = {
 export function filterOpportunities(
   reading: OpportunityReading,
   filter: OpportunityFilter,
+  options: { readonly includeFarBelow?: boolean } = {},
 ): {
   readonly ranked: readonly RankedOpportunity[];
   readonly unranked: readonly UnrankedOpportunity[];
   /** Conteos dentro del tipo, barrio y precio elegidos, sin el foco. */
   readonly summary: OpportunitySummary;
+  /** Precios a revisar dentro del alcance que quedaron fuera. */
+  readonly hiddenFarBelow: number;
 } {
-  const scopedRanked = reading.ranked.filter((item) =>
+  const inScope = reading.ranked.filter((item) =>
     matchesListingScope(item, filter),
   );
+  const scopedRanked = options.includeFarBelow
+    ? inScope
+    : inScope.filter((item) => !item.farBelowBand);
   const scopedUnranked = reading.unranked.filter((item) =>
     matchesListingScope(item, filter),
   );
@@ -478,5 +490,6 @@ export function filterOpportunities(
         relist: count("relist"),
       },
     },
+    hiddenFarBelow: inScope.length - scopedRanked.length,
   };
 }

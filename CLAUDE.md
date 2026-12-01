@@ -2293,6 +2293,33 @@ so the CSP did not move; a test pins the extract's hash and header and the
 worker byte for byte against `node_modules`. The style drops the icon layers
 (no sprite). Regenerating is in the capture runbook.
 
+Since `F13-15` (ADR 0089 amendment of 2026-12-01, migration `0066`, owner's
+request after a critical review of the phase) the model reads location. With
+`k = 30` and a median of one listing per barrio the barrio barely weighed, so
+the list ranked cheap barrios (houses below p25 by barrio quintile:
+31/19/11/3/0 %). `land-value-index-1.0.0` is the median $/m² of
+`idecor:valor_tierra_urbana_2025` (the Province's mass appraisal, 370,777
+parcels in Capital) over the parcels touching a ~66 m box around each
+listing's best point —a block or a shared pin too: it is a location index,
+not the parcel—, one IDECOR request per point as a «Valor de la tierra»
+step of the location refresh after parcels, within the same point cap,
+stored append-only in `re_point_land_value_lookups`. `avm-comparable-1.2.0`
+takes its `log` as a feature with a missing flag (pesos of the appraisal,
+never converted to dollars), picks `k` from `30, 10, 3, 1` × the two priors
+by out-of-sample error (`barrioShrinkK`), and measures **location bias**: the
+share below the other folds' p25 per land-value tercile, «sesgada por
+ubicación» beyond 10 points from 25 %. `deal-develop-1.2.0` names
+`no_apartment_market` with fewer than three apartments for sale in the barrio
+and its neighbors and prices the typical apartment with the lot's land;
+`opportunity-ranking-1.2.0` keeps far-below-band prices out of the list and
+its counts unless `revisar=1`, like the cases. Measured on Production in
+memory: houses 31.4 → 23.3 %, apartments 22.7 → 20.6 %, land 49.1 → 38.3 %;
+the whole valuation went from ~100 to ~400 ms. Before new parts, the owner
+queued `F13-16` (real listing dates from Remax's numeric id, the rotation to
+the last page, the missing rentals, the portal telling the extension what to
+visit) and `F13-17` (theses and a «Hoy» view); `F13-18` (a small photo per
+listing) waits for the owner's storage decision.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

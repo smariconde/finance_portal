@@ -25,12 +25,14 @@ import {
 } from "../domain/georef-addresses";
 import {
   IDECOR_WFS_PARSER_VERSION,
+  LAND_VALUE_DATASET,
   PARCELS_DATASET,
   ZONING_LAYER_ID,
   withBox,
 } from "../domain/idecor-wfs";
 import {
   locationInputHash,
+  pendingLandValuePoint,
   pendingLookups,
   resolveListingLocation,
   type LayerRelease,
@@ -62,6 +64,9 @@ import type {
  * - una capa sin release o bajada hace más de 30 días;
  * - una dirección con número que Georef no respondió (de a 1.000 por pedido);
  * - un punto que ubica parcela y que IDECOR no respondió (uno por pedido);
+ * - el valor de la tierra alrededor del mejor punto de cada aviso
+ *   (`land-value-index-1.0.0`, `F13-15`; uno por pedido, después de las
+ *   parcelas y dentro del mismo tope de puntos de IDECOR);
  * - un aviso cuya lectura leyó otra cosa (`locationInputHash`): eso se
  *   resuelve en código, sin red.
  *
@@ -71,7 +76,7 @@ import type {
 export const LOCATION_REFRESH_VERSION = "listing-location-refresh-1.0.0";
 export const LOCATION_REFRESH_KIND = "real_estate_location_refresh";
 export const LAYER_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-/** Los puntos de una corrida: el tope diario de IDECOR es 600. */
+/** Los puntos de IDECOR —parcelas más valor de la tierra— por planeo: su tope diario es 600. */
 export const MAX_POINTS_PER_JOB = 400;
 
 /**
@@ -116,6 +121,12 @@ export const LOCATION_REFRESH_DATASETS = [
     parserVersion: IDECOR_WFS_PARSER_VERSION,
     label: "Parcelas (IDECOR)",
   },
+  {
+    sourceId: IDECOR_SOURCE_ID,
+    datasetId: LAND_VALUE_DATASET,
+    parserVersion: IDECOR_WFS_PARSER_VERSION,
+    label: "Valor de la tierra (IDECOR)",
+  },
 ] as const satisfies readonly LocationRefreshDataset[];
 
 type DatasetId = (typeof LOCATION_REFRESH_DATASETS)[number]["datasetId"];
@@ -142,6 +153,7 @@ export function pendingSubjects(input: {
   const shared = sharedPins(state.listings.map(({ listing }) => listing));
   const addressKeys = new Set<string>();
   const points = new Set<string>();
+  const landPoints = new Set<string>();
   for (const { listing } of state.listings) {
     const key =
       listing.latitude === null || listing.longitude === null
@@ -159,7 +171,18 @@ export function pendingSubjects(input: {
     });
     if (pending.addressKey !== null) addressKeys.add(pending.addressKey);
     if (pending.pointKey !== null) points.add(pending.pointKey);
+    const land = pendingLandValuePoint({
+      listing,
+      pinShared: key !== null && shared.has(key),
+      geocode:
+        address.kind === "street_number"
+          ? state.geocodes.get(address.addressKey)
+          : null,
+      landValueAt: (point) => state.landValues.get(point),
+    });
+    if (land !== null) landPoints.add(land);
   }
+  const parcelPoints = [...points].sort().slice(0, MAX_POINTS_PER_JOB);
   const batches = Math.ceil(addressKeys.size / GEOREF_MAX_BATCH);
   return {
     [BARRIOS_LAYER_ID]: layerDue(input.barrios, input.now)
@@ -172,7 +195,10 @@ export function pendingSubjects(input: {
       { length: batches },
       (_, index) => `addresses-${index + 1}`,
     ),
-    [PARCELS_DATASET]: [...points].sort().slice(0, MAX_POINTS_PER_JOB),
+    [PARCELS_DATASET]: parcelPoints,
+    [LAND_VALUE_DATASET]: [...landPoints]
+      .sort()
+      .slice(0, MAX_POINTS_PER_JOB - parcelPoints.length),
     addressKeys: [...addressKeys].sort(),
   };
 }
@@ -293,6 +319,17 @@ const runFor = (
   recordedAt,
 });
 
+/** El punto de una clave `lat,lon` a siete decimales; otra forma se rechaza. */
+function pointOfKey(subjectKey: string): {
+  readonly latitude: number;
+  readonly longitude: number;
+} {
+  const match = /^(-?\d{1,3}\.\d{7}),(-?\d{1,3}\.\d{7})$/u.exec(subjectKey);
+  if (match === null)
+    throw new LocationSubjectRejectedError("point_key_invalid");
+  return { latitude: Number(match[1]), longitude: Number(match[2]) };
+}
+
 /** Graba un sujeto del job y devuelve su corrida. */
 export function createLocationRecorder(dependencies: {
   readonly store: LocationStore;
@@ -368,19 +405,22 @@ export function createLocationRecorder(dependencies: {
         );
       }
       case PARCELS_DATASET: {
-        const match = /^(-?\d{1,3}\.\d{7}),(-?\d{1,3}\.\d{7})$/u.exec(
-          subjectKey,
-        );
-        if (match === null)
-          throw new LocationSubjectRejectedError("point_key_invalid");
-        const point = {
-          latitude: Number(match[1]),
-          longitude: Number(match[2]),
-        };
+        const point = pointOfKey(subjectKey);
         const { parcels, observedAt } = await sources.parcelsAt(point);
         return store.recordParcelLookup(
           runFor(dataset, subjectKey, ids, observedAt, now()),
           subjectKey,
+          parcels,
+        );
+      }
+      case LAND_VALUE_DATASET: {
+        const point = pointOfKey(subjectKey);
+        const { layer, parcels, observedAt } =
+          await sources.landValuesNear(point);
+        return store.recordLandValueLookup(
+          runFor(dataset, subjectKey, ids, observedAt, now()),
+          subjectKey,
+          layer,
           parcels,
         );
       }

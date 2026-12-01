@@ -7,6 +7,7 @@ import { z } from "zod";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import type { LocationRefreshStatus } from "@/modules/real-estate/application/listing-location-refresh";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readListingDeals } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { caseOption } from "@/modules/real-estate/application/listing-negotiation";
@@ -200,18 +201,21 @@ export async function recordNegotiationEntry(
     let entry: NegotiationEntryInput;
     if (request.data.kind === "case") {
       const at = now.toISOString();
-      const [market, locations, rates, neighbors] = await Promise.all([
-        loadListingMarket(getListingStore(), at),
-        getLocationStore().listListingLocations(),
-        readUsdArsRates(at),
-        loadBarrioNeighbors(getLocationStore()),
-      ]);
+      const [market, locations, rates, neighbors, landValues] =
+        await Promise.all([
+          loadListingMarket(getListingStore(), at),
+          getLocationStore().listListingLocations(),
+          readUsdArsRates(at),
+          loadBarrioNeighbors(getLocationStore()),
+          loadLandValues(getLocationStore()),
+        ]);
       if (!market.listings.has(request.data.listing)) return "unknown_listing";
       const valuation = readListingValuation({
         market,
         locations,
         rates,
         neighbors,
+        landValues,
       });
       const deals = readListingDeals({
         listingKey: request.data.listing,
@@ -221,6 +225,7 @@ export async function recordNegotiationEntry(
         rates,
         now: at,
         neighbors,
+        landValues,
       });
       const option = caseOption(deals, request.data.dealCase);
       if (option.status !== "computed") return "case_unavailable";

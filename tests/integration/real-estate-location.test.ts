@@ -11,6 +11,7 @@ import {
   parseZoningLayer,
   type ParcelAtPoint,
 } from "@/modules/real-estate/domain/idecor-wfs";
+import { LAND_VALUE_LAYER } from "@/modules/real-estate/domain/land-value";
 import { parseListingCapture } from "@/modules/real-estate/domain/listing-capture";
 import {
   locationInputHash,
@@ -94,6 +95,9 @@ afterAll(async () => {
     await database
       .delete(schema.rePointParcelLookups)
       .where(inArray(schema.rePointParcelLookups.runId, runIds));
+    await database
+      .delete(schema.rePointLandValueLookups)
+      .where(inArray(schema.rePointLandValueLookups.runId, runIds));
     await database
       .delete(schema.reAddressGeocodes)
       .where(inArray(schema.reAddressGeocodes.runId, runIds));
@@ -312,5 +316,132 @@ describe("PostgreSQL location store (migration 0061)", () => {
         throw new Error("guard-did-not-fire");
       }),
     ).rejects.toThrow(/location readings or zoning queries exist/u);
+  });
+});
+
+const landValueRollback = readFileSync(
+  "drizzle/rollback/0066_real_estate_land_value.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+const landValueUp = readFileSync(
+  "drizzle/0066_real_estate_land_value.sql",
+  "utf8",
+);
+
+describe("PostgreSQL land value lookups (F13-15, migration 0066)", () => {
+  it("supports the paired rollback and a clean reapply", async () => {
+    await expect(
+      database.transaction(async (tx) => {
+        await tx.execute(sql.raw(landValueRollback));
+        const [absent] = await tx.execute(
+          sql`select to_regclass('public.re_point_land_value_lookups') as name`,
+        );
+        expect(absent!.name).toBeNull();
+        for (const statement of landValueUp.split("--> statement-breakpoint"))
+          await tx.execute(sql.raw(statement));
+        const [present] = await tx.execute(
+          sql`select to_regclass('public.re_point_land_value_lookups') as name`,
+        );
+        expect(present!.name).toBe("re_point_land_value_lookups");
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+  });
+
+  it("stores a lookup only when it changes and reads the declared layer only", async () => {
+    const store = createPostgresLocationStore(database);
+    // Un punto propio de la corrida: la base de test se comparte.
+    const lat = (-31 - Math.random() * 0.4).toFixed(7);
+    const point = `${lat},-64.1800000`;
+    const other = `${lat},-64.1900000`;
+    const first = [
+      { nomenclature: NOMENCLATURE, arsPerM2: 200_000 },
+      { nomenclature: `${NOMENCLATURE.slice(0, 15)}9`, arsPerM2: null },
+    ];
+    await store.recordLandValueLookup(
+      run("idecor.valor-tierra-urbana-2025", point),
+      point,
+      LAND_VALUE_LAYER,
+      first,
+    );
+    // Lo mismo otra vez: una corrida más, ninguna revisión nueva.
+    await store.recordLandValueLookup(
+      run("idecor.valor-tierra-urbana-2025", point, at(60)),
+      point,
+      LAND_VALUE_LAYER,
+      first,
+    );
+    await store.recordLandValueLookup(
+      run("idecor.valor-tierra-urbana-2025", point, at(120)),
+      point,
+      LAND_VALUE_LAYER,
+      [{ nomenclature: NOMENCLATURE, arsPerM2: 210_000 }],
+    );
+    // Otra capa no la lee el modelo de esta versión.
+    await store.recordLandValueLookup(
+      run("idecor.valor-tierra-urbana-2025", other),
+      other,
+      "idecor:valor_tierra_urbana_2024",
+      first,
+    );
+    const rows = await database
+      .select()
+      .from(schema.rePointLandValueLookups)
+      .where(eq(schema.rePointLandValueLookups.pointKey, point));
+    expect(rows.map((row) => row.revision).sort()).toEqual([1, 2]);
+
+    const lookups = await store.listLandValueLookups();
+    expect(lookups.get(point)).toEqual([
+      { nomenclature: NOMENCLATURE, arsPerM2: 210_000 },
+    ]);
+    expect(lookups.has(other)).toBe(false);
+    expect((await store.readState()).landValues.get(point)).toEqual(
+      lookups.get(point),
+    );
+  });
+
+  it("refuses a layer outside the declared pattern and a point key out of shape", async () => {
+    // Una corrida real, así lo que rechaza la fila es el check y no la FK.
+    const valid = `${(-31 - Math.random() * 0.4).toFixed(7)},-64.2000000`;
+    const runId = await createPostgresLocationStore(
+      database,
+    ).recordLandValueLookup(
+      run("idecor.valor-tierra-urbana-2025", valid),
+      valid,
+      LAND_VALUE_LAYER,
+      [],
+    );
+    await expect(
+      database.insert(schema.rePointLandValueLookups).values({
+        pointKey: "-31.4,-64.1",
+        revision: 1,
+        runId,
+        layer: LAND_VALUE_LAYER,
+        parcels: [],
+        observedAt: new Date(NOW),
+      }),
+    ).rejects.toThrow();
+    await expect(
+      database.insert(schema.rePointLandValueLookups).values({
+        pointKey: "-31.4000000,-64.1000000",
+        revision: 1,
+        runId,
+        layer: "idecor:parcelas",
+        parcels: [],
+        observedAt: new Date(NOW),
+      }),
+    ).rejects.toThrow();
+    await expect(
+      database.insert(schema.rePointLandValueLookups).values({
+        pointKey: "-31.4000000,-64.1000000",
+        revision: 1,
+        runId,
+        layer: LAND_VALUE_LAYER,
+        parcels: {},
+        observedAt: new Date(NOW),
+      }),
+    ).rejects.toThrow();
   });
 });
