@@ -1,0 +1,2 @@
+ALTER TABLE "re_listings" ADD COLUMN "portal_sequence" integer;--> statement-breakpoint
+ALTER TABLE "re_listings" ADD CONSTRAINT "re_listings_portal_sequence_check" CHECK ("re_listings"."portal_sequence" is null or "re_listings"."portal_sequence" > 0);

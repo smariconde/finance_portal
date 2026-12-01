@@ -37,6 +37,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701832,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -73,6 +74,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701795,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -109,6 +111,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701729,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -145,6 +148,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701684,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -183,6 +187,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701577,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -219,6 +224,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701573,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -255,6 +261,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701564,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -291,6 +298,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701562,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -327,6 +335,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701560,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -363,6 +372,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701532,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -399,6 +409,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701521,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -435,6 +446,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701512,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -471,6 +483,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701511,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -507,6 +520,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701506,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -543,6 +557,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701504,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -579,6 +594,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701502,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -615,6 +631,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701491,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -651,6 +668,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701476,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -687,6 +705,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701470,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -723,6 +742,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701399,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -759,6 +779,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701374,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -795,6 +816,7 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701359,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {
@@ -831,10 +853,15 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 5,
+      "portalSequence": 701353,
       "capturedAt": "2026-11-27T21:10:18.248Z"
     }
   ],
   "skipped": {
     "property_type_unmapped": 1
+  },
+  "searchPages": {
+    "search": "https://www.remax.com.ar/listings/buy?pageSize=24&sort=-createdAt",
+    "pageCount": 63
   }
 }

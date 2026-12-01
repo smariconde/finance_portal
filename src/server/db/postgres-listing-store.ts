@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type {
@@ -183,6 +183,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
               canonicalUrl: plan.listing.canonicalUrl,
               firstSeenAt: new Date(plan.listing.firstSeenAt),
               lastSeenAt: new Date(plan.listing.lastSeenAt),
+              portalSequence: capture.portalSequence ?? null,
             });
             await tx
               .insert(revisions)
@@ -218,6 +219,24 @@ export function createPostgresListingStore(database: Database): ListingStore {
               .set({ firstSeenAt: new Date(plan.firstSeenAt) })
               .where(eq(listings.listingId, listing!.listingId));
             break;
+        }
+
+        // El número de alta se escribe una vez, con la primera tarjeta que lo
+        // trae (`F13-16`); uno distinto después no lo reescribe.
+        if (
+          listing !== undefined &&
+          listing.portalSequence === null &&
+          capture.portalSequence != null
+        ) {
+          await tx
+            .update(listings)
+            .set({ portalSequence: capture.portalSequence })
+            .where(
+              and(
+                eq(listings.listingId, listing.listingId),
+                isNull(listings.portalSequence),
+              ),
+            );
         }
 
         // Las huellas de fotos van aparte de las revisiones (`F13-05`).
@@ -314,6 +333,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
           ...listingOf(row),
           revisions: chain,
           photoDhashes: hashes.get(row.listingId) ?? [],
+          portalSequence: row.portalSequence,
         });
       }
       const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap(

@@ -1,5 +1,5 @@
 import { buenosAiresDate } from "../capture/status";
-import { STALE_DETAIL_DAYS } from "./plan";
+import { sweepSearches, STALE_DETAIL_DAYS } from "./plan";
 import { sweepStartAt } from "./schedule";
 import type { PortalSweepState } from "./state";
 
@@ -36,7 +36,7 @@ export function sweepSummary(
   state: PortalSweepState,
   now: string,
   portal: string,
-  defaultSearchCount: number,
+  defaultSearches: readonly string[],
 ): SweepSummary {
   const today = buenosAiresDate(now);
   const run = state.run?.date === today ? state.run : null;
@@ -62,8 +62,12 @@ export function sweepSummary(
       STOP_REASONS[run.stopReason ?? ""] ?? run.stopReason ?? "—"
     }`;
 
-  const searchCount =
-    state.searches.length > 0 ? state.searches.length : defaultSearchCount;
+  // Las del adapter siempre, más las guardadas (`listing-sweep-1.1.0`).
+  const searchCount = sweepSearches(defaultSearches, state.searches).length;
+  const directed =
+    run === null
+      ? 0
+      : run.visits.filter((visit) => visit.reason === "directed").length;
   const searchesCovered =
     run === null
       ? 0
@@ -88,8 +92,9 @@ export function sweepSummary(
       ["Avisos hoy", run === null ? "0" : String(run.captures)],
       [
         "Búsquedas",
-        `${searchesCovered}/${searchCount}${state.searches.length === 0 ? " (por defecto)" : ""}`,
+        `${searchesCovered}/${searchCount}${state.searches.length === 0 ? " (por defecto)" : ` (${state.searches.length} guardadas)`}`,
       ],
+      ["Pedidas por el portal", String(directed)],
       ["Seguidos", String(state.followed.length)],
       [
         "Ficha más vieja",

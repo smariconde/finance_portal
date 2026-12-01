@@ -1,3 +1,4 @@
+import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -71,10 +72,10 @@ function alertLabel(alert: OpportunityAlert): string {
 
 function daysText(item: {
   readonly daysListed: number;
-  readonly daysListedAtLeast: boolean;
+  readonly daysListedAtMost: number | null;
 }): string {
-  const days = `${item.daysListedAtLeast ? "≥ " : ""}${integer.format(item.daysListed)} ${item.daysListed === 1 ? "día" : "días"}`;
-  return days;
+  const single = item.daysListedAtMost === item.daysListed;
+  return `${daysListedLabel(item)} ${single && item.daysListed === 1 ? "día" : "días"}`;
 }
 
 function cutsText(item: {

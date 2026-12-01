@@ -39,8 +39,10 @@
       "descriptionSimhash": null,
       "photoDhashes": [],
       "photoCount": 30,
+      "portalSequence": null,
       "capturedAt": "2026-11-27T21:10:37.733Z"
     }
   ],
-  "skipped": {}
+  "skipped": {},
+  "searchPages": null
 }

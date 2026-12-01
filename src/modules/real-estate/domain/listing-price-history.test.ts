@@ -220,3 +220,73 @@ describe("listing-price-history-1.1.0", () => {
     ).toThrow("unit_without_listings");
   });
 });
+
+describe("listing-price-history-1.2.0", () => {
+  const price = { amount: "100000", currency: "USD" as const };
+
+  it("cuenta los días desde el alta del aviso más viejo de la unidad, con su cota inferior", () => {
+    const history = unitHistory({
+      members: [
+        {
+          ...member([revision(1, "2026-11-27T13:00:00.000Z", price)]),
+          age: {
+            version: "listing-age-1.0.0",
+            createdOnOrBefore: "2026-11-25T13:00:00.000Z",
+            createdAfter: "2026-11-24T03:00:00.000Z",
+            basis: "sequence",
+          },
+        },
+        {
+          ...member(
+            [revision(1, "2026-11-28T13:00:00.000Z", price)],
+            "remax-ar.b",
+          ),
+          age: {
+            version: "listing-age-1.0.0",
+            createdOnOrBefore: "2026-11-28T13:00:00.000Z",
+            createdAfter: "2026-11-27T03:00:00.000Z",
+            basis: "own_first_seen",
+          },
+        },
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history).toMatchObject({
+      version: "listing-price-history-1.2.0",
+      firstSeenAt: "2026-11-27T13:00:00.000Z",
+      listedSince: "2026-11-25T13:00:00.000Z",
+      listedAfter: "2026-11-24T03:00:00.000Z",
+      daysListed: 4,
+      daysListedAtMost: 7,
+    });
+  });
+
+  it("si un aviso de la unidad no tiene cota inferior, la unidad tampoco; sin edad, el primer avistaje", () => {
+    const history = unitHistory({
+      members: [
+        member([revision(1, "2026-11-20T12:00:00.000Z", price)]),
+        {
+          ...member(
+            [revision(1, "2026-11-28T13:00:00.000Z", price)],
+            "remax-ar.b",
+          ),
+          age: {
+            version: "listing-age-1.0.0",
+            createdOnOrBefore: "2026-11-28T13:00:00.000Z",
+            createdAfter: "2026-11-27T03:00:00.000Z",
+            basis: "own_first_seen",
+          },
+        },
+      ],
+      now: NOW,
+      coverageStart: START,
+    });
+    expect(history).toMatchObject({
+      listedSince: "2026-11-20T12:00:00.000Z",
+      listedAfter: null,
+      daysListed: 10,
+      daysListedAtMost: null,
+    });
+  });
+});

@@ -46,7 +46,7 @@ export type ListingCaptureLog = {
   readonly counts?: Readonly<Record<string, number>>;
 };
 
-function plain(status: number, body: string, headers: HeadersInit = {}) {
+export function plain(status: number, body: string, headers: HeadersInit = {}) {
   return new Response(body, {
     status,
     headers: {
@@ -77,6 +77,94 @@ async function readBody(request: Request): Promise<string | null> {
   return new TextDecoder("utf-8", { fatal: false }).decode(
     Buffer.concat(chunks),
   );
+}
+
+export type ExtensionGateDependencies = Pick<
+  ListingCaptureRequestDependencies,
+  "health" | "tokenDigest" | "budget" | "clock"
+>;
+
+type Denied = { readonly response: Response; readonly outcome: string };
+
+/**
+ * Las puertas que comparten los pedidos de la extensión —capturas y pedidos
+ * del barrido—, en este orden: un runtime que no sirve datos o sin
+ * `CAPTURE_TOKEN` (`404`, sin abrir una base), el `Origin` exacto de la
+ * extensión (`403`), el token en tiempo constante (`401`), lo propio del
+ * pedido (`beforeBudget`) y el tope diario con su kill switch (`429`, o `503`
+ * con `X-Capture-State: disabled`). `null` es pasar.
+ */
+export async function admitExtensionRequest(
+  request: Request,
+  dependencies: ExtensionGateDependencies,
+  options: { readonly beforeBudget?: () => Promise<Denied | null> } = {},
+): Promise<Denied | null> {
+  if (
+    !servesListingCapture(dependencies.health) ||
+    dependencies.tokenDigest === null
+  )
+    return { response: plain(404, "Not found."), outcome: "not_served" };
+
+  if (request.headers.get("origin") !== CAPTURE_EXTENSION_ORIGIN)
+    return { response: plain(403, "Forbidden."), outcome: "origin_rejected" };
+
+  if (
+    !bearerMatches(
+      request.headers.get("authorization"),
+      dependencies.tokenDigest,
+    )
+  )
+    return {
+      response: plain(401, "Unauthorized.", { "WWW-Authenticate": "Bearer" }),
+      outcome: "unauthorized",
+    };
+
+  const own = (await options.beforeBudget?.()) ?? null;
+  if (own !== null) return own;
+
+  let verdict: Awaited<ReturnType<typeof dependencies.budget.consume>>;
+  try {
+    verdict = await dependencies.budget.consume(
+      LISTING_CAPTURE_SOURCE_ID,
+      dependencies.clock(),
+    );
+  } catch (error) {
+    // Sin poder contar no se escribe: el tope es parte del contrato (`TM-10`).
+    console.error(
+      "listing capture budget unreadable",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return {
+      response: plain(503, "Capture unavailable."),
+      outcome: "budget_unreadable",
+    };
+  }
+  if (verdict.status === "daily_budget_exhausted") {
+    const seconds = Math.max(
+      1,
+      Math.ceil(
+        (Date.parse(verdict.resumesAt) - Date.parse(dependencies.clock())) /
+          1000,
+      ),
+    );
+    return {
+      response: plain(429, "Daily capture budget exhausted.", {
+        "Retry-After": String(seconds),
+      }),
+      outcome: verdict.status,
+    };
+  }
+  if (verdict.status !== "allowed") {
+    // El encabezado distingue el kill switch de una caída: la extensión deja
+    // de barrer por el día en vez de reintentar (`listing-sweep-1.0.0`).
+    return {
+      response: plain(503, "Capture disabled.", {
+        "X-Capture-State": "disabled",
+      }),
+      outcome: verdict.status,
+    };
+  }
+  return null;
 }
 
 /**
@@ -127,80 +215,29 @@ export async function handleListingCaptureRequest(
     );
   }
 
-  if (
-    !servesListingCapture(dependencies.health) ||
-    dependencies.tokenDigest === null
-  ) {
-    return finish(plain(404, "Not found."), "not_served");
-  }
-
-  if (request.headers.get("origin") !== CAPTURE_EXTENSION_ORIGIN) {
-    return finish(plain(403, "Forbidden."), "origin_rejected");
-  }
-
-  if (
-    !bearerMatches(
-      request.headers.get("authorization"),
-      dependencies.tokenDigest,
-    )
-  ) {
-    return finish(
-      plain(401, "Unauthorized.", { "WWW-Authenticate": "Bearer" }),
-      "unauthorized",
-    );
-  }
-
-  const contentType = request.headers.get("content-type") ?? "";
-  if (!/^application\/json(\s*;|$)/iu.test(contentType)) {
-    return finish(plain(415, "Unsupported media type."), "media_type");
-  }
-
-  const text = await readBody(request);
-  if (text === null) {
-    return finish(plain(413, "Payload too large."), "too_large");
-  }
-
-  let verdict: Awaited<ReturnType<typeof dependencies.budget.consume>>;
-  try {
-    verdict = await dependencies.budget.consume(
-      LISTING_CAPTURE_SOURCE_ID,
-      dependencies.clock(),
-    );
-  } catch (error) {
-    // Sin poder contar no se escribe: el tope es parte del contrato (`TM-10`).
-    console.error(
-      "listing capture budget unreadable",
-      error instanceof Error ? error.name : typeof error,
-    );
-    return finish(plain(503, "Capture unavailable."), "budget_unreadable");
-  }
-  if (verdict.status === "daily_budget_exhausted") {
-    const seconds = Math.max(
-      1,
-      Math.ceil(
-        (Date.parse(verdict.resumesAt) - Date.parse(dependencies.clock())) /
-          1000,
-      ),
-    );
-    return finish(
-      plain(429, "Daily capture budget exhausted.", {
-        "Retry-After": String(seconds),
-      }),
-      verdict.status,
-    );
-  }
-  if (verdict.status !== "allowed") {
-    // El encabezado distingue el kill switch de una caída: la extensión deja
-    // de barrer por el día en vez de reintentar (`listing-sweep-1.0.0`).
-    return finish(
-      plain(503, "Capture disabled.", { "X-Capture-State": "disabled" }),
-      verdict.status,
-    );
-  }
+  let text: string | null = null;
+  const denied = await admitExtensionRequest(request, dependencies, {
+    beforeBudget: async () => {
+      const contentType = request.headers.get("content-type") ?? "";
+      if (!/^application\/json(\s*;|$)/iu.test(contentType))
+        return {
+          response: plain(415, "Unsupported media type."),
+          outcome: "media_type",
+        };
+      text = await readBody(request);
+      if (text === null)
+        return {
+          response: plain(413, "Payload too large."),
+          outcome: "too_large",
+        };
+      return null;
+    },
+  });
+  if (denied !== null) return finish(denied.response, denied.outcome);
 
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = JSON.parse(text ?? "");
   } catch {
     return finish(plain(400, "Body is not JSON."), "not_json");
   }

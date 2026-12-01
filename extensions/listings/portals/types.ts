@@ -32,6 +32,15 @@ export type PortalReading =
       readonly captures: readonly ListingCapture[];
       /** Cuántos avisos de la página se dejaron afuera, por motivo. */
       readonly skipped: Readonly<Record<SkipReason, number>>;
+      /**
+       * En un listado: su búsqueda normalizada y cuántas páginas tiene, para
+       * que la rotación llegue a la última (`F13-16`). `null` en una ficha o
+       * si el portal no lo dice.
+       */
+      readonly searchPages?: {
+        readonly search: string;
+        readonly pageCount: number;
+      } | null;
     }
   /** La URL no es una ficha ni un listado del portal. */
   | { readonly kind: "not_a_listing_page" }
@@ -47,7 +56,8 @@ export type FieldSource =
     };
 
 /** Los campos que el adapter tiene que declarar: todos los hechos del aviso. */
-export type DeclaredField = keyof ListingFacts | "externalId" | "canonicalUrl";
+export type DeclaredField =
+  keyof ListingFacts | "externalId" | "canonicalUrl" | "portalSequence";
 
 export type PortalAdapter = {
   readonly sourceId: RealEstatePortal;

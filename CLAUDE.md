@@ -2320,6 +2320,32 @@ the last page, the missing rentals, the portal telling the extension what to
 visit) and `F13-17` (theses and a «Hoy» view); `F13-18` (a small photo per
 listing) waits for the owner's storage decision.
 
+Since `F13-16` (in progress until a day of sweep is measured, ADR 0089
+amendment of 2026-12-01, migration `0067`) listings have dates. Remax publishes
+none (measured: no date key on card or detail), but the card's numeric `id` is
+a national counter that falls strictly with «más recientes».
+`remax-ng-state-1.1.0` reads it as `portalSequence`, an optional capture field
+**outside** the facts and the content hash (the contract stays
+`listing-capture-1.0.0`), written once to `re_listings.portal_sequence`.
+`listing-age-1.0.0` derives bounds, never estimates: created no later than the
+first sighting of any listing with a number at least as high, and after the
+start of the previous swept day (page 0 of «más recientes» is visited daily);
+no number or no earlier day means no lower bound. `DECLARED_SEQUENCE_ANCHORS`
+is empty: Wayback holds no state with the number. `listing-price-history-1.2.0`
+counts days from the unit's bound, and `opportunity-ranking-1.3.0` calls a
+listing «nuevo» only with a creation bounded to seven days, so an old listing
+the rotation finds late is not new; days read «≥ N», «N» or «N–M»
+(`daysListedLabel`). `listing-sweep-1.1.0` always sweeps the adapter's
+searches (sale **and** rent) plus the saved ones —`1.0.0` dropped the defaults
+once one was saved, and the loaded build predated the rent search, hence zero
+rentals— and rotates to each search's `totalPages`.
+`GET /api/inmuebles/barrido?source=` (the capture's gates, shared through
+`admitExtensionRequest`) answers `listing-sweep-directives-1.0.0`: up to ten
+listing pages —the active portfolio, then the ranking's candidates never seen
+in detail— visited after the followed ones; without an answer the sweep runs as
+before. Deploy the server and `0067` before reloading the extension: the
+production contract is strict.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

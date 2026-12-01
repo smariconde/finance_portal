@@ -860,3 +860,58 @@ p90 en las parcelas de los avisos) puede destrabar el caso de renta sin
 esperar avisos de alquiler, pero su metadato no dice si es mensual ni sobre
 qué superficie: se confirma antes de usarla en la tanda 2 de `F13-08`. Pedirla
 junto con la de tierra en un solo `GetFeature` devolvió `500`.
+
+## Enmienda del 2026-12-01: fechas reales y barrido dirigido (`F13-16`)
+
+Medido antes de decidir, en Brave y sobre Production:
+
+- **Remax no publica ninguna fecha.** Ni la tarjeta (38 claves) ni la ficha
+  (56) traen una clave de fecha. Lo único ordenado es el `id` numérico de la
+  tarjeta: un contador **nacional** que baja estrictamente con
+  `sort=-createdAt` (705061 → 704121 en la primera página de Capital el
+  2026-12-01; 124894 → 21319 en la última). El 2026-11-27 la primera página
+  empezaba en 701832: unos 800 números por día en todo el país.
+- **No hay anclas archivadas.** El archivo de Wayback de 2021–2022 trae el
+  estado con los uuid (todavía no existía el número) y desde 2024 sólo guarda
+  el cascarón de la aplicación, sin estado. Ningún uuid archivado está entre
+  los 908 avisos de Production.
+- **Cero alquileres en Production.** La extensión cargada es una compilación
+  del 2026-11-30 15:43; la búsqueda de alquiler por defecto entró a las 19:11.
+  Además, con `listing-sweep-1.0.0` guardar una búsqueda apagaba las del
+  adapter.
+- **La rotación no llegaba al final**: cortaba en la página 60 y la venta de
+  Capital tiene 62 (1.469 avisos).
+- **Remax frena los pedidos rápidos**: un `fetch` sin cookies respondió `202`
+  con cuerpo vacío. La extensión navega como el owner y no lo nota; nada del
+  servidor le pega a Remax.
+
+Decisiones:
+
+1. **El número es el reloj, no un hecho.** `remax-ng-state-1.1.0` lo lee de la
+   tarjeta como `portalSequence`, un campo opcional de la captura fuera de
+   los hechos y del hash del contenido (el contrato sigue en
+   `listing-capture-1.0.0`: subirlo movía el hash de cada aviso). Se guarda
+   una vez en `re_listings.portal_sequence` (migración `0067`).
+2. **Cotas, no estimaciones** (`listing-age-1.0.0`). Alta no después del
+   primer avistaje de cualquier aviso con número mayor o igual; alta después
+   del comienzo del último día barrido antes de ese, porque la primera página
+   de «más recientes» se visita todos los días. Sin número, o sin un día
+   barrido antes, no hay cota inferior. Las anclas declaradas
+   (`DECLARED_SEQUENCE_ANCHORS`) existen y están vacías.
+3. **«Nuevo» es un alta acotada a siete días** (`listing-price-history-1.2.0`,
+   `opportunity-ranking-1.3.0`): un aviso viejo que la rotación encuentra por
+   primera vez ya no sale como nuevo. Los días se leen «≥ N», «N» o «N–M».
+4. **Las búsquedas del adapter siempre**, más las del owner; la rotación usa
+   `totalPages` de cada listado (`listing-sweep-1.1.0`).
+5. **El portal dice qué mirar.** `GET /api/inmuebles/barrido?source=<portal>`,
+   con las puertas de la captura (modo, `Origin` de la extensión,
+   `CAPTURE_TOKEN`, el tope de `inmuebles-captura`), devuelve hasta 10 fichas
+   (`listing-sweep-directives-1.0.0`): la cartera activa que el owner sigue,
+   visitó o negocia, y después los avisos de las unidades mejor ubicadas en su
+   banda cuya ficha nunca se leyó. La extensión las visita después de los
+   seguidos; si el portal no responde, barre como antes. Las búsquedas de cada
+   tesis entran con `F13-17`.
+
+Orden de despliegue: el servidor primero (el contrato estricto de Production
+rechaza una captura con `portalSequence`), migración `0067` en Neon antes del
+merge, y recién después el owner recompila y recarga la extensión.

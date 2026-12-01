@@ -37,6 +37,8 @@ const PORTAL_IDS = REAL_ESTATE_PORTALS.map((portal) => portal.sourceId) as [
   ...RealEstatePortal[],
 ];
 
+export const REAL_ESTATE_PORTAL_IDS = PORTAL_IDS;
+
 export const PAGE_KINDS = ["listing_detail", "search_result"] as const;
 export const PARSE_BASES = ["json_ld", "embedded_state", "dom"] as const;
 export const OPERATIONS = ["sale", "rent"] as const;
@@ -177,6 +179,14 @@ export const listingCaptureSchema = z
     descriptionSimhash: hash64Schema.nullable(),
     photoDhashes: z.array(hash64Schema).max(5),
     photoCount: count(0, 999),
+    /**
+     * El número de aviso que el portal asigna en orden de alta (`F13-16`):
+     * el `id` de la tarjeta de Remax, que baja estrictamente con «más
+     * recientes». No es un hecho del aviso —no entra en las revisiones ni en
+     * el hash del contenido— sino su reloj; una captura sin él es válida,
+     * así una extensión vieja sigue enviando.
+     */
+    portalSequence: z.number().int().min(1).max(2_147_483_647).nullish(),
     capturedAt: z.iso.datetime(),
   })
   .superRefine((capture, context) => {

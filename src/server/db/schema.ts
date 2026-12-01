@@ -3899,8 +3899,18 @@ export const reListings = pgTable(
     canonicalUrl: varchar("canonical_url", { length: 512 }).notNull(),
     firstSeenAt: instant("first_seen_at").notNull(),
     lastSeenAt: instant("last_seen_at").notNull(),
+    /**
+     * El número de alta que el portal asigna en orden (`F13-16`), leído de una
+     * tarjeta; `null` hasta que una lo trae. Se escribe una vez: es el reloj
+     * del aviso, no un hecho que cambie.
+     */
+    portalSequence: integer("portal_sequence"),
   },
   (table) => [
+    check(
+      "re_listings_portal_sequence_check",
+      sql`${table.portalSequence} is null or ${table.portalSequence} > 0`,
+    ),
     uniqueIndex("re_listings_source_external_uidx").on(
       table.sourceId,
       table.externalId,

@@ -470,6 +470,13 @@
       "when": 1796162280533,
       "tag": "0066_real_estate_land_value",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796165679014,
+      "tag": "0067_real_estate_portal_sequence",
+      "breakpoints": true
     }
   ]
 }

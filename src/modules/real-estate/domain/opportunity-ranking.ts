@@ -43,13 +43,19 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  * a revisar (pesos cargados como dólares, terrenos a 3 USD/m²) y tapaban el
  * resto. Se cuentan (`hiddenFarBelow`).
  *
+ * Desde `1.3.0` (`F13-16`) «nuevo» es un alta acotada a siete días por el
+ * número del portal (`listing-age-1.0.0`), no un primer avistaje: con la
+ * rotación profunda, un aviso de años que el barrido veía por primera vez
+ * salía como nuevo. Los días publicados son «al menos» salvo que el alta
+ * esté acotada por los dos lados al mismo día.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.2.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.3.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -57,8 +63,6 @@ export const OPPORTUNITY_PARAMETERS = {
   /** Fracción del p25 debajo de la cual el precio se marca lejos de la banda. */
   farBelowFraction: 0.5,
 } as const;
-
-const DAY_MS = 86_400_000;
 
 export type UnrankedReason =
   | "not_for_sale"
@@ -132,7 +136,8 @@ type OpportunityBase = {
   readonly firstSeenAt: string;
   readonly daysListed: number;
   /** Vista desde el primer barrido: los días son «al menos». */
-  readonly daysListedAtLeast: boolean;
+  /** Días publicados como mucho, o `null` sin cota del alta. */
+  readonly daysListedAtMost: number | null;
   readonly priceCutCount: number;
   readonly priceCutTotal: string | null;
   readonly alerts: readonly OpportunityAlert[];
@@ -237,11 +242,15 @@ export function barrioComparison(
   return { status: "barrio_too_small", n: own.length };
 }
 
-function isNew(history: UnitHistory, now: string): boolean {
+/**
+ * «Nuevo» sólo con el alta acotada (`F13-16`): como mucho
+ * `newWithinDays` días publicado. Un aviso viejo que el barrido encontró por
+ * primera vez en una página profunda no tiene cota inferior y no es nuevo.
+ */
+function isNew(history: UnitHistory): boolean {
   return (
-    !history.seenSinceCoverageStart &&
-    Date.parse(now) - Date.parse(history.firstSeenAt) <
-      OPPORTUNITY_PARAMETERS.newWithinDays * DAY_MS
+    history.daysListedAtMost !== null &&
+    history.daysListedAtMost <= OPPORTUNITY_PARAMETERS.newWithinDays
   );
 }
 
@@ -252,7 +261,7 @@ function sinceVisitOf(
   if (baseline === null) return [];
   const at = Date.parse(baseline);
   const marks: SinceVisitMark[] = [];
-  if (Date.parse(history.firstSeenAt) > at) marks.push("new");
+  if (Date.parse(history.firstSeenAt) > at && isNew(history)) marks.push("new");
   if (
     history.lastPriceCutAt !== null &&
     Date.parse(history.lastPriceCutAt) > at
@@ -280,7 +289,7 @@ function baseOf(
       daysListed: history.daysListed,
       p75Days: staleness.p75Days,
     });
-  if (zone === "below_p25" && isNew(history, input.now))
+  if (zone === "below_p25" && isNew(history))
     alerts.push({ kind: "new_below_p25", firstSeenAt: history.firstSeenAt });
   if (history.relistCount > 0)
     alerts.push({ kind: "relist", count: history.relistCount });
@@ -290,7 +299,7 @@ function baseOf(
     propertyType: history.propertyType,
     firstSeenAt: history.firstSeenAt,
     daysListed: history.daysListed,
-    daysListedAtLeast: history.seenSinceCoverageStart,
+    daysListedAtMost: history.daysListedAtMost,
     priceCutCount: history.priceCutCount,
     priceCutTotal: history.priceCutTotal,
     alerts,
