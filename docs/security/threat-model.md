@@ -1,5 +1,16 @@
 # Threat model
 
+- Revisado el 2026-12-01 (`F13-09`, ADR 0089): `recordNegotiationEntry` es una
+  Server Action nueva que escribe una fila append-only en `re_negotiation`.
+  `TM-01`: el modo se resuelve en el pedido y un runtime trabado no abre la
+  base. `TM-03`: esquema cerrado por clase —el caso viaja como código y su
+  cifra la calcula el servidor con lo guardado; un monto canónico positivo,
+  USD o ARS, una fecha no posterior a hoy en Buenos Aires y condiciones de
+  texto plano de hasta 280 sin controles—, sin red ni contacto con nadie, y
+  la respuesta es un código. `TM-12`: las condiciones se renderizan como texto
+  escapado. `TM-02`: un fallo loguea sólo el tipo. `TM-16`: cada caso elegido
+  guarda su versión y el hash de sus entradas; el rollback de `0064` se niega
+  mientras haya entradas.
 - Revisado el 2026-11-27 (`F13-01`, ADR 0089): el dominio inmobiliario entra
   sin frontera nueva —sin red, ruta ni acción—. `listing-capture-1.0.0` es un
   contrato cerrado que rechaza la captura entera y nombra el campo, nunca el

@@ -325,21 +325,24 @@ function Develop({ result }: { readonly result: DevelopCase }) {
             {money(result.softCostsUsd)} · demolición{" "}
             {money(result.demolitionUsd)}
           </p>
-          <SensitivityTable
-            caption="Residual: FOT por precio nuevo"
-            columns={result.sensitivity[0].cells.map(
-              (cell) => `Nuevo ${cell.quantile}`,
-            )}
-            rows={result.sensitivity.map((row, index) => ({
-              label: `FOT ${row.fot.replace(".", ",")} · ${integer.format(row.buildableM2)} m²`,
-              base: index === 1,
-              cells: row.cells.map((cell) => ({
-                text: money(cell.residualUsd),
-                tone: toneOf(cell.residualUsd),
-                base: index === 1 && cell.quantile === "p50",
-              })),
-            }))}
-          />
+          {/* Sin FOT publicado (sólo altura) no hay sensibilidad de FOT. */}
+          {result.sensitivity.length === 0 ? null : (
+            <SensitivityTable
+              caption="Residual: FOT por precio nuevo"
+              columns={result.sensitivity[0].cells.map(
+                (cell) => `Nuevo ${cell.quantile}`,
+              )}
+              rows={result.sensitivity.map((row, index) => ({
+                label: `FOT ${row.fot.replace(".", ",")} · ${integer.format(row.buildableM2)} m²`,
+                base: index === 1,
+                cells: row.cells.map((cell) => ({
+                  text: money(cell.residualUsd),
+                  tone: toneOf(cell.residualUsd),
+                  base: index === 1 && cell.quantile === "p50",
+                })),
+              }))}
+            />
+          )}
           <Provenance version={result.version} hash={result.inputHash} />
         </>
       )}

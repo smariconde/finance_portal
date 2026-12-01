@@ -30,6 +30,10 @@ import {
   type ListingDeals,
 } from "@/modules/real-estate/application/listing-deals";
 import type { StoredListingHistory } from "@/modules/real-estate/application/listing-store";
+import {
+  readListingNegotiation,
+  type ListingNegotiation,
+} from "@/modules/real-estate/application/listing-negotiation";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import {
   readListingValuation,
@@ -57,12 +61,14 @@ import { formatPercent } from "@/modules/valuation/domain/display-format";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
+import { getNegotiationStore } from "@/server/persistence/get-negotiation-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { formatArea, formatListingPrice } from "../_components/listing-format";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
 import { DealsSection } from "../_components/deals-section";
+import { NegotiationSection } from "../_components/negotiation-section";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
   MarketSignals,
@@ -131,13 +137,15 @@ async function ListingSheet({
   let market: ListingMarketReading | null = null;
   let valuation: ListingValuationReading | null = null;
   let deals: ListingDeals | null = null;
+  let negotiation: ListingNegotiation | null = null;
+  const now = new Date().toISOString();
   try {
-    const now = new Date().toISOString();
-    const [read, locations, rates, neighbors] = await Promise.all([
+    const [read, locations, rates, neighbors, entries] = await Promise.all([
       loadListingMarket(getListingStore(), now),
       getLocationStore().listListingLocations(),
       readUsdArsRates(now),
       loadBarrioNeighbors(getLocationStore()),
+      getNegotiationStore().readEntries({ source, externalId }),
     ]);
     market = read;
     valuation = readListingValuation({
@@ -154,6 +162,14 @@ async function ListingSheet({
       rates,
       now,
       neighbors,
+    });
+    negotiation = readListingNegotiation({
+      listingKey: listingSlug(source, externalId),
+      entries: entries ?? [],
+      market,
+      valuation,
+      deals,
+      rates,
     });
   } catch (error) {
     console.error(
@@ -315,6 +331,14 @@ async function ListingSheet({
         <DealsSection deals={deals} farBelowBand={deals.farBelowBand} />
       )}
 
+      {negotiation === null || facts.operation !== "sale" ? null : (
+        <NegotiationSection
+          listing={listingKey}
+          negotiation={negotiation}
+          today={todayInBuenosAires(now)}
+        />
+      )}
+
       {unitHistory === undefined || unitStaleness === undefined ? null : (
         <MarketSignals history={unitHistory} staleness={unitStaleness} />
       )}
@@ -399,6 +423,16 @@ async function ListingSheet({
       </p>
     </PageContainer>
   );
+}
+
+/** La fecha de hoy en Buenos Aires: el tope de una oferta anotada. */
+function todayInBuenosAires(at: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(at));
 }
 
 function SinceFirstChange({ first }: { readonly first: PriceHistoryEntry }) {

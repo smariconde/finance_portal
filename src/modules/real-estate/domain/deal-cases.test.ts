@@ -239,3 +239,19 @@ describe("deal-develop-1.0.0", () => {
     });
   });
 });
+
+describe("precio de compra máximo de cada caso (F13-09)", () => {
+  it("vivir: el precio con el que comprar y remodelar sale igual que terminada", () => {
+    const result = liveInCase(context());
+    if (result.status !== "computed") throw new Error(result.status);
+    // (182.970 − 52.500) / 1,07 = 121.934,58.
+    expect(result.maxPurchaseUsd).toBe(121_935);
+  });
+
+  it("flip: el precio que deja ganancia cero", () => {
+    const result = flipCase(context());
+    if (result.status !== "computed") throw new Error(result.status);
+    // Venta neta 180.000 × 0,95 × 0,9475 = 162.022,5; (162.022,5 − 52.500) / 1,07.
+    expect(result.maxPurchaseUsd).toBe(102_357);
+  });
+});

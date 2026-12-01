@@ -185,7 +185,7 @@ decide qué fase está activa y este archivo decide qué issue de esa fase sigue
 |      160 | `F13-11`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | `/inmuebles` abre con oportunidades: avisos ordenados por su lugar en la banda, alertas de bajas, estancados y nuevos bajo el p25, lo nuevo desde la visita, visual.                                                              | `F13-07`           |
 |      161 | `F13-08`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | Los cinco casos —vivir, cocheras, flip, renta y desarrollo— con costos en porcentajes, obra anclada al ICC-Córdoba y pesos al oficial.                                                                                            | `F13-11`           |
 |    160.5 | `F13-14`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | El modelo por zona: barrio apoyado en sus vecinos si mejora el error, casas y PH al m² cubierto con el terreno como atributo, lotes de más de 2.500 m² nombrados como loteo, comparación con la zona cuando el barrio no alcanza. | `F13-08`           |
-|      162 | `F13-09`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Registro de negociación y palancas con su cifra: días publicado, bajas, republicaciones, dispersión entre duplicados y percentil.                                                                                                 | `F13-08`           |
+|      162 | `F13-09`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | Registro de negociación y palancas con su cifra: días publicado, bajas, republicaciones, dispersión entre duplicados y percentil.                                                                                                 | `F13-08`           |
 |      163 | `F13-10`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | `/inmuebles` completo: mapa PMTiles, ficha completa, notas de visita y cartera; runbook y revisión del owner sobre diez avisos.                                                                                                   | `F13-09`           |
 |      164 | `F13-12`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Casa para vivir: todas las casas y PH en venta de Juniors, General Paz y Rogelio Martínez, marcadas como oportunidad o no, con compra más remodelación de `F13-08`; antes de sumar portales.                                      | `F13-10`           |
 |      165 | `F13-04`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Último de la fase (owner): Zonaprop, Argenprop y Mercado Libre, cada uno medido en el navegador y con su captura real reducida.                                                                                                   | `F13-12`           |
@@ -9703,3 +9703,58 @@ fuera de muestra de la banda:
 
 Evidencia: unitarios de vecindad, contracción, elección por error, zona y
 loteo; lint, tipos y build; revisión renderizada en réplica.
+
+**`F13-09`, 2026-12-01 (hecho).** Registro de negociación y palancas con su
+cifra (ADR 0089 Decisión 9 y su enmienda del 2026-12-01). Medido antes en
+Production, sobre 638 unidades de venta activas con banda (sin las de «menos
+de la mitad del p25»):
+
+| Qué                                         | Resultado                                |
+| ------------------------------------------- | ---------------------------------------- |
+| Pide en el p25 o debajo                     | 149 (23 %): el rango literal se invertía |
+| Pide entre p25 y p50 / arriba del p50       | 163 / 326                                |
+| Con bajas, republicaciones o dispersión     | 0 / 0 / 0 (tres días de barrido)         |
+| Máximo del flip debajo del p25              | 501 de 522 (mediana 50 % del precio)     |
+| Máximo de vivir debajo del p25              | 423 de 522 (mediana 65 %)                |
+| Oferta máxima del desarrollo debajo del p25 | 98 de 329 (mediana 107 %)                |
+
+Decisiones del owner con esa tabla:
+
+- `negotiation-leverage-1.0.0`: el rango va de `min(p25, precio × 0,90)` a
+  `min(p50, precio)`; un aviso que pide en el p25 o debajo va del 90 % al
+  100 % de lo que pide, marcado. La baja ya observada es una palanca y no se
+  resta.
+- La retirada es `min(p50, precio, máximo del caso elegido)`. Un caso debajo
+  del inicio del rango se marca «el caso no cierra en el rango» con la
+  diferencia en dólares, sin mover el rango; sin caso elegido es
+  `min(p50, precio)` y lo dice.
+- Vivir y flip publican su precio de compra máximo (`maxPurchaseUsd`: el que
+  iguala comprarla terminada y el que deja ganancia cero); desarrollo usa su
+  oferta máxima. Sus versiones no cambian: el campo se suma al resultado y el
+  hash es de las entradas.
+- `negotiation-log-1.0.0` en `re_negotiation` (migración `0064`, rollback que
+  se niega con entradas): append-only por aviso, tres clases con su check
+  —caso congelado (versión, hash de entradas, máximo y lo que pedía), oferta o
+  contraoferta (parte, monto canónico, USD o ARS, fecha, condiciones en texto
+  plano de hasta 280) y estado (abierta, aceptada, rechazada, me retiré)—.
+  El caso se lee congelado; si sus entradas cambiaron, la ficha muestra la
+  cifra de hoy al lado. Una oferta en pesos se lee en dólares al mayorista
+  del BCRA de su fecha (siete días como máximo), nombrado.
+- `recordNegotiationEntry`: esquema cerrado por clase; el caso viaja como
+  código y su cifra la calcula el servidor; una fecha posterior a hoy en
+  Buenos Aires se niega. No abre red y no contacta a nadie.
+
+La ficha suma «Negociación»: rango, retirada y lo que pide; marcas; una barra
+con el rango, la retirada y las últimas oferta y contraoferta (`aria-hidden`,
+las cifras están en las tarjetas y la tabla); el caso elegido con el máximo de
+cada uno; las palancas; las ofertas y el formulario.
+
+Arreglado de paso (previo, de `F13-08`): un lote con altura y sin FOT
+publicado dejaba la sensibilidad del desarrollo vacía y la ficha entera caía
+(`sensitivity[0].cells`); ahora la tabla no se dibuja.
+
+Evidencia: unitarios de rango, retirada, caso congelado y movido, palancas
+nulas, esquema y lectura de montos; integración PostgreSQL de orden,
+concurrencia, checks y rollback de `0064`; lint, tipos y build; revisión en
+réplica con los avisos de Production —caso elegido, oferta, contraoferta y
+estado guardados— a 1440 y 390 px en claro y oscuro: 0 desborde y 0 axe.

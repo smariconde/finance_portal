@@ -2248,6 +2248,24 @@ the zone (barrio + neighbors) when the barrio has fewer than three peers, and
 `deal-develop-1.1.0` names `lot_too_large` above 2,500 m². Measured: median
 error apartments 21.3 → 20.2 %, houses 33.3 → 30.8 %, land 46.7 → 46.1 %.
 
+Since `F13-09` (ADR 0089 amendment of 2026-12-01, migration `0064`, owner's
+decisions with the measured table) the listing sheet carries «Negociación».
+`negotiation-leverage-1.0.0` is computed at read time: the offer range goes
+from `min(p25, asking × 0.90)` to `min(p50, asking)` —an asking at or below
+the p25 (149 of 638 measured) reads 90–100 % of the asking, marked— and the
+walk-away is `min(p50, asking, chosen case's maximum)`, marked «el caso no
+cierra en el rango» with the gap when the case sits below the range, which
+never moves. Live-in and flip publish `maxPurchaseUsd` (the price that equals
+buying it finished, the one that leaves zero profit); develop uses its max
+offer. Levers are figures (days listed, cuts, relists, duplicate spread,
+percentile), never a script. `negotiation-log-1.0.0` lives in
+`re_negotiation`, append-only per listing with a check per kind: the chosen
+case **frozen** (version, input hash, maximum, asking; shown next to today's
+figure when its inputs moved), offers and counteroffers (canonical amount,
+USD or ARS read at the BCRA wholesale of its date, plain-text conditions) and
+the outcome. `recordNegotiationEntry` takes a closed schema; the case travels
+as a code and the server computes its figure. The portal contacts no one.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

@@ -4299,3 +4299,71 @@ export const reListingMatchDecisions = pgTable(
     ),
   ],
 );
+
+/**
+ * El registro de negociación del owner por aviso (`F13-09`, ADR 0089
+ * Decisión 9, `negotiation-log-1.0.0`): append-only, una fila por entrada.
+ * Un caso elegido congela su cifra en la fila; una oferta lleva parte,
+ * monto, moneda, fecha y condiciones; un resultado, el estado y su fecha.
+ * Cada rama del check exige sus columnas con `is not null` explícito.
+ */
+export const reNegotiation = pgTable(
+  "re_negotiation",
+  {
+    listingId: uuid("listing_id").notNull(),
+    sequence: integer("sequence").notNull(),
+    kind: varchar("kind", { length: 8 }).notNull(),
+    occurredOn: date("occurred_on", { mode: "string" }),
+    party: varchar("party", { length: 8 }),
+    amount: numeric("amount", { precision: 14, scale: 2, mode: "string" }),
+    currency: char("currency", { length: 3 }),
+    conditions: varchar("conditions", { length: 280 }),
+    outcome: varchar("outcome", { length: 16 }),
+    dealCase: varchar("deal_case", { length: 8 }),
+    caseVersion: varchar("case_version", { length: 32 }),
+    caseInputHash: char("case_input_hash", { length: 64 }),
+    caseMaxPurchaseUsd: integer("case_max_purchase_usd"),
+    caseAskingUsd: integer("case_asking_usd"),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "re_negotiation_listing_fk",
+      columns: [table.listingId],
+      foreignColumns: [reListings.listingId],
+    }),
+    primaryKey({ columns: [table.listingId, table.sequence] }),
+    check("re_negotiation_sequence_check", sql`${table.sequence} > 0`),
+    check(
+      "re_negotiation_kind_check",
+      sql`(${table.kind} = 'offer'
+        and ${table.party} is not null and ${table.party} in ('owner', 'seller')
+        and ${table.amount} is not null and ${table.amount} > 0
+        and ${table.currency} is not null and ${table.currency} in ('USD', 'ARS')
+        and ${table.occurredOn} is not null
+        and ${table.outcome} is null and ${table.dealCase} is null
+        and ${table.caseVersion} is null and ${table.caseInputHash} is null
+        and ${table.caseMaxPurchaseUsd} is null and ${table.caseAskingUsd} is null)
+      or (${table.kind} = 'outcome'
+        and ${table.outcome} is not null
+        and ${table.outcome} in ('open', 'accepted', 'rejected', 'withdrawn')
+        and ${table.occurredOn} is not null
+        and ${table.party} is null and ${table.amount} is null
+        and ${table.currency} is null and ${table.conditions} is null
+        and ${table.dealCase} is null and ${table.caseVersion} is null
+        and ${table.caseInputHash} is null
+        and ${table.caseMaxPurchaseUsd} is null and ${table.caseAskingUsd} is null)
+      or (${table.kind} = 'case'
+        and ${table.dealCase} is not null
+        and ${table.dealCase} in ('livein', 'flip', 'develop')
+        and ${table.caseVersion} is not null
+        and ${table.caseInputHash} is not null
+        and ${table.caseInputHash} ~ '^[0-9a-f]{64}$'
+        and ${table.caseMaxPurchaseUsd} is not null
+        and ${table.caseAskingUsd} is not null and ${table.caseAskingUsd} > 0
+        and ${table.occurredOn} is null and ${table.party} is null
+        and ${table.amount} is null and ${table.currency} is null
+        and ${table.conditions} is null and ${table.outcome} is null)`,
+    ),
+  ],
+);

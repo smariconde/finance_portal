@@ -102,7 +102,8 @@ const LIVES_IN: ReadonlySet<PropertyType> = new Set([
 const OWN_LOT: ReadonlySet<PropertyType> = new Set(["house", "ph", "land"]);
 
 const round = (value: number) => Math.round(value);
-const buyFactor = () =>
+/** Gastos y comisión del comprador sobre el precio: el precio × esto es lo que sale. */
+export const buyFactor = () =>
   1 + TRANSACTION_COSTS.buyCostPct + TRANSACTION_COSTS.commissionPct;
 const sellFactor = () =>
   1 - TRANSACTION_COSTS.sellCostPct - TRANSACTION_COSTS.commissionPct;
@@ -169,6 +170,11 @@ export type LiveInCase =
       readonly scopes: readonly LiveInScopeResult[];
       /** La diferencia del alcance sugerido si terminada pidiera el p50. */
       readonly differenceAtP50Usd: number;
+      /**
+       * El precio de compra más alto con el que el alcance sugerido sale igual
+       * que comprarla terminada (`F13-09`): `(alternativa − obra) / compra`.
+       */
+      readonly maxPurchaseUsd: number;
       /** Diferencia del alcance sugerido: obra −25/0/+25 % × descuento 0/5/10 %. */
       readonly sensitivity: readonly {
         readonly remodelFactor: number;
@@ -218,6 +224,10 @@ export function liveInCase(context: DealContext): LiveInCase {
         remodelCost(context, scope) -
         alternative(DEFAULT_CLOSING_DISCOUNT, finished.p50),
     ),
+    maxPurchaseUsd: round(
+      (alternative(DEFAULT_CLOSING_DISCOUNT) - remodelCost(context, scope)) /
+        buyFactor(),
+    ),
     sensitivity: [
       1 - REMODEL_SCOPE.sensitivity,
       1,
@@ -261,6 +271,8 @@ export type FlipCase =
       /** El precio de venta terminado que deja ganancia cero, total y por m². */
       readonly breakEvenUsd: number;
       readonly breakEvenUsdPerM2: number;
+      /** El precio de compra más alto que deja ganancia cero (`F13-09`). */
+      readonly maxPurchaseUsd: number;
       /** Lo que pide terminada (p75) y la ganancia si pidiera el p50. */
       readonly finishedUsd: number;
       readonly profitAtP50Usd: number;
@@ -319,6 +331,7 @@ export function flipCase(context: DealContext): FlipCase {
     annualMargin: annualized(margin, FLIP.months),
     breakEvenUsd: round(breakEven),
     breakEvenUsdPerM2: round(breakEven / finished.areaM2),
+    maxPurchaseUsd: round((netSale - remodel) / buyFactor()),
     finishedUsd: finished.p75,
     profitAtP50Usd: round(netSaleOf(finished.p50) - total),
     sensitivity: [

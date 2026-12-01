@@ -449,6 +449,13 @@
       "when": 1796071605243,
       "tag": "0063_surface_visits_inmuebles",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796094207991,
+      "tag": "0064_real_estate_negotiation",
+      "breakpoints": true
     }
   ]
 }

@@ -6,14 +6,26 @@ import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import type { LocationRefreshStatus } from "@/modules/real-estate/application/listing-location-refresh";
+import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import { readListingDeals } from "@/modules/real-estate/application/listing-deals";
+import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
+import { caseOption } from "@/modules/real-estate/application/listing-negotiation";
+import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
+import {
+  negotiationRequestSchema,
+  type NegotiationEntryInput,
+} from "@/modules/real-estate/domain/negotiation-log";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
+import { getLocationStore } from "@/server/persistence/get-location-store";
+import { getNegotiationStore } from "@/server/persistence/get-negotiation-store";
 import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import {
   ensureLocationRefreshForRequest,
   startLocationRefreshWorker,
 } from "@/server/jobs/listing-location-refresh";
+import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 const refreshRequestSchema = z.object({ retryFailures: z.boolean() }).strict();
 
@@ -131,5 +143,110 @@ export async function recordRealEstateVisit(
       error instanceof Error ? error.name : typeof error,
     );
     return { recorded: false };
+  }
+}
+
+export type NegotiationEntryResult =
+  | "recorded"
+  | "unchanged"
+  | "unknown_listing"
+  /** El caso elegido no se puede calcular hoy con lo guardado. */
+  | "case_unavailable"
+  /** Una fecha posterior a hoy en Buenos Aires. */
+  | "future_date"
+  | "unavailable";
+
+/** La fecha de hoy en Buenos Aires, para no anotar ofertas del futuro. */
+function todayInBuenosAires(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/**
+ * Anota una entrada del registro de negociación del owner (`F13-09`,
+ * `negotiation-log-1.0.0`). Endpoint público (`TM-03`): esquema cerrado por
+ * clase —un caso viaja como código y su cifra la calcula el servidor con lo
+ * guardado; una oferta trae parte, monto canónico, moneda, fecha y
+ * condiciones en texto plano—. Escribe una fila append-only, no abre red y no
+ * contacta a nadie; responde sólo un código.
+ */
+export async function recordNegotiationEntry(
+  input: unknown,
+): Promise<NegotiationEntryResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = negotiationRequestSchema.safeParse(input);
+  if (!request.success) return "unavailable";
+  const ref = parseListingSlug(request.data.listing);
+  if (ref === null) return "unavailable";
+  const now = new Date();
+  if (
+    request.data.kind !== "case" &&
+    request.data.occurredOn > todayInBuenosAires(now)
+  )
+    return "future_date";
+
+  try {
+    let entry: NegotiationEntryInput;
+    if (request.data.kind === "case") {
+      const at = now.toISOString();
+      const [market, locations, rates, neighbors] = await Promise.all([
+        loadListingMarket(getListingStore(), at),
+        getLocationStore().listListingLocations(),
+        readUsdArsRates(at),
+        loadBarrioNeighbors(getLocationStore()),
+      ]);
+      if (!market.listings.has(request.data.listing)) return "unknown_listing";
+      const valuation = readListingValuation({
+        market,
+        locations,
+        rates,
+        neighbors,
+      });
+      const deals = readListingDeals({
+        listingKey: request.data.listing,
+        market,
+        valuation,
+        locations,
+        rates,
+        now: at,
+        neighbors,
+      });
+      const option = caseOption(deals, request.data.dealCase);
+      if (option.status !== "computed") return "case_unavailable";
+      entry = { kind: "case", frozen: option.frozen };
+    } else if (request.data.kind === "offer") {
+      const { party, amount, currency, occurredOn, conditions } = request.data;
+      entry = {
+        kind: "offer",
+        party,
+        amount,
+        currency,
+        occurredOn,
+        conditions,
+      };
+    } else {
+      const { outcome, occurredOn } = request.data;
+      entry = { kind: "outcome", outcome, occurredOn };
+    }
+    const result = await getNegotiationStore().append(
+      ref,
+      entry,
+      now.toISOString(),
+    );
+    if (result === "recorded")
+      revalidatePath(`/inmuebles/${request.data.listing}`);
+    return result;
+  } catch (error) {
+    console.error(
+      "negotiation entry failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
   }
 }
