@@ -3,6 +3,8 @@ import {
   type DedupListing,
   type DedupMatch,
 } from "../domain/listing-dedup";
+import { listingAges, type SequenceAnchor } from "../domain/listing-age";
+import { DECLARED_SEQUENCE_ANCHORS } from "../domain/declared-sequence-anchors";
 import {
   staleness,
   unitHistory,
@@ -60,6 +62,7 @@ export function dedupListingOf(listing: MarketListing): DedupListing {
 export function readListingMarket(
   market: ListingMarket,
   now: string,
+  anchors: readonly SequenceAnchor[] = DECLARED_SEQUENCE_ANCHORS,
 ): ListingMarketReading {
   const byKey = new Map(
     market.listings.map((listing) => [
@@ -84,6 +87,16 @@ export function readListingMarket(
           .map((listing) => listing.firstSeenAt)
           .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
 
+  const ages = listingAges({
+    listings: [...byKey].map(([key, listing]) => ({
+      key,
+      source: listing.source,
+      firstSeenAt: listing.firstSeenAt,
+      portalSequence: listing.portalSequence,
+    })),
+    anchors,
+  });
+
   const histories = new Map<string, UnitHistory>();
   for (const [unit, members] of units.members) {
     histories.set(
@@ -97,6 +110,7 @@ export function readListingMarket(
             firstSeenAt: listing.firstSeenAt,
             lastSeenAt: listing.lastSeenAt,
             revisions: listing.revisions,
+            age: ages.get(key),
           };
         }),
         now,

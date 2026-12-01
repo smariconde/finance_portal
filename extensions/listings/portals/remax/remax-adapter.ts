@@ -47,8 +47,15 @@ import type {
  * El ID es el uuid del aviso: `id` en la ficha, `entityId` en la tarjeta (el
  * `id` numérico de la tarjeta no existe en la ficha). El portal no publica
  * fecha de publicación ni barrio.
+ *
+ * `1.1.0` (`F13-16`) lee el `id` numérico de la tarjeta como
+ * `portalSequence`: medido el 2026-12-01, es un contador nacional que baja
+ * estrictamente con `sort=-createdAt` (705061 → 704121 en la primera página
+ * de Capital, 124894 → 21319 en la última), y es el único reloj del aviso. Y
+ * lee `totalPages` del listado, para que la rotación llegue a la última
+ * página.
  */
-export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.0.0";
+export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.1.0";
 
 const ORIGIN = "https://www.remax.com.ar";
 const DETAIL_API = "/api/listings/findBySlug/";
@@ -268,6 +275,11 @@ export function mapRemaxListing(
     return { ok: false, reason: "entrepreneurship" };
 
   const externalId = pageKind === "listing_detail" ? raw.id : raw.entityId;
+  // En la tarjeta, `id` es el número de alta; en la ficha es el uuid.
+  const portalSequence =
+    pageKind === "search_result" && typeof raw.id === "number"
+      ? boundedInteger(raw.id, 1, 2_147_483_647)
+      : null;
   if (typeof externalId !== "string")
     return { ok: false, reason: "id_missing" };
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(raw.slug))
@@ -372,6 +384,7 @@ export function mapRemaxListing(
         : null,
     photoDhashes: [],
     photoCount: Math.min((raw.photos ?? []).length, 999),
+    portalSequence,
     capturedAt,
   };
 
@@ -443,6 +456,7 @@ function read(document: PortalDocument): PortalReading {
     return { kind: "rejected", reason: "embedded_state_missing" };
 
   let listings: readonly unknown[];
+  let searchPages: { search: string; pageCount: number } | null = null;
   if (pageKind === "listing_detail") {
     const slug = url!.pathname.replace(/\/+$/u, "").split("/").at(-1);
     const responses = responsesFor(entries, DETAIL_API).filter((response) =>
@@ -456,11 +470,17 @@ function read(document: PortalDocument): PortalReading {
     if (responses.length !== 1)
       return { kind: "rejected", reason: "search_response_missing" };
     const page = z
-      .looseObject({ data: z.array(z.unknown()) })
+      .looseObject({
+        data: z.array(z.unknown()),
+        totalPages: z.number().int().nonnegative().nullish(),
+      })
       .safeParse(responses[0].b.data);
     if (!page.success)
       return { kind: "rejected", reason: "search_page_invalid" };
     listings = page.data.data;
+    const search = normalizeSearch(document.url);
+    if (search !== null && typeof page.data.totalPages === "number")
+      searchPages = { search, pageCount: page.data.totalPages };
   }
 
   const captures: ListingCapture[] = [];
@@ -491,6 +511,7 @@ function read(document: PortalDocument): PortalReading {
     parseBasis: "embedded_state",
     captures,
     skipped,
+    searchPages,
   };
 }
 
@@ -642,6 +663,10 @@ export const remaxAdapter: PortalAdapter = {
     photoCount: {
       basis: "embedded_state",
       path: "photos.length (la tarjeta trae 5 como máximo)",
+    },
+    portalSequence: {
+      basis: "embedded_state",
+      path: "id numérico de la tarjeta (la ficha no lo trae): el número de alta",
     },
   },
   pageKindOf,

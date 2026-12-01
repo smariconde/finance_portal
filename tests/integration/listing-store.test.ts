@@ -199,4 +199,54 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     expect(decisions).toHaveLength(1);
     expect(decisions[0].decision).toBe("dismissed");
   });
+
+  it("guarda el número de alta una vez, fuera de las revisiones, como el doble (F13-16)", async () => {
+    await cleanup();
+    const store = createPostgresListingStore(database);
+    const memory = createInMemoryListingStore();
+    const [card, ...rest] = houses;
+    // Primero una ficha, que no trae número.
+    for (const target of [store, memory]) {
+      await target.applyCapture({ ...card, portalSequence: null }, RECORDED_AT);
+      await target.applyCapture(
+        {
+          ...card,
+          capturedAt: "2026-11-05T15:00:00.000Z",
+          portalSequence: 701_832,
+        },
+        RECORDED_AT,
+      );
+      // Uno distinto después no lo reescribe.
+      await target.applyCapture(
+        {
+          ...card,
+          capturedAt: "2026-11-06T15:00:00.000Z",
+          portalSequence: 999_999,
+        },
+        RECORDED_AT,
+      );
+      for (const house of rest) await target.applyCapture(house, RECORDED_AT);
+    }
+    const read = async (target: typeof store) =>
+      (await target.readMarket()).listings
+        .filter((entry) =>
+          houses.some((house) => house.externalId === entry.externalId),
+        )
+        .map((entry) => [entry.externalId, entry.portalSequence])
+        .sort();
+    expect(await read(store)).toEqual(await read(memory));
+    expect(
+      (await read(store)).find(([id]) => id === card.externalId)?.[1],
+    ).toBe(701_832);
+    const [row] = await database
+      .select()
+      .from(schema.reListings)
+      .where(inArray(schema.reListings.externalId, [card.externalId]));
+    const revisions = await database
+      .select()
+      .from(schema.reListingRevisions)
+      .where(inArray(schema.reListingRevisions.listingId, [row.listingId]));
+    // El número no es un hecho: ninguna captura con número abrió revisión.
+    expect(revisions).toHaveLength(1);
+  });
 });

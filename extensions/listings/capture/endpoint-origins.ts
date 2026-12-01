@@ -28,3 +28,6 @@ export function isDeclaredEndpointBase(value: string): boolean {
     );
   });
 }
+
+/** Las fichas que el portal le pide al barrido (`F13-16`). */
+export const DIRECTIVES_ENDPOINT_PATH = "/api/inmuebles/barrido";

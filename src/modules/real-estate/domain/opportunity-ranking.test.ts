@@ -17,11 +17,14 @@ const COVERAGE = "2026-11-01T00:00:00.000Z";
 
 function history(overrides: Partial<UnitHistory> = {}): UnitHistory {
   return {
-    version: "listing-price-history-1.1.0",
+    version: "listing-price-history-1.2.0",
     operation: "sale",
     propertyType: "apartment",
     firstSeenAt: COVERAGE,
+    listedSince: COVERAGE,
+    listedAfter: null,
     daysListed: 29,
+    daysListedAtMost: null,
     seenSinceCoverageStart: true,
     removed: false,
     activeListings: 1,
@@ -211,7 +214,7 @@ describe("opportunity-ranking-1.0.0", () => {
             priceCutTotal: "0.1",
             relistCount: 1,
             firstSeenAt: "2026-11-28T00:00:00.000Z",
-            seenSinceCoverageStart: false,
+            daysListedAtMost: 3,
           },
           staleness: { stale: true, p75Days: 20, n: 40 },
         }),
@@ -228,27 +231,21 @@ describe("opportunity-ranking-1.0.0", () => {
     expect(result.staleGap).toBeNull();
   });
 
-  it("nuevo debajo del p25 pide las dos cosas, y el primer barrido no es nuevo", () => {
-    const recent = {
-      firstSeenAt: "2026-11-28T00:00:00.000Z",
-      seenSinceCoverageStart: false,
-    };
+  it("nuevo debajo del p25 pide las dos cosas y un alta acotada a siete días", () => {
     const result = rankOpportunities({
       candidates: [
-        // Nuevo pero dentro de la banda.
-        ranked("remax-ar.a", 40, { history: recent }),
-        // Debajo del p25 pero visto en el primer barrido.
+        // Alta de hace dos días pero dentro de la banda.
+        ranked("remax-ar.a", 40, { history: { daysListedAtMost: 2 } }),
+        // Debajo del p25 y visto hace poco, pero sin cota del alta: un aviso
+        // viejo encontrado en una página profunda no es nuevo.
         ranked("remax-ar.b", 5, {
           unit: { priceUsd: 80_000 },
           history: { firstSeenAt: "2026-11-28T00:00:00.000Z" },
         }),
-        // Debajo del p25 y visto hace más de siete días.
+        // Debajo del p25 con el alta acotada a más de siete días.
         ranked("remax-ar.c", 5, {
           unit: { priceUsd: 80_000 },
-          history: {
-            firstSeenAt: "2026-11-20T00:00:00.000Z",
-            seenSinceCoverageStart: false,
-          },
+          history: { daysListedAtMost: 8 },
         }),
       ],
       now: NOW,
@@ -260,6 +257,13 @@ describe("opportunity-ranking-1.0.0", () => {
   it("sin línea de base no marca nada desde la visita; con ella, lo nuevo y las bajas después", () => {
     const candidates = [
       ranked("remax-ar.new", 50, {
+        history: {
+          firstSeenAt: "2026-11-29T00:00:00.000Z",
+          daysListedAtMost: 2,
+        },
+      }),
+      // Visto por primera vez después de la visita, pero viejo.
+      ranked("remax-ar.deep", 50, {
         history: { firstSeenAt: "2026-11-29T00:00:00.000Z" },
       }),
       ranked("remax-ar.cut", 50, {
@@ -291,6 +295,7 @@ describe("opportunity-ranking-1.0.0", () => {
       ),
     ).toEqual({
       "remax-ar.cut": ["price_cut"],
+      "remax-ar.deep": [],
       "remax-ar.new": ["new"],
       "remax-ar.old": [],
     });

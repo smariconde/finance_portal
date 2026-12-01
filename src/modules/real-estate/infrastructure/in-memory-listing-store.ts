@@ -15,6 +15,7 @@ export function createInMemoryListingStore(): ListingStore & {
 } {
   const listings = new Map<string, StoredListingHistory>();
   const fingerprints = new Map<string, readonly string[]>();
+  const sequences = new Map<string, number>();
   const decisions = new Map<string, StoredMatchDecision>();
   const keyOf = (source: string, externalId: string) =>
     `${source}\u0000${externalId}`;
@@ -36,6 +37,9 @@ export function createInMemoryListingStore(): ListingStore & {
         existing: current === undefined ? null : latestOf(current),
         capture,
       });
+      // El número de alta se escribe una vez (`F13-16`).
+      if (capture.portalSequence != null && !sequences.has(key))
+        sequences.set(key, capture.portalSequence);
       if (plan.kind !== "out_of_order") {
         const fingerprint = planPhotoFingerprint(
           fingerprints.get(key) ?? null,
@@ -82,6 +86,7 @@ export function createInMemoryListingStore(): ListingStore & {
         listings: [...listings.entries()].map(([key, history]) => ({
           ...history,
           photoDhashes: fingerprints.get(key) ?? [],
+          portalSequence: sequences.get(key) ?? null,
         })),
         decisions: [...decisions.values()],
       };

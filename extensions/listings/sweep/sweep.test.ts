@@ -9,6 +9,7 @@ import {
   nextRotation,
   planSweep,
   rotationAfterEmptyPage,
+  sweepSearches,
   type IndexedListing,
 } from "./plan";
 import {
@@ -33,6 +34,8 @@ import {
 const PORTAL = "remax-ar";
 const SEARCH =
   "https://www.remax.com.ar/listings/buy?landingPath=x&pageSize=24&sort=-createdAt";
+const OTHER_SEARCH =
+  "https://www.remax.com.ar/listings/rent?landingPath=y&pageSize=24&sort=-createdAt";
 const pageOf = (search: string, page: number) => `${search}&page=${page}`;
 
 describe("listing-sweep-1.0.0 · horario", () => {
@@ -111,7 +114,9 @@ describe("listing-sweep-1.0.0 · plan", () => {
       now: NOW,
       cap: 25,
       followed: [listing(3, 2).url, listing(3, 2).url],
+      directed: [],
       searches: [SEARCH],
+      pageCounts: {},
       searchPageUrl: pageOf,
       index,
       rotation: INITIAL_ROTATION,
@@ -141,7 +146,9 @@ describe("listing-sweep-1.0.0 · plan", () => {
       now: NOW,
       cap: 6,
       followed: [],
+      directed: [],
       searches: [SEARCH],
+      pageCounts: {},
       searchPageUrl: pageOf,
       index: [],
       rotation: { search: 0, page: 4 },
@@ -160,7 +167,9 @@ describe("listing-sweep-1.0.0 · plan", () => {
         now: NOW,
         cap: 0,
         followed: [listing(1, 1).url],
+        directed: [],
         searches: [SEARCH],
+        pageCounts: {},
         searchPageUrl: pageOf,
         index: [],
         rotation: INITIAL_ROTATION,
@@ -169,15 +178,16 @@ describe("listing-sweep-1.0.0 · plan", () => {
   });
 
   it("el cursor de rotación avanza, vuelve a la página 1 y pasa a la búsqueda siguiente", () => {
-    expect(nextRotation({ search: 0, page: 3 }, 2)).toEqual({
+    const two = [SEARCH, OTHER_SEARCH];
+    expect(nextRotation({ search: 0, page: 3 }, two)).toEqual({
       search: 0,
       page: 4,
     });
-    expect(nextRotation({ search: 0, page: MAX_ROTATION_PAGE }, 2)).toEqual({
+    expect(nextRotation({ search: 0, page: MAX_ROTATION_PAGE }, two)).toEqual({
       search: 1,
       page: 1,
     });
-    expect(nextRotation({ search: 1, page: MAX_ROTATION_PAGE }, 2)).toEqual({
+    expect(nextRotation({ search: 1, page: MAX_ROTATION_PAGE }, two)).toEqual({
       search: 0,
       page: 1,
     });
@@ -185,7 +195,68 @@ describe("listing-sweep-1.0.0 · plan", () => {
       search: 0,
       page: 1,
     });
-    expect(nextRotation({ search: 3, page: 1 }, 0)).toEqual(INITIAL_ROTATION);
+    expect(nextRotation({ search: 3, page: 1 }, [])).toEqual(INITIAL_ROTATION);
+  });
+
+  it("listing-sweep-1.1.0: la rotación llega a la última página que el portal dice tener", () => {
+    const two = [SEARCH, OTHER_SEARCH];
+    // Remax tenía 63 páginas (0–62) y `1.0.0` cortaba en la 60.
+    const counts = { [SEARCH]: 63, [OTHER_SEARCH]: 6 };
+    expect(nextRotation({ search: 0, page: 60 }, two, counts)).toEqual({
+      search: 0,
+      page: 61,
+    });
+    expect(nextRotation({ search: 0, page: 62 }, two, counts)).toEqual({
+      search: 1,
+      page: 1,
+    });
+    expect(nextRotation({ search: 1, page: 5 }, two, counts)).toEqual({
+      search: 0,
+      page: 1,
+    });
+    const visits = planSweep({
+      now: NOW,
+      cap: 10,
+      followed: [],
+      directed: [],
+      searches: two,
+      pageCounts: { [SEARCH]: 63, [OTHER_SEARCH]: 1 },
+      searchPageUrl: pageOf,
+      index: [],
+      rotation: { search: 0, page: 61 },
+    });
+    // Una búsqueda de una sola página no tiene páginas profundas.
+    expect(visits.map((visit) => visit.url)).toEqual([
+      pageOf(SEARCH, 0),
+      pageOf(OTHER_SEARCH, 0),
+      pageOf(SEARCH, 61),
+      pageOf(SEARCH, 62),
+      ...[1, 2, 3, 4, 5, 6].map((page) => pageOf(SEARCH, page)),
+    ]);
+  });
+
+  it("listing-sweep-1.1.0: las del adapter siempre, más las del owner; los pedidos del portal después de los seguidos", () => {
+    expect(sweepSearches([SEARCH], [OTHER_SEARCH, SEARCH])).toEqual([
+      SEARCH,
+      OTHER_SEARCH,
+    ]);
+    const visits = planSweep({
+      now: NOW,
+      cap: 4,
+      followed: [listing(1, 1).url],
+      directed: [listing(2, null).url, listing(1, 1).url],
+      searches: [SEARCH],
+      pageCounts: {},
+      searchPageUrl: pageOf,
+      index: [],
+      rotation: INITIAL_ROTATION,
+    });
+    expect(visits.map((visit) => visit.reason)).toEqual([
+      "followed",
+      "directed",
+      "search_first",
+      "search_rotation",
+    ]);
   });
 });
 
@@ -463,7 +534,7 @@ describe("listing-sweep-1.0.0 · resumen del popup", () => {
       INITIAL_PORTAL_STATE,
       "2026-12-10T04:00:00.000Z",
       PORTAL,
-      1,
+      [SEARCH],
     );
     expect(before.status).toMatch(/^Hoy a las \d{2}:\d{2}$/u);
     expect(before.coverage).toContainEqual(["Búsquedas", "0/1 (por defecto)"]);
@@ -479,7 +550,7 @@ describe("listing-sweep-1.0.0 · resumen del popup", () => {
       1,
       rotationAfterEmptyPage,
     );
-    const during = sweepSummary(state, due, PORTAL, 1);
+    const during = sweepSummary(state, due, PORTAL, [SEARCH]);
     expect(during.status).toBe("Barriendo 1/2");
     expect(during.coverage).toEqual(
       expect.arrayContaining([
@@ -495,7 +566,7 @@ describe("listing-sweep-1.0.0 · resumen del popup", () => {
       1,
       rotationAfterEmptyPage,
     );
-    expect(sweepSummary(blocked, due, PORTAL, 1).status).toBe(
+    expect(sweepSummary(blocked, due, PORTAL, [SEARCH]).status).toBe(
       "Bloqueado hoy: desafío del portal",
     );
   });

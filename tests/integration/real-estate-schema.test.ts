@@ -120,6 +120,16 @@ const locationRollbackBody = readFileSync(
 )
   .replace(/^BEGIN;$/mu, "")
   .replace(/^COMMIT;$/mu, "");
+const sequenceRollbackBody = readFileSync(
+  "drizzle/rollback/0067_real_estate_portal_sequence.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+const sequenceUp = readFileSync(
+  "drizzle/0067_real_estate_portal_sequence.sql",
+  "utf8",
+);
 /** El rollback trae su propia transacción; adentro del test manda la del test. */
 const rollbackBody = rollback
   .replace(/^BEGIN;$/mu, "")
@@ -312,5 +322,39 @@ describe("PostgreSQL real-estate identity (migration 0060)", () => {
         closedObservedAt: null,
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("PostgreSQL listing portal sequence (migration 0067)", () => {
+  it("rolls 0067 back and reapplies it; the check refuses a zero", async () => {
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(sequenceRollbackBody));
+        const [absent] = await transaction.execute(
+          sql`select count(*)::int as n from information_schema.columns where table_name = 're_listings' and column_name = 'portal_sequence'`,
+        );
+        expect(absent!.n).toBe(0);
+        for (const statement of sequenceUp.split("--> statement-breakpoint")) {
+          await transaction.execute(sql.raw(statement));
+        }
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+
+    const { listingId } = await insertListing({
+      ...PRICE_CUTS_TWICE.captures[0],
+      externalId: `SYN-SEQ-${randomUUID().slice(0, 8)}`,
+    });
+    const refused = await database
+      .update(schema.reListings)
+      .set({ portalSequence: 0 })
+      .where(sql`${schema.reListings.listingId} = ${listingId}`)
+      .then(
+        () => null,
+        (error: unknown) => error as { cause?: { constraint_name?: string } },
+      );
+    expect(refused?.cause?.constraint_name).toBe(
+      "re_listings_portal_sequence_check",
+    );
   });
 });

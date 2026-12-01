@@ -96,9 +96,14 @@ popup lo cuenta; dos días seguidos es motivo para dejar el portal.
 
 ## Barrido programado
 
-`listing-sweep-1.0.0`: una vez por día, entre las 08:30 y las 11:30 de Buenos
+`listing-sweep-1.1.0`: una vez por día, entre las 08:30 y las 11:30 de Buenos
 Aires, la extensión abre una pestaña en segundo plano (sin foco) y recorre hasta 25 páginas por
-portal a paso humano. Necesita Brave abierto con el perfil Inmuebles; si a esa
+portal a paso humano. Orden: los seguidos, las fichas que pide el portal
+(`GET /api/inmuebles/barrido`: la cartera activa y los mejores candidatos sin
+ficha, hasta 10), la primera página de cada búsqueda —las del adapter, venta
+y alquiler en Capital, **siempre**, más las guardadas—, fichas sin revisar
+hace una semana y la rotación, que llega a la última página de cada búsqueda.
+Si el portal no responde los pedidos, barre igual sin ellos. Necesita Brave abierto con el perfil Inmuebles; si a esa
 hora estaba cerrado, corre al abrirlo ese mismo día.
 
 | En el popup             | Qué hace                                                                  |
@@ -107,7 +112,7 @@ hora estaba cerrado, corre al abrirlo ese mismo día.
 | Barrer ahora            | Corre sin esperar la hora; relanza un día detenido, nunca uno con desafío |
 | Reactivar tras desafíos | Aparece después de dos días seguidos con desafío                          |
 | Seguir este aviso       | En una ficha: se revisa todos los días (hasta 20)                         |
-| Guardar esta búsqueda   | En un listado: se recorre por «más recientes» (hasta 10)                  |
+| Guardar esta búsqueda   | En un listado: se suma a las del adapter, por «más recientes» (hasta 10)  |
 | Páginas por día         | Baja el tope de 25; nunca lo sube                                         |
 
 Cerrar la pestaña del barrido lo detiene por el día. Un desafío bloquea el
@@ -158,7 +163,27 @@ extensión de `brave://extensions` borra su cola y su configuración.
 ## Actualizar
 
 Después de cambiar el código de la extensión: `pnpm extension:build` y ↻ en
-`brave://extensions`.
+`brave://extensions`. **Una compilación vieja sigue andando sin avisar**: la
+búsqueda de alquiler entró el 2026-11-30 a las 19:11 y la extensión cargada
+era de las 15:43, así que Production tuvo cero alquileres hasta recargarla.
+
+Cuando el cambio toca lo que la captura manda (como `portalSequence` en
+`F13-16`), el orden es servidor primero —con su migración en Neon—, y recién
+después compilar y recargar: el contrato de Production es estricto y rechaza
+un campo que no conoce.
+
+Para comprobar que la extensión cargada es la nueva, contar después del
+barrido del día:
+
+```sql
+select r.operation, count(distinct r.listing_id),
+       count(distinct l.listing_id) filter (where l.portal_sequence is not null)
+from re_listing_revisions r join re_listings l using (listing_id)
+where r.recorded_at > now() - interval '1 day'
+group by 1;
+```
+
+Con la extensión nueva aparecen avisos `rent` y avisos con número.
 
 ## Congelar una página como corpus
 

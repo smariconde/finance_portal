@@ -58,6 +58,8 @@ export type StoredListingHistory = Omit<StoredListing, "latest"> & {
 export type MarketListing = StoredListingHistory & {
   /** Las huellas vigentes de sus fotos, o vacío si todavía no hay. */
   readonly photoDhashes: readonly string[];
+  /** El número de alta del portal (`F13-16`), o `null` si ninguna tarjeta lo trajo. */
+  readonly portalSequence: number | null;
 };
 
 export type StoredMatchDecision = {

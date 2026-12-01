@@ -14,6 +14,7 @@ function harness(options: {
   readonly state?: Partial<PortalSweepState>;
   readonly outcomes?: (url: string, index: number) => VisitOutcome;
   readonly stopAfter?: number;
+  readonly directed?: readonly string[];
 }) {
   let clock = Date.parse(options.start);
   let state: PortalSweepState = { ...INITIAL_PORTAL_STATE, ...options.state };
@@ -49,6 +50,7 @@ function harness(options: {
     finish: async () => {
       finished += 1;
     },
+    directedVisits: async () => options.directed ?? [],
   };
   return {
     deps,
@@ -180,20 +182,26 @@ describe("listing-sweep-1.0.0 · runner", () => {
     expect(h.visited).toHaveLength(2);
   });
 
-  it("primero los seguidos y las búsquedas guardadas, no la de por defecto", async () => {
+  it("listing-sweep-1.1.0: seguidos, pedidos del portal y las búsquedas del adapter más las guardadas", async () => {
     const followed = "https://www.remax.com.ar/listings/casa-seguida";
+    const directed = "https://www.remax.com.ar/listings/candidata-sin-ficha";
     const search = remaxAdapter.normalizeSearch(
       "https://www.remax.com.ar/listings/buy?landingPath=otra-zona",
     )!;
     const h = harness({
       start: DAY,
-      state: { followed: [followed], searches: [search], cap: 3 },
+      state: { followed: [followed], searches: [search], cap: 5 },
+      // Lo que no es una ficha del portal no entra aunque lo pida el portal.
+      directed: [directed, "https://example.com/listings/x", search],
     });
     await sweepTick(remaxAdapter, h.deps);
+    // Guardar una búsqueda ya no apaga las del adapter (venta y alquiler).
     expect(h.visited).toEqual([
       followed,
+      directed,
+      remaxAdapter.searchPageUrl(remaxAdapter.defaultSearches[0], 0),
+      remaxAdapter.searchPageUrl(remaxAdapter.defaultSearches[1], 0),
       remaxAdapter.searchPageUrl(search, 0),
-      remaxAdapter.searchPageUrl(search, 1),
     ]);
   });
 });

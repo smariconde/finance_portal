@@ -55,6 +55,8 @@ export type PortalSweepState = {
   readonly rotation: RotationCursor;
   readonly followed: readonly string[];
   readonly searches: readonly string[];
+  /** Cuántas páginas tenía cada búsqueda la última vez que se leyó. */
+  readonly searchPageCounts: Readonly<Record<string, number>>;
   readonly index: readonly IndexedListing[];
   readonly run: SweepRun | null;
   /** Las corridas terminadas, la más reciente primero (30 como mucho). */
@@ -69,6 +71,7 @@ export const INITIAL_PORTAL_STATE: PortalSweepState = {
   rotation: INITIAL_ROTATION,
   followed: [],
   searches: [],
+  searchPageCounts: {},
   index: [],
   run: null,
   history: [],
@@ -277,4 +280,22 @@ export function indexCaptures(
   return [...byUrl.values()]
     .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
     .slice(0, MAX_INDEXED_LISTINGS);
+}
+
+/** Las búsquedas que se recuerdan: un tope, para que el storage no crezca. */
+const KEPT_PAGE_COUNTS = 50;
+
+/** Anota cuántas páginas tiene una búsqueda, leído de su listado. */
+export function recordSearchPages(
+  counts: Readonly<Record<string, number>>,
+  search: string,
+  pageCount: number,
+): Readonly<Record<string, number>> {
+  if (!Number.isInteger(pageCount) || pageCount < 0) return counts;
+  const next = { ...counts, [search]: pageCount };
+  const keys = Object.keys(next);
+  if (keys.length <= KEPT_PAGE_COUNTS) return next;
+  const kept: Record<string, number> = {};
+  for (const key of keys.slice(-KEPT_PAGE_COUNTS)) kept[key] = next[key];
+  return kept;
 }

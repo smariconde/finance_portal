@@ -27,10 +27,12 @@ import {
 } from "../capture/photo-fingerprints";
 import { PORTAL_ADAPTERS } from "../portals/registry";
 import { applySweepCommand } from "../sweep/commands";
+import { fetchDirectedVisits } from "../sweep/directed";
 import { sweepTick } from "../sweep/runner";
 import {
   INITIAL_PORTAL_STATE,
   indexCaptures,
+  recordSearchPages,
   type PortalSweepState,
   type VisitOutcome,
 } from "../sweep/state";
@@ -184,9 +186,18 @@ async function recordPage(
       skipped: reading.skipped,
     }),
   );
+  const pages = reading.searchPages ?? null;
   await updateSweepState(message.source, (state) => ({
     ...state,
     index: indexCaptures(state.index, reading.captures),
+    searchPageCounts:
+      pages === null
+        ? state.searchPageCounts
+        : recordSearchPages(
+            state.searchPageCounts,
+            pages.search,
+            pages.pageCount,
+          ),
   }));
 }
 
@@ -428,6 +439,14 @@ async function sweepPortal(portal: RealEstatePortal, force = false) {
           return null;
         },
         finish: closeSweepTab,
+        directedVisits: async (source) => {
+          const result = await fetchDirectedVisits(
+            (input, init) => fetch(input, init),
+            await readSettings(),
+            source,
+          );
+          return result.kind === "served" ? result.urls : [];
+        },
       },
       { force },
     );

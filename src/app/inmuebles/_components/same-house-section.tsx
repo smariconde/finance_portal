@@ -1,3 +1,4 @@
+import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -120,11 +121,7 @@ export function MarketSignals({
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile
           label="Días publicado"
-          value={
-            history.seenSinceCoverageStart
-              ? `≥ ${history.daysListed}`
-              : history.daysListed
-          }
+          value={daysListedLabel(history)}
           detail={
             <>
               desde{" "}

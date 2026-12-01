@@ -1,3 +1,4 @@
+import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -123,11 +124,7 @@ export function RecentListingsTable({
                 {CONDITION_LABELS[facts.condition]}
               </TableCell>
               <TableCell className="numeric text-right">
-                {history === undefined
-                  ? "—"
-                  : history.seenSinceCoverageStart
-                    ? `≥ ${history.daysListed}`
-                    : history.daysListed}
+                {history === undefined ? "—" : daysListedLabel(history)}
               </TableCell>
               <TableCell
                 className={

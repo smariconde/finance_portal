@@ -10,6 +10,7 @@ import type {
   PropertyType,
   RealEstatePortal,
 } from "./listing-capture";
+import type { ListingAge } from "./listing-age";
 import type { ListingRevision } from "./listing-revisions";
 
 /**
@@ -39,8 +40,14 @@ import type { ListingRevision } from "./listing-revisions";
  * `1.1.0` (`F13-11`) suma `lastPriceCutAt`, el instante de la última baja
  * —dentro de una cadena o por republicación más barata—, para marcar lo que
  * bajó desde la visita anterior; el resto sale igual que en `1.0.0`.
+ *
+ * `1.2.0` (`F13-16`) cuenta los días publicados desde el alta de
+ * `listing-age-1.0.0` cuando el aviso trae su número: `listedSince` es la
+ * cota superior del alta de la unidad (la de su aviso más viejo) y
+ * `daysListedAtMost` sale de la inferior, `null` si alguno de sus avisos no
+ * tiene. Sin edad, `listedSince` es el primer avistaje, como en `1.1.0`.
  */
-export const LISTING_PRICE_HISTORY_VERSION = "listing-price-history-1.1.0";
+export const LISTING_PRICE_HISTORY_VERSION = "listing-price-history-1.2.0";
 
 export const NOT_SEEN_AFTER_DAYS = 7;
 
@@ -57,6 +64,8 @@ export type UnitMember = {
   readonly lastSeenAt: string;
   /** La cadena completa, de la primera revisión a la última. */
   readonly revisions: readonly ListingRevision[];
+  /** Su alta según `listing-age-1.0.0`, si se calculó. */
+  readonly age?: ListingAge;
 };
 
 export type PricePoint = {
@@ -69,7 +78,14 @@ export type UnitHistory = {
   readonly operation: Operation;
   readonly propertyType: PropertyType;
   readonly firstSeenAt: string;
+  /** Alta no después de: la de su aviso más viejo, o el primer avistaje. */
+  readonly listedSince: string;
+  /** Alta después de, o `null` si no hay cota para todos sus avisos. */
+  readonly listedAfter: string | null;
+  /** Días publicados al menos: desde `listedSince`. */
   readonly daysListed: number;
+  /** Días publicados como mucho, o `null` sin cota inferior. */
+  readonly daysListedAtMost: number | null;
   readonly seenSinceCoverageStart: boolean;
   readonly removed: boolean;
   readonly activeListings: number;
@@ -127,10 +143,26 @@ export function unitHistory(input: {
         ...members.map((member) => Date.parse(latestOf(member).observedAt)),
       )
     : Date.parse(input.now);
+  const listedSince = members
+    .map((member) => member.age?.createdOnOrBefore ?? member.firstSeenAt)
+    .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
+  const afters = members.map((member) => member.age?.createdAfter ?? null);
+  const listedAfter = afters.some((after) => after === null)
+    ? null
+    : (afters as string[]).reduce((a, b) =>
+        Date.parse(b) < Date.parse(a) ? b : a,
+      );
   const daysListed = Math.max(
     0,
-    Math.floor((end - Date.parse(firstSeenAt)) / DAY_MS),
+    Math.floor((end - Date.parse(listedSince)) / DAY_MS),
   );
+  const daysListedAtMost =
+    listedAfter === null
+      ? null
+      : Math.max(
+          daysListed,
+          Math.ceil((end - Date.parse(listedAfter)) / DAY_MS),
+        );
 
   // Bajas dentro de cada cadena, en la misma moneda.
   let priceCutCount = 0;
@@ -281,7 +313,10 @@ export function unitHistory(input: {
     operation: first.operation,
     propertyType: first.propertyType,
     firstSeenAt,
+    listedSince,
+    listedAfter,
     daysListed,
+    daysListedAtMost,
     seenSinceCoverageStart:
       Date.parse(firstSeenAt) - Date.parse(input.coverageStart) < DAY_MS,
     removed,

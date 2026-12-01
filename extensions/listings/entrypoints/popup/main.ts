@@ -182,7 +182,7 @@ async function renderSweep() {
     state,
     new Date().toISOString(),
     SWEEP_ADAPTER.sourceId,
-    SWEEP_ADAPTER.defaultSearches.length,
+    SWEEP_ADAPTER.defaultSearches,
   );
   byId("sweep-status").textContent = summary.status;
   fill(byId("sweep-coverage"), summary.coverage);

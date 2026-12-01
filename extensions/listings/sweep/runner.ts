@@ -1,6 +1,11 @@
 import type { RealEstatePortal } from "../../../src/modules/real-estate/domain/listing-capture";
 import type { PortalAdapter } from "../portals/types";
-import { effectiveCap, planSweep, rotationAfterEmptyPage } from "./plan";
+import {
+  effectiveCap,
+  planSweep,
+  rotationAfterEmptyPage,
+  sweepSearches,
+} from "./plan";
 import { delayBeforeStep } from "./schedule";
 import {
   decideSweep,
@@ -43,6 +48,13 @@ export type SweepDependencies = {
   readonly externalStop: (since: string) => Promise<string | null>;
   /** Cierra la ventana del barrido cuando no queda nada por hacer. */
   readonly finish: () => Promise<void>;
+  /**
+   * Las fichas que el portal pide ver hoy (`F13-16`). Sin portal configurado,
+   * o si no responde, la lista vacía: el barrido sigue con lo suyo.
+   */
+  readonly directedVisits: (
+    portal: RealEstatePortal,
+  ) => Promise<readonly string[]>;
 };
 
 export type SweepTickResult =
@@ -61,9 +73,12 @@ export async function sweepTick(
   if (decision.kind === "idle")
     return { kind: "idle", reason: decision.reason };
 
+  const searches = sweepSearches(adapter.defaultSearches, state.searches);
   if (decision.kind === "start") {
-    const searches =
-      state.searches.length > 0 ? state.searches : adapter.defaultSearches;
+    const directed = (await deps.directedVisits(portal)).filter((url) => {
+      if (!URL.canParse(url)) return false;
+      return adapter.pageKindOf(new URL(url)) === "listing_detail";
+    });
     state = startRun(
       state,
       deps.now(),
@@ -71,7 +86,9 @@ export async function sweepTick(
         now: deps.now(),
         cap: effectiveCap(state.cap),
         followed: state.followed,
+        directed,
         searches,
+        pageCounts: state.searchPageCounts,
         searchPageUrl: adapter.searchPageUrl,
         index: state.index,
         rotation: state.rotation,
@@ -80,9 +97,7 @@ export async function sweepTick(
     await deps.saveState(portal, state);
   }
 
-  const searchCount = (
-    state.searches.length > 0 ? state.searches : adapter.defaultSearches
-  ).length;
+  const searchCount = searches.length;
 
   while (state.run !== null && state.run.status === "running") {
     const run = state.run;
