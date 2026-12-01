@@ -6,6 +6,7 @@ import {
   bandZone,
   barrioComparison,
   filterOpportunities,
+  matchesListingScope,
   NO_FILTER,
   rankOpportunities,
   type OpportunityCandidate,
@@ -397,5 +398,41 @@ describe("opportunity-ranking-1.0.0", () => {
       filterOpportunities(reading, { ...NO_FILTER, propertyType: "house" })
         .ranked,
     ).toEqual([]);
+  });
+});
+
+describe("matchesListingScope (lista, mapa y casos)", () => {
+  const scope = {
+    propertyType: "house" as const,
+    barrio: "alberdi",
+    minUsd: 50_000,
+    maxUsd: 120_000,
+  };
+  const row = (priceUsd: number | null, barrio: string | null = "alberdi") => ({
+    propertyType: "house" as const,
+    barrio,
+    priceUsd,
+  });
+
+  it("filtra por tipo, barrio y rango, bordes incluidos", () => {
+    expect(matchesListingScope(row(50_000), scope)).toBe(true);
+    expect(matchesListingScope(row(120_000), scope)).toBe(true);
+    expect(matchesListingScope(row(49_999), scope)).toBe(false);
+    expect(matchesListingScope(row(80_000, "centro"), scope)).toBe(false);
+    expect(
+      matchesListingScope({ ...row(80_000), propertyType: "apartment" }, scope),
+    ).toBe(false);
+  });
+
+  it("sin precio en dólares queda afuera de un rango, nunca vale cero", () => {
+    expect(matchesListingScope(row(null), scope)).toBe(false);
+    expect(
+      matchesListingScope(row(null), {
+        propertyType: null,
+        barrio: null,
+        minUsd: null,
+        maxUsd: null,
+      }),
+    ).toBe(true);
   });
 });

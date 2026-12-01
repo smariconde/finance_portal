@@ -18,6 +18,11 @@ import {
 } from "@/components/ui/table";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { readAllDeals } from "@/modules/real-estate/application/listing-deals";
+import {
+  parseOpportunityQuery,
+  type OpportunityQuery,
+} from "@/modules/real-estate/domain/opportunity-query";
+import { matchesListingScope } from "@/modules/real-estate/domain/opportunity-ranking";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
@@ -37,6 +42,7 @@ import { getLocationStore } from "@/server/persistence/get-location-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { ListingsUnavailable } from "../_components/listings-unavailable";
+import { OpportunityFilters } from "../_components/opportunity-controls";
 import { RealEstateNav } from "../_components/real-estate-nav";
 
 export const metadata: Metadata = {
@@ -112,10 +118,21 @@ function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function hrefFor(kind: DealKind, review: boolean, all: boolean): string {
+/** La URL de los casos con el filtro de la vista (tipo, barrio, rango). */
+function hrefFor(
+  kind: DealKind,
+  review: boolean,
+  all: boolean,
+  query: OpportunityQuery,
+): string {
   const search = new URLSearchParams({ caso: PARAM_OF[kind] });
   if (review) search.set("revisar", "1");
   if (all) search.set("ver", "todos");
+  const { filter } = query;
+  if (filter.propertyType !== null) search.set("tipo", filter.propertyType);
+  if (filter.barrio !== null) search.set("barrio", filter.barrio);
+  if (filter.minUsd !== null) search.set("desde", String(filter.minUsd));
+  if (filter.maxUsd !== null) search.set("hasta", String(filter.maxUsd));
   return `/inmuebles/casos?${search.toString()}`;
 }
 
@@ -214,7 +231,26 @@ async function Deals({
     return <ListingsUnavailable />;
   }
   const { market, locations, rows } = loaded;
-  const summary = summarizeDeals({ kind, rows, includeFarBelow: review });
+  const names = new Map<string, string>();
+  for (const location of locations.values())
+    if (location.barrio !== null)
+      names.set(location.barrio.barrioKey, location.barrio.name);
+  // El foco es de la lista de oportunidades: acá no aplica.
+  const parsed = parseOpportunityQuery(params, new Set(names.keys()));
+  const query: OpportunityQuery = {
+    ...parsed,
+    filter: { ...parsed.filter, focus: null },
+  };
+  const summary = summarizeDeals({
+    kind,
+    rows: rows.filter((row) => matchesListingScope(row, query.filter)),
+    includeFarBelow: review,
+  });
+  const barrioOptions = [...names]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const keep: Record<string, string> = { caso: PARAM_OF[kind] };
+  if (review) keep.revisar = "1";
   const shown = all ? summary.ranked : summary.ranked.slice(0, FIRST_ROWS);
   const addressOf = (key: string) =>
     market.listings.get(key)?.revisions.at(-1)?.facts.addressDeclared ??
@@ -231,11 +267,11 @@ async function Deals({
           items={(["livein", "flip", "develop"] as const).map((key) => ({
             key,
             label: KIND_LABELS[key],
-            href: hrefFor(key, review, false),
+            href: hrefFor(key, review, false, query),
           }))}
         />
         <Link
-          href={hrefFor(kind, !review, all) as Route}
+          href={hrefFor(kind, !review, all, query) as Route}
           scroll={false}
           className="text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
@@ -244,6 +280,13 @@ async function Deals({
             : `Mostrar precios a revisar (${summary.hiddenFarBelow})`}
         </Link>
       </div>
+
+      <OpportunityFilters
+        query={query}
+        barrios={barrioOptions}
+        path="/inmuebles/casos"
+        keep={keep}
+      />
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="rounded-lg bg-card px-3 py-2 ring-1 ring-foreground/10">
@@ -295,7 +338,7 @@ async function Deals({
 
       {!all && summary.ranked.length > FIRST_ROWS ? (
         <Link
-          href={hrefFor(kind, review, true) as Route}
+          href={hrefFor(kind, review, true, query) as Route}
           scroll={false}
           className="w-fit text-sm font-medium text-primary underline-offset-4 hover:underline"
         >

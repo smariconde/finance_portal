@@ -145,12 +145,26 @@ export function OpportunitySummaryTiles({
  * Tipo, barrio y precio, por GET: la vista queda en la URL y se puede volver
  * a ella. Sin JavaScript también funciona.
  */
+function clearHref(
+  path: OpportunityPath,
+  focus: FocusCode | null,
+  keep: Readonly<Record<string, string>>,
+): string {
+  const search = new URLSearchParams(keep);
+  if (focus !== null) search.set("foco", focus);
+  const text = search.toString();
+  return text === "" ? path : `${path}?${text}`;
+}
+
 export function OpportunityFilters({
   query,
   barrios,
   path = "/inmuebles",
+  keep = {},
 }: {
   readonly query: OpportunityQuery;
+  /** Parámetros de la vista que el filtro no toca (el caso de `/inmuebles/casos`). */
+  readonly keep?: Readonly<Record<string, string>>;
   /** La vista que recibe el formulario: la lista o el mapa. */
   readonly path?: OpportunityPath;
   readonly barrios: readonly { readonly key: string; readonly name: string }[];
@@ -162,7 +176,12 @@ export function OpportunityFilters({
     filter.minUsd !== null ||
     filter.maxUsd !== null;
   return (
+    // Los controles no están controlados: sin la clave, una navegación del
+    // cliente reusa el formulario y muestra un filtro que la URL ya no tiene.
+    // `autoComplete="off"` evita que el navegador restaure uno al volver.
     <form
+      key={`${opportunityHref(query, {}, path)}|${new URLSearchParams(keep).toString()}`}
+      autoComplete="off"
       method="get"
       action={path}
       aria-label="Filtros"
@@ -171,6 +190,9 @@ export function OpportunityFilters({
       {filter.focus !== null ? (
         <input type="hidden" name="foco" value={filter.focus} />
       ) : null}
+      {Object.entries(keep).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground md:w-40">
         Tipo
         <NativeSelect name="tipo" defaultValue={filter.propertyType ?? ""}>
@@ -219,11 +241,7 @@ export function OpportunityFilters({
         </button>
         {active ? (
           <Link
-            href={
-              (filter.focus === null
-                ? path
-                : `${path}?foco=${filter.focus}`) as Route
-            }
+            href={clearHref(path, filter.focus, keep) as Route}
             className={buttonVariants({ variant: "outline" })}
           >
             Limpiar

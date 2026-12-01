@@ -402,7 +402,22 @@ export const NO_FILTER: OpportunityFilter = {
   focus: null,
 };
 
-function matchesScope(item: Opportunity, filter: OpportunityFilter): boolean {
+/**
+ * Tipo, barrio (clave) y rango en dólares: el alcance que comparten la lista,
+ * el mapa y los casos (`F13-10`). Un rango de precio deja afuera lo que no
+ * tiene precio en dólares; nunca lo cuenta como cero.
+ */
+export function matchesListingScope(
+  item: {
+    readonly propertyType: PropertyType;
+    readonly barrio: string | null;
+    readonly priceUsd: number | null;
+  },
+  filter: Pick<
+    OpportunityFilter,
+    "propertyType" | "barrio" | "minUsd" | "maxUsd"
+  >,
+): boolean {
   if (filter.propertyType !== null && item.propertyType !== filter.propertyType)
     return false;
   if (filter.barrio !== null && item.barrio !== filter.barrio) return false;
@@ -441,10 +456,10 @@ export function filterOpportunities(
   readonly summary: OpportunitySummary;
 } {
   const scopedRanked = reading.ranked.filter((item) =>
-    matchesScope(item, filter),
+    matchesListingScope(item, filter),
   );
   const scopedUnranked = reading.unranked.filter((item) =>
-    matchesScope(item, filter),
+    matchesListingScope(item, filter),
   );
   const all: Opportunity[] = [...scopedRanked, ...scopedUnranked];
   const count = (kind: AlertKind) =>
