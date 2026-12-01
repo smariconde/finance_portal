@@ -9,6 +9,7 @@ import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
   opportunityHref,
+  type OpportunityPath,
   type FocusCode,
   type OpportunityQuery,
 } from "@/modules/real-estate/domain/opportunity-query";
@@ -147,8 +148,11 @@ export function OpportunitySummaryTiles({
 export function OpportunityFilters({
   query,
   barrios,
+  path = "/inmuebles",
 }: {
   readonly query: OpportunityQuery;
+  /** La vista que recibe el formulario: la lista o el mapa. */
+  readonly path?: OpportunityPath;
   readonly barrios: readonly { readonly key: string; readonly name: string }[];
 }) {
   const { filter } = query;
@@ -160,7 +164,7 @@ export function OpportunityFilters({
   return (
     <form
       method="get"
-      action="/inmuebles"
+      action={path}
       aria-label="Filtros"
       className="grid grid-cols-2 items-end gap-2 md:flex md:flex-wrap"
     >
@@ -217,8 +221,8 @@ export function OpportunityFilters({
           <Link
             href={
               (filter.focus === null
-                ? "/inmuebles"
-                : `/inmuebles?foco=${filter.focus}`) as Route
+                ? path
+                : `${path}?foco=${filter.focus}`) as Route
             }
             className={buttonVariants({ variant: "outline" })}
           >

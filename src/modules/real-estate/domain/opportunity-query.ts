@@ -60,6 +60,9 @@ export function parseOpportunityQuery(
   };
 }
 
+/** Las vistas que leen los mismos filtros: la lista y el mapa (`F13-10`). */
+export type OpportunityPath = "/inmuebles" | "/inmuebles/mapa";
+
 /** La URL de la misma vista con un cambio; `null` borra el parámetro. */
 export function opportunityHref(
   query: OpportunityQuery,
@@ -67,6 +70,7 @@ export function opportunityHref(
     focus: FocusCode | null;
     showAll: boolean;
   }>,
+  path: OpportunityPath = "/inmuebles",
 ): string {
   const filter = query.filter;
   const focus = change.focus === undefined ? filter.focus : change.focus;
@@ -79,5 +83,5 @@ export function opportunityHref(
   if (focus !== null) search.set("foco", focus);
   if (showAll) search.set("ver", "todos");
   const text = search.toString();
-  return text === "" ? "/inmuebles" : `/inmuebles?${text}`;
+  return text === "" ? path : `${path}?${text}`;
 }

@@ -27,8 +27,15 @@ import {
 } from "@/modules/real-estate/application/listing-market";
 import {
   readListingDeals,
+  unitVisits,
   type ListingDeals,
 } from "@/modules/real-estate/application/listing-deals";
+import {
+  foldPortfolio,
+  visitRemodelScope,
+  type PortfolioState,
+  type VisitScope,
+} from "@/modules/real-estate/domain/listing-portfolio";
 import type { StoredListingHistory } from "@/modules/real-estate/application/listing-store";
 import {
   readListingNegotiation,
@@ -62,6 +69,7 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getNegotiationStore } from "@/server/persistence/get-negotiation-store";
+import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { formatArea, formatListingPrice } from "../_components/listing-format";
@@ -69,6 +77,7 @@ import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
 import { DealsSection } from "../_components/deals-section";
 import { NegotiationSection } from "../_components/negotiation-section";
+import { PortfolioSection } from "../_components/portfolio-section";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
   MarketSignals,
@@ -138,15 +147,19 @@ async function ListingSheet({
   let valuation: ListingValuationReading | null = null;
   let deals: ListingDeals | null = null;
   let negotiation: ListingNegotiation | null = null;
+  let portfolio: PortfolioState | null = null;
+  let visitScope: VisitScope | null = null;
   const now = new Date().toISOString();
   try {
-    const [read, locations, rates, neighbors, entries] = await Promise.all([
-      loadListingMarket(getListingStore(), now),
-      getLocationStore().listListingLocations(),
-      readUsdArsRates(now),
-      loadBarrioNeighbors(getLocationStore()),
-      getNegotiationStore().readEntries({ source, externalId }),
-    ]);
+    const [read, locations, rates, neighbors, entries, portfolioEntries] =
+      await Promise.all([
+        loadListingMarket(getListingStore(), now),
+        getLocationStore().listListingLocations(),
+        readUsdArsRates(now),
+        loadBarrioNeighbors(getLocationStore()),
+        getNegotiationStore().readEntries({ source, externalId }),
+        getPortfolioStore().listAll(),
+      ]);
     market = read;
     valuation = readListingValuation({
       market,
@@ -162,7 +175,23 @@ async function ListingSheet({
       rates,
       now,
       neighbors,
+      portfolio: portfolioEntries,
     });
+    portfolio = foldPortfolio(
+      portfolioEntries.get(listingSlug(source, externalId)) ?? [],
+    );
+    // Las visitas de la casa, aunque se hayan anotado en otro aviso de la unidad.
+    const visits = unitVisits(
+      read,
+      listingSlug(source, externalId),
+      portfolioEntries,
+    );
+    portfolio = { ...portfolio, visits };
+    visitScope = visitRemodelScope(
+      visits,
+      read.listings.get(listingSlug(source, externalId))?.revisions.at(-1)
+        ?.facts.condition ?? "unknown",
+    );
     negotiation = readListingNegotiation({
       listingKey: listingSlug(source, externalId),
       entries: entries ?? [],
@@ -329,6 +358,15 @@ async function ListingSheet({
 
       {deals === null ? null : (
         <DealsSection deals={deals} farBelowBand={deals.farBelowBand} />
+      )}
+
+      {portfolio === null ? null : (
+        <PortfolioSection
+          listing={listingKey}
+          state={portfolio}
+          visitScope={visitScope}
+          today={todayInBuenosAires(now)}
+        />
       )}
 
       {negotiation === null || facts.operation !== "sale" ? null : (

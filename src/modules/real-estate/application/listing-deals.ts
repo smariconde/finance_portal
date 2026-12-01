@@ -14,6 +14,12 @@ import {
 } from "../domain/deal-cases";
 import { DECLARED_ICC_CORDOBA, DEVELOPMENT } from "../domain/deal-parameters";
 import type { LocationReading } from "../domain/listing-location";
+import {
+  foldPortfolio,
+  visitRemodelScope,
+  type PortfolioEntry,
+  type PortfolioState,
+} from "../domain/listing-portfolio";
 import type { DealRow } from "../domain/deals-summary";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
@@ -127,6 +133,8 @@ export function readListingDeals(input: {
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly rates: readonly UsdArsRate[];
   readonly now: string;
+  /** La cartera del owner por aviso (`F13-10`): sus visitas mueven el alcance. */
+  readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
 }): ListingDeals | null {
   const { listingKey, market, valuation, locations } = input;
   const listing = market.listings.get(listingKey);
@@ -210,6 +218,10 @@ export function readListingDeals(input: {
       };
   }
 
+  const visitScope = visitRemodelScope(
+    unitVisits(market, listingKey, input.portfolio),
+    facts.condition,
+  );
   const context: DealContext = {
     listingKey,
     propertyType: facts.propertyType,
@@ -223,6 +235,8 @@ export function readListingDeals(input: {
     envelope,
     located: location !== null,
     barrioIncidence,
+    // Sólo cuando la visita decide algo: sin ella el hash no se mueve.
+    ...(visitScope === null ? {} : { visitScope }),
   };
   return {
     context,
@@ -238,6 +252,34 @@ export function readListingDeals(input: {
 }
 
 /**
+ * Las visitas del owner a la casa: las de cualquier aviso de su unidad
+ * (`listing-units-1.0.0`), porque la misma casa publicada por dos
+ * inmobiliarias es una sola visita. De la más reciente a la más vieja.
+ */
+export function unitVisits(
+  market: ListingMarketReading,
+  listingKey: string,
+  portfolio: ReadonlyMap<string, readonly PortfolioEntry[]> | undefined,
+): PortfolioState["visits"] {
+  if (portfolio === undefined || portfolio.size === 0) return [];
+  const unitId = market.units.unitOf.get(listingKey);
+  const members =
+    unitId === undefined
+      ? [listingKey]
+      : (market.units.members.get(unitId) ?? [listingKey]);
+  const visits = members.flatMap(
+    (member) => foldPortfolio(portfolio.get(member) ?? []).visits,
+  );
+  return [...visits].sort((a, b) =>
+    a.visitedOn === b.visitedOn
+      ? b.recordedAt.localeCompare(a.recordedAt)
+      : a.visitedOn < b.visitedOn
+        ? 1
+        : -1,
+  );
+}
+
+/**
  * Los casos de todo el mercado (`deals-summary-1.0.0`): una fila por unidad
  * activa en venta, con el aviso que pide el precio vigente. Lo que no está en
  * venta o ya no está activo no es un caso.
@@ -249,6 +291,7 @@ export function readAllDeals(input: {
   readonly rates: readonly UsdArsRate[];
   readonly now: string;
   readonly neighbors?: BarrioNeighbors;
+  readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
 }): DealRow[] {
   const incidences = lotIncidences(input);
   const rows: DealRow[] = [];

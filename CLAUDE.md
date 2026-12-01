@@ -2266,6 +2266,33 @@ USD or ARS read at the BCRA wholesale of its date, plain-text conditions) and
 the outcome. `recordNegotiationEntry` takes a closed schema; the case travels
 as a code and the server computes its figure. The portal contacts no one.
 
+Since `F13-10` (in progress until the owner reviews ten real listings, ADR
+0089 amendment of 2026-12-01, migration `0065`, owner's decisions) the owner
+follows listings: `re_portfolio` (`listing-portfolio-1.0.0`) holds, append-only
+per listing, a stage —following, visited, negotiating, purchased, discarded;
+visits without a stage read «visited»— and visits with five closed rubrics
+(humidity, structure, installations, orientation, noise; `null` when not
+looked at), an optional chosen scope and plain-text notes, recorded by
+`recordPortfolioEntry` (a future visit date is refused). `visit-remodel-scope-1.0.0`
+turns the latest visit of the **house** (every listing of its unit) into the
+remodel scope live-in and flip use and label: compromised structure or severe
+humidity → `full`, cracks, minor humidity or dated installations →
+`systems`, the three seen and sound → `finishes`, fewer than three seen only
+**raises** the published scope, the owner's choice wins; `visitScope` enters
+the case context only with a visit, so no stored case hash moves.
+`/inmuebles/cartera` (`portfolio-view-1.0.0`) lists followed listings with the
+price moved since following (same currency), a removal the sheet confirmed,
+relists and «not seen since». `/inmuebles/mapa` (`listing-map-1.0.0`) draws the
+list's own units and URL filters as one point per house at its best location
+reading —block or shared pins hollow, barrio-only ones counted, never placed—
+toned by band zone in one hue (below p25 also larger), with an equivalent
+table. The basemap is the repo's own (`cordoba-basemap-1.0.0`): a Protomaps
+(OSM, ODbL) PMTiles extract of the city to z14 (2.9 MB) with Noto Sans glyphs
+and MapLibre's worker in `public/maps/`, read by same-origin range requests,
+so the CSP did not move; a test pins the extract's hash and header and the
+worker byte for byte against `node_modules`. The style drops the icon layers
+(no sprite). Regenerating is in the capture runbook.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.
