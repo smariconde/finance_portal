@@ -142,7 +142,7 @@ function setup(options: { failParcels?: boolean } = {}) {
       { ...dependencies, workerActive: () => false },
     );
 
-  return { store, jobs, calls, runOpen, ensure };
+  return { store, jobs, budgets, calls, runOpen, ensure };
 }
 
 describe("listing-location-refresh-1.0.0", () => {
@@ -191,6 +191,24 @@ describe("listing-location-refresh-1.0.0", () => {
     expect((await ensure()).status).toMatchObject({
       state: "running",
       pending: 7,
+    });
+  });
+
+  it("an open job whose source spent its day says so and when it resumes", async () => {
+    const { budgets, ensure } = setup();
+    await ensure();
+    for (let index = 0; index < 600; index += 1)
+      await budgets.consume("idecor-geoserver", NOW);
+    expect(await ensure()).toEqual({
+      status: {
+        state: "blocked",
+        reason: "daily_budget_exhausted",
+        label: "Ocupación del Suelo (IDECOR)",
+        resumesAt: "2026-11-29T00:00:00.000Z",
+        pending: 7,
+        done: 0,
+      },
+      runWorker: false,
     });
   });
 
