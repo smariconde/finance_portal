@@ -313,7 +313,7 @@ function RangeBlock({
             Pide {money(askingUsd)}
           </span>
           <span
-            className="absolute top-[1.625rem] size-3.5 -translate-x-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
+            className="absolute top-9 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
             style={{ left: `${at(askingUsd)}%` }}
           />
         </div>

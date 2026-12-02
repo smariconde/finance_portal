@@ -73,7 +73,7 @@ function RangeBar({
         />
         {/* Cerca de un borde, el rótulo se alinea hacia adentro. */}
         <span
-          className={`numeric absolute top-0 text-xs font-medium whitespace-nowrap ${
+          className={`numeric absolute top-0 text-sm font-semibold whitespace-nowrap ${
             scale.price > 75
               ? "-translate-x-full"
               : scale.price < 25
@@ -85,7 +85,7 @@ function RangeBar({
           Precio {formatAmount(verdict.price)}
         </span>
         <span
-          className="absolute top-[1.875rem] size-3.5 -translate-x-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
+          className="absolute top-10 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
           style={{ left: `${scale.price}%` }}
         />
       </div>

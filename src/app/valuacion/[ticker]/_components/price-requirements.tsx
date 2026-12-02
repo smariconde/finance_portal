@@ -370,7 +370,7 @@ export function PriceRequirements({
                   <span className="text-sm">{requirement.headline}</span>
                 </div>
                 <RequirementBar marks={requirement.marks} />
-                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
                   {requirement.legend.map((entry) => (
                     <span key={entry.glyph}>
                       <span
