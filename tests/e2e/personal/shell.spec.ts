@@ -45,14 +45,9 @@ test.describe("shell del portal", () => {
   }) => {
     await page.goto(ROUTES.home);
 
-    // El header y el footer leen el mismo modo. Si el artefacto horneara el
-    // modo del build, este servidor no podría afirmarlo por su cuenta.
+    // El header lee el modo en la request. Si el artefacto horneara el modo
+    // del build, este servidor no podría afirmarlo por su cuenta.
     await expect(page.getByText(/^Estado: Personal · /)).toBeVisible();
-    await expect(
-      page.getByText(
-        "Portal personal · código público · datos reales protegidos",
-      ),
-    ).toBeVisible();
     await expect(
       page.getByRole("heading", { level: 1, name: "Inicio" }),
     ).toBeVisible();

@@ -271,7 +271,7 @@ export function ReferenceValueSection({
               Pide {money(asking)}
             </span>
             <span
-              className="absolute top-[1.375rem] size-3.5 -translate-x-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
+              className="absolute top-8 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
               style={{ left: `${at(asking)}%` }}
             />
           </div>

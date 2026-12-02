@@ -110,9 +110,6 @@ test.describe("negativa del runtime trabado", () => {
     // El badge lleva un prefijo `sr-only` que nombra la dimensión, así que su
     // texto accesible completo es el que se afirma.
     await expect(page.getByText("Estado: Trabado")).toBeVisible();
-    await expect(
-      page.getByText("Runtime trabado · no se sirven datos"),
-    ).toBeVisible();
   });
 
   test("sirve las lecciones, que son contenido, sin el historial del diario", async ({

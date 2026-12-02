@@ -73,15 +73,6 @@ export function PortalShell({ children, health }: PortalShellProps) {
           </header>
 
           {children}
-
-          <footer className="mt-auto flex flex-col gap-1 border-t px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between md:px-6">
-            <p>Información educativa, no asesoramiento financiero.</p>
-            <p>
-              {health.mode === "personal"
-                ? "Portal personal · código público · datos reales protegidos"
-                : "Runtime trabado · no se sirven datos"}
-            </p>
-          </footer>
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>

@@ -185,6 +185,16 @@ export async function MarketStrip({
 
       {personal ? <CalendarRefreshOnOpen /> : null}
 
+      {/* Antes de las filas de ancho completo: así cierra la primera línea en vez de quedar sola abajo. */}
+      {withLink ? (
+        <Link
+          href={"/calendario" as Route}
+          className="ml-auto text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          Calendario
+        </Link>
+      ) : null}
+
       {personal && moment.today.regular !== null ? (
         <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-1.5 text-xs">
           {todayReports.length ? (
@@ -234,15 +244,6 @@ export async function MarketStrip({
             </li>
           ))}
         </ul>
-      ) : null}
-
-      {withLink ? (
-        <Link
-          href={"/calendario" as Route}
-          className="ml-auto text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          Calendario
-        </Link>
       ) : null}
     </section>
   );

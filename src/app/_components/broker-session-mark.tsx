@@ -1,6 +1,11 @@
 "use client";
 
-import { CircleCheck, CircleSlash, TriangleAlert } from "lucide-react";
+import {
+  CircleCheck,
+  CircleSlash,
+  LoaderCircle,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -15,12 +20,12 @@ import { shortMarketDate } from "./market-format";
 type View = { readonly state: "loading" } | MarketHoursResult;
 
 const FAILURE_COPY: Readonly<Record<string, string>> = {
-  market_hours_schema_changed: "formato no reconocido",
-  market_hours_product_missing: "formato no reconocido",
-  market_hours_product_ambiguous: "formato no reconocido",
-  market_hours_date_mismatch: "respondió otra fecha",
-  market_hours_interval_invalid: "formato no reconocido",
-  invalid_json: "formato no reconocido",
+  market_hours_schema_changed: "Formato no reconocido.",
+  market_hours_product_missing: "Formato no reconocido.",
+  market_hours_product_ambiguous: "Formato no reconocido.",
+  market_hours_date_mismatch: "Respondió otra fecha.",
+  market_hours_interval_invalid: "Formato no reconocido.",
+  invalid_json: "Formato no reconocido.",
 };
 
 function brokerSays(day: SessionCorroboration): string {
@@ -56,8 +61,16 @@ export function BrokerSessionMark() {
 
   if (view.state === "loading") {
     return (
-      <span className="text-muted-foreground" aria-live="polite">
-        Schwab…
+      <span
+        className="flex items-center gap-1 text-muted-foreground"
+        aria-live="polite"
+      >
+        <LoaderCircle
+          className="size-3.5 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        Schwab
+        <span className="sr-only">: consultando</span>
       </span>
     );
   }
@@ -69,8 +82,10 @@ export function BrokerSessionMark() {
         aria-live="polite"
       >
         <CircleSlash className="size-3.5" aria-hidden="true" />
-        Schwab no corroboró · {FAILURE_COPY[view.code] ?? "no respondió"}
-        <InfoTip title="Por qué">
+        Schwab
+        <span className="sr-only">: no corroboró</span>
+        <InfoTip title="Schwab no corroboró">
+          <p>{FAILURE_COPY[view.code] ?? "No respondió."}</p>
           <p className="font-mono text-xs">
             {view.code}
             {view.path === null ? "" : ` · ${view.path}`}
@@ -104,18 +119,15 @@ export function BrokerSessionMark() {
   return (
     <span className="flex flex-wrap items-center gap-1" aria-live="polite">
       <TriangleAlert className="size-3.5 text-warning" aria-hidden="true" />
-      <span>Schwab dice otra cosa:</span>
+      <span>Schwab:</span>
       {differing.map((day) => (
         <span key={day.date} className="numeric">
           {day.date === today?.date ? "hoy" : shortMarketDate(day.date)}{" "}
           {brokerSays(day)}
         </span>
       ))}
-      <InfoTip title="Qué vale">
-        <p>
-          Para ese día vale lo que dice Schwab: es donde se opera. La tabla
-          declarada de la NYSE no cambia sola.
-        </p>
+      <InfoTip title="Vale Schwab">
+        <p>Es donde se opera; la tabla declarada no cambia sola.</p>
       </InfoTip>
     </span>
   );

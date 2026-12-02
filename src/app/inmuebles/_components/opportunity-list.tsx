@@ -126,11 +126,11 @@ function BandStrip({ item }: { readonly item: RankedOpportunity }) {
         }}
       />
       <div
-        className="absolute top-0.5 h-4 w-0.5 -translate-x-1/2 rounded-full bg-chart-1"
+        className="absolute top-[0.6875rem] h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-1"
         style={{ left: `${at(band.p50)}%` }}
       />
       <span
-        className="absolute top-[0.1875rem] size-3 -translate-x-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
+        className="absolute top-[0.6875rem] size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground"
         style={{ left: `${at(item.priceUsd)}%` }}
       />
     </div>
