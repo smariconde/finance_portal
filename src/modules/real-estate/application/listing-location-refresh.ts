@@ -11,7 +11,10 @@ import type {
   IngestionJob,
   IngestionJobAttemptOutcome,
 } from "@/modules/ingestion/domain/ingestion-job";
-import { SourceRequestRefusedError } from "@/modules/ingestion/domain/source-budget";
+import {
+  SourceRequestRefusedError,
+  type SourceRequestVerdict,
+} from "@/modules/ingestion/domain/source-budget";
 
 import {
   BARRIOS_LAYER_ID,
@@ -545,6 +548,11 @@ export type LocationRefreshStatus =
       readonly reason:
         "daily_budget_exhausted" | "source_disabled" | "budget_undeclared";
       readonly label: string;
+      /** Cuándo se repone la cuota; sólo con `daily_budget_exhausted`. */
+      readonly resumesAt: string | null;
+      /** Lo hecho y lo que falta de los jobs abiertos: frena, no se pierde. */
+      readonly pending: number;
+      readonly done: number;
     };
 
 export type LocationRefreshDependencies = {
@@ -617,9 +625,30 @@ export async function ensureLocationRefresh(
   readonly runWorker: boolean;
 }> {
   const { jobs, store, now } = dependencies;
-  const open = await openLocationJobs(jobs);
-  if (open.length > 0)
-    return { status: await describe(jobs, open), runWorker: true };
+  const open = await openLocationJobsInOrder(jobs);
+  if (open.length > 0) {
+    const progress = await describe(jobs, open);
+    // Un job abierto cuya fuente no tiene cuota no está trabajando: lo dice,
+    // con cuándo sigue, en vez de girar hasta mañana.
+    for (const job of open) {
+      const verdict = await checkSourceBudget(
+        dependencies.budgets,
+        job.sourceId,
+        1,
+        now(),
+      );
+      if (verdict.status !== "allowed")
+        return {
+          status: {
+            ...blockedOf(verdict, labelOf(job.datasetId)),
+            pending: progress.pending,
+            done: progress.done,
+          },
+          runWorker: false,
+        };
+    }
+    return { status: progress, runWorker: true };
+  }
 
   const [state, barrios, zoning] = await Promise.all([
     store.readState(),
@@ -654,9 +683,9 @@ export async function ensureLocationRefresh(
     if (verdict.status !== "allowed")
       return {
         status: {
-          state: "blocked",
-          reason: verdict.status,
-          label: plan.dataset.label,
+          ...blockedOf(verdict, plan.dataset.label),
+          pending: plan.subjects.length,
+          done: 0,
         },
         runWorker: false,
       };
@@ -702,10 +731,34 @@ export async function ensureLocationRefresh(
   return { status: { state: "fresh" }, runWorker: false };
 }
 
+function blockedOf(
+  verdict: Exclude<SourceRequestVerdict, { status: "allowed" }>,
+  label: string,
+) {
+  return {
+    state: "blocked" as const,
+    reason: verdict.status,
+    label,
+    resumesAt:
+      verdict.status === "daily_budget_exhausted" ? verdict.resumesAt : null,
+  };
+}
+
+function labelOf(datasetId: string): string {
+  return (
+    LOCATION_REFRESH_DATASETS.find((dataset) => dataset.datasetId === datasetId)
+      ?.label ?? datasetId
+  );
+}
+
 async function describe(
   jobs: IngestionJobStore,
   open: readonly IngestionJob[],
-): Promise<LocationRefreshStatus> {
+): Promise<{
+  readonly state: "running";
+  readonly pending: number;
+  readonly done: number;
+}> {
   let pending = 0;
   let done = 0;
   for (const job of open) {

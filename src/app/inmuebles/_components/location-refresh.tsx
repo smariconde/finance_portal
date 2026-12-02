@@ -18,7 +18,7 @@ const POLL_MS = 3000;
 const BLOCKED_COPY: Readonly<
   Record<Extract<LocationRefreshResult, { state: "blocked" }>["reason"], string>
 > = {
-  daily_budget_exhausted: "sin cuota hoy",
+  daily_budget_exhausted: "cuota del día agotada",
   source_disabled: "apagada",
   budget_undeclared: "sin cuota declarada",
 };
@@ -88,6 +88,21 @@ export function LocationRefresh() {
     return (
       <Line icon={CirclePause} warning>
         {status.label}: {BLOCKED_COPY[status.reason]}
+        {status.pending + status.done > 0 ? (
+          <span className="numeric text-muted-foreground">
+            {" "}
+            · {status.done} de {status.pending + status.done}
+          </span>
+        ) : null}
+        {status.resumesAt !== null ? (
+          <span className="text-muted-foreground">
+            {" "}
+            · sigue a las{" "}
+            <time className="numeric" dateTime={status.resumesAt}>
+              {resumeClock(status.resumesAt)}
+            </time>
+          </span>
+        ) : null}
       </Line>
     );
 
@@ -121,6 +136,22 @@ export function LocationRefresh() {
       {status.labels.join(", ")}
     </Line>
   );
+}
+
+/** La hora en Buenos Aires, con el día si no es hoy allá. */
+function resumeClock(iso: string): string {
+  const zone = "America/Argentina/Buenos_Aires";
+  const day = (date: Date) =>
+    date.toLocaleDateString("es-AR", { timeZone: zone });
+  const at = new Date(iso);
+  const clock = at.toLocaleTimeString("es-AR", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return day(at) === day(new Date())
+    ? clock
+    : `${clock} del ${at.toLocaleDateString("es-AR", { timeZone: zone, day: "numeric", month: "numeric" })}`;
 }
 
 function Sources() {
