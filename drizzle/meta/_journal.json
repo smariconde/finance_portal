@@ -477,6 +477,13 @@
       "when": 1796165679014,
       "tag": "0067_real_estate_portal_sequence",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796219140319,
+      "tag": "0068_real_estate_theses",
+      "breakpoints": true
     }
   ]
 }

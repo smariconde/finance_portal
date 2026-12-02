@@ -915,3 +915,43 @@ Decisiones:
 Orden de despliegue: el servidor primero (el contrato estricto de Production
 rechaza una captura con `portalSequence`), migración `0067` en Neon antes del
 merge, y recién después el owner recompila y recarga la extensión.
+
+### Enmienda del 2026-12-02: tesis y «Hoy» (`F13-17`)
+
+Contexto medido en Production (1.111 avisos, en memoria): con la terminada al
+p25 de su propia banda y la obra +25 %, pasaban 4 casas de 514 en toda la
+ciudad y la baja mediana necesaria era 112 %, porque el caso de `F13-08` vende
+la casa terminada al p75 y al p25 vale menos que la misma casa sin obra. La
+búsqueda por barrio de Remax no amplía la cobertura: filtra por un id de
+ubicación, Juniors devuelve 0 avisos y Capital + Juniors lo mismo que Capital.
+Además, el primer barrido con la extensión nueva pidió las fichas dirigidas y
+recibió 403: Chrome no manda `Origin` en un `GET` del service worker.
+
+Decisiones:
+
+1. **Pasa es un mercado peor, no el caso de hoy** (`deal-stress-1.0.0`). Seis
+   escenarios —terminada (o departamento nuevo) al p25, p50 o p75 por la obra
+   al costo o +25 %— con el precio máximo de compra de cada uno. Pasa si cierra
+   en p50 con la obra +25 % (owner, con la tabla); si no, se dice la baja hasta
+   ese máximo y en cuántos de los seis cierra. Se calcula al leer, fuera del
+   contexto de los casos: ningún hash congelado de una negociación se mueve.
+2. **Una tesis es del owner y se edita en la página** (`real-estate-thesis-1.0.0`,
+   `re_theses`, migración `0068`): caso, barrios de la capa municipal con o sin
+   los que los tocan, tipos, rango en dólares y el umbral de «casi pasa»;
+   revisiones append-only, archivar también. La de `F13-12` es la propuesta
+   inicial del formulario, no se guarda sola.
+3. **Descartar dice por qué y no borra** (`listing-portfolio-1.1.0`). El motivo
+   es de un conjunto cerrado; el precio del descarte no se guarda, es el de la
+   última revisión antes, y la casa vuelve a «Hoy» sólo si baja en la misma
+   moneda (`thesis-today-1.0.0`). Una etapa viva en cualquier aviso de la casa
+   pesa más que un descarte.
+4. **La confianza del dato son hechos** (`listing-confidence-1.0.0`): ubicación
+   precisa, estado publicado, ficha vista, dos fotos con huella, superficies
+   coherentes. Lo que pasa o casi pasa sin ficha va a la cola «verificar», que
+   entra en los pedidos del barrido después de la cartera y antes del ranking,
+   con el motivo `candidate_without_detail` que la extensión cargada ya valida.
+5. **Las búsquedas por tesis no entran**: la de Remax por barrio no trae
+   avisos (decisión 5 de la enmienda de `F13-16` corregida). La cobertura sale
+   de rotar todo Capital.
+6. **El `GET` de pedidos acepta un `Origin` ausente**; uno ajeno sigue en 403 y
+   el bearer sigue obligatorio. La captura (`POST`) no cambia.

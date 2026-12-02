@@ -4440,6 +4440,8 @@ export const rePortfolio = pgTable(
     noise: varchar("noise", { length: 16 }),
     chosenScope: varchar("chosen_scope", { length: 16 }),
     notes: varchar("notes", { length: 500 }),
+    /** `F13-17`: sólo en un descarte, opcional. */
+    discardReason: varchar("discard_reason", { length: 16 }),
     recordedAt: instant("recorded_at").notNull(),
   },
   (table) => [
@@ -4468,6 +4470,72 @@ export const rePortfolio = pgTable(
         and (${table.orientation} is null or ${table.orientation} in ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'))
         and (${table.noise} is null or ${table.noise} in ('low', 'moderate', 'high'))
         and (${table.chosenScope} is null or ${table.chosenScope} in ('finishes', 'systems', 'full')))`,
+    ),
+    check(
+      "re_portfolio_discard_reason_check",
+      sql`${table.discardReason} is null
+        or (${table.kind} is not null and ${table.kind} = 'stage'
+          and ${table.stage} is not null and ${table.stage} = 'discarded'
+          and ${table.discardReason} in ('price', 'location', 'condition', 'layout', 'size', 'other'))`,
+    ),
+  ],
+);
+
+/**
+ * Las tesis del owner (`F13-17`, `real-estate-thesis-1.0.0`): revisiones
+ * append-only por tesis; editar o archivar es una revisión nueva.
+ */
+export const reTheses = pgTable(
+  "re_theses",
+  {
+    thesisId: uuid("thesis_id").notNull(),
+    revision: integer("revision").notNull(),
+    name: varchar("name", { length: 60 }).notNull(),
+    dealKind: varchar("deal_kind", { length: 8 }).notNull(),
+    barrios: jsonb("barrios").$type<string[]>().notNull(),
+    includeNeighbors: boolean("include_neighbors").notNull(),
+    propertyTypes: jsonb("property_types").$type<string[]>().notNull(),
+    priceMinUsd: integer("price_min_usd"),
+    priceMaxUsd: integer("price_max_usd"),
+    almostWithin: numeric("almost_within", {
+      precision: 3,
+      scale: 2,
+      mode: "string",
+    }).notNull(),
+    archived: boolean("archived").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.thesisId, table.revision] }),
+    check("re_theses_revision_check", sql`${table.revision} > 0`),
+    check(
+      "re_theses_name_check",
+      sql`${table.name} is not null and length(btrim(${table.name})) > 0`,
+    ),
+    check(
+      "re_theses_deal_kind_check",
+      sql`${table.dealKind} is not null and ${table.dealKind} in ('livein', 'flip', 'develop')`,
+    ),
+    check(
+      "re_theses_barrios_check",
+      sql`${table.barrios} is not null and jsonb_typeof(${table.barrios}) = 'array'
+        and jsonb_array_length(${table.barrios}) between 1 and 30`,
+    ),
+    check(
+      "re_theses_property_types_check",
+      sql`${table.propertyTypes} is not null and jsonb_typeof(${table.propertyTypes}) = 'array'
+        and jsonb_array_length(${table.propertyTypes}) >= 1`,
+    ),
+    check(
+      "re_theses_price_check",
+      sql`(${table.priceMinUsd} is null or ${table.priceMinUsd} > 0)
+        and (${table.priceMaxUsd} is null or ${table.priceMaxUsd} > 0)
+        and (${table.priceMinUsd} is null or ${table.priceMaxUsd} is null
+          or ${table.priceMinUsd} <= ${table.priceMaxUsd})`,
+    ),
+    check(
+      "re_theses_almost_within_check",
+      sql`${table.almostWithin} is not null and ${table.almostWithin} between 0.01 and 0.5`,
     ),
   ],
 );

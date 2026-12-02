@@ -64,6 +64,7 @@ test.describe("negativa del runtime trabado", () => {
       [ROUTES.journalStats, "Las estadísticas del diario"],
       [ROUTES.journalTrade, "El diario"],
       [ROUTES.realEstate, "Los avisos inmobiliarios"],
+      [ROUTES.realEstateToday, "La vista Hoy"],
       [ROUTES.realEstateDeals, "Los casos"],
       [ROUTES.realEstatePortfolio, "La cartera"],
       [ROUTES.realEstateMap, "El mapa de avisos"],

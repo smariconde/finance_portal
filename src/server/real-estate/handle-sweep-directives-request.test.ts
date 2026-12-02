@@ -96,6 +96,22 @@ describe("GET /api/inmuebles/barrido", () => {
     ]);
   });
 
+  it("Chrome no manda Origin en el GET de la extensión: sin Origin pasa con el token", async () => {
+    const { deps, directives } = dependencies();
+    const request = new Request(`${ENDPOINT}?source=remax-ar`, {
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect((await handleSweepDirectivesRequest(request, deps)).status).toBe(
+      200,
+    );
+    expect(directives).toHaveBeenCalledWith("remax-ar");
+    const anonymous = new Request(`${ENDPOINT}?source=remax-ar`);
+    expect(
+      (await handleSweepDirectivesRequest(anonymous, dependencies().deps))
+        .status,
+    ).toBe(401);
+  });
+
   it("rechaza sin abrir la base: método, modo, origen, token, fuente y kill switch", async () => {
     const cases: [
       Request,

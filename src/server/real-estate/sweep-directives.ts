@@ -9,12 +9,14 @@ import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
+import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import { readSweepDirectives } from "@/modules/real-estate/application/sweep-directive-reading";
 import { CAPTURE_TOKEN_VARIABLE } from "@/modules/real-estate/domain/capture-token";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
+import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 
 import {
@@ -30,7 +32,7 @@ function logLine(entry: SweepDirectivesLog) {
 async function directivesFor(source: RealEstatePortal) {
   const readAt = new Date().toISOString();
   const locationStore = getLocationStore();
-  const [market, locations, rates, neighbors, landValues, portfolio] =
+  const [market, locations, rates, neighbors, landValues, portfolio, theses] =
     await Promise.all([
       loadListingMarket(getListingStore(), readAt),
       locationStore.listListingLocations(),
@@ -38,6 +40,7 @@ async function directivesFor(source: RealEstatePortal) {
       loadBarrioNeighbors(locationStore),
       loadLandValues(locationStore),
       getPortfolioStore().listAll(),
+      getThesisStore().listLatest(),
     ]);
   const valuation = readListingValuation({
     market,
@@ -53,7 +56,24 @@ async function directivesFor(source: RealEstatePortal) {
     baseline: null,
     neighbors,
   });
-  return readSweepDirectives({ source, market, opportunities, portfolio });
+  const thesisReadings = readThesesToday({
+    theses,
+    market,
+    valuation,
+    locations,
+    rates,
+    now: readAt,
+    neighbors,
+    portfolio,
+    landValues,
+  });
+  return readSweepDirectives({
+    source,
+    market,
+    opportunities,
+    portfolio,
+    theses: thesisReadings,
+  });
 }
 
 /** La raíz de composición del endpoint: el health ya se resolvió en el request. */

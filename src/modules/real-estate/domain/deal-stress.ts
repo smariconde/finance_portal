@@ -1,0 +1,162 @@
+import type { BuildableEnvelope } from "./buildable-envelope";
+import {
+  buyFactor,
+  developResidual,
+  remodelCost,
+  scopeOf,
+  sellFactor,
+  type DealContext,
+  type DevelopCase,
+  type FlipCase,
+  type LiveInCase,
+} from "./deal-cases";
+import { DEFAULT_CLOSING_DISCOUNT } from "./deal-parameters";
+import type { DealKind } from "./deals-summary";
+
+/**
+ * Si un caso aguanta un mercado peor (`deal-stress-1.0.0`, `F13-17`, owner
+ * 2026-12-01). Los casos de `F13-08` venden la casa terminada al p75 de su
+ * banda y presupuestan la obra al ICC; una tesis no se puede apoyar en eso
+ * solo. Seis escenarios: el valor terminado (o el departamento nuevo, en
+ * desarrollo) al p25, p50 o p75, por la obra al costo o un 25 % más cara.
+ *
+ * - **Escenario estricto**: p50 y obra +25 %. Un caso **pasa** sólo si cierra
+ *   ahí, es decir si el precio pedido no supera el precio máximo de compra de
+ *   ese escenario. El owner pidió p25 (2026-12-01); medido el 2026-12-02 sobre
+ *   los 1.111 avisos de Production, con la terminada al p25 de su propia banda
+ *   la baja mediana necesaria era 112 % (la terminada valía menos que la casa
+ *   sin obra: el caso de `F13-08` la vende al p75) y pasaban 4 casas de 514
+ *   en toda la ciudad; con p50 y obra +25 % pasan 16 y casi 5. El owner eligió
+ *   p50 con la tabla.
+ * - Si no pasa, se dice en cuántos de los seis cierra y cuánto tiene que
+ *   bajar el precio hasta el máximo del estricto.
+ *
+ * El precio máximo de compra es el que deja el caso en cero: vivir, el que
+ * iguala comprarla terminada; flip, el de ganancia cero; desarrollo, el
+ * residual del lote. Se calcula al leer y **no** entra en el contexto del
+ * caso, así ningún hash congelado de una negociación se mueve. Dólares
+ * enteros; estimación en `number`, como los casos.
+ */
+export const DEAL_STRESS_VERSION = "deal-stress-1.0.0";
+
+export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
+export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
+
+/** La obra al costo o un 25 % más cara. */
+export const STRESS_WORKS_FACTORS = [1, 1.25] as const;
+
+export const STRICT_SCENARIO = {
+  value: "p50",
+  worksFactor: 1.25,
+} as const satisfies {
+  value: StressQuantile;
+  worksFactor: (typeof STRESS_WORKS_FACTORS)[number];
+};
+
+export type StressScenario = {
+  readonly value: StressQuantile;
+  readonly worksFactor: number;
+  readonly maxPurchaseUsd: number;
+  readonly closes: boolean;
+};
+
+export type DealStress =
+  | {
+      readonly status: "computed";
+      readonly version: typeof DEAL_STRESS_VERSION;
+      readonly kind: DealKind;
+      readonly priceUsd: number;
+      readonly scenarios: readonly StressScenario[];
+      /** Cuántos de los seis cierran. */
+      readonly closing: number;
+      readonly strict: StressScenario;
+      /** Si cierra en el estricto. */
+      readonly passes: boolean;
+      /** Cuánto tiene que bajar el precio para cerrar en el estricto; 0 si pasa. */
+      readonly requiredDropUsd: number;
+      /** La misma baja sobre el precio pedido, como fracción. */
+      readonly requiredDrop: number;
+    }
+  | {
+      readonly status: "unavailable";
+      readonly reason: "case_unavailable" | "value_quantiles_missing";
+    };
+
+/** Las tres alturas del valor terminado, total de la casa. */
+export type FinishedQuantiles = {
+  readonly p25: number;
+  readonly p50: number;
+  readonly p75: number;
+};
+
+export function dealStress(input: {
+  readonly kind: DealKind;
+  readonly context: DealContext;
+  readonly result: LiveInCase | FlipCase | DevelopCase;
+  /** La banda total de la propia casa; desarrollo usa la del departamento nuevo. */
+  readonly finished: FinishedQuantiles | null;
+}): DealStress {
+  const { kind, context, result } = input;
+  if (result.status !== "computed" || context.priceUsd === null)
+    return { status: "unavailable", reason: "case_unavailable" };
+
+  let maxPurchase: (value: StressQuantile, works: number) => number;
+  if (kind === "develop") {
+    const envelope = context.envelope as Extract<
+      BuildableEnvelope,
+      { status: "computed" }
+    >;
+    const band = context.newApartmentPerM2!;
+    const buildable = Number(envelope.buildableM2);
+    maxPurchase = (value, works) =>
+      developResidual(context, buildable, band[value], works).residual /
+      buyFactor();
+  } else {
+    const finished = input.finished;
+    if (finished === null)
+      return { status: "unavailable", reason: "value_quantiles_missing" };
+    const { scope } = scopeOf(context);
+    const remodel = remodelCost(context, scope);
+    maxPurchase =
+      kind === "livein"
+        ? (value, works) =>
+            (finished[value] * (1 - DEFAULT_CLOSING_DISCOUNT) * buyFactor() -
+              remodel * works) /
+            buyFactor()
+        : (value, works) =>
+            (finished[value] * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor() -
+              remodel * works) /
+            buyFactor();
+  }
+
+  const priceUsd = context.priceUsd;
+  const scenarios: StressScenario[] = [];
+  for (const value of STRESS_VALUE_QUANTILES)
+    for (const worksFactor of STRESS_WORKS_FACTORS) {
+      const max = Math.round(maxPurchase(value, worksFactor));
+      scenarios.push({
+        value,
+        worksFactor,
+        maxPurchaseUsd: max,
+        closes: priceUsd <= max,
+      });
+    }
+  const strict = scenarios.find(
+    (scenario) =>
+      scenario.value === STRICT_SCENARIO.value &&
+      scenario.worksFactor === STRICT_SCENARIO.worksFactor,
+  )!;
+  const requiredDropUsd = Math.max(0, priceUsd - strict.maxPurchaseUsd);
+  return {
+    status: "computed",
+    version: DEAL_STRESS_VERSION,
+    kind,
+    priceUsd,
+    scenarios,
+    closing: scenarios.filter((scenario) => scenario.closes).length,
+    strict,
+    passes: strict.closes,
+    requiredDropUsd,
+    requiredDrop: priceUsd > 0 ? requiredDropUsd / priceUsd : 0,
+  };
+}

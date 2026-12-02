@@ -123,7 +123,7 @@ const round = (value: number) => Math.round(value);
 /** Gastos y comisión del comprador sobre el precio: el precio × esto es lo que sale. */
 export const buyFactor = () =>
   1 + TRANSACTION_COSTS.buyCostPct + TRANSACTION_COSTS.commissionPct;
-const sellFactor = () =>
+export const sellFactor = () =>
   1 - TRANSACTION_COSTS.sellCostPct - TRANSACTION_COSTS.commissionPct;
 
 /** El alcance que sugiere el estado publicado; sin estado, reciclaje. */
@@ -150,7 +150,7 @@ export function scopeOf(context: DealContext): {
   };
 }
 
-function remodelCost(
+export function remodelCost(
   context: DealContext,
   scope: RemodelScope,
   factor = 1,
@@ -424,6 +424,46 @@ export type DevelopCase =
       }[];
     };
 
+/**
+ * Lo que un desarrollo puede pagar por el lote: ventas netas menos obra
+ * (con costos blandos) y demolición, después del margen del desarrollador.
+ * `constructionFactor` mueve la obra nueva y sus costos blandos, no la
+ * demolición (`deal-stress-1.0.0` la sube 25 %).
+ */
+export function developResidual(
+  context: DealContext,
+  buildableM2: number,
+  perM2: number,
+  constructionFactor = 1,
+): {
+  readonly sales: number;
+  readonly construction: number;
+  readonly residual: number;
+} {
+  // Una casa se demuele entera; sin cubierta publicada, se supone nada que demoler.
+  const demolishedM2 =
+    context.propertyType === "land" ? 0 : (context.coveredAreaM2 ?? 0);
+  const demolition = demolishedM2 * DEMOLITION.usdPerM2;
+  const sales =
+    buildableM2 *
+    DEVELOPMENT.sellableEfficiency *
+    perM2 *
+    (1 - DEFAULT_CLOSING_DISCOUNT) *
+    sellFactor();
+  const construction =
+    buildableM2 *
+      context.icc!.usdPerM2 *
+      REMODEL_SCOPE.newBuildMultiplier *
+      (1 + DEVELOPMENT.softCostPct) *
+      constructionFactor +
+    demolition;
+  return {
+    sales,
+    construction,
+    residual: (sales - construction) / (1 + DEVELOPMENT.developerMargin),
+  };
+}
+
 export function developCase(context: DealContext): DevelopCase {
   if (!OWN_LOT.has(context.propertyType))
     return { status: "unavailable", gaps: ["no_own_lot"] };
@@ -448,31 +488,10 @@ export function developCase(context: DealContext): DevelopCase {
     BuildableEnvelope,
     { status: "computed" }
   >;
-  const icc = context.icc!.usdPerM2;
   const band = context.newApartmentPerM2!;
-  // Una casa se demuele entera; sin cubierta publicada, se supone nada que demoler.
-  const demolishedM2 =
-    context.propertyType === "land" ? 0 : (context.coveredAreaM2 ?? 0);
-  const demolition = demolishedM2 * DEMOLITION.usdPerM2;
-  const residualFor = (buildableM2: number, perM2: number) => {
-    const sales =
-      buildableM2 *
-      DEVELOPMENT.sellableEfficiency *
-      perM2 *
-      (1 - DEFAULT_CLOSING_DISCOUNT) *
-      sellFactor();
-    const construction =
-      buildableM2 *
-        icc *
-        REMODEL_SCOPE.newBuildMultiplier *
-        (1 + DEVELOPMENT.softCostPct) +
-      demolition;
-    return {
-      sales,
-      construction,
-      residual: (sales - construction) / (1 + DEVELOPMENT.developerMargin),
-    };
-  };
+  const residualFor = (buildableM2: number, perM2: number) =>
+    developResidual(context, buildableM2, perM2);
+  const icc = context.icc!.usdPerM2;
   const buildable = Number(envelope.buildableM2);
   const base = residualFor(buildable, band.p50);
   return {
@@ -490,7 +509,10 @@ export function developCase(context: DealContext): DevelopCase {
         REMODEL_SCOPE.newBuildMultiplier *
         DEVELOPMENT.softCostPct,
     ),
-    demolitionUsd: round(demolition),
+    demolitionUsd: round(
+      (context.propertyType === "land" ? 0 : (context.coveredAreaM2 ?? 0)) *
+        DEMOLITION.usdPerM2,
+    ),
     residualUsd: round(base.residual),
     maxOfferUsd: round(base.residual / buyFactor()),
     incidenceUsdPerM2:

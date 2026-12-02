@@ -7,7 +7,6 @@ import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { formatDateTime } from "@/app/_components/trading-format";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -25,7 +24,6 @@ import { readListingValuation } from "@/modules/real-estate/application/listing-
 import {
   PORTFOLIO_VIEW_VERSION,
   readPortfolioView,
-  type PortfolioAlert,
   type PortfolioRow,
 } from "@/modules/real-estate/application/portfolio-view";
 import {
@@ -40,6 +38,7 @@ import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { formatListingPrice } from "../_components/listing-format";
+import { PortfolioAlertBadge as AlertBadge } from "../_components/portfolio-alert-badge";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
 import { SCOPE_LABELS, STAGE_LABELS } from "../_components/portfolio-labels";
 import { RealEstateNav } from "../_components/real-estate-nav";
@@ -56,11 +55,6 @@ export const instant = false;
 type SearchParams = Record<string, string | string[] | undefined>;
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const signedPercent = (fraction: number) =>
-  `${fraction > 0 ? "+" : fraction < 0 ? "−" : ""}${new Intl.NumberFormat(
-    "es-AR",
-    { maximumFractionDigits: 1 },
-  ).format(Math.abs(fraction) * 100)} %`;
 const shortDate = (on: string) =>
   new Intl.DateTimeFormat("es-AR", {
     day: "numeric",
@@ -119,47 +113,6 @@ export default async function PortfolioPage({
       </Suspense>
     </PageContainer>
   );
-}
-
-function AlertBadge({ alert }: { readonly alert: PortfolioAlert }) {
-  switch (alert.kind) {
-    case "removed":
-      return (
-        <Badge
-          variant="outline"
-          className="border-negative-border bg-negative-surface text-negative"
-        >
-          Dado de baja {shortDate(alert.at)}
-        </Badge>
-      );
-    case "price_moved":
-      return (
-        <Badge
-          variant="outline"
-          className={cn(
-            "numeric",
-            alert.fraction < 0
-              ? "border-positive-border bg-positive-surface text-positive"
-              : "border-warning-border bg-warning-surface text-warning",
-          )}
-        >
-          {alert.fraction < 0 ? "Bajó" : "Subió"}{" "}
-          {signedPercent(alert.fraction)}
-        </Badge>
-      );
-    case "relisted":
-      return (
-        <Badge variant="outline">
-          Republicado{alert.count > 1 ? ` ×${alert.count}` : ""}
-        </Badge>
-      );
-    case "not_seen":
-      return (
-        <Badge variant="outline" className="text-muted-foreground">
-          No visto desde {shortDate(alert.since)}
-        </Badge>
-      );
-  }
 }
 
 function PortfolioTable({ rows }: { readonly rows: readonly PortfolioRow[] }) {

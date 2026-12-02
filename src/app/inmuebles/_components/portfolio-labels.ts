@@ -1,5 +1,7 @@
+import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
 import type { RemodelScope } from "@/modules/real-estate/domain/deal-parameters";
 import type {
+  DiscardReason,
   Humidity,
   Installations,
   Noise,
@@ -81,3 +83,18 @@ export function severityTone(
     return "warning";
   return "neutral";
 }
+
+export const DISCARD_LABELS: Readonly<Record<DiscardReason, string>> = {
+  price: "Precio",
+  location: "Ubicación",
+  condition: "Estado",
+  layout: "Distribución",
+  size: "Tamaño",
+  other: "Otro",
+};
+
+export const DEAL_KIND_LABELS: Readonly<Record<DealKind, string>> = {
+  livein: "Vivir",
+  flip: "Flip",
+  develop: "Desarrollo",
+};

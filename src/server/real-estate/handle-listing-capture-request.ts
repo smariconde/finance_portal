@@ -97,7 +97,16 @@ type Denied = { readonly response: Response; readonly outcome: string };
 export async function admitExtensionRequest(
   request: Request,
   dependencies: ExtensionGateDependencies,
-  options: { readonly beforeBudget?: () => Promise<Denied | null> } = {},
+  options: {
+    readonly beforeBudget?: () => Promise<Denied | null>;
+    /**
+     * Chrome no manda `Origin` en un `GET` del service worker de la extensión
+     * (medido el 2026-12-02: el barrido recibió 403). Para esos pedidos un
+     * `Origin` ausente pasa y uno ajeno no; el bearer sigue siendo obligatorio,
+     * y una página no puede ponerlo ni sacar el `Origin` de su `fetch`.
+     */
+    readonly originMayBeAbsent?: boolean;
+  } = {},
 ): Promise<Denied | null> {
   if (
     !servesListingCapture(dependencies.health) ||
@@ -105,7 +114,11 @@ export async function admitExtensionRequest(
   )
     return { response: plain(404, "Not found."), outcome: "not_served" };
 
-  if (request.headers.get("origin") !== CAPTURE_EXTENSION_ORIGIN)
+  const origin = request.headers.get("origin");
+  if (
+    origin !== CAPTURE_EXTENSION_ORIGIN &&
+    !(origin === null && options.originMayBeAbsent === true)
+  )
     return { response: plain(403, "Forbidden."), outcome: "origin_rejected" };
 
   if (
