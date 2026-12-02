@@ -7,6 +7,7 @@ import {
   type SweepDirectives,
 } from "../domain/sweep-directives";
 import type { ListingMarketReading } from "./listing-market";
+import type { ThesisReading } from "./listing-theses";
 
 /**
  * Las fichas que el portal le pide al barrido (`F13-16`), armadas con lo que
@@ -18,6 +19,8 @@ export function readSweepDirectives(input: {
   readonly market: ListingMarketReading;
   readonly opportunities: OpportunityReading;
   readonly portfolio: ReadonlyMap<string, readonly PortfolioEntry[]>;
+  /** Lo que «Hoy» manda a verificar (`F13-17`), tesis por tesis. */
+  readonly theses?: readonly ThesisReading[];
 }): SweepDirectives {
   const listings = new Map<string, DirectiveListing>();
   for (const [key, listing] of input.market.listings) {
@@ -33,6 +36,7 @@ export function readSweepDirectives(input: {
     source: input.source,
     listings,
     portfolio: input.portfolio,
+    verify: (input.theses ?? []).flatMap((reading) => reading.today.verify),
     rankedUnits: input.opportunities.ranked.map(
       (item) => input.market.units.members.get(item.unitKey) ?? [item.key],
     ),

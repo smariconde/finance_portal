@@ -57,6 +57,7 @@ export async function handleSweepDirectivesRequest(
 
   let source: RealEstatePortal | null = null;
   const denied = await admitExtensionRequest(request, dependencies, {
+    originMayBeAbsent: true,
     beforeBudget: async () => {
       const url = new URL(request.url);
       const keys = [...url.searchParams.keys()];

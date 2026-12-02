@@ -95,6 +95,73 @@ describe("listing-portfolio-1.0.0", () => {
   });
 });
 
+describe("listing-portfolio-1.1.0: motivo del descarte", () => {
+  it("el descarte vigente expone su motivo; otra etapa lo borra", () => {
+    const discarded = foldPortfolio([
+      {
+        sequence: 1,
+        recordedAt: AT,
+        kind: "stage",
+        stage: "discarded",
+        discardReason: "location",
+      },
+    ]);
+    expect(discarded.discardReason).toBe("location");
+    // Cambiar de motivo es una entrada; repetirlo no.
+    expect(
+      isRedundantPortfolioEntry(discarded, {
+        kind: "stage",
+        stage: "discarded",
+        discardReason: "location",
+      }),
+    ).toBe(true);
+    expect(
+      isRedundantPortfolioEntry(discarded, {
+        kind: "stage",
+        stage: "discarded",
+        discardReason: "price",
+      }),
+    ).toBe(false);
+    const followed = foldPortfolio([
+      {
+        sequence: 1,
+        recordedAt: AT,
+        kind: "stage",
+        stage: "discarded",
+        discardReason: "location",
+      },
+      { sequence: 2, recordedAt: AT, kind: "stage", stage: "following" },
+    ]);
+    expect(followed.discardReason).toBeNull();
+  });
+
+  it("el esquema acepta un motivo sólo al descartar, y sin motivo es null", () => {
+    expect(
+      portfolioRequestSchema.parse({
+        kind: "stage",
+        listing: "remax-ar.a",
+        stage: "discarded",
+      }),
+    ).toMatchObject({ discardReason: null });
+    expect(
+      portfolioRequestSchema.safeParse({
+        kind: "stage",
+        listing: "remax-ar.a",
+        stage: "following",
+        discardReason: "price",
+      }).success,
+    ).toBe(false);
+    expect(
+      portfolioRequestSchema.safeParse({
+        kind: "stage",
+        listing: "remax-ar.a",
+        stage: "discarded",
+        discardReason: "boring",
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("portfolioRequestSchema", () => {
   const base = {
     kind: "visit",

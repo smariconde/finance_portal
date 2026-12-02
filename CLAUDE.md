@@ -2320,8 +2320,9 @@ the last page, the missing rentals, the portal telling the extension what to
 visit) and `F13-17` (theses and a «Hoy» view); `F13-18` (a small photo per
 listing) waits for the owner's storage decision.
 
-Since `F13-16` (in progress until a day of sweep is measured, ADR 0089
-amendment of 2026-12-01, migration `0067`) listings have dates. Remax publishes
+Since `F13-16` (done 2026-12-02: 21 rentals and 221 numbered listings the
+first day, ADR 0089 amendment of 2026-12-01, migration `0067`) listings have
+dates. Remax publishes
 none (measured: no date key on card or detail), but the card's numeric `id` is
 a national counter that falls strictly with «más recientes».
 `remax-ng-state-1.1.0` reads it as `portalSequence`, an optional capture field
@@ -2344,7 +2345,32 @@ rentals— and rotates to each search's `totalPages`.
 listing pages —the active portfolio, then the ranking's candidates never seen
 in detail— visited after the followed ones; without an answer the sweep runs as
 before. Deploy the server and `0067` before reloading the extension: the
-production contract is strict.
+production contract is strict. Chrome sends no `Origin` on the service
+worker's `GET`, so that one request accepts an absent `Origin` (a foreign one
+is still 403, the bearer is still required); the capture `POST` keeps
+demanding it.
+
+Since `F13-17` (in progress until a sweep serves directives after the deploy,
+ADR 0089 amendment of 2026-12-02, migration `0068`) `/inmuebles/hoy` opens the
+section. The owner declares theses in the page (`real-estate-thesis-1.0.0`,
+`re_theses`, append-only, `saveThesis` with barrios checked against the
+municipal layer): case, barrios with or without their neighbors, types, a USD
+range and the «casi pasa» threshold. `deal-stress-1.0.0` prices six scenarios
+—finished house (or new apartment) at p25/p50/p75 × works at cost or +25 %—
+at read time, outside the cases' context so no frozen negotiation hash moves;
+a case **passes** at p50 with works +25 % (owner, with the table: at p25 of its
+own band the median required drop was 112 %), else it names the drop and how
+many of six close. `thesis-today-1.0.0` lists passes and almost-passes per
+thesis with counts; `listing-portfolio-1.1.0` discards with a closed reason
+(`re_portfolio.discard_reason`), the discard price is the last revision before
+it and the house returns only if that listing's price drops in the same
+currency; a live stage on any listing of the house wins over a discard.
+`listing-confidence-1.0.0` shows five facts (precise location, published
+condition, detail seen, two fingerprinted photos, coherent surfaces); what
+passes or almost passes without its detail joins the sweep directives after
+the portfolio, with the reason the loaded extension already accepts. Remax's
+barrio search filters by a location id and returns nothing for Juniors, so
+thesis searches stay out: coverage comes from rotating all of Capital.
 
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 

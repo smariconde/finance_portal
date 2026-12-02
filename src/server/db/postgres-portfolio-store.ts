@@ -8,6 +8,7 @@ import type { PortfolioStore } from "@/modules/real-estate/application/portfolio
 import type { RemodelScope } from "@/modules/real-estate/domain/deal-parameters";
 import {
   foldPortfolio,
+  type DiscardReason,
   isRedundantPortfolioEntry,
   type Humidity,
   type Installations,
@@ -38,6 +39,7 @@ function entryOf(row: Row): PortfolioEntry {
       ...base,
       kind: "stage",
       stage: row.stage as PortfolioStage,
+      discardReason: row.discardReason as DiscardReason | null,
     };
   return {
     ...base,
@@ -54,7 +56,12 @@ function entryOf(row: Row): PortfolioEntry {
 }
 
 function valuesOf(entry: PortfolioEntryInput) {
-  if (entry.kind === "stage") return { kind: "stage", stage: entry.stage };
+  if (entry.kind === "stage")
+    return {
+      kind: "stage",
+      stage: entry.stage,
+      discardReason: entry.discardReason ?? null,
+    };
   return {
     kind: "visit",
     visitedOn: entry.visitedOn,

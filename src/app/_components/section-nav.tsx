@@ -37,6 +37,8 @@ export function SectionNav<K extends string>({
               aria-current={item.key === current ? "page" : undefined}
               className={cn(
                 segmentItemClass,
+                // Cinco rutas hermanas (Inmuebles) entran en 390 px.
+                "max-sm:px-2.5",
                 item.key === current && segmentActiveClass,
               )}
             >

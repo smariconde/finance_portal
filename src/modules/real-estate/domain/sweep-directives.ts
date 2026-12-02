@@ -29,7 +29,12 @@ export {
  * 1. **Cartera**: cada aviso activo que el owner sigue, visitó o negocia,
  *    todos los días —un precio que se mueve o una baja confirmada por la
  *    ficha es lo primero que tiene que saber—. Lo comprado o descartado no.
- * 2. **Candidatos sin ficha**: los avisos de las unidades mejor ubicadas en
+ * 2. **Verificar** (`F13-17`): lo que pasa o casi pasa en una tesis del owner
+ *    y nunca se vio en ficha (`thesis-today-1.0.0`), en el orden de «Hoy».
+ *    Viaja con el motivo `candidate_without_detail`: la extensión cargada
+ *    valida un conjunto cerrado de motivos y uno nuevo la haría descartar
+ *    toda la respuesta.
+ * 3. **Candidatos sin ficha**: los avisos de las unidades mejor ubicadas en
  *    su banda cuya ficha nunca se leyó, en el orden del ranking: la tarjeta
  *    no trae cocheras, descripción ni la huella de la descripción, y la ficha
  *    confirma que siguen publicados.
@@ -58,6 +63,8 @@ export function sweepDirectives(input: {
   readonly portfolio: ReadonlyMap<string, readonly PortfolioEntry[]>;
   /** Las unidades en el orden del ranking, cada una con sus avisos. */
   readonly rankedUnits: readonly (readonly string[])[];
+  /** Los avisos de las tesis que piden su ficha, en el orden de «Hoy». */
+  readonly verify?: readonly string[];
 }): SweepDirectives {
   const visits: DirectedVisit[] = [];
   const seen = new Set<string>();
@@ -83,6 +90,12 @@ export function sweepDirectives(input: {
         a.key.localeCompare(b.key),
     );
   for (const { key } of watched) push(key, "portfolio");
+
+  for (const key of input.verify ?? []) {
+    const listing = input.listings.get(key);
+    if (listing !== undefined && !listing.latest.detailSeen)
+      push(key, "candidate_without_detail");
+  }
 
   for (const members of input.rankedUnits) {
     for (const key of members) {

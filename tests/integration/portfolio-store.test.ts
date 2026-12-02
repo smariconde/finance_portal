@@ -98,9 +98,21 @@ describe("PostgreSQL owner portfolio (F13-10, migration 0065)", () => {
     ).toBe("recorded");
 
     const expected = [
-      { sequence: 1, recordedAt: AT, kind: "stage", stage: "following" },
+      {
+        sequence: 1,
+        recordedAt: AT,
+        kind: "stage",
+        stage: "following",
+        discardReason: null,
+      },
       { sequence: 2, recordedAt: AT, kind: "visit", ...VISIT },
-      { sequence: 3, recordedAt: AT, kind: "stage", stage: "negotiating" },
+      {
+        sequence: 3,
+        recordedAt: AT,
+        kind: "stage",
+        stage: "negotiating",
+        discardReason: null,
+      },
     ];
     expect(await store.readEntries(ref)).toEqual(expected);
     const all = await store.listAll();
@@ -112,6 +124,40 @@ describe("PostgreSQL owner portfolio (F13-10, migration 0065)", () => {
         AT,
       ),
     ).toBe("unknown_listing");
+  });
+
+  it("keeps the discard reason and treats a new reason as a change (F13-17, 0068)", async () => {
+    const store = createPostgresPortfolioStore(database);
+    expect(
+      await store.append(
+        ref,
+        { kind: "stage", stage: "discarded", discardReason: "location" },
+        AT,
+      ),
+    ).toBe("recorded");
+    expect(
+      await store.append(
+        ref,
+        { kind: "stage", stage: "discarded", discardReason: "location" },
+        AT,
+      ),
+    ).toBe("unchanged");
+    expect(
+      await store.append(
+        ref,
+        { kind: "stage", stage: "discarded", discardReason: "price" },
+        AT,
+      ),
+    ).toBe("recorded");
+    const entries = (await store.readEntries(ref))!;
+    expect(entries.at(-1)).toMatchObject({
+      kind: "stage",
+      stage: "discarded",
+      discardReason: "price",
+    });
+    expect(
+      await store.append(ref, { kind: "stage", stage: "negotiating" }, AT),
+    ).toBe("recorded");
   });
 
   it("numbers concurrent visits without gaps or collisions", async () => {
@@ -154,6 +200,14 @@ describe("PostgreSQL owner portfolio (F13-10, migration 0065)", () => {
       client`insert into re_portfolio (listing_id, sequence, kind, visited_on, stage, recorded_at)
              values (${id}, 904, 'visit', '2026-12-01', 'following', now())`,
     ).rejects.toThrow(/re_portfolio_kind_check/u);
+    await expect(
+      client`insert into re_portfolio (listing_id, sequence, kind, stage, discard_reason, recorded_at)
+             values (${id}, 905, 'stage', 'following', 'price', now())`,
+    ).rejects.toThrow(/re_portfolio_discard_reason_check/u);
+    await expect(
+      client`insert into re_portfolio (listing_id, sequence, kind, stage, discard_reason, recorded_at)
+             values (${id}, 906, 'stage', 'discarded', 'boring', now())`,
+    ).rejects.toThrow(/re_portfolio_discard_reason_check/u);
   });
 
   it("rolls 0065 back and reapplies it, and refuses while an entry exists", async () => {

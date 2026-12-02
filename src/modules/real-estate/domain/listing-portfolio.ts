@@ -19,8 +19,13 @@ import type { Condition } from "./listing-capture";
  *
  * El alcance que sugiere la visita (`visit-remodel-scope-1.0.0`) lo usan los
  * casos de vivir y de remodelar; la regla está abajo.
+ *
+ * Desde `1.1.0` (`F13-17`) descartar puede llevar un motivo de un conjunto
+ * cerrado. El precio de ese momento no se guarda: es el de la última
+ * revisión del aviso antes del descarte, y un aviso descartado vuelve a
+ * «Hoy» sólo si su precio bajó desde ahí (`thesis-today-1.0.0`).
  */
-export const LISTING_PORTFOLIO_VERSION = "listing-portfolio-1.0.0";
+export const LISTING_PORTFOLIO_VERSION = "listing-portfolio-1.1.0";
 export const VISIT_REMODEL_SCOPE_VERSION = "visit-remodel-scope-1.0.0";
 
 export const PORTFOLIO_STAGES = [
@@ -31,6 +36,17 @@ export const PORTFOLIO_STAGES = [
   "discarded",
 ] as const;
 export type PortfolioStage = (typeof PORTFOLIO_STAGES)[number];
+
+/** Por qué el owner descarta un aviso: precio, ubicación, estado, distribución, tamaño u otro. */
+export const DISCARD_REASONS = [
+  "price",
+  "location",
+  "condition",
+  "layout",
+  "size",
+  "other",
+] as const;
+export type DiscardReason = (typeof DISCARD_REASONS)[number];
 
 export const HUMIDITY_LEVELS = ["none", "minor", "severe"] as const;
 export type Humidity = (typeof HUMIDITY_LEVELS)[number];
@@ -76,7 +92,12 @@ export type VisitNote = {
 };
 
 export type PortfolioEntryInput =
-  | { readonly kind: "stage"; readonly stage: PortfolioStage }
+  | {
+      readonly kind: "stage";
+      readonly stage: PortfolioStage;
+      /** Sólo al descartar; `null` sin motivo (y en las filas de `1.0.0`). */
+      readonly discardReason?: DiscardReason | null;
+    }
   | ({ readonly kind: "visit" } & VisitNote);
 
 export type PortfolioEntry = {
@@ -116,8 +137,13 @@ export const portfolioRequestSchema = z.discriminatedUnion("kind", [
       kind: z.literal("stage"),
       listing,
       stage: z.enum(PORTFOLIO_STAGES),
+      discardReason: z.enum(DISCARD_REASONS).nullable().default(null),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (value) => value.discardReason === null || value.stage === "discarded",
+      { message: "reason_without_discard", path: ["discardReason"] },
+    ),
   z
     .object({
       kind: z.literal("visit"),
@@ -144,6 +170,8 @@ export type PortfolioState = {
   readonly stageBasis: "chosen" | "visit" | null;
   /** Cuándo se eligió la etapa vigente. */
   readonly stageSince: string | null;
+  /** El motivo del descarte vigente; `null` sin descarte o sin motivo. */
+  readonly discardReason: DiscardReason | null;
   /** Visitas de la más reciente a la más vieja; el mismo día, la última cargada primero. */
   readonly visits: readonly (VisitNote & {
     readonly sequence: number;
@@ -159,11 +187,14 @@ export function foldPortfolio(
   const ordered = [...entries].sort((a, b) => a.sequence - b.sequence);
   let stage: PortfolioStage | null = null;
   let stageSince: string | null = null;
+  let discardReason: DiscardReason | null = null;
   const visits: (VisitNote & { sequence: number; recordedAt: string })[] = [];
   for (const entry of ordered) {
     if (entry.kind === "stage") {
       stage = entry.stage;
       stageSince = entry.recordedAt;
+      discardReason =
+        entry.stage === "discarded" ? (entry.discardReason ?? null) : null;
     } else {
       visits.push({
         sequence: entry.sequence,
@@ -193,12 +224,16 @@ export function foldPortfolio(
     stage: stage ?? (visits.length > 0 ? "visited" : null),
     stageBasis,
     stageSince,
+    discardReason,
     visits,
     entries: ordered.length,
   };
 }
 
-/** `true` si la entrada no cambia nada: la misma etapa elegida otra vez. */
+/**
+ * `true` si la entrada no cambia nada: la misma etapa elegida otra vez (y, al
+ * descartar, el mismo motivo).
+ */
 export function isRedundantPortfolioEntry(
   state: PortfolioState,
   input: PortfolioEntryInput,
@@ -206,7 +241,9 @@ export function isRedundantPortfolioEntry(
   return (
     input.kind === "stage" &&
     state.stageBasis === "chosen" &&
-    state.stage === input.stage
+    state.stage === input.stage &&
+    (input.stage !== "discarded" ||
+      state.discardReason === (input.discardReason ?? null))
   );
 }
 

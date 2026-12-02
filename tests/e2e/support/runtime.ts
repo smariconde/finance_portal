@@ -128,6 +128,7 @@ export const ROUTES = {
   lessonSetup: "/lecciones/breakout",
   lessonConcept: "/lecciones/rsi-y-macd",
   realEstate: "/inmuebles",
+  realEstateToday: "/inmuebles/hoy",
   realEstateDeals: "/inmuebles/casos",
   realEstatePortfolio: "/inmuebles/cartera",
   realEstateMap: "/inmuebles/mapa",

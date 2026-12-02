@@ -186,8 +186,8 @@ decide qué fase está activa y este archivo decide qué issue de esa fase sigue
 |      161 | `F13-08`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | Los cinco casos —vivir, cocheras, flip, renta y desarrollo— con costos en porcentajes, obra anclada al ICC-Córdoba y pesos al oficial.                                                                                                         | `F13-11`           |
 |    160.5 | `F13-14`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | El modelo por zona: barrio apoyado en sus vecinos si mejora el error, casas y PH al m² cubierto con el terreno como atributo, lotes de más de 2.500 m² nombrados como loteo, comparación con la zona cuando el barrio no alcanza.              | `F13-08`           |
 |    160.6 | `F13-15`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | El modelo por ubicación: valor de la tierra de IDECOR como atributo, `k` elegido por error fuera de muestra, sesgo por tercil de la tierra, desarrollo sólo con mercado de departamentos y precios a revisar fuera de la lista.                | `F13-14`           |
-|    160.7 | `F13-16`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | Fechas reales y barrido dirigido: el número de aviso de Remax como fecha de alta, «nuevo» sólo desde la página de recientes, la rotación hasta la última página, los alquileres que no llegan y el portal diciéndole a la extensión qué mirar. | `F13-15`           |
-|    160.8 | `F13-17`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Tesis y «Hoy»: caso + zona + tipo + rango + umbral; por tesis, lo que pasa, lo que casi pasa y los cambios en lo que sigo; confianza del dato, triage en la fila y descartados que no vuelven.                                                 | `F13-16`           |
+|    160.7 | `F13-16`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | Fechas reales y barrido dirigido: el número de aviso de Remax como fecha de alta, «nuevo» sólo desde la página de recientes, la rotación hasta la última página, los alquileres que no llegan y el portal diciéndole a la extensión qué mirar. | `F13-15`           |
+|    160.8 | `F13-17`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | Tesis y «Hoy»: caso + zona + tipo + rango + umbral; por tesis, lo que pasa, lo que casi pasa y los cambios en lo que sigo; confianza del dato, triage en la fila y descartados que no vuelven.                                                 | `F13-16`           |
 |    160.9 | `F13-18`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Una foto chica por aviso en la lista y la ficha, con el almacenamiento que elija el owner.                                                                                                                                                     | Decisión del owner |
 |      162 | `F13-09`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | Registro de negociación y palancas con su cifra: días publicado, bajas, republicaciones, dispersión entre duplicados y percentil.                                                                                                              | `F13-08`           |
 |      163 | `F13-10`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | `/inmuebles` completo: mapa PMTiles, ficha completa, notas de visita y cartera; runbook y revisión del owner sobre diez avisos.                                                                                                                | `F13-09`           |
@@ -9817,7 +9817,7 @@ rollback y reaplicación de `0066`; formato, lint, tipos y build.
 `F13-12`, la tanda 2 de `F13-08` y `F13-04`. `F13-18` (foto) espera su
 decisión.
 
-**`F13-16`, 2026-12-01 (en curso).** Medido antes de decidir:
+**`F13-16`, 2026-12-01 (hecho el 2026-12-02).** Medido antes de decidir:
 
 | Pregunta                                  | Medido                                                                                                                                         |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -9857,3 +9857,77 @@ corpus del adapter regenerado (sólo cambian `portalSequence` y
 `searchPages`); integración PostgreSQL del número escrito una vez y del
 rollback y la reaplicación de `0067`; E2E de las puertas en personal y
 trabado.
+
+**`F13-16`, cierre del 2026-12-02.** El owner recompiló y recargó la
+extensión; el barrido de ese día, medido en Production:
+
+| Qué                                               | Medido                                                                                    |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Alquileres capturados                             | 21 (antes 0)                                                                              |
+| Avisos nuevos / con número                        | 203 nuevos; 221 con `portalSequence` (191 de 197 ventas y 21 de 21 alquileres del día)    |
+| «Nuevo» con la regla nueva                        | 198 de 1.084 unidades con alta acotada a siete días (antes las 1.084); 47 nuevas bajo p25 |
+| Pedidos del portal (`GET /api/inmuebles/barrido`) | 1 pedido, **403**                                                                         |
+
+El 403 es un defecto de `F13-16`: Chrome no manda `Origin` en un `GET` del
+service worker de la extensión (sí en el `POST` de la captura), y la puerta lo
+exigía. Se arregla en `F13-17` del lado del servidor —un `Origin` ausente pasa
+sólo en ese `GET`, uno ajeno sigue en 403 y el bearer sigue obligatorio— sin
+recompilar la extensión; los pedidos servidos se miden con el primer barrido
+después del despliegue, como parte del cierre de `F13-17`.
+
+**`F13-17`, 2026-12-02 (en curso).** Medido antes de decidir, sobre los
+1.111 avisos de Production en memoria:
+
+| Escenario (casas y PH, toda la ciudad) | Vivir: pasan / casi (≤15 %) | Flip    | Desarrollo |
+| -------------------------------------- | --------------------------- | ------- | ---------- |
+| Terminada p25, obra +25 % (pedido)     | 4 / 2                       | 3 / 0   | 0 / 1      |
+| Terminada p50, obra +25 % (elegido)    | 16 / 5                      | 8 / 6   | 8 / 4      |
+| Terminada p75, obra +25 %              | 35 / 19                     | 21 / 9  | 24 / 4     |
+| Terminada p75, obra al costo (hoy)     | 60 / 29                     | 31 / 20 | 70 / 11    |
+
+Con la terminada al p25 de su propia banda la baja mediana necesaria era 112 %
+(vivir) y 121 % (flip): el caso de `F13-08` vende la casa terminada al p75, y
+al p25 vale menos que la misma casa sin obra. El owner eligió p50 con obra
++25 % con la tabla. La primera tesis (Juniors, General Paz y Rogelio Martínez)
+tenía 2 casas y ningún PH ubicados en esos barrios; el owner pidió sumar las
+búsquedas de cada tesis al barrido, y medido en Remax no sirve: su búsqueda por
+barrio filtra por un id de ubicación (`locations=in:::2693@juniors::`), Juniors
+solo devuelve 0 avisos y Capital + Juniors 1.468, lo mismo que Capital, porque
+Remax etiqueta casi todo como «Córdoba, Capital». Lo que amplía la cobertura es
+la rotación completa de Capital de `F13-16` (1.468 en venta); las búsquedas
+por tesis quedan fuera.
+
+Hecho:
+
+- `deal-stress-1.0.0`: seis escenarios (terminada o departamento nuevo al
+  p25/p50/p75 por obra al costo o +25 %), el precio máximo de compra de cada
+  uno, pasa si cierra en el estricto (p50, +25 %), la baja necesaria y cuántos
+  cierran; se calcula al leer y no entra en el contexto de los casos, así
+  ningún hash congelado de una negociación se mueve. `developResidual` sale de
+  `deal-develop` sin cambiar su resultado;
+- `real-estate-thesis-1.0.0` en `re_theses` (migración `0068` con rollback que
+  se niega con tesis o motivos guardados), append-only por tesis, editada en
+  la página (`saveThesis`, esquema cerrado, barrios de la capa municipal);
+- `listing-portfolio-1.1.0`: descartar con motivo (`discard_reason`); el
+  precio del descarte es el de la última revisión antes, y la casa vuelve sólo
+  si baja en la misma moneda;
+- `listing-confidence-1.0.0`: ubicación precisa, estado publicado, ficha vista,
+  dos fotos con huella y superficies coherentes, como hechos;
+- `thesis-today-1.0.0` y `/inmuebles/hoy`: cambios en lo que sigo, y por tesis
+  pasa / casi pasa con la baja, conteos, la grilla de seis escenarios, la
+  confianza y Seguir · Descartar (motivo) · Visitar en la fila;
+- la cola «verificar» entra en `listing-sweep-directives` después de la
+  cartera y antes del ranking, con el motivo que la extensión cargada ya
+  conoce.
+
+Falta para cerrarlo: desplegar con `0068` en Neon, que el owner cree su tesis
+en «Hoy» y medir el primer barrido con pedidos servidos.
+
+Evidencia: unitarios del estrés (el p75 al costo reproduce el máximo de vivir y
+de flip y el p50 la oferta de desarrollo), de la tesis, la confianza, «Hoy»,
+el descarte, los pedidos y el `GET` sin `Origin`; integración PostgreSQL del
+store de tesis (revisión sólo si cambia, concurrencia, checks), del motivo del
+descarte y del rollback y la reaplicación de `0068`; revisión renderizada en
+una rama descartable de Neon con los datos de Production (creada y borrada en
+la sesión): 0 axe y 0 desborde a 1440 y 390 px en claro y oscuro, seguir y
+descartar con motivo guardados y reflejados.

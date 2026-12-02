@@ -6,7 +6,10 @@ import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import type { LocationRefreshStatus } from "@/modules/real-estate/application/listing-location-refresh";
-import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
+import {
+  loadBarrioCatalog,
+  loadBarrioNeighbors,
+} from "@/modules/real-estate/application/barrio-neighbors";
 import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readListingDeals } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
@@ -18,6 +21,10 @@ import {
 } from "@/modules/real-estate/domain/listing-portfolio";
 import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
 import {
+  definitionOf,
+  thesisRequestSchema,
+} from "@/modules/real-estate/domain/real-estate-thesis";
+import {
   negotiationRequestSchema,
   type NegotiationEntryInput,
 } from "@/modules/real-estate/domain/negotiation-log";
@@ -26,6 +33,7 @@ import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getNegotiationStore } from "@/server/persistence/get-negotiation-store";
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
+import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import {
   ensureLocationRefreshForRequest,
@@ -297,7 +305,11 @@ export async function recordPortfolioEntry(
     const data = request.data;
     const entry: PortfolioEntryInput =
       data.kind === "stage"
-        ? { kind: "stage", stage: data.stage }
+        ? {
+            kind: "stage",
+            stage: data.stage,
+            discardReason: data.discardReason,
+          }
         : {
             kind: "visit",
             visitedOn: data.visitedOn,
@@ -319,6 +331,49 @@ export async function recordPortfolioEntry(
   } catch (error) {
     console.error(
       "portfolio entry failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
+  }
+}
+
+export type ThesisSaveResult =
+  | "recorded"
+  | "unchanged"
+  | "invalid"
+  | "unknown_barrio"
+  | "unknown_thesis"
+  | "unavailable";
+
+/**
+ * Guarda una tesis del owner (`F13-17`, `real-estate-thesis-1.0.0`). Endpoint
+ * público (`TM-03`): esquema cerrado —caso, barrios, tipos, rango, umbral y
+ * archivada—, el id lo da el servidor en una tesis nueva, y cada barrio tiene
+ * que existir en la última release de la capa municipal. Escribe una
+ * revisión append-only, no abre red y responde un código.
+ */
+export async function saveThesis(input: unknown): Promise<ThesisSaveResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = thesisRequestSchema.safeParse(input);
+  if (!request.success) return "invalid";
+
+  try {
+    const catalog = await loadBarrioCatalog(getLocationStore());
+    const known = new Set(catalog.map((entry) => entry.barrioKey));
+    if (request.data.barrios.some((barrio) => !known.has(barrio)))
+      return "unknown_barrio";
+    const saved = await getThesisStore().append(
+      request.data.thesisId,
+      definitionOf(request.data),
+      new Date().toISOString(),
+    );
+    if (saved.result === "recorded") revalidatePath("/inmuebles", "layout");
+    return saved.result;
+  } catch (error) {
+    console.error(
+      "thesis save failed",
       error instanceof Error ? error.name : typeof error,
     );
     return "unavailable";

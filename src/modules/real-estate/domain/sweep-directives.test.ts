@@ -64,6 +64,28 @@ describe("listing-sweep-directives-1.0.0", () => {
     ]);
   });
 
+  it("lo que «Hoy» manda a verificar va después de la cartera y antes del ranking", () => {
+    const directives = sweepDirectives({
+      source: "remax-ar",
+      listings: new Map([
+        listing("seguida", { detailSeen: true }),
+        listing("tesis-sin-ficha"),
+        listing("tesis-con-ficha", { detailSeen: true }),
+        listing("top-sin-ficha"),
+      ]),
+      portfolio: new Map([["seguida", [stage(1, "following")]]]),
+      verify: ["tesis-sin-ficha", "tesis-con-ficha", "top-sin-ficha"],
+      rankedUnits: [["top-sin-ficha"]],
+    });
+    expect(directives.visits.map((visit) => visit.url)).toEqual([
+      url("seguida"),
+      url("tesis-sin-ficha"),
+      url("top-sin-ficha"),
+    ]);
+    // El motivo es uno que la extensión cargada ya conoce.
+    expect(directives.visits[1].reason).toBe("candidate_without_detail");
+  });
+
   it("nunca más que el tope ni avisos de otro portal", () => {
     const keys = Array.from({ length: 30 }, (_, i) => `aviso-${i}`);
     const directives = sweepDirectives({
