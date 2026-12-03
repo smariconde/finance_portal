@@ -4514,7 +4514,7 @@ export const reTheses = pgTable(
     ),
     check(
       "re_theses_deal_kind_check",
-      sql`${table.dealKind} is not null and ${table.dealKind} in ('livein', 'flip', 'develop')`,
+      sql`${table.dealKind} is not null and ${table.dealKind} in ('livein', 'flip', 'develop', 'best_use')`,
     ),
     check(
       "re_theses_barrios_check",

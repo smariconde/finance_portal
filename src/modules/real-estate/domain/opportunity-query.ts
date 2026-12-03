@@ -10,6 +10,7 @@ import { NO_FILTER, type OpportunityFilter } from "./opportunity-ranking";
  * leídos tampoco filtra.
  */
 export const FOCUS_CODES = [
+  "best_use_passes",
   "below_p25",
   "since_visit",
   "price_cut",

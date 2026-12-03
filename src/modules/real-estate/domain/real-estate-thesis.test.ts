@@ -32,6 +32,15 @@ describe("real-estate-thesis-1.0.0", () => {
     });
   });
 
+  it("1.1.0 acepta «el mejor uso» y nada fuera de los casos", () => {
+    expect(
+      thesisRequestSchema.parse({ ...request, dealKind: "best_use" }).dealKind,
+    ).toBe("best_use");
+    expect(
+      thesisRequestSchema.safeParse({ ...request, dealKind: "rent" }).success,
+    ).toBe(false);
+  });
+
   it("rechaza un rango invertido, campos de más y un nombre vacío", () => {
     expect(
       thesisRequestSchema.safeParse({

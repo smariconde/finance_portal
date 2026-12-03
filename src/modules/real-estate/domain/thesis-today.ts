@@ -1,3 +1,4 @@
+import type { BestUse } from "./best-use";
 import type { DealStress } from "./deal-stress";
 import type { ListingCurrency, PropertyType } from "./listing-capture";
 import type { ListingConfidence } from "./listing-confidence";
@@ -9,7 +10,9 @@ import type { ThesisDefinition } from "./real-estate-thesis";
  * unidades en venta que entran en la tesis (tipo, barrio, rango):
  *
  * - **Pasa**: el caso de la tesis cierra en el escenario estricto de
- *   `deal-stress-1.0.0` (terminada al p25, obra +25 %). Ordena por el margen
+ *   `deal-stress-1.0.0` (terminada al p50, obra +25 %). Una tesis que pide
+ *   «el mejor uso» (`real-estate-thesis-1.1.0`) mira el negocio que más deja
+ *   (`best-use-1.0.0`). Ordena por el margen
  *   que deja sobre el precio pedido, de mayor a menor.
  * - **Casi pasa**: no pasa, pero la baja que necesita para cerrar en el
  *   estricto es como mucho el umbral de la tesis. Ordena por la baja, de
@@ -47,7 +50,10 @@ export type ThesisUnit = {
   readonly percentile: number | null;
   readonly daysListed: number;
   readonly daysListedAtMost: number | null;
+  /** El estrés del caso de la tesis, o del mejor uso si la tesis lo pide. */
   readonly stress: DealStress;
+  /** El mejor uso de la unidad (`best-use-1.0.0`), sea cual sea la tesis. */
+  readonly bestUse: BestUse;
   readonly confidence: ListingConfidence;
   /** La etapa en la cartera de algún aviso de la unidad, sin descartes. */
   readonly stage: Exclude<PortfolioStage, "discarded"> | null;

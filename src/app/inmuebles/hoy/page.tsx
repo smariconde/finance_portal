@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck } from "lucide-react";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -65,7 +66,7 @@ import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
 import { PortfolioAlertBadge } from "../_components/portfolio-alert-badge";
 import {
-  DEAL_KIND_LABELS,
+  THESIS_DEAL_KIND_LABELS,
   DISCARD_LABELS,
   STAGE_LABELS,
 } from "../_components/portfolio-labels";
@@ -342,7 +343,9 @@ function ThesisSection({
         </h2>
         <ul className="flex flex-wrap gap-1.5" aria-label="Qué busca la tesis">
           <li>
-            <Badge variant="outline">{DEAL_KIND_LABELS[thesis.dealKind]}</Badge>
+            <Badge variant="outline">
+              {THESIS_DEAL_KIND_LABELS[thesis.dealKind]}
+            </Badge>
           </li>
           <li>
             <Badge variant="outline">
@@ -386,7 +389,12 @@ function ThesisSection({
           {today.counts.matching === 1 ? "unidad" : "unidades"} de la tesis.
         </p>
       ) : (
-        <ThesisTable rows={rows} nameOf={nameOf} name={thesis.name} />
+        <ThesisTable
+          rows={rows}
+          nameOf={nameOf}
+          name={thesis.name}
+          showKind={thesis.dealKind === "best_use"}
+        />
       )}
 
       <Fold summary={<span className="text-sm font-medium">Editar tesis</span>}>
@@ -423,10 +431,13 @@ function ThesisTable({
   rows,
   nameOf,
   name,
+  showKind,
 }: {
   readonly rows: readonly ThesisRow[];
   readonly name: string;
   readonly nameOf: ReadonlyMap<string, string>;
+  /** La tesis pide el mejor uso: cada fila dice cuál es. */
+  readonly showKind: boolean;
 }) {
   return (
     <Table containerLabel={`Tabla de la tesis ${name}`}>
@@ -478,7 +489,7 @@ function ThesisTable({
               </span>
             </TableCell>
             <TableCell className="whitespace-normal">
-              <Outcome row={row} />
+              <Outcome row={row} showKind={showKind} />
             </TableCell>
             <TableCell className="numeric text-right">
               {money(row.priceUsd)}
@@ -502,25 +513,38 @@ function ThesisTable({
   );
 }
 
-function Outcome({ row }: { readonly row: ThesisRow }) {
+function Outcome({
+  row,
+  showKind,
+}: {
+  readonly row: ThesisRow;
+  readonly showKind: boolean;
+}) {
   const verify = row.confidence.missing.includes("detail_seen");
   return (
     <span className="flex flex-wrap items-center gap-1">
       {row.stress.passes ? (
         <Badge
           variant="outline"
-          className="border-positive-border bg-positive-surface text-positive"
+          className="gap-1 border-positive-border bg-positive-surface text-positive"
         >
+          <CircleCheck aria-hidden="true" className="size-3.5" />
           Pasa
         </Badge>
       ) : (
         <Badge
           variant="outline"
-          className="numeric border-warning-border bg-warning-surface text-warning"
+          className="numeric gap-1 border-warning-border bg-warning-surface text-warning"
         >
+          <CircleAlert aria-hidden="true" className="size-3.5" />
           Casi · baja −{percent(row.stress.requiredDrop)}
         </Badge>
       )}
+      {showKind ? (
+        <Badge variant="outline">
+          {THESIS_DEAL_KIND_LABELS[row.stress.kind]}
+        </Badge>
+      ) : null}
       {row.discard?.returned ? (
         <Badge variant="outline" className="numeric">
           Volvió · −{percent(row.discard.drop ?? 0)}

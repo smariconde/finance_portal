@@ -42,6 +42,13 @@ function unit(
     daysListed: 3,
     daysListedAtMost: null,
     stress: stress(strictMax, 100_000),
+    bestUse: {
+      version: "best-use-1.0.0",
+      best: null,
+      second: null,
+      options: [],
+      discarded: [],
+    },
     confidence: {
       version: "listing-confidence-1.0.0",
       passed: [],

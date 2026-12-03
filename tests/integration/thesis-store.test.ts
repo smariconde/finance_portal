@@ -24,6 +24,17 @@ const rollbackBody = readFileSync(
   .replace(/^BEGIN;$/mu, "")
   .replace(/^COMMIT;$/mu, "");
 
+const upBestUse = readFileSync(
+  "drizzle/0069_real_estate_best_use_thesis.sql",
+  "utf8",
+);
+const rollbackBestUse = readFileSync(
+  "drizzle/rollback/0069_real_estate_best_use_thesis.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+
 beforeAll(async () => {
   await database.delete(schema.reTheses);
 });
@@ -147,6 +158,50 @@ describe("PostgreSQL owner theses (F13-17, migration 0068)", () => {
         for (const statement of up.split("--> statement-breakpoint")) {
           await transaction.execute(sql.raw(statement));
         }
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+  });
+});
+
+describe("PostgreSQL best-use theses (F13-20, migration 0069)", () => {
+  it("stores a best-use thesis, refuses the rollback while one exists, and reapplies", async () => {
+    const store = createPostgresThesisStore(database);
+    const created = await store.append(
+      null,
+      { ...FIRST_THESIS_PROPOSAL, name: "Mejor uso", dealKind: "best_use" },
+      AT,
+    );
+    if (created.result !== "recorded") throw new Error(created.result);
+    const latest = await store.listLatest();
+    expect(
+      latest.find((thesis) => thesis.thesisId === created.thesisId)?.dealKind,
+    ).toBe("best_use");
+
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(rollbackBestUse));
+      }),
+    ).rejects.toThrow(/best-use theses exist/u);
+
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql`delete from re_theses where deal_kind = 'best_use'`,
+        );
+        await transaction.execute(sql.raw(rollbackBestUse));
+        const checkDefinition = async () => {
+          const [row] = await transaction.execute(
+            sql`select pg_get_constraintdef(oid) as definition from pg_constraint
+              where conname = 're_theses_deal_kind_check'`,
+          );
+          return String(row!.definition);
+        };
+        expect(await checkDefinition()).not.toContain("best_use");
+        for (const statement of upBestUse.split("--> statement-breakpoint")) {
+          await transaction.execute(sql.raw(statement));
+        }
+        expect(await checkDefinition()).toContain("best_use");
         throw new Error("rollback-test-complete");
       }),
     ).rejects.toThrow("rollback-test-complete");

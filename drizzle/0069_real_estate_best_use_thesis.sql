@@ -1,0 +1,2 @@
+ALTER TABLE "re_theses" DROP CONSTRAINT "re_theses_deal_kind_check";--> statement-breakpoint
+ALTER TABLE "re_theses" ADD CONSTRAINT "re_theses_deal_kind_check" CHECK ("re_theses"."deal_kind" is not null and "re_theses"."deal_kind" in ('livein', 'flip', 'develop', 'best_use'));

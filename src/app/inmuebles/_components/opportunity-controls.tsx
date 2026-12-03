@@ -44,6 +44,12 @@ export function OpportunitySummaryTiles({
 }) {
   const tiles: readonly Tile[] = [
     {
+      focus: "best_use_passes",
+      label: "Pasan",
+      value: summary.bestUsePasses,
+      detail: "flip o desarrollo al p50",
+    },
+    {
       focus: "since_visit",
       label: "Desde tu visita",
       value: reading.baseline === null ? null : summary.sinceVisit,
@@ -91,7 +97,7 @@ export function OpportunitySummaryTiles({
 
   return (
     <nav aria-label="Focos de la lista">
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         {tiles.map((tile) => {
           const active = query.filter.focus === tile.focus;
           const disabled = tile.value === null;

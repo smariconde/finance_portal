@@ -484,6 +484,13 @@
       "when": 1796219140319,
       "tag": "0068_real_estate_theses",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796316199431,
+      "tag": "0069_real_estate_best_use_thesis",
+      "breakpoints": true
     }
   ]
 }

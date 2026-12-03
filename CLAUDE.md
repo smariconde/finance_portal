@@ -2384,6 +2384,23 @@ parcel and names `horizontal_property_unit`; `purchasedObject` rides in the
 case context but out of its hash, so no live-in or flip hash moved. The sheet
 shows «Qué se compra». Measured: 288 → 256 develop cases (PH 30 → 2).
 
+Since `F13-20` (ADR 0089 amendment of 2026-12-03, migration `0069`, owner's
+decisions with the measured table) every active sale unit has a best use.
+`best-use-1.0.0` takes the business cases —flip and develop— and keeps the one
+with the highest margin `(strict maximum − price) / price` over
+`deal-stress-1.0.0`'s strict scenario, with the second beside it and each
+discarded case named by one code. Live-in does **not** compete: it shares the
+finished value and the works with flip but never sells, so it beat flip in
+911 of 911 units; it stays the sheet's and a thesis's own case. Rent,
+parking, expand and subdivide join when they exist. `opportunity-ranking-1.4.0`
+orders `/inmuebles` by that margin (what has no business goes last, by
+percentile, which stays as context; a «Pasan» focus), so the sweep's
+candidates follow it too; `real-estate-thesis-1.1.0` lets a thesis ask for
+`best_use`. `BestUseVerdict` shows passes / almost (≤ 15 %) / no / no business
+with an icon and the margin written («no cierra» at −100 % or below).
+Measured: flip 847 and develop 100 of 947 units with a case; 10 of the top 50
+by percentile stay in the top 50 by margin.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

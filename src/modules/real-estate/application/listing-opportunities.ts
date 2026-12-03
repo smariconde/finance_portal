@@ -1,4 +1,5 @@
 import type { BarrioNeighbors } from "../domain/avm-comparable";
+import type { BestUse } from "../domain/best-use";
 import {
   rankOpportunities,
   type OpportunityCandidate,
@@ -13,6 +14,9 @@ import type { ListingValuationReading } from "./listing-valuation";
  * estancamiento y su lugar en la banda (`listing-valuation-1.0.0`). Lo que no
  * está en venta o ya no está activo no es una oportunidad: se cuenta en
  * `valuation.excluded`, no se lista. No abre red ni escribe.
+ *
+ * Con `bestUses` (`readBestUses`, `F13-20`) cada unidad lleva su mejor uso y
+ * la lista se ordena por su margen (`opportunity-ranking-1.4.0`).
  */
 export function readListingOpportunities(input: {
   readonly market: ListingMarketReading;
@@ -20,12 +24,14 @@ export function readListingOpportunities(input: {
   readonly now: string;
   readonly baseline: string | null;
   readonly neighbors?: BarrioNeighbors;
+  readonly bestUses?: ReadonlyMap<string, BestUse>;
 }): OpportunityReading {
   const { market, valuation } = input;
   const candidates: OpportunityCandidate[] = [];
   for (const [unitKey, members] of market.units.members) {
     const history = market.histories.get(unitKey)!;
     const staleness = market.staleness.get(unitKey)!;
+    const bestUse = input.bestUses?.get(unitKey);
     const excluded = valuation.excludedUnits.get(unitKey);
     if (excluded === "not_for_sale" || excluded === "not_active") continue;
     if (excluded !== undefined) {
@@ -34,6 +40,7 @@ export function readListingOpportunities(input: {
         unitKey,
         history,
         staleness,
+        bestUse,
         valuation: { status: "excluded", reason: excluded },
       });
       continue;
@@ -48,6 +55,7 @@ export function readListingOpportunities(input: {
       unitKey,
       history,
       staleness,
+      bestUse,
       valuation:
         reading !== undefined
           ? { status: "ranked", unit, reading }

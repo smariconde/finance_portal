@@ -13,6 +13,12 @@ import {
   type LiveInCase,
 } from "../domain/deal-cases";
 import { DECLARED_ICC_CORDOBA, DEVELOPMENT } from "../domain/deal-parameters";
+import {
+  dealStress,
+  type DealStress,
+  type FinishedQuantiles,
+} from "../domain/deal-stress";
+import { bestUse, type BestUse } from "../domain/best-use";
 import { pointKey, type LocationReading } from "../domain/listing-location";
 import {
   foldPortfolio,
@@ -20,7 +26,11 @@ import {
   type PortfolioEntry,
   type PortfolioState,
 } from "../domain/listing-portfolio";
-import type { DealRow } from "../domain/deals-summary";
+import {
+  DEAL_KINDS,
+  type DealKind,
+  type DealRow,
+} from "../domain/deals-summary";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import { purchasedObjectOf } from "../domain/purchased-object";
@@ -43,7 +53,43 @@ export type ListingDeals = {
   readonly develop: DevelopCase;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
+  /** Las tres alturas de la banda total de la propia casa, para el estrés. */
+  readonly finishedQuantiles: FinishedQuantiles | null;
 };
+
+/** El estrés de cada caso (`deal-stress-1.0.0`). */
+export function stressesOf(
+  deals: ListingDeals,
+): Readonly<Record<DealKind, DealStress>> {
+  const resultOf = (kind: DealKind) =>
+    kind === "livein"
+      ? deals.liveIn
+      : kind === "flip"
+        ? deals.flip
+        : deals.develop;
+  return Object.fromEntries(
+    DEAL_KINDS.map((kind) => [
+      kind,
+      dealStress({
+        kind,
+        context: deals.context,
+        result: resultOf(kind),
+        finished: deals.finishedQuantiles,
+      }),
+    ]),
+  ) as Record<DealKind, DealStress>;
+}
+
+/** El mejor uso (`best-use-1.0.0`) con el estrés ya calculado. */
+export function bestUseOfDeals(
+  deals: ListingDeals,
+  stresses: Readonly<Record<DealKind, DealStress>> = stressesOf(deals),
+): BestUse {
+  return bestUse({
+    flip: { result: deals.flip, stress: stresses.flip },
+    develop: { result: deals.develop, stress: stresses.develop },
+  });
+}
 
 /** El último día del mes, para leer el tipo de cambio con el que se convierte el ICC. */
 function monthEnd(month: string): string {
@@ -284,6 +330,14 @@ export function readListingDeals(input: {
       reading !== undefined &&
       Math.round(unit.priceUsd) <
         reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
+    finishedQuantiles:
+      reading === undefined
+        ? null
+        : {
+            p25: reading.bandTotal.p25,
+            p50: reading.bandTotal.p50,
+            p75: reading.bandTotal.p75,
+          },
   };
 }
 
@@ -330,14 +384,8 @@ export function readAllDeals(input: {
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
   readonly landValues?: ReadonlyMap<string, number>;
 }): DealRow[] {
-  const incidences = lotIncidences(input);
   const rows: DealRow[] = [];
-  for (const [unitKey, members] of input.market.units.members) {
-    const excluded = input.valuation.excludedUnits.get(unitKey);
-    if (excluded === "not_for_sale" || excluded === "not_active") continue;
-    const key = input.valuation.units.get(members[0])?.key ?? members[0];
-    const deals = readListingDeals({ ...input, listingKey: key, incidences });
-    if (deals === null) continue;
+  for (const { key, deals } of activeSaleDeals(input))
     rows.push({
       key,
       propertyType: deals.context.propertyType,
@@ -351,6 +399,36 @@ export function readAllDeals(input: {
       flip: deals.flip,
       develop: deals.develop,
     });
-  }
   return rows;
+}
+
+type MarketDealsInput = Parameters<typeof readAllDeals>[0];
+
+/** Una vez por unidad activa en venta, con el aviso que pide el precio vigente. */
+function* activeSaleDeals(input: MarketDealsInput): Generator<{
+  readonly unitKey: string;
+  readonly key: string;
+  readonly deals: ListingDeals;
+}> {
+  const incidences = lotIncidences(input);
+  for (const [unitKey, members] of input.market.units.members) {
+    const excluded = input.valuation.excludedUnits.get(unitKey);
+    if (excluded === "not_for_sale" || excluded === "not_active") continue;
+    const key = input.valuation.units.get(members[0])?.key ?? members[0];
+    const deals = readListingDeals({ ...input, listingKey: key, incidences });
+    if (deals !== null) yield { unitKey, key, deals };
+  }
+}
+
+/**
+ * El mejor uso de cada unidad activa en venta (`best-use-1.0.0`, `F13-20`),
+ * por la clave de su unidad: lo que ordena Oportunidades.
+ */
+export function readBestUses(
+  input: MarketDealsInput,
+): ReadonlyMap<string, BestUse> {
+  const uses = new Map<string, BestUse>();
+  for (const { unitKey, deals } of activeSaleDeals(input))
+    uses.set(unitKey, bestUseOfDeals(deals));
+  return uses;
 }

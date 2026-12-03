@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { BarrioCatalogEntry } from "@/modules/real-estate/application/barrio-neighbors";
-import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
 import {
   PROPERTY_TYPES,
   type PropertyType,
@@ -17,12 +16,14 @@ import {
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
   THESIS_MAX_BARRIOS,
+  THESIS_DEAL_KINDS,
   THESIS_NAME_MAX_LENGTH,
+  type ThesisDealKind,
   type ThesisDefinition,
 } from "@/modules/real-estate/domain/real-estate-thesis";
 
 import { saveThesis, type ThesisSaveResult } from "../actions";
-import { DEAL_KIND_LABELS } from "./portfolio-labels";
+import { THESIS_DEAL_KIND_LABELS } from "./portfolio-labels";
 
 const RESULT_COPY: Readonly<Record<ThesisSaveResult, string | null>> = {
   recorded: null,
@@ -62,7 +63,7 @@ export function ThesisEditor({
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<ThesisSaveResult | null>(null);
   const [name, setName] = useState(initial.name);
-  const [dealKind, setDealKind] = useState<DealKind>(initial.dealKind);
+  const [dealKind, setDealKind] = useState<ThesisDealKind>(initial.dealKind);
   const [barrios, setBarrios] = useState<readonly string[]>(initial.barrios);
   const [barrioText, setBarrioText] = useState("");
   const [includeNeighbors, setIncludeNeighbors] = useState(
@@ -153,9 +154,9 @@ export function ThesisEditor({
           <Segmented
             label="Caso de la tesis"
             value={dealKind}
-            options={(["livein", "flip", "develop"] as const).map((value) => ({
+            options={THESIS_DEAL_KINDS.map((value) => ({
               value,
-              label: DEAL_KIND_LABELS[value],
+              label: THESIS_DEAL_KIND_LABELS[value],
             }))}
             onChange={setDealKind}
           />

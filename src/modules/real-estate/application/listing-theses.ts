@@ -1,6 +1,5 @@
 import type { BarrioNeighbors } from "../domain/avm-comparable";
-import { DEAL_KINDS, type DealKind } from "../domain/deals-summary";
-import { dealStress } from "../domain/deal-stress";
+import type { DealStress } from "../domain/deal-stress";
 import { listingConfidence } from "../domain/listing-confidence";
 import type { LocationReading } from "../domain/listing-location";
 import {
@@ -20,7 +19,12 @@ import {
   type ThesisToday,
   type ThesisUnit,
 } from "../domain/thesis-today";
-import { lotIncidences, readListingDeals } from "./listing-deals";
+import {
+  bestUseOfDeals,
+  lotIncidences,
+  readListingDeals,
+  stressesOf,
+} from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
 import type { ListingValuationReading, UsdArsRate } from "./listing-valuation";
 
@@ -112,34 +116,21 @@ export function readThesesToday(input: {
       }),
       ...ownerDecision(input.market, members, input.portfolio),
     };
-    const finished =
-      reading === undefined
-        ? null
-        : {
-            p25: reading.bandTotal.p25,
-            p50: reading.bandTotal.p50,
-            p75: reading.bandTotal.p75,
-          };
-    const stressOf = new Map(
-      DEAL_KINDS.map((kind: DealKind) => [
-        kind,
-        dealStress({
-          kind,
-          context: deals.context,
-          result:
-            kind === "livein"
-              ? deals.liveIn
-              : kind === "flip"
-                ? deals.flip
-                : deals.develop,
-          finished,
-        }),
-      ]),
-    );
+    const stresses = stressesOf(deals);
+    const best = bestUseOfDeals(deals, stresses);
+    // «El mejor uso» toma el estrés del negocio que más deja (`F13-20`).
+    const bestStress: DealStress = best.best?.stress ?? {
+      status: "unavailable",
+      reason: "case_unavailable",
+    };
     for (const index of matching)
       unitsOf[index].push({
         ...base,
-        stress: stressOf.get(active[index].dealKind)!,
+        bestUse: best,
+        stress:
+          active[index].dealKind === "best_use"
+            ? bestStress
+            : stresses[active[index].dealKind],
       });
   }
 
