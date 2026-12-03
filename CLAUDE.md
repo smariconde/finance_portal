@@ -2372,6 +2372,18 @@ the portfolio, with the reason the loaded extension already accepts. Remax's
 barrio search filters by a location id and returns nothing for Juniors, so
 thesis searches stay out: coverage comes from rotating all of Capital.
 
+Since `F13-19` (ADR 0089 amendment of 2026-12-03, no migration, owner's
+decisions with the measured table) what is bought is a fact with its basis
+(`purchased-object-1.0.0`): whole parcel, a horizontal-property unit, a parking
+space or unknown. IDECOR publishes the regime in the parcel's `Estado`
+(`EDIFICADO PH`, `EDIFICADO NoPH`, `BALDIO`), and only an **affirmed** parcel
+contradicts the listing type: a house or lot without one is the whole parcel,
+a PH without one is a unit, an apartment is always a unit, an office or shop
+outside a PH building is `unit_or_parcel`. `deal-develop-1.3.0` needs the whole
+parcel and names `horizontal_property_unit`; `purchasedObject` rides in the
+case context but out of its hash, so no live-in or flip hash moved. The sheet
+shows «Qué se compra». Measured: 288 → 256 develop cases (PH 30 → 2).
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

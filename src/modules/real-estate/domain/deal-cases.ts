@@ -15,6 +15,7 @@ import {
 } from "./deal-parameters";
 import type { Condition, PropertyType } from "./listing-capture";
 import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
+import type { PurchasedObject } from "./purchased-object";
 
 /**
  * Tres de los cinco casos (`F13-08`, tanda 1; modelo §11): vivir, remodelar y
@@ -29,6 +30,10 @@ import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
  * (`no_apartment_market`), valúa el departamento tipo con el valor de la
  * tierra del lote, y una incidencia sin superficie construible es `null`.
  *
+ * `deal-develop-1.3.0` (`F13-19`) pide la parcela entera
+ * (`purchased-object-1.0.0`): una unidad en propiedad horizontal no se demuele
+ * sin las otras y se nombra `horizontal_property_unit`.
+ *
  * Cada caso se calcula al leer con los parámetros de
  * `deal-parameters-cordoba-1.0.0` y lleva el hash de sus entradas, así una
  * cifra se puede reproducir. Es una estimación en `number`, como el valor de
@@ -37,7 +42,7 @@ import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
  */
 export const DEAL_LIVEIN_VERSION = "deal-livein-1.0.0";
 export const DEAL_FLIP_VERSION = "deal-flip-1.0.0";
-export const DEAL_DEVELOP_VERSION = "deal-develop-1.2.0";
+export const DEAL_DEVELOP_VERSION = "deal-develop-1.3.0";
 
 export const CLOSING_DISCOUNT_STEPS = [0, 0.05, 0.1] as const;
 
@@ -49,6 +54,7 @@ export type DealGap =
   | "new_band_unavailable"
   | "no_apartment_market"
   | "no_own_lot"
+  | "horizontal_property_unit"
   | "no_location"
   | "lot_too_large"
   | "land_area_missing"
@@ -61,6 +67,12 @@ export type DealGap =
 export type DealContext = {
   readonly listingKey: string;
   readonly propertyType: PropertyType;
+  /**
+   * Qué se compra (`purchased-object-1.0.0`). No entra en el hash: vivir y
+   * remodelar no lo leen, y un desarrollo calculado siempre es sobre la
+   * parcela entera, así ningún hash congelado se mueve por él.
+   */
+  readonly purchasedObject: PurchasedObject;
   readonly condition: Condition;
   /** Lo que se pide por la unidad, en dólares; `null` sin precio. */
   readonly priceUsd: number | null;
@@ -174,10 +186,12 @@ function remodelGaps(context: DealContext): DealGap[] {
 }
 
 function hashOf(rule: string, context: DealContext): string {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { purchasedObject, ...hashed } = context;
   return computeContentHash({
     rule,
     parameters: DEAL_PARAMETERS_VERSION,
-    context,
+    context: hashed,
   });
 }
 
@@ -467,6 +481,15 @@ export function developResidual(
 export function developCase(context: DealContext): DevelopCase {
   if (!OWN_LOT.has(context.propertyType))
     return { status: "unavailable", gaps: ["no_own_lot"] };
+  if (context.purchasedObject.kind !== "whole_parcel")
+    return {
+      status: "unavailable",
+      gaps: [
+        context.purchasedObject.kind === "horizontal_property_unit"
+          ? "horizontal_property_unit"
+          : "no_own_lot",
+      ],
+    };
   if (context.envelope === null)
     return { status: "unavailable", gaps: ["no_location"] };
   const gaps: DealGap[] = [];

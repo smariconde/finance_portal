@@ -7,10 +7,18 @@ import {
   type DealContext,
 } from "./deal-cases";
 import { summarizeDeals, type DealRow } from "./deals-summary";
+import type { PurchasedObject } from "./purchased-object";
+
+const WHOLE_PARCEL: PurchasedObject = {
+  kind: "whole_parcel",
+  basis: "listing_type",
+  parcel: null,
+};
 
 const BASE: DealContext = {
   listingKey: "remax-ar.a",
   propertyType: "house",
+  purchasedObject: WHOLE_PARCEL,
   condition: "to_renovate",
   priceUsd: 100_000,
   coveredAreaM2: 100,
