@@ -1,5 +1,6 @@
 import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
 import type { RemodelScope } from "@/modules/real-estate/domain/deal-parameters";
+import type { ThesisDealKind } from "@/modules/real-estate/domain/real-estate-thesis";
 import type {
   DiscardReason,
   Humidity,
@@ -98,3 +99,7 @@ export const DEAL_KIND_LABELS: Readonly<Record<DealKind, string>> = {
   flip: "Flip",
   develop: "Desarrollo",
 };
+
+/** Lo que una tesis puede pedir: un caso o el mejor uso (`F13-20`). */
+export const THESIS_DEAL_KIND_LABELS: Readonly<Record<ThesisDealKind, string>> =
+  { ...DEAL_KIND_LABELS, best_use: "Mejor uso" };

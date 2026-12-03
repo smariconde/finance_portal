@@ -106,6 +106,23 @@ describe("readThesesToday", () => {
     expect(readings[1].today.counts.matching).toBe(0);
   });
 
+  it("una tesis de «mejor uso» mira el negocio que más deja; sin ninguno, lo cuenta sin caso", async () => {
+    const { market, locations, valuation } = await setup();
+    const [reading] = readThesesToday({
+      theses: [thesis({ dealKind: "best_use" })],
+      market,
+      valuation,
+      locations,
+      rates: [],
+      now: NOW,
+      neighbors: new Map(),
+      portfolio: new Map(),
+    });
+    expect(reading.today.counts.unavailable).toEqual({ case_unavailable: 1 });
+    expect(reading.today.passes).toEqual([]);
+    expect(reading.today.almost).toEqual([]);
+  });
+
   it("un aviso descartado esconde la casa hasta que su precio baja", async () => {
     const portfolio = new Map([
       [

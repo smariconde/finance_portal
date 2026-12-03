@@ -10,7 +10,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import type { ListingDeals } from "@/modules/real-estate/application/listing-deals";
+import {
+  bestUseOfDeals,
+  type ListingDeals,
+} from "@/modules/real-estate/application/listing-deals";
 import type {
   DealGap,
   DevelopCase,
@@ -30,6 +33,7 @@ import {
   type ParameterSource,
 } from "@/modules/real-estate/domain/deal-parameters";
 
+import { BestUseVerdict } from "./best-use-verdict";
 import { SCOPE_LABELS } from "./portfolio-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
@@ -560,6 +564,19 @@ export function DealsSection({
         </InfoTip>
       </h2>
       <div className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <div className="flex flex-col gap-1.5">
+          <span className="flex items-center gap-0.5 text-sm font-medium">
+            Mejor uso
+            <InfoTip title="Mejor uso">
+              <p>
+                El negocio que más deja sobre el precio con la terminada al p50
+                y la obra 25 % más cara: flip o desarrollo. Vivir no compite: no
+                vende.
+              </p>
+            </InfoTip>
+          </span>
+          <BestUseVerdict use={bestUseOfDeals(deals)} />
+        </div>
         {farBelowBand ? (
           <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning">
             Pide menos de la mitad del p25 de su banda: revisá el aviso antes de

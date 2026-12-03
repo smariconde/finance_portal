@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DEAL_KINDS, type DealKind } from "./deals-summary";
+import { DEAL_KINDS } from "./deals-summary";
 import { PROPERTY_TYPES, type PropertyType } from "./listing-capture";
 
 /**
@@ -12,8 +12,16 @@ import { PROPERTY_TYPES, type PropertyType } from "./listing-capture";
  *
  * Vive en `re_theses` como revisiones append-only por tesis: editar es una
  * revisión nueva, archivar también; nada se borra.
+ *
+ * Desde `1.1.0` (`F13-20`, migración `0069`) una tesis puede pedir «el mejor
+ * uso» (`best_use`) en lugar de un caso: entra la unidad con el negocio que
+ * más deja (`best-use-1.0.0`). Una revisión `1.0.0` se lee igual.
  */
-export const REAL_ESTATE_THESIS_VERSION = "real-estate-thesis-1.0.0";
+export const REAL_ESTATE_THESIS_VERSION = "real-estate-thesis-1.1.0";
+
+/** Los casos de `F13-08` y el mejor uso de `F13-20`. */
+export const THESIS_DEAL_KINDS = [...DEAL_KINDS, "best_use"] as const;
+export type ThesisDealKind = (typeof THESIS_DEAL_KINDS)[number];
 
 export const THESIS_NAME_MAX_LENGTH = 60;
 export const THESIS_MAX_BARRIOS = 30;
@@ -22,7 +30,7 @@ export const DEFAULT_ALMOST_WITHIN = 0.15;
 
 export type ThesisDefinition = {
   readonly name: string;
-  readonly dealKind: DealKind;
+  readonly dealKind: ThesisDealKind;
   /** Claves de barrio de la capa de la Municipalidad (`cordoba-barrios`). */
   readonly barrios: readonly string[];
   /** También los barrios que tocan a esos (`barrio-adjacency-1.0.0`). */
@@ -56,7 +64,7 @@ export const thesisRequestSchema = z
   .object({
     thesisId: z.string().uuid().nullable(),
     name,
-    dealKind: z.enum(DEAL_KINDS),
+    dealKind: z.enum(THESIS_DEAL_KINDS),
     barrios: z
       .array(z.string().regex(/^[a-z0-9/ ]{1,64}$/u))
       .min(1)
@@ -163,4 +171,4 @@ export const FIRST_THESIS_PROPOSAL: ThesisDefinition = {
   archived: false,
 };
 
-export type { DealKind };
+export type { DealKind } from "./deals-summary";

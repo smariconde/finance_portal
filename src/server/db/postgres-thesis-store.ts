@@ -6,7 +6,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
-import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
+import type { ThesisDealKind } from "@/modules/real-estate/domain/real-estate-thesis";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
 import {
   definitionOf,
@@ -28,7 +28,7 @@ function thesisOf(row: Row): Thesis {
     revision: row.revision,
     recordedAt: row.recordedAt.toISOString(),
     name: row.name,
-    dealKind: row.dealKind as DealKind,
+    dealKind: row.dealKind as ThesisDealKind,
     barrios: row.barrios,
     includeNeighbors: row.includeNeighbors,
     propertyTypes: row.propertyTypes as PropertyType[],

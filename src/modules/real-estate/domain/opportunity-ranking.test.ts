@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AvmUnit, AvmUnitReading } from "./avm-comparable";
+import type { BestUse, BestUseKind } from "./best-use";
 import type { Staleness, UnitHistory } from "./listing-price-history";
 import {
   bandZone,
@@ -93,6 +94,7 @@ function ranked(
     unit?: Partial<AvmUnit>;
     history?: Partial<UnitHistory>;
     staleness?: Staleness;
+    bestUse?: BestUse;
   } = {},
 ): OpportunityCandidate {
   return {
@@ -100,6 +102,7 @@ function ranked(
     unitKey: key,
     history: history(options.history),
     staleness: options.staleness ?? UNDECIDED,
+    bestUse: options.bestUse,
     valuation: {
       status: "ranked",
       unit: avmUnit(key, options.unit),
@@ -107,6 +110,85 @@ function ranked(
     },
   };
 }
+
+/** Un mejor uso con el margen dado sobre un precio de 100.000. */
+function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
+  const option =
+    margin === null
+      ? null
+      : {
+          kind,
+          margin,
+          stress: {
+            status: "computed" as const,
+            version: "deal-stress-1.0.0" as const,
+            kind,
+            priceUsd: 100_000,
+            scenarios: [],
+            closing: margin >= 0 ? 1 : 0,
+            strict: {
+              value: "p50" as const,
+              worksFactor: 1.25,
+              maxPurchaseUsd: 100_000 * (1 + margin),
+              closes: margin >= 0,
+            },
+            passes: margin >= 0,
+            requiredDropUsd: Math.max(0, -margin * 100_000),
+            requiredDrop: Math.max(0, -margin),
+          },
+        };
+  return {
+    version: "best-use-1.0.0",
+    best: option,
+    second: null,
+    options: option === null ? [] : [option],
+    discarded:
+      option === null ? [{ kind: "flip", reason: "not_applicable" }] : [],
+  };
+}
+
+describe("opportunity-ranking-1.4.0", () => {
+  it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
+    const result = rankOpportunities({
+      candidates: [
+        ranked("remax-ar.a", 5, { bestUse: use(null) }),
+        ranked("remax-ar.b", 90, { bestUse: use(-0.3) }),
+        ranked("remax-ar.c", 40, { bestUse: use(0.12, "develop") }),
+        ranked("remax-ar.d", 2),
+        ranked("remax-ar.e", 60, { bestUse: use(-0.3) }),
+      ],
+      now: NOW,
+      baseline: null,
+    });
+    expect(result.version).toBe("opportunity-ranking-1.4.0");
+    expect(result.ranked.map((item) => item.key)).toEqual([
+      "remax-ar.c",
+      // Mismo margen: el percentil desempata.
+      "remax-ar.e",
+      "remax-ar.b",
+      // Sin negocio: por percentil, haya o no lectura del mejor uso.
+      "remax-ar.d",
+      "remax-ar.a",
+    ]);
+    expect(result.ranked[0].bestUse?.best?.kind).toBe("develop");
+    expect(result.ranked.at(-2)!.bestUse).toBeNull();
+  });
+
+  it("cuenta lo que pasa en el estricto dentro del alcance", () => {
+    const reading = rankOpportunities({
+      candidates: [
+        ranked("remax-ar.a", 5, { bestUse: use(0.05) }),
+        ranked("remax-ar.b", 50, { bestUse: use(0) }),
+        ranked("remax-ar.c", 70, { bestUse: use(-0.01) }),
+      ],
+      now: NOW,
+      baseline: null,
+    });
+    expect(filterOpportunities(reading, NO_FILTER).summary.bestUsePasses).toBe(
+      2,
+    );
+  });
+});
 
 describe("opportunity-ranking-1.0.0", () => {
   it("ordena por percentil ascendente y desempata por clave", () => {
@@ -387,6 +469,7 @@ describe("opportunity-ranking-1.0.0", () => {
     expect(all.unranked).toHaveLength(1);
     expect(all.summary).toEqual({
       belowP25: 1,
+      bestUsePasses: 0,
       sinceVisit: 0,
       alerts: { price_cut: 1, stale: 0, new_below_p25: 0, relist: 0 },
     });

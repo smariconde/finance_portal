@@ -4,6 +4,7 @@ import type {
   AvmUnitReading,
   BarrioNeighbors,
 } from "./avm-comparable";
+import type { BestUse } from "./best-use";
 import type { PropertyType } from "./listing-capture";
 import type { Staleness, UnitHistory } from "./listing-price-history";
 
@@ -49,13 +50,20 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  * salía como nuevo. Los días publicados son «al menos» salvo que el alta
  * esté acotada por los dos lados al mismo día.
  *
+ * Desde `1.4.0` (`F13-20`, owner 2026-12-03 con la tabla) el orden es el
+ * **margen del mejor uso** (`best-use-1.0.0`): primero las unidades con un
+ * negocio calculado, de mayor a menor margen sobre el precio; después las que
+ * no tienen ninguno, por su percentil como antes. El percentil queda como
+ * contexto en la fila. Medido sobre 1.179 unidades de Production: de los 50
+ * primeros por percentil, 10 siguen entre los 50 primeros por margen.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.3.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.4.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -78,6 +86,8 @@ export type OpportunityCandidate = {
   readonly unitKey: string;
   readonly history: UnitHistory;
   readonly staleness: Staleness;
+  /** El mejor uso de la unidad (`F13-20`); sin él, sólo el percentil ordena. */
+  readonly bestUse?: BestUse;
   readonly valuation:
     | {
         readonly status: "ranked";
@@ -142,6 +152,8 @@ type OpportunityBase = {
   readonly priceCutTotal: string | null;
   readonly alerts: readonly OpportunityAlert[];
   readonly sinceVisit: readonly SinceVisitMark[];
+  /** `null` cuando no se calculó (la lectura no trajo los casos). */
+  readonly bestUse: BestUse | null;
 };
 
 export type RankedOpportunity = OpportunityBase & {
@@ -304,7 +316,17 @@ function baseOf(
     priceCutTotal: history.priceCutTotal,
     alerts,
     sinceVisit: sinceVisitOf(history, input.baseline),
+    bestUse: candidate.bestUse ?? null,
   };
+}
+
+/** El margen del mejor uso, de mayor a menor; sin negocio, después. */
+function compareMargin(a: OpportunityBase, b: OpportunityBase): number {
+  const left = a.bestUse?.best?.margin ?? null;
+  const right = b.bestUse?.best?.margin ?? null;
+  if (left === null || right === null)
+    return left === right ? 0 : left === null ? 1 : -1;
+  return right - left;
 }
 
 export function rankOpportunities(input: {
@@ -369,14 +391,11 @@ export function rankOpportunities(input: {
     }
   }
 
-  ranked.sort((a, b) =>
-    a.percentile !== b.percentile
-      ? a.percentile - b.percentile
-      : a.key < b.key
-        ? -1
-        : a.key > b.key
-          ? 1
-          : 0,
+  ranked.sort(
+    (a, b) =>
+      compareMargin(a, b) ||
+      a.percentile - b.percentile ||
+      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
   unranked.sort((a, b) =>
     a.reason !== b.reason
@@ -406,7 +425,8 @@ export type OpportunityFilter = {
   /** Dólares; un filtro de precio activo deja afuera lo que no tiene precio. */
   readonly minUsd: number | null;
   readonly maxUsd: number | null;
-  readonly focus: AlertKind | "below_p25" | "since_visit" | null;
+  readonly focus:
+    AlertKind | "best_use_passes" | "below_p25" | "since_visit" | null;
 };
 
 export const NO_FILTER: OpportunityFilter = {
@@ -449,6 +469,8 @@ function matchesFocus(
   focus: OpportunityFilter["focus"],
 ): boolean {
   if (focus === null) return true;
+  if (focus === "best_use_passes")
+    return item.bestUse?.best?.stress.passes === true;
   if (focus === "below_p25")
     return item.status === "ranked" && item.zone === "below_p25";
   if (focus === "since_visit") return item.sinceVisit.length > 0;
@@ -457,6 +479,8 @@ function matchesFocus(
 
 export type OpportunitySummary = {
   readonly belowP25: number;
+  /** Con un mejor uso que cierra en el escenario estricto. */
+  readonly bestUsePasses: number;
   readonly sinceVisit: number;
   readonly alerts: Readonly<Record<AlertKind, number>>;
 };
@@ -491,6 +515,9 @@ export function filterOpportunities(
     unranked: scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
     summary: {
       belowP25: scopedRanked.filter((item) => item.zone === "below_p25").length,
+      bestUsePasses: scopedRanked.filter((item) =>
+        matchesFocus(item, "best_use_passes"),
+      ).length,
       sinceVisit: all.filter((item) => item.sinceVisit.length > 0).length,
       alerts: {
         price_cut: count("price_cut"),

@@ -985,3 +985,41 @@ Decisiones (owner, con la tabla):
 
 Medido después: 288 → 256 desarrollos (PH 30 → 2, casas 225 → 222, terrenos
 33 → 32).
+
+### Enmienda del 2026-12-03: el mejor uso (`F13-20`)
+
+Contexto medido en Production (2026-12-03, en memoria, 1.179 unidades activas
+en venta con banda, sin los precios a revisar), con el escenario estricto de
+`deal-stress-1.0.0` (terminada o departamento nuevo al p50, obra +25 %):
+
+| Tipo                    | Unidades | Con algún caso | Gana vivir / flip / desarrollo | Gana flip / desarrollo (sin vivir) | Pasan |
+| ----------------------- | -------- | -------------- | ------------------------------ | ---------------------------------- | ----- |
+| Casa                    | 530      | 530            | 477 / 0 / 53                   | 466 / 64                           | 26    |
+| Departamento            | 334      | 334            | 334 / 0 / 0                    | 334 / 0                            | 8     |
+| PH                      | 47       | 47             | 47 / 0 / 0                     | 47 / 0                             | 0     |
+| Terreno                 | 142      | 36             | 0 / 0 / 36                     | 0 / 36                             | 8     |
+| Local, oficina, cochera | 126      | 0              | —                              | —                                  | 0     |
+
+Vivir le ganó a flip en las 911 unidades con los dos: comparten el valor
+terminado y la obra, y vivir se compara contra comprarla terminada sin
+vender. Ordenar por margen en lugar de percentil deja 10 de los 50 primeros.
+
+Decisiones (owner, con la tabla):
+
+1. **El mejor uso es un negocio** (`best-use-1.0.0`): flip o desarrollo, el de
+   mayor margen `(máximo estricto − precio) / precio`, con el segundo al lado
+   y cada negocio descartado con un código (el primer hueco del caso o el
+   motivo del estrés). Vivir no compite; sigue siendo el caso de la ficha y de
+   la tesis que lo pide. Renta, cochera, ampliar y subdividir entran acá
+   cuando existan.
+2. **Oportunidades ordena por ese margen** (`opportunity-ranking-1.4.0`); lo
+   que no tiene negocio va después, por percentil, que queda como contexto en
+   la fila. Un foco «Pasan» filtra lo que cierra en el estricto. El orden
+   también decide qué candidatos sin ficha pide el barrido.
+3. **Una tesis puede pedir el mejor uso** (`real-estate-thesis-1.1.0`,
+   `best_use` en `re_theses`, migración `0069` con rollback que se niega con
+   una tesis así guardada).
+
+Pantalla (regla del owner): veredicto con ícono y color —pasa, casi (hasta
+15 % de baja), no, sin negocio—, el negocio y su margen escritos; el segundo o
+el motivo en una línea. Un margen de −100 % o menos se escribe «no cierra».

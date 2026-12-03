@@ -10,11 +10,14 @@ import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { formatDateTime } from "@/app/_components/trading-format";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
+import { readBestUses } from "@/modules/real-estate/application/listing-deals";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
+import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
+import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
 import {
   opportunityHref,
@@ -29,6 +32,7 @@ import { visitBaseline } from "@/modules/surface-visits/domain/surface-visit";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
+import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
@@ -50,7 +54,7 @@ import { VisitRecorder } from "./_components/visit-recorder";
 export const metadata: Metadata = {
   title: "Inmuebles | Portal Financiero",
   description:
-    "Avisos de venta ordenados por su lugar en la banda de referencia, con sus alertas.",
+    "Avisos de venta ordenados por el margen de su mejor uso, con su lugar en la banda y sus alertas.",
 };
 
 /** Ver [ADR 0005](../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
@@ -87,7 +91,7 @@ export default async function RealEstatePage({
         nav={<RealEstateNav current="opportunities" />}
         lead={
           <>
-            Avisos de venta por su lugar en la banda
+            Avisos de venta por el margen de su mejor uso
             <InfoTip title="De dónde salen">
               <p>
                 La extensión del perfil Inmuebles de Brave lee cada ficha y
@@ -146,15 +150,23 @@ async function Opportunities({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [market, locations, rates, neighbors, landValues, baseline] =
-      await Promise.all([
-        loadListingMarket(getListingStore(), readAt),
-        getLocationStore().listListingLocations(),
-        readUsdArsRates(readAt),
-        loadBarrioNeighbors(getLocationStore()),
-        loadLandValues(getLocationStore()),
-        readBaseline(readAt),
-      ]);
+    const [
+      market,
+      locations,
+      rates,
+      neighbors,
+      landValues,
+      baseline,
+      portfolio,
+    ] = await Promise.all([
+      loadListingMarket(getListingStore(), readAt),
+      getLocationStore().listListingLocations(),
+      readUsdArsRates(readAt),
+      loadBarrioNeighbors(getLocationStore()),
+      loadLandValues(getLocationStore()),
+      readBaseline(readAt),
+      getPortfolioStore().listAll(),
+    ]);
     const valuation = readListingValuation({
       market,
       locations,
@@ -172,6 +184,16 @@ async function Opportunities({
         now: readAt,
         baseline,
         neighbors,
+        bestUses: readBestUses({
+          market,
+          valuation,
+          locations,
+          rates,
+          now: readAt,
+          neighbors,
+          landValues,
+          portfolio,
+        }),
       }),
     };
   } catch (error) {
@@ -230,11 +252,17 @@ async function Opportunities({
             id="ranked-title"
             className="flex items-center gap-1 text-lg font-semibold"
           >
-            Por su lugar en la banda
+            Por su mejor uso
             <span className="numeric text-sm font-normal text-muted-foreground">
               {view.ranked.length}
             </span>
             <InfoTip title="Cómo se ordena">
+              <p>
+                Primero lo que más deja su mejor negocio —flip o desarrollo—
+                sobre el precio, con la terminada al p50 y la obra 25 % más
+                cara. Pasa si deja algo; casi, si pide hasta un 15 % de baja. Lo
+                que no tiene negocio va al final, por percentil.
+              </p>
               <p>
                 Cada casa entra una vez, con el precio más bajo que se pide por
                 ella. El percentil dice dónde cae ese precio entre avisos
@@ -249,8 +277,10 @@ async function Opportunities({
               </p>
               <p>
                 Reglas{" "}
-                <code className="font-mono">{OPPORTUNITY_RANKING_VERSION}</code>{" "}
-                y <code className="font-mono">{AVM_COMPARABLE_VERSION}</code>.
+                <code className="font-mono">{OPPORTUNITY_RANKING_VERSION}</code>
+                , <code className="font-mono">{BEST_USE_VERSION}</code>,{" "}
+                <code className="font-mono">{DEAL_STRESS_VERSION}</code> y{" "}
+                <code className="font-mono">{AVM_COMPARABLE_VERSION}</code>.
               </p>
             </InfoTip>
           </h2>

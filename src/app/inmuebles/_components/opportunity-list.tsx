@@ -23,6 +23,8 @@ import type {
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { cn } from "@/lib/utils";
 
+import { BestUseVerdict } from "./best-use-verdict";
+
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (value: number) => `USD ${integer.format(value)}`;
 const percent = (fraction: number) =>
@@ -231,6 +233,9 @@ export function OpportunityList({
                 {barrio === null ? "" : ` · ${barrio}`} ·{" "}
                 {integer.format(item.areaM2)} m²
               </span>
+              {item.bestUse === null ? null : (
+                <BestUseVerdict use={item.bestUse} className="mt-0.5" />
+              )}
               <Marks item={item} />
             </div>
 
