@@ -955,3 +955,33 @@ Decisiones:
    de rotar todo Capital.
 6. **El `GET` de pedidos acepta un `Origin` ausente**; uno ajeno sigue en 403 y
    el bearer sigue obligatorio. La captura (`POST`) no cambia.
+
+### Enmienda del 2026-12-03: qué se compra (`F13-19`)
+
+Contexto medido en Production (2026-12-02, una rama descartable de Neon,
+1.111 avisos): IDECOR publica el régimen en el `Estado` de la parcela
+—`EDIFICADO PH` en 182 puntos, `EDIFICADO NoPH` en 416, `BALDIO` en 46—, así
+que la fila de 21 dígitos que `parseParcelsAt` colapsa no hace falta. De 288
+casos de desarrollo calculados, 30 eran PH (unidades que no se demuelen sin
+las otras) y sólo 2 de esos tenían la parcela afirmada como `NoPH`; 4 casas y
+terrenos tenían la parcela afirmada como PH, y otras 13 casas caían sobre una
+parcela PH **sin** afirmar (un punto por cuadra o un pin compartido suele caer
+en la del vecino).
+
+Decisiones (owner, con la tabla):
+
+1. **Qué se compra es un hecho con su base** (`purchased-object-1.0.0`):
+   parcela entera, unidad en propiedad horizontal, cochera o desconocido, con
+   la base `idecor_parcel` (la parcela afirmada y su estado) o `listing_type`.
+   Sólo una parcela afirmada habla del aviso.
+2. **Casa y terreno**: la parcela entera, salvo que la afirmada sea PH. **PH**:
+   una unidad, salvo que la afirmada no sea PH. **Departamento**: una unidad
+   siempre. **Oficina y local**: unidad en un edificio PH afirmado; si no,
+   desconocido (`unit_or_parcel`). **Cochera**: cochera.
+3. **Desarrollar pide la parcela entera** (`deal-develop-1.3.0`): una unidad se
+   nombra `horizontal_property_unit`. Ampliar (`F13-22`) usará la misma regla.
+   Qué se compra no entra en el hash de los casos: vivir y remodelar no lo
+   leen, y un desarrollo calculado siempre es sobre la parcela entera.
+
+Medido después: 288 → 256 desarrollos (PH 30 → 2, casas 225 → 222, terrenos
+33 → 32).

@@ -1,4 +1,13 @@
-import { CircleAlert, MapPin, Ruler } from "lucide-react";
+import {
+  Building2,
+  CircleAlert,
+  CircleHelp,
+  LandPlot,
+  MapPin,
+  Ruler,
+  SquareParking,
+  type LucideIcon,
+} from "lucide-react";
 
 import { InfoTip } from "@/app/_components/info-tip";
 import { formatDateTime } from "@/app/_components/trading-format";
@@ -40,6 +49,11 @@ import {
   ZONING_MISSING_LABELS,
   ZONING_UNKNOWN_LABELS,
 } from "@/modules/real-estate/domain/location-view";
+import {
+  PURCHASED_OBJECT_VERSION,
+  purchasedObjectOf,
+  type PurchasedObject,
+} from "@/modules/real-estate/domain/purchased-object";
 import { ZONING_RESOLUTION_VERSION } from "@/modules/real-estate/domain/zoning-resolution";
 import { formatAmount } from "@/modules/valuation/domain/display-format";
 
@@ -236,6 +250,13 @@ function LocationBody({
                   </span>
                 </>
               )}
+            </dd>
+
+            <dt className="text-muted-foreground">Qué se compra</dt>
+            <dd>
+              <PurchasedObjectFact
+                object={purchasedObjectOf({ propertyType, location: reading })}
+              />
             </dd>
           </dl>
         </div>
@@ -509,4 +530,58 @@ function titleCase(text: string): string {
       (_, space: string, letter: string) =>
         `${space}${letter.toLocaleUpperCase("es-AR")}`,
     );
+}
+
+/** El estado de IDECOR en palabras; otro texto se muestra tal cual. */
+function parcelStateLabel(state: string): string {
+  const normalized = state.trim().toUpperCase().replace(/\s+/gu, " ");
+  if (normalized === "EDIFICADO PH") return "edificado en PH";
+  if (normalized === "EDIFICADO NOPH") return "edificado sin PH";
+  if (normalized === "BALDIO") return "baldío";
+  return state;
+}
+
+const PURCHASED_OBJECT_LABELS: Readonly<
+  Record<PurchasedObject["kind"], { label: string; icon: LucideIcon }>
+> = {
+  whole_parcel: { label: "Parcela entera", icon: LandPlot },
+  horizontal_property_unit: { label: "Unidad en PH", icon: Building2 },
+  parking: { label: "Cochera", icon: SquareParking },
+  unknown: { label: "Sin saber", icon: CircleHelp },
+};
+
+/**
+ * Qué se compra (`purchased-object-1.0.0`, `F13-19`), con su base a la vista:
+ * la parcela afirmada de IDECOR o el tipo de aviso. Desarrollar pide la
+ * parcela entera.
+ */
+function PurchasedObjectFact({ object }: { readonly object: PurchasedObject }) {
+  const { label, icon: Icon } = PURCHASED_OBJECT_LABELS[object.kind];
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <Badge
+        variant={object.kind === "whole_parcel" ? "secondary" : "outline"}
+        className="gap-1"
+      >
+        <Icon aria-hidden="true" className="size-3.5" />
+        {label}
+      </Badge>
+      <span className="text-xs text-muted-foreground">
+        {object.kind === "unknown"
+          ? "local u oficina: unidad o parcela"
+          : object.basis === "idecor_parcel"
+            ? `IDECOR: ${parcelStateLabel(object.parcel!.state)}`
+            : "por el tipo de aviso"}
+      </span>
+      <InfoTip title="Qué se compra">
+        <p>
+          IDECOR dice el régimen de la parcela afirmada; sin ella manda el tipo
+          de aviso. Desarrollar pide la parcela entera.
+        </p>
+        <p>
+          Regla <code className="font-mono">{PURCHASED_OBJECT_VERSION}</code>.
+        </p>
+      </InfoTip>
+    </span>
+  );
 }

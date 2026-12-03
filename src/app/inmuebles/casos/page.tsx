@@ -91,6 +91,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   finished_band_unavailable: "su tipo no tiene banda",
   new_band_unavailable: "sin banda de departamentos o sin barrio",
   no_apartment_market: "sin departamentos en venta en el barrio ni la zona",
+  horizontal_property_unit: "unidad en PH",
   no_own_lot: "sin lote propio",
   no_location: "sin ubicación",
   lot_too_large: "lote de más de 2.500 m²: un loteo, no un edificio",

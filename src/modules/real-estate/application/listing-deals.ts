@@ -23,6 +23,7 @@ import {
 import type { DealRow } from "../domain/deals-summary";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
+import { purchasedObjectOf } from "../domain/purchased-object";
 import type { ListingMarketReading } from "./listing-market";
 import {
   rateOn,
@@ -255,6 +256,10 @@ export function readListingDeals(input: {
   const context: DealContext = {
     listingKey,
     propertyType: facts.propertyType,
+    purchasedObject: purchasedObjectOf({
+      propertyType: facts.propertyType,
+      location,
+    }),
     condition: facts.condition,
     priceUsd: unit === undefined ? null : unit.priceUsd,
     coveredAreaM2:

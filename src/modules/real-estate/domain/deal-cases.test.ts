@@ -8,6 +8,13 @@ import {
   liveInCase,
   type DealContext,
 } from "./deal-cases";
+import type { PurchasedObject } from "./purchased-object";
+
+const WHOLE_PARCEL: PurchasedObject = {
+  kind: "whole_parcel",
+  basis: "listing_type",
+  parcel: null,
+};
 
 const ENVELOPE: BuildableEnvelope = {
   status: "computed",
@@ -32,6 +39,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
     propertyType: "house",
+    purchasedObject: WHOLE_PARCEL,
     condition: "to_renovate",
     priceUsd: 100_000,
     coveredAreaM2: 100,
@@ -239,6 +247,23 @@ describe("deal-develop-1.0.0", () => {
     });
     const edge = { ...ENVELOPE, landAreaM2: "2500.00" };
     expect(developCase(context({ envelope: edge })).status).toBe("computed");
+  });
+
+  it("una unidad en propiedad horizontal no se desarrolla y se nombra", () => {
+    const unit: PurchasedObject = {
+      kind: "horizontal_property_unit",
+      basis: "listing_type",
+      parcel: null,
+    };
+    expect(
+      developCase(context({ propertyType: "ph", purchasedObject: unit })),
+    ).toEqual({ status: "unavailable", gaps: ["horizontal_property_unit"] });
+    // Vivir sí aplica a la unidad, y qué se compra no mueve su hash.
+    const asUnit = liveInCase(context({ purchasedObject: unit }));
+    const asParcel = liveInCase(context());
+    if (asUnit.status !== "computed" || asParcel.status !== "computed")
+      throw new Error("vivir no se calculó");
+    expect(asUnit.inputHash).toBe(asParcel.inputHash);
   });
 
   it("sin lote propio, sin zonificación o sin banda nueva se nombra", () => {
