@@ -1023,3 +1023,49 @@ Decisiones (owner, con la tabla):
 Pantalla (regla del owner): veredicto con ícono y color —pasa, casi (hasta
 15 % de baja), no, sin negocio—, el negocio y su margen escritos; el segundo o
 el motivo en una línea. Un margen de −100 % o menos se escribe «no cierra».
+
+### Enmienda del 2026-12-03: lo que no es una venta (`F13-26`)
+
+Contexto: «Hoy» sugirió para vivir una «casa» que en la descripción era la
+venta de un fondo de comercio, y el owner vio departamentos «en venta» que son
+un plan con 60 cuotas por pagar. El precio publicado no es el de la propiedad
+y, además de un falso positivo, ese aviso entra como comparable y baja la
+banda de su barrio. Medido el 2026-12-03 sobre 360 tarjetas de venta en
+Capital (15 de 62 páginas: Remax cortó por IP las pedidas a 4–7 s): Remax
+tiene un tipo propio `fondo_de_comercio` (3), que el adapter ya dejaba afuera
+desde `F13-02`; ningún título de los otros 357 dice fondo de comercio, llave,
+derechos, nuda propiedad ni cuota parte. El caso vive en la descripción, que
+sólo trae la ficha.
+
+Decisiones (owner):
+
+1. **Excluir, nunca borrar** (`listing-exclusion-1.0.0`, migración `0070`,
+   `re_listing_exclusions`, append-only por aviso). Las revisiones son
+   append-only y un aviso borrado volvería con el próximo barrido. Motivos
+   cerrados: `business_goodwill`, `partial_price` (plan, cuotas por pagar),
+   `rights_transfer`, `bare_ownership`, `fractional_share`, `other`. El owner
+   excluye o vuelve a incluir; su última decisión gana siempre. El rollback se
+   niega mientras haya una decisión del owner.
+2. **Excluir no es descartar.** Descartar (`listing-portfolio-1.1.0`) es «no me
+   interesa» y la casa sigue siendo mercado; excluir es «no es un dato de
+   mercado». `readListingMarket` saca el aviso **antes de deduplicar**: no
+   forma unidad, no ajusta el AVM ni es comparable, no entra en el ranking,
+   los casos, las tesis, el mapa, la cartera ni las directivas del barrido, y
+   la ubicación no gasta pedidos en él. La cobertura y las edades del barrido
+   lo siguen contando. La ficha se abre, lo dice y ofrece deshacerlo.
+3. **La captura no cambia de contrato.** La extensión cargada valida la
+   respuesta con un enum estricto: un resultado `excluded` la rompería. Un
+   aviso excluido se sigue capturando como cualquiera (revisiones baratas, que
+   hacen exacto un «es una venta» posterior) y se filtra al leer.
+4. **La regla propone, nunca excluye** (`sale-object-1.0.0`, adapter
+   `remax-ng-state-1.2.0`). Frases estrechas sobre título y descripción,
+   calculadas en el navegador; viaja el motivo y el código de la frase, nunca
+   el texto, en `saleObject`, fuera de los hechos y del hash de contenido como
+   `portalSequence`. Una ficha manda la señal o `null` («leída sin frase», que
+   retira una propuesta); una tarjeta sólo manda una señal de su título.
+   Quedan afuera a propósito un «llave» suelto («llave en mano») y «anticipo
+   y cuotas» (un pozo publica el precio entero). Oportunidades y «Hoy» marcan
+   la propuesta con un enlace a la ficha, donde se confirma o se descarta.
+5. **Medir antes de una IA** (`F13-28`, condicional): tras una semana de
+   barrido, cuántas fichas marca cada frase y cuántas son falsos positivos.
+   Nunca más en ráfaga desde otro navegador.

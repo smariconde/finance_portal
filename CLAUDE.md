@@ -2401,6 +2401,33 @@ with an icon and the margin written («no cierra» at −100 % or below).
 Measured: flip 847 and develop 100 of 947 units with a case; 10 of the top 50
 by percentile stay in the top 50 by margin.
 
+Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
+0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
+that is not a property sale —a business sold as a house, a plan with
+installments left— is **excluded, never deleted**: `re_listing_exclusions`
+(`listing-exclusion-1.0.0`) is append-only per listing with two bases, the
+owner (`exclude` with a closed reason, `include`) and the rule (`propose`,
+`clear`); the owner's last decision always wins and a proposal never excludes
+on its own. `readListingMarket` drops an excluded listing **before
+deduplication**, so it leaves the AVM, comparables, units, ranking, cases,
+theses, map, portfolio and sweep directives at once; the location state skips
+it too; coverage and ages still count it. It is still captured (the loaded
+extension parses the capture response strictly, so no new outcome), and the
+sheet shows it with «Es una venta» to undo. Excluding is not discarding: a
+discard is «not interested» and stays market. `sale-object-1.0.0` reads
+narrow phrases in the browser (adapter `remax-ng-state-1.2.0`) and sends
+`saleObject` —reason and phrase code, never the text— outside the facts and
+the content hash like `portalSequence`: a detail sends the signal or `null`
+(read without a phrase, which clears a proposal), a card only a title hit.
+Opportunities and «Hoy» mark a proposal with a link to the sheet
+(`unitProposalOf`), where `recordListingExclusion` (closed schema) confirms or
+dismisses it. Deploy the server and `0070` before reloading the extension.
+Measured: Remax's own `fondo_de_comercio` type (3 of 360 cards) was already
+left out; no other title says it, so the cases live in descriptions. Remax
+cut by IP after 15 listing pages fetched at 4–7 s: never measure in bursts.
+`F13-27` (a common best-use basis) and the conditional `F13-28` (a cheap
+classifier) follow.
+
 Integration tests need a dedicated disposable database; `tests/integration/setup.ts` throws without `DATABASE_TEST_URL`. Full workflow, rollback procedure, and safe-failure cases: [docs/runbooks/database-migrations.md](docs/runbooks/database-migrations.md).
 
 Node `>=22.11.0 <27`, pnpm `10.33.2` via corepack. Arch Linux dev host — use POSIX shell syntax for env-var examples in docs, matching the `ubuntu-latest` runners CI validates on.

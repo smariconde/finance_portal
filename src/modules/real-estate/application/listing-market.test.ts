@@ -11,7 +11,11 @@ import {
   SHARED_PIN,
 } from "../infrastructure/synthetic-listings";
 import type { ListingMarket } from "./listing-store";
-import { loadListingMarket, readListingMarket } from "./listing-market";
+import {
+  loadListingMarket,
+  readListingMarket,
+  unitProposalOf,
+} from "./listing-market";
 
 const NOW = "2026-11-30T12:00:00.000Z";
 
@@ -183,5 +187,100 @@ describe("lectura del mercado (F13-05)", () => {
     expect(market.listings[0].revisions).toHaveLength(1);
     expect(market.listings[0].revisions[0].facts.photoDhashes).toEqual([]);
     expect(market.listings[0].photoDhashes).toEqual(first.photoDhashes);
+  });
+});
+
+describe("avisos que no son una venta (F13-26)", () => {
+  it("saca un aviso excluido de las unidades pero lo deja a la vista", async () => {
+    const store = await storeWith(SAME_HOUSE_THREE_AGENCIES.captures);
+    const [first] = SAME_HOUSE_THREE_AGENCIES.captures as unknown as readonly {
+      source: "remax-ar";
+      externalId: string;
+    }[];
+    const key = listingSlug(first.source, first.externalId);
+    await store.recordExclusion({
+      listing: { source: first.source, externalId: first.externalId },
+      entry: {
+        basis: "owner",
+        decision: "exclude",
+        reason: "business_goodwill",
+        decidedAt: NOW,
+      },
+    });
+    const reading = await loadListingMarket(store, NOW);
+    expect(reading.listings.has(key)).toBe(false);
+    expect(reading.excluded.has(key)).toBe(true);
+    expect(reading.exclusions.get(key)).toMatchObject({
+      status: "excluded",
+      reason: "business_goodwill",
+    });
+    const [members] = [...reading.units.members.values()];
+    expect(members).toHaveLength(2);
+    expect(members).not.toContain(key);
+    // La cobertura del barrido sigue contando el aviso excluido.
+    expect(reading.coverageStart).toBe("2026-11-01T15:00:00.000Z");
+  });
+
+  it("deja en el mercado lo que la regla propone y lo que el owner vuelve a incluir", async () => {
+    const parsed = SAME_HOUSE_THREE_AGENCIES.captures.map((raw) => {
+      const result = parseListingCapture(raw);
+      if (!result.ok) throw new Error("synthetic capture rejected");
+      return result.capture;
+    });
+    const store = createInMemoryListingStore();
+    for (const capture of parsed)
+      await store.applyCapture(
+        {
+          ...capture,
+          saleObject: { reason: "partial_price", phrase: "cuotas_restantes" },
+        },
+        capture.capturedAt,
+      );
+    const [proposed, kept] = parsed;
+    await store.recordExclusion({
+      listing: kept,
+      entry: { basis: "owner", decision: "include", decidedAt: NOW },
+    });
+    const reading = await loadListingMarket(store, NOW);
+    expect(reading.excluded.size).toBe(0);
+    expect(reading.listings.size).toBe(3);
+    expect(
+      reading.exclusions.get(listingSlug(proposed.source, proposed.externalId)),
+    ).toMatchObject({
+      status: "proposed",
+      proposal: { phrase: "cuotas_restantes" },
+    });
+    expect(
+      reading.exclusions.get(listingSlug(kept.source, kept.externalId)),
+    ).toMatchObject({ status: "kept" });
+  });
+});
+
+describe("propuesta por casa (F13-26)", () => {
+  it("lee la propuesta de cualquier aviso de la unidad", async () => {
+    const parsed = SAME_HOUSE_THREE_AGENCIES.captures.map((raw) => {
+      const result = parseListingCapture(raw);
+      if (!result.ok) throw new Error("synthetic capture rejected");
+      return result.capture;
+    });
+    const store = createInMemoryListingStore();
+    const [first, second] = parsed;
+    for (const capture of parsed)
+      await store.applyCapture(
+        capture === second
+          ? {
+              ...capture,
+              saleObject: {
+                reason: "business_goodwill",
+                phrase: "valor_llave",
+              },
+            }
+          : capture,
+        capture.capturedAt,
+      );
+    const reading = await loadListingMarket(store, NOW);
+    expect(
+      unitProposalOf(reading, listingSlug(first.source, first.externalId)),
+    ).toMatchObject({ reason: "business_goodwill", phrase: "valor_llave" });
   });
 });

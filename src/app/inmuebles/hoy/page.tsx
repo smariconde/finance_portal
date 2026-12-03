@@ -25,7 +25,12 @@ import {
   type BarrioCatalogEntry,
 } from "@/modules/real-estate/application/barrio-neighbors";
 import { loadLandValues } from "@/modules/real-estate/application/land-values";
-import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
+import {
+  loadListingMarket,
+  unitProposalOf,
+  type ListingMarketReading,
+} from "@/modules/real-estate/application/listing-market";
+import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
 import {
   readThesesToday,
   type ThesisReading,
@@ -64,6 +69,7 @@ import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { ListingsUnavailable } from "../_components/listings-unavailable";
+import { SaleObjectMark } from "../_components/sale-object-mark";
 import { PortfolioAlertBadge } from "../_components/portfolio-alert-badge";
 import {
   THESIS_DEAL_KIND_LABELS,
@@ -156,10 +162,11 @@ async function Today() {
   let changes: PortfolioRow[];
   let catalog: readonly BarrioCatalogEntry[];
   let archived: number;
+  let market: ListingMarketReading;
   try {
     const locationStore = getLocationStore();
     const [
-      market,
+      loadedMarket,
       locations,
       rates,
       neighbors,
@@ -177,6 +184,7 @@ async function Today() {
       getThesisStore().listLatest(),
       loadBarrioCatalog(locationStore),
     ]);
+    market = loadedMarket;
     const valuation = readListingValuation({
       market,
       locations,
@@ -249,6 +257,7 @@ async function Today() {
             reading={reading}
             nameOf={nameOf}
             catalog={catalog}
+            market={market}
           />
         ))
       )}
@@ -315,10 +324,12 @@ function ThesisSection({
   reading,
   nameOf,
   catalog,
+  market,
 }: {
   readonly reading: ThesisReading;
   readonly nameOf: ReadonlyMap<string, string>;
   readonly catalog: readonly BarrioCatalogEntry[];
+  readonly market: ListingMarketReading;
 }) {
   const { thesis, today } = reading;
   const titleId = `tesis-${thesis.thesisId}`;
@@ -394,6 +405,7 @@ function ThesisSection({
           nameOf={nameOf}
           name={thesis.name}
           showKind={thesis.dealKind === "best_use"}
+          proposalOf={(key) => unitProposalOf(market, key)}
         />
       )}
 
@@ -432,12 +444,15 @@ function ThesisTable({
   nameOf,
   name,
   showKind,
+  proposalOf,
 }: {
   readonly rows: readonly ThesisRow[];
   readonly name: string;
   readonly nameOf: ReadonlyMap<string, string>;
   /** La tesis pide el mejor uso: cada fila dice cuál es. */
   readonly showKind: boolean;
+  /** Lo que la regla cree que no es una venta (`F13-26`). */
+  readonly proposalOf: (key: string) => ExclusionProposal | null;
 }) {
   return (
     <Table containerLabel={`Tabla de la tesis ${name}`}>
@@ -487,6 +502,7 @@ function ThesisTable({
                   .filter((part) => part !== null)
                   .join(" · ")}
               </span>
+              <ProposalMark proposal={proposalOf(row.key)} listing={row.key} />
             </TableCell>
             <TableCell className="whitespace-normal">
               <Outcome row={row} showKind={showKind} />
@@ -510,6 +526,21 @@ function ThesisTable({
         ))}
       </TableBody>
     </Table>
+  );
+}
+
+function ProposalMark({
+  proposal,
+  listing,
+}: {
+  readonly proposal: ExclusionProposal | null;
+  readonly listing: string;
+}) {
+  if (proposal === null) return null;
+  return (
+    <span className="mt-1 block">
+      <SaleObjectMark proposal={proposal} listing={listing} />
+    </span>
   );
 }
 

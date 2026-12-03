@@ -4353,6 +4353,53 @@ export const reListingMatchDecisions = pgTable(
 );
 
 /**
+ * Avisos que no son un dato de mercado (`F13-26`, `listing-exclusion-1.0.0`):
+ * append-only por aviso. `owner` excluye con un motivo o vuelve a incluir;
+ * `rule` es la propuesta de `sale-object-1.0.0` con su frase, o su retiro.
+ * Gana la última del owner; una propuesta nunca excluye sola.
+ */
+export const reListingExclusions = pgTable(
+  "re_listing_exclusions",
+  {
+    listingId: uuid("listing_id").notNull(),
+    revision: integer("revision").notNull(),
+    basis: varchar("basis", { length: 8 }).notNull(),
+    decision: varchar("decision", { length: 8 }).notNull(),
+    reason: varchar("reason", { length: 24 }),
+    phrase: varchar("phrase", { length: 32 }),
+    ruleVersion: varchar("rule_version", { length: 32 }),
+    decidedAt: instant("decided_at").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "re_listing_exclusions_listing_fk",
+      columns: [table.listingId],
+      foreignColumns: [reListings.listingId],
+    }),
+    primaryKey({ columns: [table.listingId, table.revision] }),
+    check("re_listing_exclusions_revision_check", sql`${table.revision} > 0`),
+    check(
+      "re_listing_exclusions_kind_check",
+      sql`(${table.basis} = 'owner' and ${table.decision} = 'exclude'
+        and ${table.reason} is not null
+        and ${table.reason} in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share', 'other')
+        and ${table.phrase} is null and ${table.ruleVersion} is null)
+      or (${table.basis} = 'owner' and ${table.decision} = 'include'
+        and ${table.reason} is null and ${table.phrase} is null
+        and ${table.ruleVersion} is null)
+      or (${table.basis} = 'rule' and ${table.decision} = 'propose'
+        and ${table.reason} is not null
+        and ${table.reason} in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share')
+        and ${table.phrase} is not null and ${table.ruleVersion} is not null)
+      or (${table.basis} = 'rule' and ${table.decision} = 'clear'
+        and ${table.reason} is null and ${table.phrase} is null
+        and ${table.ruleVersion} is not null)`,
+    ),
+  ],
+);
+
+/**
  * El registro de negociación del owner por aviso (`F13-09`, ADR 0089
  * Decisión 9, `negotiation-log-1.0.0`): append-only, una fila por entrada.
  * Un caso elegido congela su cifra en la fila; una oferta lleva parte,

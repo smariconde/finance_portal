@@ -130,6 +130,16 @@ const sequenceUp = readFileSync(
   "drizzle/0067_real_estate_portal_sequence.sql",
   "utf8",
 );
+const exclusionRollbackBody = readFileSync(
+  "drizzle/rollback/0070_real_estate_listing_exclusions.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+const exclusionUp = readFileSync(
+  "drizzle/0070_real_estate_listing_exclusions.sql",
+  "utf8",
+);
 /** El rollback trae su propia transacción; adentro del test manda la del test. */
 const rollbackBody = rollback
   .replace(/^BEGIN;$/mu, "")
@@ -139,7 +149,9 @@ describe("PostgreSQL real-estate identity (migration 0060)", () => {
   it("supports the paired rollback and a clean reapply on the disposable test database", async () => {
     await expect(
       database.transaction(async (transaction) => {
-        // La 0065, la 0064, la 0062 y la 0061 cuelgan de estas tablas: se deshacen primero.
+        // La 0070, la 0065, la 0064, la 0062 y la 0061 cuelgan de estas tablas: se deshacen primero.
+        await transaction.execute(sql`delete from re_listing_exclusions`);
+        await transaction.execute(sql.raw(exclusionRollbackBody));
         await transaction.execute(sql`delete from re_portfolio`);
         await transaction.execute(sql.raw(portfolioRollbackBody));
         await transaction.execute(sql`delete from re_negotiation`);
@@ -356,5 +368,43 @@ describe("PostgreSQL listing portal sequence (migration 0067)", () => {
     expect(refused?.cause?.constraint_name).toBe(
       "re_listings_portal_sequence_check",
     );
+  });
+});
+
+describe("PostgreSQL listing exclusions (migration 0070)", () => {
+  it("rolls 0070 back and reapplies it, and refuses while an owner decision exists (F13-26)", async () => {
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql`delete from re_listing_exclusions`);
+        await transaction.execute(sql.raw(exclusionRollbackBody));
+        const [absent] = await transaction.execute(
+          sql`select to_regclass('public.re_listing_exclusions') as name`,
+        );
+        expect(absent!.name).toBeNull();
+        for (const statement of exclusionUp.split("--> statement-breakpoint")) {
+          await transaction.execute(sql.raw(statement));
+        }
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+
+    const { listingId } = await insertListing({
+      ...PRICE_CUTS_TWICE.captures[0],
+      externalId: `SYN-EXCL-${randomUUID().slice(0, 8)}`,
+    });
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.insert(schema.reListingExclusions).values({
+          listingId,
+          revision: 1,
+          basis: "owner",
+          decision: "exclude",
+          reason: "business_goodwill",
+          decidedAt: new Date(),
+          recordedAt: new Date(),
+        });
+        await transaction.execute(sql.raw(exclusionRollbackBody));
+      }),
+    ).rejects.toThrow();
   });
 });

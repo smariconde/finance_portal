@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { descriptionSimhash } from "../../../../src/modules/real-estate/domain/description-simhash";
+import { saleObjectSignal } from "../../../../src/modules/real-estate/domain/sale-object";
 import {
   parseListingCapture,
   type Amenity,
@@ -54,8 +55,12 @@ import type {
  * de Capital, 124894 → 21319 en la última), y es el único reloj del aviso. Y
  * lee `totalPages` del listado, para que la rotación llegue a la última
  * página.
+ *
+ * `1.2.0` (`F13-26`) manda `saleObject`: lo que `sale-object-1.0.0` lee en el
+ * título y la descripción —fondo de comercio, plan con cuotas por pagar,
+ * cesión—, como propuesta que el owner confirma; nunca el texto.
  */
-export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.1.0";
+export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.2.0";
 
 const ORIGIN = "https://www.remax.com.ar";
 const DETAIL_API = "/api/listings/findBySlug/";
@@ -385,6 +390,10 @@ export function mapRemaxListing(
     photoDhashes: [],
     photoCount: Math.min((raw.photos ?? []).length, 999),
     portalSequence,
+    // Qué se vende (`sale-object-1.0.0`, `F13-26`): la ficha lee título y
+    // descripción y dice también «sin frase», que retira una propuesta; la
+    // tarjeta sólo tiene el título y manda la señal únicamente si la hay.
+    ...saleObjectOf(pageKind, raw.title ?? null, raw.description ?? null),
     capturedAt,
   };
 
@@ -428,6 +437,17 @@ function searchPageUrl(search: string, page: number): string {
   url.searchParams.set("page", String(page));
   url.searchParams.sort();
   return url.toString();
+}
+
+function saleObjectOf(
+  pageKind: string,
+  title: string | null,
+  description: string | null,
+) {
+  if (pageKind === "listing_detail")
+    return { saleObject: saleObjectSignal([title, description]) };
+  const signal = saleObjectSignal([title]);
+  return signal === null ? {} : { saleObject: signal };
 }
 
 /** La búsqueda medida el 2026-11-27: venta en Capital, Córdoba. */
@@ -667,6 +687,10 @@ export const remaxAdapter: PortalAdapter = {
     portalSequence: {
       basis: "embedded_state",
       path: "id numérico de la tarjeta (la ficha no lo trae): el número de alta",
+    },
+    saleObject: {
+      basis: "embedded_state",
+      path: "title + description (sale-object-1.0.0; la tarjeta, sólo title)",
     },
   },
   pageKindOf,

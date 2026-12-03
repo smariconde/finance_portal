@@ -44,6 +44,9 @@ async function cleanup() {
   const ids = rows.map((row) => row.listingId);
   if (ids.length === 0) return;
   await database
+    .delete(schema.reListingExclusions)
+    .where(inArray(schema.reListingExclusions.listingId, ids));
+  await database
     .delete(schema.reListingMatchDecisions)
     .where(inArray(schema.reListingMatchDecisions.listingA, ids));
   await database
@@ -248,5 +251,161 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
       .where(inArray(schema.reListingRevisions.listingId, [row.listingId]));
     // El número no es un hecho: ninguna captura con número abrió revisión.
     expect(revisions).toHaveLength(1);
+  });
+
+  it("guarda propuestas y decisiones de exclusión fuera de las revisiones, como el doble (F13-26)", async () => {
+    await cleanup();
+    const store = createPostgresListingStore(database);
+    const memory = createInMemoryListingStore();
+    const [house, other, ...rest] = houses;
+    const later = (minutes: number) =>
+      new Date(Date.parse(house.capturedAt) + minutes * 60_000).toISOString();
+    for (const target of [store, memory]) {
+      // La ficha propone; la misma frase otra vez no escribe; una tarjeta sin
+      // frase (ausente) no retira; una ficha sin frase (null) sí.
+      await target.applyCapture(
+        {
+          ...house,
+          saleObject: {
+            reason: "business_goodwill",
+            phrase: "fondo_de_comercio",
+          },
+        },
+        RECORDED_AT,
+      );
+      await target.applyCapture(
+        {
+          ...house,
+          capturedAt: later(10),
+          saleObject: {
+            reason: "business_goodwill",
+            phrase: "fondo_de_comercio",
+          },
+        },
+        RECORDED_AT,
+      );
+      await target.applyCapture(
+        { ...house, capturedAt: later(20) },
+        RECORDED_AT,
+      );
+      await target.applyCapture(
+        {
+          ...other,
+          saleObject: { reason: "partial_price", phrase: "cuotas_restantes" },
+        },
+        RECORDED_AT,
+      );
+      await target.applyCapture(
+        {
+          ...other,
+          capturedAt: new Date(
+            Date.parse(other.capturedAt) + 3_600_000,
+          ).toISOString(),
+          saleObject: null,
+        },
+        RECORDED_AT,
+      );
+      for (const listing of rest)
+        await target.applyCapture(listing, RECORDED_AT);
+      expect(
+        await target.recordExclusion({
+          listing: house,
+          entry: {
+            basis: "owner",
+            decision: "exclude",
+            reason: "business_goodwill",
+            decidedAt: later(30),
+          },
+        }),
+      ).toBe("recorded");
+      expect(
+        await target.recordExclusion({
+          listing: house,
+          entry: {
+            basis: "owner",
+            decision: "exclude",
+            reason: "business_goodwill",
+            decidedAt: later(40),
+          },
+        }),
+      ).toBe("unchanged");
+      expect(
+        await target.recordExclusion({
+          listing: { source: house.source, externalId: "no-existe" },
+          entry: { basis: "owner", decision: "include", decidedAt: later(40) },
+        }),
+      ).toBe("unknown_listing");
+    }
+    const read = async (target: typeof store) =>
+      (await target.readMarket()).exclusions
+        .filter((entry) =>
+          houses.some((h) => h.externalId === entry.listing.externalId),
+        )
+        .map((entry) => [entry.listing.externalId, entry.latest] as const)
+        .sort(([a], [b]) => a.localeCompare(b));
+    expect(await read(store)).toEqual(await read(memory));
+    const byId = new Map(await read(store));
+    expect(byId.get(house.externalId)).toMatchObject({
+      owner: { decision: "exclude", reason: "business_goodwill" },
+      rule: { decision: "propose", phrase: "fondo_de_comercio" },
+    });
+    expect(byId.get(other.externalId)).toMatchObject({
+      owner: null,
+      rule: { decision: "clear" },
+    });
+
+    const [row] = await database
+      .select()
+      .from(schema.reListings)
+      .where(inArray(schema.reListings.externalId, [house.externalId]));
+    const chain = await database
+      .select()
+      .from(schema.reListingExclusions)
+      .where(inArray(schema.reListingExclusions.listingId, [row.listingId]));
+    // Una propuesta y una exclusión: la frase repetida y el «unchanged» no escriben.
+    expect(chain.map((entry) => entry.revision).sort()).toEqual([1, 2]);
+    // Qué se vende no es un hecho: las dos capturas con señal no abrieron revisión.
+    const revisions = await database
+      .select()
+      .from(schema.reListingRevisions)
+      .where(inArray(schema.reListingRevisions.listingId, [row.listingId]));
+    expect(revisions).toHaveLength(1);
+  });
+
+  it("la base rechaza una propuesta sin frase y una exclusión sin motivo (F13-26)", async () => {
+    const [row] = await database
+      .select()
+      .from(schema.reListings)
+      .where(inArray(schema.reListings.externalId, [houses[0].externalId]));
+    const base = {
+      listingId: row.listingId,
+      revision: 99,
+      decidedAt: new Date(RECORDED_AT),
+      recordedAt: new Date(RECORDED_AT),
+    };
+    await expect(
+      database.insert(schema.reListingExclusions).values({
+        ...base,
+        basis: "rule",
+        decision: "propose",
+        reason: "business_goodwill",
+        ruleVersion: "sale-object-1.0.0",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      database
+        .insert(schema.reListingExclusions)
+        .values({ ...base, basis: "owner", decision: "exclude" }),
+    ).rejects.toThrow();
+    await expect(
+      database.insert(schema.reListingExclusions).values({
+        ...base,
+        basis: "rule",
+        decision: "propose",
+        reason: "other",
+        phrase: "x",
+        ruleVersion: "sale-object-1.0.0",
+      }),
+    ).rejects.toThrow();
   });
 });

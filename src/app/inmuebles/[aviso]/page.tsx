@@ -78,6 +78,7 @@ import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
 import { DealsSection } from "../_components/deals-section";
 import { NegotiationSection } from "../_components/negotiation-section";
+import { ExclusionControl } from "../_components/exclusion-control";
 import { PortfolioSection } from "../_components/portfolio-section";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
@@ -218,6 +219,10 @@ async function ListingSheet({
     );
   }
   const listingKey = listingSlug(listing.source, listing.externalId);
+  // Un aviso que el owner excluyó (`F13-26`) no es mercado: la ficha muestra
+  // lo publicado y la exclusión, nada de valor, casos ni negociación.
+  const exclusion = market?.exclusions.get(listingKey) ?? null;
+  const excluded = exclusion?.status === "excluded";
   const unit = market?.units.unitOf.get(listingKey) ?? null;
   const unitHistory = unit === null ? undefined : market!.histories.get(unit);
   const unitStaleness = unit === null ? undefined : market!.staleness.get(unit);
@@ -354,7 +359,11 @@ async function ListingSheet({
         ))}
       </section>
 
-      {valuation === null || market === null ? null : (
+      {market === null ? null : (
+        <ExclusionControl listing={listingKey} state={exclusion} />
+      )}
+
+      {valuation === null || market === null || excluded ? null : (
         <ReferenceValueSection
           listingKey={listingKey}
           facts={facts}
@@ -367,11 +376,11 @@ async function ListingSheet({
         />
       )}
 
-      {deals === null ? null : (
+      {deals === null || excluded ? null : (
         <DealsSection deals={deals} farBelowBand={deals.farBelowBand} />
       )}
 
-      {portfolio === null ? null : (
+      {portfolio === null || excluded ? null : (
         <PortfolioSection
           listing={listingKey}
           state={portfolio}
@@ -380,7 +389,7 @@ async function ListingSheet({
         />
       )}
 
-      {negotiation === null || facts.operation !== "sale" ? null : (
+      {negotiation === null || facts.operation !== "sale" || excluded ? null : (
         <NegotiationSection
           listing={listingKey}
           negotiation={negotiation}
@@ -392,7 +401,7 @@ async function ListingSheet({
         <MarketSignals history={unitHistory} staleness={unitStaleness} />
       )}
 
-      {market === null ? null : (
+      {market === null || excluded ? null : (
         <SameHouseSection listingKey={listingKey} market={market} />
       )}
 

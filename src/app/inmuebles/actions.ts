@@ -19,6 +19,7 @@ import {
   portfolioRequestSchema,
   type PortfolioEntryInput,
 } from "@/modules/real-estate/domain/listing-portfolio";
+import { EXCLUSION_REASONS } from "@/modules/real-estate/domain/listing-exclusion";
 import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
 import {
   definitionOf,
@@ -126,6 +127,65 @@ export async function decideListingMatch(
   } catch (error) {
     console.error(
       "match decision failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
+  }
+}
+
+const exclusionSchema = z.discriminatedUnion("decision", [
+  z
+    .object({
+      listing: z.string().max(96),
+      decision: z.literal("exclude"),
+      reason: z.enum(EXCLUSION_REASONS),
+    })
+    .strict(),
+  z
+    .object({ listing: z.string().max(96), decision: z.literal("include") })
+    .strict(),
+]);
+
+export type ExclusionResult =
+  "recorded" | "unchanged" | "unknown_listing" | "unavailable";
+
+/**
+ * El owner dice que un aviso no es una venta de propiedad, o que sí lo es
+ * (`F13-26`, `listing-exclusion-1.0.0`). Entrada cerrada: la clave del aviso
+ * (`portal.id`), la decisión y, al excluir, un motivo del conjunto cerrado;
+ * nunca texto libre, una URL ni un precio. Escribe una revisión append-only y
+ * no abre red.
+ */
+export async function recordListingExclusion(
+  input: unknown,
+): Promise<ExclusionResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = exclusionSchema.safeParse(input);
+  if (!request.success) return "unavailable";
+  const listing = parseListingSlug(request.data.listing);
+  if (listing === null) return "unavailable";
+  const decidedAt = new Date().toISOString();
+
+  try {
+    const result = await getListingStore().recordExclusion({
+      listing,
+      entry:
+        request.data.decision === "exclude"
+          ? {
+              basis: "owner",
+              decision: "exclude",
+              reason: request.data.reason,
+              decidedAt,
+            }
+          : { basis: "owner", decision: "include", decidedAt },
+    });
+    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    return result;
+  } catch (error) {
+    console.error(
+      "listing exclusion failed",
       error instanceof Error ? error.name : typeof error,
     );
     return "unavailable";

@@ -7,6 +7,10 @@ import type {
   ListingRevision,
   StoredListing,
 } from "../domain/listing-revisions";
+import type {
+  ExclusionEntry,
+  LatestExclusionEntries,
+} from "../domain/listing-exclusion";
 import type { MatchDecision } from "../domain/listing-units";
 
 /**
@@ -44,6 +48,14 @@ export type ListingStore = {
     readonly decision: MatchDecision;
     readonly decidedAt: string;
   }) => Promise<"recorded" | "unchanged" | "unknown_listing">;
+  /**
+   * La decisión del owner sobre si el aviso es una venta de propiedad
+   * (`F13-26`); `unchanged` si ya era la vigente.
+   */
+  readonly recordExclusion: (input: {
+    readonly listing: ListingRef;
+    readonly entry: Extract<ExclusionEntry, { basis: "owner" }>;
+  }) => Promise<"recorded" | "unchanged" | "unknown_listing">;
 };
 
 export type ListingRef = {
@@ -69,8 +81,15 @@ export type StoredMatchDecision = {
   readonly decidedAt: string;
 };
 
+export type StoredExclusion = {
+  readonly listing: ListingRef;
+  readonly latest: LatestExclusionEntries;
+};
+
 export type ListingMarket = {
   readonly listings: readonly MarketListing[];
   /** La última decisión de cada par. */
   readonly decisions: readonly StoredMatchDecision[];
+  /** La última entrada del owner y de la regla por aviso (`F13-26`). */
+  readonly exclusions: readonly StoredExclusion[];
 };
