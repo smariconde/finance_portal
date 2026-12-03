@@ -4354,7 +4354,7 @@ export const reListingMatchDecisions = pgTable(
 
 /**
  * Avisos que no son un dato de mercado (`F13-26`, `listing-exclusion-1.0.0`):
- * append-only por aviso. `owner` excluye con un motivo o vuelve a incluir;
+ * append-only por aviso. `owner` excluye o vuelve a incluir, sin motivo;
  * `rule` es la propuesta de `sale-object-1.0.0` con su frase, o su retiro.
  * Gana la última del owner; una propuesta nunca excluye sola.
  */
@@ -4381,11 +4381,8 @@ export const reListingExclusions = pgTable(
     check("re_listing_exclusions_revision_check", sql`${table.revision} > 0`),
     check(
       "re_listing_exclusions_kind_check",
-      sql`(${table.basis} = 'owner' and ${table.decision} = 'exclude'
-        and ${table.reason} is not null
-        and ${table.reason} in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share', 'other')
-        and ${table.phrase} is null and ${table.ruleVersion} is null)
-      or (${table.basis} = 'owner' and ${table.decision} = 'include'
+      sql`(${table.basis} = 'owner'
+        and ${table.decision} in ('exclude', 'include')
         and ${table.reason} is null and ${table.phrase} is null
         and ${table.ruleVersion} is null)
       or (${table.basis} = 'rule' and ${table.decision} = 'propose'

@@ -1,5 +1,4 @@
 import {
-  NOT_PROPERTY_REASONS,
   SALE_OBJECT_VERSION,
   type NotPropertyReason,
   type SaleObjectSignal,
@@ -10,8 +9,9 @@ import {
  * un fondo de comercio publicado como casa, un plan con cuotas por pagar, una
  * cesión de derechos. Una cadena append-only por aviso con dos bases:
  *
- * - `owner`: excluye con un motivo cerrado, o lo vuelve a incluir. Gana
- *   siempre, también sobre una propuesta posterior.
+ * - `owner`: excluye o vuelve a incluir, con un botón y sin motivo (owner,
+ *   2026-12-03: nada que llenar). Gana siempre, también sobre una propuesta
+ *   posterior.
  * - `rule`: `sale-object-1.0.0` propone, desde la ficha, con la frase que la
  *   disparó; una ficha posterior sin frase la retira. Una propuesta nunca
  *   excluye sola.
@@ -23,20 +23,10 @@ import {
  */
 export const LISTING_EXCLUSION_VERSION = "listing-exclusion-1.0.0";
 
-export const EXCLUSION_REASONS = [...NOT_PROPERTY_REASONS, "other"] as const;
-
-export type ExclusionReason = (typeof EXCLUSION_REASONS)[number];
-
 export type ExclusionEntry =
   | {
       readonly basis: "owner";
-      readonly decision: "exclude";
-      readonly reason: ExclusionReason;
-      readonly decidedAt: string;
-    }
-  | {
-      readonly basis: "owner";
-      readonly decision: "include";
+      readonly decision: "exclude" | "include";
       readonly decidedAt: string;
     }
   | {
@@ -68,7 +58,6 @@ export type ExclusionProposal = {
 export type ExclusionState =
   | {
       readonly status: "excluded";
-      readonly reason: ExclusionReason;
       readonly decidedAt: string;
       readonly proposal: ExclusionProposal | null;
     }
@@ -102,7 +91,6 @@ export function exclusionStateOf(
   if (latest.owner?.decision === "exclude")
     return {
       status: "excluded",
-      reason: latest.owner.reason,
       decidedAt: latest.owner.decidedAt,
       proposal,
     };
@@ -157,11 +145,5 @@ export function ownerEntryChanges(
   current: LatestExclusionEntries["owner"],
   next: Extract<ExclusionEntry, { basis: "owner" }>,
 ): boolean {
-  if (current === null) return true;
-  if (current.decision !== next.decision) return true;
-  return (
-    current.decision === "exclude" &&
-    next.decision === "exclude" &&
-    current.reason !== next.reason
-  );
+  return current === null || current.decision !== next.decision;
 }

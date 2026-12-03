@@ -566,18 +566,17 @@ ubicación más precisa de sus avisos y cuenta lo que no tiene punto por motivo.
 ## 12 ter. Lo que no es una venta
 
 `re_listing_exclusions` (`listing-exclusion-1.0.0`) guarda por aviso,
-append-only, dos bases: el owner (`exclude` con motivo, `include`) y la regla
-(`propose` con motivo y frase de `sale-object-1.0.0`, `clear`). Gana la última
-del owner; sin ella, una propuesta sólo se marca.
+append-only, dos bases: el owner (`exclude` o `include`, un botón, sin motivo)
+y la regla (`propose` con motivo y frase de `sale-object-1.0.0`, `clear`).
+Gana la última del owner; sin ella, una propuesta sólo se marca con su porqué.
 
-| Motivo              | Qué se vende                                  | Frases de la regla                                             |
-| ------------------- | --------------------------------------------- | -------------------------------------------------------------- |
-| `business_goodwill` | Un negocio, no el inmueble                    | fondo de comercio, valor/derecho de llave, venta de negocio    |
-| `partial_price`     | Una posición con saldo por pagar              | faltan/restan/quedan … cuotas, saldo de cuotas, plan de ahorro |
-| `rights_transfer`   | Derechos sobre un boleto o un contrato        | cesión de boleto/derechos/posición, venta de derechos          |
-| `bare_ownership`    | La propiedad sin el uso                       | nuda propiedad, usufructo                                      |
-| `fractional_share`  | Una parte indivisa                            | cuota parte, parte/porcentaje indiviso                         |
-| `other`             | Lo que el owner nombra y la regla no reconoce | —                                                              |
+| Motivo de la regla  | Qué se vende                           | Frases                                                         |
+| ------------------- | -------------------------------------- | -------------------------------------------------------------- |
+| `business_goodwill` | Un negocio, no el inmueble             | fondo de comercio, valor/derecho de llave, venta de negocio    |
+| `partial_price`     | Una posición con saldo por pagar       | faltan/restan/quedan … cuotas, saldo de cuotas, plan de ahorro |
+| `rights_transfer`   | Derechos sobre un boleto o un contrato | cesión de boleto/derechos/posición, venta de derechos          |
+| `bare_ownership`    | La propiedad sin el uso                | nuda propiedad, usufructo                                      |
+| `fractional_share`  | Una parte indivisa                     | cuota parte, parte/porcentaje indiviso                         |
 
 Un aviso excluido no es mercado: sale antes de la deduplicación y, con eso,
 del AVM, los comparables, las unidades y todo lo que se lee de ellas.

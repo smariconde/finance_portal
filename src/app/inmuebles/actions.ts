@@ -19,7 +19,6 @@ import {
   portfolioRequestSchema,
   type PortfolioEntryInput,
 } from "@/modules/real-estate/domain/listing-portfolio";
-import { EXCLUSION_REASONS } from "@/modules/real-estate/domain/listing-exclusion";
 import { parseListingSlug } from "@/modules/real-estate/domain/listing-view";
 import {
   definitionOf,
@@ -133,18 +132,12 @@ export async function decideListingMatch(
   }
 }
 
-const exclusionSchema = z.discriminatedUnion("decision", [
-  z
-    .object({
-      listing: z.string().max(96),
-      decision: z.literal("exclude"),
-      reason: z.enum(EXCLUSION_REASONS),
-    })
-    .strict(),
-  z
-    .object({ listing: z.string().max(96), decision: z.literal("include") })
-    .strict(),
-]);
+const exclusionSchema = z
+  .object({
+    listing: z.string().max(96),
+    decision: z.enum(["exclude", "include"]),
+  })
+  .strict();
 
 export type ExclusionResult =
   "recorded" | "unchanged" | "unknown_listing" | "unavailable";
@@ -152,8 +145,8 @@ export type ExclusionResult =
 /**
  * El owner dice que un aviso no es una venta de propiedad, o que sí lo es
  * (`F13-26`, `listing-exclusion-1.0.0`). Entrada cerrada: la clave del aviso
- * (`portal.id`), la decisión y, al excluir, un motivo del conjunto cerrado;
- * nunca texto libre, una URL ni un precio. Escribe una revisión append-only y
+ * (`portal.id`) y la decisión; nunca un motivo, texto libre, una URL ni un
+ * precio. Escribe una revisión append-only y
  * no abre red.
  */
 export async function recordListingExclusion(
@@ -171,15 +164,7 @@ export async function recordListingExclusion(
   try {
     const result = await getListingStore().recordExclusion({
       listing,
-      entry:
-        request.data.decision === "exclude"
-          ? {
-              basis: "owner",
-              decision: "exclude",
-              reason: request.data.reason,
-              decidedAt,
-            }
-          : { basis: "owner", decision: "include", decidedAt },
+      entry: { basis: "owner", decision: request.data.decision, decidedAt },
     });
     if (result === "recorded") revalidatePath("/inmuebles", "layout");
     return result;

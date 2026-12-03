@@ -2406,8 +2406,9 @@ Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 that is not a property sale —a business sold as a house, a plan with
 installments left— is **excluded, never deleted**: `re_listing_exclusions`
 (`listing-exclusion-1.0.0`) is append-only per listing with two bases, the
-owner (`exclude` with a closed reason, `include`) and the rule (`propose`,
-`clear`); the owner's last decision always wins and a proposal never excludes
+owner (`exclude` or `include`: one button, no reason to fill in, owner's
+decision) and the rule (`propose` with its reason and phrase, `clear`); the
+owner's last decision always wins and a proposal never excludes
 on its own. `readListingMarket` drops an excluded listing **before
 deduplication**, so it leaves the AVM, comparables, units, ranking, cases,
 theses, map, portfolio and sweep directives at once; the location state skips
@@ -2420,8 +2421,8 @@ narrow phrases in the browser (adapter `remax-ng-state-1.2.0`) and sends
 the content hash like `portalSequence`: a detail sends the signal or `null`
 (read without a phrase, which clears a proposal), a card only a title hit.
 Opportunities and «Hoy» mark a proposal with a link to the sheet
-(`unitProposalOf`), where `recordListingExclusion` (closed schema) confirms or
-dismisses it. Deploy the server and `0070` before reloading the extension.
+(`unitProposalOf`), where `recordListingExclusion` (a key and a decision)
+confirms or dismisses it. Deploy the server and `0070` before reloading the extension.
 Measured: Remax's own `fondo_de_comercio` type (3 of 360 cards) was already
 left out; no other title says it, so the cases live in descriptions. Remax
 cut by IP after 15 listing pages fetched at 4–7 s: never measure in bursts.

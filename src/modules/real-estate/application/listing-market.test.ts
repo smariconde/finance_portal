@@ -203,17 +203,13 @@ describe("avisos que no son una venta (F13-26)", () => {
       entry: {
         basis: "owner",
         decision: "exclude",
-        reason: "business_goodwill",
         decidedAt: NOW,
       },
     });
     const reading = await loadListingMarket(store, NOW);
     expect(reading.listings.has(key)).toBe(false);
     expect(reading.excluded.has(key)).toBe(true);
-    expect(reading.exclusions.get(key)).toMatchObject({
-      status: "excluded",
-      reason: "business_goodwill",
-    });
+    expect(reading.exclusions.get(key)).toMatchObject({ status: "excluded" });
     const [members] = [...reading.units.members.values()];
     expect(members).toHaveLength(2);
     expect(members).not.toContain(key);

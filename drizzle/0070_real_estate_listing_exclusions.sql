@@ -10,11 +10,8 @@ CREATE TABLE "re_listing_exclusions" (
 	"recorded_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "re_listing_exclusions_listing_id_revision_pk" PRIMARY KEY("listing_id","revision"),
 	CONSTRAINT "re_listing_exclusions_revision_check" CHECK ("re_listing_exclusions"."revision" > 0),
-	CONSTRAINT "re_listing_exclusions_kind_check" CHECK (("re_listing_exclusions"."basis" = 'owner' and "re_listing_exclusions"."decision" = 'exclude'
-        and "re_listing_exclusions"."reason" is not null
-        and "re_listing_exclusions"."reason" in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share', 'other')
-        and "re_listing_exclusions"."phrase" is null and "re_listing_exclusions"."rule_version" is null)
-      or ("re_listing_exclusions"."basis" = 'owner' and "re_listing_exclusions"."decision" = 'include'
+	CONSTRAINT "re_listing_exclusions_kind_check" CHECK (("re_listing_exclusions"."basis" = 'owner'
+        and "re_listing_exclusions"."decision" in ('exclude', 'include')
         and "re_listing_exclusions"."reason" is null and "re_listing_exclusions"."phrase" is null
         and "re_listing_exclusions"."rule_version" is null)
       or ("re_listing_exclusions"."basis" = 'rule' and "re_listing_exclusions"."decision" = 'propose'

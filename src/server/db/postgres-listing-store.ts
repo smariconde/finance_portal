@@ -17,7 +17,6 @@ import {
   ownerEntryChanges,
   planRuleEntry,
   type ExclusionEntry,
-  type ExclusionReason,
   type LatestExclusionEntries,
 } from "@/modules/real-estate/domain/listing-exclusion";
 import type { NotPropertyReason } from "@/modules/real-estate/domain/sale-object";
@@ -120,14 +119,11 @@ type ExclusionRow = typeof schema.reListingExclusions.$inferSelect;
 function exclusionEntryOf(row: ExclusionRow): ExclusionEntry {
   const decidedAt = row.decidedAt.toISOString();
   if (row.basis === "owner")
-    return row.decision === "exclude"
-      ? {
-          basis: "owner",
-          decision: "exclude",
-          reason: row.reason as ExclusionReason,
-          decidedAt,
-        }
-      : { basis: "owner", decision: "include", decidedAt };
+    return {
+      basis: "owner",
+      decision: row.decision as "exclude" | "include",
+      decidedAt,
+    };
   return row.decision === "propose"
     ? {
         basis: "rule",

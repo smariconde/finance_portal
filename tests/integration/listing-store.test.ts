@@ -313,7 +313,6 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
           entry: {
             basis: "owner",
             decision: "exclude",
-            reason: "business_goodwill",
             decidedAt: later(30),
           },
         }),
@@ -324,7 +323,6 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
           entry: {
             basis: "owner",
             decision: "exclude",
-            reason: "business_goodwill",
             decidedAt: later(40),
           },
         }),
@@ -346,7 +344,7 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     expect(await read(store)).toEqual(await read(memory));
     const byId = new Map(await read(store));
     expect(byId.get(house.externalId)).toMatchObject({
-      owner: { decision: "exclude", reason: "business_goodwill" },
+      owner: { decision: "exclude" },
       rule: { decision: "propose", phrase: "fondo_de_comercio" },
     });
     expect(byId.get(other.externalId)).toMatchObject({
@@ -372,7 +370,7 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     expect(revisions).toHaveLength(1);
   });
 
-  it("la base rechaza una propuesta sin frase y una exclusión sin motivo (F13-26)", async () => {
+  it("la base rechaza una propuesta sin frase y una exclusión del owner con motivo (F13-26)", async () => {
     const [row] = await database
       .select()
       .from(schema.reListings)
@@ -393,9 +391,12 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
       }),
     ).rejects.toThrow();
     await expect(
-      database
-        .insert(schema.reListingExclusions)
-        .values({ ...base, basis: "owner", decision: "exclude" }),
+      database.insert(schema.reListingExclusions).values({
+        ...base,
+        basis: "owner",
+        decision: "exclude",
+        reason: "business_goodwill",
+      }),
     ).rejects.toThrow();
     await expect(
       database.insert(schema.reListingExclusions).values({

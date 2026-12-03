@@ -1,15 +1,14 @@
-import type { ExclusionReason } from "@/modules/real-estate/domain/listing-exclusion";
+import type { NotPropertyReason } from "@/modules/real-estate/domain/sale-object";
 
-/** Qué se vende en realidad, en las palabras del owner (`F13-26`). */
+/** Qué cree la regla que se vende en realidad (`F13-26`). */
 export const EXCLUSION_REASON_LABELS: Readonly<
-  Record<ExclusionReason, string>
+  Record<NotPropertyReason, string>
 > = {
   business_goodwill: "Fondo de comercio",
   partial_price: "Plan o precio parcial",
   rights_transfer: "Cesión de derechos",
   bare_ownership: "Nuda propiedad",
   fractional_share: "Cuota parte",
-  other: "Otra cosa",
 };
 
 /** La frase de `sale-object-1.0.0` que disparó la propuesta. */

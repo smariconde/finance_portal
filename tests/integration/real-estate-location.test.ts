@@ -477,7 +477,6 @@ describe("PostgreSQL location store and exclusions (F13-26)", () => {
       entry: {
         basis: "owner",
         decision: "exclude",
-        reason: "business_goodwill",
         decidedAt: NOW,
       },
     });

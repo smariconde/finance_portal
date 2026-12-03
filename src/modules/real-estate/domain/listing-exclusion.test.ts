@@ -38,15 +38,13 @@ describe("listing-exclusion-1.0.0", () => {
   it("lets the owner win over the rule either way", () => {
     expect(
       exclusionStateOf({
-        owner: {
-          basis: "owner",
-          decision: "exclude",
-          reason: "partial_price",
-          decidedAt: T2,
-        },
+        owner: { basis: "owner", decision: "exclude", decidedAt: T2 },
         rule: propose,
       }),
-    ).toMatchObject({ status: "excluded", reason: "partial_price" });
+    ).toMatchObject({
+      status: "excluded",
+      proposal: { phrase: "fondo_de_comercio" },
+    });
     expect(
       exclusionStateOf({
         owner: { basis: "owner", decision: "include", decidedAt: T2 },
@@ -112,24 +110,25 @@ describe("listing-exclusion-1.0.0", () => {
   });
 
   describe("ownerEntryChanges", () => {
-    const exclude = (reason: "other" | "partial_price") =>
-      ({ basis: "owner", decision: "exclude", reason, decidedAt: T2 }) as const;
+    const exclude = {
+      basis: "owner",
+      decision: "exclude",
+      decidedAt: T2,
+    } as const;
     const include = {
       basis: "owner",
       decision: "include",
       decidedAt: T2,
     } as const;
 
-    it("records an exclusion, a new reason and an undo", () => {
-      expect(ownerEntryChanges(null, exclude("other"))).toBe(true);
-      expect(
-        ownerEntryChanges(exclude("other"), exclude("partial_price")),
-      ).toBe(true);
-      expect(ownerEntryChanges(exclude("other"), include)).toBe(true);
+    it("records an exclusion and an undo", () => {
+      expect(ownerEntryChanges(null, exclude)).toBe(true);
+      expect(ownerEntryChanges(exclude, include)).toBe(true);
+      expect(ownerEntryChanges(include, exclude)).toBe(true);
     });
 
     it("records nothing that is already in force", () => {
-      expect(ownerEntryChanges(exclude("other"), exclude("other"))).toBe(false);
+      expect(ownerEntryChanges(exclude, exclude)).toBe(false);
       expect(ownerEntryChanges(include, include)).toBe(false);
     });
 

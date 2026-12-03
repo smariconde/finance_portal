@@ -1039,12 +1039,13 @@ sólo trae la ficha.
 
 Decisiones (owner):
 
-1. **Excluir, nunca borrar** (`listing-exclusion-1.0.0`, migración `0070`,
-   `re_listing_exclusions`, append-only por aviso). Las revisiones son
-   append-only y un aviso borrado volvería con el próximo barrido. Motivos
-   cerrados: `business_goodwill`, `partial_price` (plan, cuotas por pagar),
-   `rights_transfer`, `bare_ownership`, `fractional_share`, `other`. El owner
-   excluye o vuelve a incluir; su última decisión gana siempre. El rollback se
+1. **Excluir, nunca borrar, con un botón** (`listing-exclusion-1.0.0`,
+   migración `0070`, `re_listing_exclusions`, append-only por aviso). Las
+   revisiones son append-only y un aviso borrado volvería con el próximo
+   barrido. El owner excluye o vuelve a incluir **sin motivo ni nada que
+   llenar** (owner, 2026-12-03: un primer diseño con motivo cerrado era
+   «sobreingeniería»); su última decisión gana siempre. El motivo sólo existe
+   en la propuesta de la regla, que dice por qué sospecha. El rollback se
    niega mientras haya una decisión del owner.
 2. **Excluir no es descartar.** Descartar (`listing-portfolio-1.1.0`) es «no me
    interesa» y la casa sigue siendo mercado; excluir es «no es un dato de

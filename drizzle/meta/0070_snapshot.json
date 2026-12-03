@@ -1,5 +1,5 @@
 {
-  "id": "a78816cb-3140-43ac-980a-4971d04f690a",
+  "id": "cc7670e5-b46d-46e7-80dd-4dea235b0a72",
   "prevId": "8a1efe2d-3445-43c9-bb21-e2498410d568",
   "version": "7",
   "dialect": "postgresql",
@@ -7363,7 +7363,7 @@
         },
         "re_listing_exclusions_kind_check": {
           "name": "re_listing_exclusions_kind_check",
-          "value": "(\"re_listing_exclusions\".\"basis\" = 'owner' and \"re_listing_exclusions\".\"decision\" = 'exclude'\n        and \"re_listing_exclusions\".\"reason\" is not null\n        and \"re_listing_exclusions\".\"reason\" in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share', 'other')\n        and \"re_listing_exclusions\".\"phrase\" is null and \"re_listing_exclusions\".\"rule_version\" is null)\n      or (\"re_listing_exclusions\".\"basis\" = 'owner' and \"re_listing_exclusions\".\"decision\" = 'include'\n        and \"re_listing_exclusions\".\"reason\" is null and \"re_listing_exclusions\".\"phrase\" is null\n        and \"re_listing_exclusions\".\"rule_version\" is null)\n      or (\"re_listing_exclusions\".\"basis\" = 'rule' and \"re_listing_exclusions\".\"decision\" = 'propose'\n        and \"re_listing_exclusions\".\"reason\" is not null\n        and \"re_listing_exclusions\".\"reason\" in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share')\n        and \"re_listing_exclusions\".\"phrase\" is not null and \"re_listing_exclusions\".\"rule_version\" is not null)\n      or (\"re_listing_exclusions\".\"basis\" = 'rule' and \"re_listing_exclusions\".\"decision\" = 'clear'\n        and \"re_listing_exclusions\".\"reason\" is null and \"re_listing_exclusions\".\"phrase\" is null\n        and \"re_listing_exclusions\".\"rule_version\" is not null)"
+          "value": "(\"re_listing_exclusions\".\"basis\" = 'owner'\n        and \"re_listing_exclusions\".\"decision\" in ('exclude', 'include')\n        and \"re_listing_exclusions\".\"reason\" is null and \"re_listing_exclusions\".\"phrase\" is null\n        and \"re_listing_exclusions\".\"rule_version\" is null)\n      or (\"re_listing_exclusions\".\"basis\" = 'rule' and \"re_listing_exclusions\".\"decision\" = 'propose'\n        and \"re_listing_exclusions\".\"reason\" is not null\n        and \"re_listing_exclusions\".\"reason\" in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share')\n        and \"re_listing_exclusions\".\"phrase\" is not null and \"re_listing_exclusions\".\"rule_version\" is not null)\n      or (\"re_listing_exclusions\".\"basis\" = 'rule' and \"re_listing_exclusions\".\"decision\" = 'clear'\n        and \"re_listing_exclusions\".\"reason\" is null and \"re_listing_exclusions\".\"phrase\" is null\n        and \"re_listing_exclusions\".\"rule_version\" is not null)"
         }
       },
       "isRLSEnabled": false

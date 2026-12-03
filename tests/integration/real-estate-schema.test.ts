@@ -399,7 +399,6 @@ describe("PostgreSQL listing exclusions (migration 0070)", () => {
           revision: 1,
           basis: "owner",
           decision: "exclude",
-          reason: "business_goodwill",
           decidedAt: new Date(),
           recordedAt: new Date(),
         });
