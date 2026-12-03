@@ -9,7 +9,10 @@ import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { formatDateTime } from "@/app/_components/trading-format";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
-import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
+import {
+  loadListingMarket,
+  unitProposalOf,
+} from "@/modules/real-estate/application/listing-market";
 import { readBestUses } from "@/modules/real-estate/application/listing-deals";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
@@ -310,6 +313,7 @@ async function Opportunities({
             items={shown}
             addressOf={addressOf}
             barrioNameOf={barrioNameOf}
+            proposalOf={(key) => unitProposalOf(market, key)}
           />
         )}
         {!query.showAll && view.ranked.length > FIRST_ROWS ? (

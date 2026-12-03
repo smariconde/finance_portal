@@ -132,6 +132,51 @@ export async function decideListingMatch(
   }
 }
 
+const exclusionSchema = z
+  .object({
+    listing: z.string().max(96),
+    decision: z.enum(["exclude", "include"]),
+  })
+  .strict();
+
+export type ExclusionResult =
+  "recorded" | "unchanged" | "unknown_listing" | "unavailable";
+
+/**
+ * El owner dice que un aviso no es una venta de propiedad, o que sí lo es
+ * (`F13-26`, `listing-exclusion-1.0.0`). Entrada cerrada: la clave del aviso
+ * (`portal.id`) y la decisión; nunca un motivo, texto libre, una URL ni un
+ * precio. Escribe una revisión append-only y
+ * no abre red.
+ */
+export async function recordListingExclusion(
+  input: unknown,
+): Promise<ExclusionResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = exclusionSchema.safeParse(input);
+  if (!request.success) return "unavailable";
+  const listing = parseListingSlug(request.data.listing);
+  if (listing === null) return "unavailable";
+  const decidedAt = new Date().toISOString();
+
+  try {
+    const result = await getListingStore().recordExclusion({
+      listing,
+      entry: { basis: "owner", decision: request.data.decision, decidedAt },
+    });
+    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    return result;
+  } catch (error) {
+    console.error(
+      "listing exclusion failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
+  }
+}
+
 /**
  * Anota la vista de `/inmuebles` después de mostrarse (`F13-11`, ADR 0079),
  * así la sesión siguiente marca sólo lo que llegó después de ésta. Endpoint

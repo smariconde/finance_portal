@@ -63,6 +63,9 @@ const run = (datasetId: string, subjectKey: string, observedAt = NOW) => {
 afterAll(async () => {
   if (listingIds.length) {
     await database
+      .delete(schema.reListingExclusions)
+      .where(inArray(schema.reListingExclusions.listingId, listingIds));
+    await database
       .delete(schema.reListingLocations)
       .where(inArray(schema.reListingLocations.listingId, listingIds));
     await database
@@ -443,5 +446,45 @@ describe("PostgreSQL land value lookups (F13-15, migration 0066)", () => {
         observedAt: new Date(NOW),
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("PostgreSQL location store and exclusions (F13-26)", () => {
+  it("leaves a listing the owner excluded out of the state the location jobs plan from", async () => {
+    const store = createPostgresLocationStore(database);
+    const listings = createPostgresListingStore(database);
+    const parsed = parseListingCapture({
+      ...SAME_HOUSE_THREE_AGENCIES.captures[1],
+      externalId: `excl-${suffix}`,
+      canonicalUrl: `${SAME_HOUSE_THREE_AGENCIES.captures[1].canonicalUrl}-excl-${suffix}`,
+    });
+    if (!parsed.ok) throw new Error("fixture capture must parse");
+    await listings.applyCapture(parsed.capture, NOW);
+    const [row] = await database
+      .select({ listingId: schema.reListings.listingId })
+      .from(schema.reListings)
+      .where(eq(schema.reListings.externalId, `excl-${suffix}`));
+    listingIds.push(row.listingId);
+    const has = async () =>
+      (await store.readState()).listings.some(
+        (entry) => entry.listingId === row.listingId,
+      );
+    const ref = { source: parsed.capture.source, externalId: `excl-${suffix}` };
+
+    expect(await has()).toBe(true);
+    await listings.recordExclusion({
+      listing: ref,
+      entry: {
+        basis: "owner",
+        decision: "exclude",
+        decidedAt: NOW,
+      },
+    });
+    expect(await has()).toBe(false);
+    await listings.recordExclusion({
+      listing: ref,
+      entry: { basis: "owner", decision: "include", decidedAt: at(1) },
+    });
+    expect(await has()).toBe(true);
   });
 });

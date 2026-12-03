@@ -4,6 +4,11 @@ import type {
   StoredMatchDecision,
 } from "../application/listing-store";
 import {
+  ownerEntryChanges,
+  planRuleEntry,
+  type LatestExclusionEntries,
+} from "../domain/listing-exclusion";
+import {
   planListingCapture,
   planPhotoFingerprint,
   type StoredListing,
@@ -17,6 +22,7 @@ export function createInMemoryListingStore(): ListingStore & {
   const fingerprints = new Map<string, readonly string[]>();
   const sequences = new Map<string, number>();
   const decisions = new Map<string, StoredMatchDecision>();
+  const exclusions = new Map<string, LatestExclusionEntries>();
   const keyOf = (source: string, externalId: string) =>
     `${source}\u0000${externalId}`;
 
@@ -46,6 +52,14 @@ export function createInMemoryListingStore(): ListingStore & {
           capture,
         );
         if (fingerprint !== null) fingerprints.set(key, fingerprint);
+        // La propuesta de la regla (`F13-26`).
+        const latest = exclusions.get(key) ?? { owner: null, rule: null };
+        const rule = planRuleEntry(
+          latest.rule,
+          capture.saleObject,
+          capture.capturedAt,
+        );
+        if (rule !== null) exclusions.set(key, { ...latest, rule });
       }
       switch (plan.kind) {
         case "new_listing":
@@ -89,6 +103,13 @@ export function createInMemoryListingStore(): ListingStore & {
           portalSequence: sequences.get(key) ?? null,
         })),
         decisions: [...decisions.values()],
+        exclusions: [...exclusions.entries()].map(([key, latest]) => {
+          const history = listings.get(key)!;
+          return {
+            listing: { source: history.source, externalId: history.externalId },
+            latest,
+          };
+        }),
       };
     },
     async recordMatchDecision({ a, b, decision, decidedAt }) {
@@ -100,6 +121,14 @@ export function createInMemoryListingStore(): ListingStore & {
       const pair = [keyA, keyB].sort().join("|");
       if (decisions.get(pair)?.decision === decision) return "unchanged";
       decisions.set(pair, { a: first, b: second, decision, decidedAt });
+      return "recorded";
+    },
+    async recordExclusion({ listing, entry }) {
+      const key = keyOf(listing.source, listing.externalId);
+      if (!listings.has(key)) return "unknown_listing";
+      const latest = exclusions.get(key) ?? { owner: null, rule: null };
+      if (!ownerEntryChanges(latest.owner, entry)) return "unchanged";
+      exclusions.set(key, { ...latest, owner: entry });
       return "recorded";
     },
     snapshot: () => [...listings.values()],

@@ -188,6 +188,42 @@ describe("remax-ng-state-1.0.0", () => {
     expect(serialized).not.toContain("listings/x/");
   });
 
+  it("propone qué se vende desde la ficha y dice también «sin frase» (F13-26)", () => {
+    const goodwill = mapRemaxListing(
+      detailListing({
+        description: "Se vende FONDO DE COMERCIO de panadería, 12 años.",
+      }),
+      "listing_detail",
+      CAPTURED_AT,
+    );
+    expect(goodwill.ok && goodwill.capture.saleObject).toEqual({
+      reason: "business_goodwill",
+      phrase: "fondo_de_comercio",
+    });
+    const plain = mapRemaxListing(
+      detailListing(),
+      "listing_detail",
+      CAPTURED_AT,
+    );
+    expect(plain.ok && plain.capture.saleObject).toBeNull();
+    // El texto nunca viaja: sólo el motivo y el código de la frase.
+    expect(JSON.stringify(goodwill)).not.toContain("panadería");
+  });
+
+  it("una tarjeta manda la señal sólo si el título la tiene (F13-26)", () => {
+    const hit = mapRemaxListing(
+      cardListing(1, { title: "Departamento en plan, faltan 60 cuotas" }),
+      "search_result",
+      CAPTURED_AT,
+    );
+    expect(hit.ok && hit.capture.saleObject).toEqual({
+      reason: "partial_price",
+      phrase: "cuotas_restantes",
+    });
+    const miss = mapRemaxListing(cardListing(2), "search_result", CAPTURED_AT);
+    expect(miss.ok && "saleObject" in miss.capture).toBe(false);
+  });
+
   it("lee las 24 tarjetas de un listado con su uuid, no el id numérico", () => {
     const cards = Array.from({ length: 24 }, (_, index) => cardListing(index));
     const reading = remaxAdapter.read(

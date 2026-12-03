@@ -172,6 +172,17 @@ Cuando el cambio toca lo que la captura manda (como `portalSequence` en
 después compilar y recargar: el contrato de Production es estricto y rechaza
 un campo que no conoce.
 
+Lo mismo con `saleObject` (`F13-26`, adapter `remax-ng-state-1.2.0`):
+migración `0070` en Neon y servidor desplegados antes de recargar la
+extensión. Para ver qué propone la regla después de un barrido:
+
+```sql
+select reason, phrase, count(*)
+from re_listing_exclusions
+where basis = 'rule' and decision = 'propose'
+group by 1, 2 order by 3 desc;
+```
+
 Para comprobar que la extensión cargada es la nueva, contar después del
 barrido del día:
 

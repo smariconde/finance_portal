@@ -2,6 +2,8 @@ import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label"
 import type { Route } from "next";
 import Link from "next/link";
 
+import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
+
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -24,6 +26,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 import { BestUseVerdict } from "./best-use-verdict";
+import { SaleObjectMark } from "./sale-object-mark";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (value: number) => `USD ${integer.format(value)}`;
@@ -163,14 +166,26 @@ export function BandLegend() {
 
 function Marks({
   item,
+  proposal,
 }: {
   readonly item: RankedOpportunity | UnrankedOpportunity;
+  readonly proposal: ExclusionProposal | null;
 }) {
   const farBelow = item.status === "ranked" && item.farBelowBand;
-  if (item.alerts.length === 0 && item.sinceVisit.length === 0 && !farBelow)
+  if (
+    item.alerts.length === 0 &&
+    item.sinceVisit.length === 0 &&
+    !farBelow &&
+    proposal === null
+  )
     return null;
   return (
     <ul className="flex flex-wrap gap-1" aria-label="Marcas">
+      {proposal === null ? null : (
+        <li>
+          <SaleObjectMark proposal={proposal} listing={item.key} />
+        </li>
+      )}
       {farBelow ? (
         <li>
           <Badge
@@ -206,10 +221,13 @@ export function OpportunityList({
   items,
   addressOf,
   barrioNameOf,
+  proposalOf,
 }: {
   readonly items: readonly RankedOpportunity[];
   readonly addressOf: (key: string) => string | null;
   readonly barrioNameOf: (key: string | null) => string | null;
+  /** Lo que la regla cree que no es una venta (`F13-26`). */
+  readonly proposalOf: (key: string) => ExclusionProposal | null;
 }) {
   return (
     <ol className="flex flex-col divide-y rounded-xl bg-card ring-1 ring-foreground/10">
@@ -236,7 +254,7 @@ export function OpportunityList({
               {item.bestUse === null ? null : (
                 <BestUseVerdict use={item.bestUse} className="mt-0.5" />
               )}
-              <Marks item={item} />
+              <Marks item={item} proposal={proposalOf(item.key)} />
             </div>
 
             <div className="flex min-w-0 flex-col gap-1">

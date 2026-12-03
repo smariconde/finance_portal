@@ -6,6 +6,11 @@ import {
 import { listingAges, type SequenceAnchor } from "../domain/listing-age";
 import { DECLARED_SEQUENCE_ANCHORS } from "../domain/declared-sequence-anchors";
 import {
+  exclusionStateOf,
+  type ExclusionProposal,
+  type ExclusionState,
+} from "../domain/listing-exclusion";
+import {
   staleness,
   unitHistory,
   type Staleness,
@@ -29,7 +34,12 @@ import type {
  * abre red ni escribe.
  */
 export type ListingMarketReading = {
+  /** Los avisos que son mercado: sin los que el owner excluyó (`F13-26`). */
   readonly listings: ReadonlyMap<string, MarketListing>;
+  /** Los que el owner excluyó, fuera de todo lo demás; la ficha los muestra. */
+  readonly excluded: ReadonlyMap<string, MarketListing>;
+  /** El estado de exclusión de cada aviso que tiene uno, excluido o no. */
+  readonly exclusions: ReadonlyMap<string, ExclusionState>;
   readonly units: ListingUnits;
   readonly histories: ReadonlyMap<string, UnitHistory>;
   readonly staleness: ReadonlyMap<string, Staleness>;
@@ -64,13 +74,30 @@ export function readListingMarket(
   now: string,
   anchors: readonly SequenceAnchor[] = DECLARED_SEQUENCE_ANCHORS,
 ): ListingMarketReading {
-  const byKey = new Map(
+  const all = new Map(
     market.listings.map((listing) => [
       listingSlug(listing.source, listing.externalId),
       listing,
     ]),
   );
-  const matches = findListingMatches(market.listings.map(dedupListingOf));
+  const exclusions = new Map<string, ExclusionState>();
+  for (const stored of market.exclusions) {
+    const state = exclusionStateOf(stored.latest);
+    if (state !== null)
+      exclusions.set(
+        listingSlug(stored.listing.source, stored.listing.externalId),
+        state,
+      );
+  }
+  // Un aviso excluido no es mercado: sale antes de deduplicar, así no forma
+  // unidad, no entra al modelo ni es comparable de nadie.
+  const byKey = new Map<string, MarketListing>();
+  const excluded = new Map<string, MarketListing>();
+  for (const [key, listing] of all) {
+    if (exclusions.get(key)?.status === "excluded") excluded.set(key, listing);
+    else byKey.set(key, listing);
+  }
+  const matches = findListingMatches([...byKey.values()].map(dedupListingOf));
   const decisions: OwnerMatchDecision[] = market.decisions.map((stored) => {
     const a = listingSlug(stored.a.source, stored.a.externalId);
     const b = listingSlug(stored.b.source, stored.b.externalId);
@@ -87,8 +114,10 @@ export function readListingMarket(
           .map((listing) => listing.firstSeenAt)
           .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
 
+  // El reloj del portal y la cobertura miden el barrido, no el mercado: los
+  // excluidos también cuentan.
   const ages = listingAges({
-    listings: [...byKey].map(([key, listing]) => ({
+    listings: [...all].map(([key, listing]) => ({
       key,
       source: listing.source,
       firstSeenAt: listing.firstSeenAt,
@@ -129,12 +158,32 @@ export function readListingMarket(
 
   return {
     listings: byKey,
+    excluded,
+    exclusions,
     units,
     histories,
     staleness: stale,
     matches,
     coverageStart,
   };
+}
+
+/**
+ * La propuesta de «no es una venta» de una casa (`F13-26`): la de cualquiera
+ * de sus avisos que la regla marcó y el owner no decidió. `null` sin ninguna.
+ */
+export function unitProposalOf(
+  reading: Pick<ListingMarketReading, "units" | "exclusions">,
+  key: string,
+): ExclusionProposal | null {
+  const unit = reading.units.unitOf.get(key);
+  const members =
+    unit === undefined ? [key] : (reading.units.members.get(unit) ?? [key]);
+  for (const member of members) {
+    const state = reading.exclusions.get(member);
+    if (state?.status === "proposed") return state.proposal;
+  }
+  return null;
 }
 
 export async function loadListingMarket(

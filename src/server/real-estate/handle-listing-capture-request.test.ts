@@ -255,8 +255,13 @@ describe("POST /api/inmuebles/captura", () => {
         },
         readListing: async () => null,
         listRecent: async () => [],
-        readMarket: async () => ({ listings: [], decisions: [] }),
+        readMarket: async () => ({
+          listings: [],
+          decisions: [],
+          exclusions: [],
+        }),
         recordMatchDecision: async () => "unknown_listing" as const,
+        recordExclusion: async () => "unknown_listing" as const,
       }),
     });
     const errors = vi

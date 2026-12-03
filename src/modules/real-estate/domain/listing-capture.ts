@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { NOT_PROPERTY_REASONS, SALE_OBJECT_PHRASES } from "./sale-object";
+
 /**
  * Lo que la extensión manda por cada aviso que vio (ADR 0089, Decisión 2;
  * `docs/real-estate/market-model.md` §3). Es un contrato **cerrado**: un campo
@@ -187,6 +189,21 @@ export const listingCaptureSchema = z
      * así una extensión vieja sigue enviando.
      */
     portalSequence: z.number().int().min(1).max(2_147_483_647).nullish(),
+    /**
+     * Qué se vende de verdad (`F13-26`, `sale-object-1.0.0`): el motivo y el
+     * código de la frase, leídos en el navegador; nunca el texto. Como
+     * `portalSequence`, no es un hecho del aviso ni entra en el hash. Ausente:
+     * no se evaluó (una tarjeta sin frase en el título, una extensión vieja);
+     * `null`: una ficha leída sin frase, que retira una propuesta.
+     */
+    saleObject: z
+      .strictObject({
+        reason: z.enum(NOT_PROPERTY_REASONS),
+        phrase: z
+          .string()
+          .refine((phrase) => SALE_OBJECT_PHRASES.includes(phrase)),
+      })
+      .nullish(),
     capturedAt: z.iso.datetime(),
   })
   .superRefine((capture, context) => {

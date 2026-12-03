@@ -9,9 +9,17 @@ import type {
   ListingRef,
   ListingStore,
   MarketListing,
+  StoredExclusion,
   StoredListingHistory,
   StoredMatchDecision,
 } from "@/modules/real-estate/application/listing-store";
+import {
+  ownerEntryChanges,
+  planRuleEntry,
+  type ExclusionEntry,
+  type LatestExclusionEntries,
+} from "@/modules/real-estate/domain/listing-exclusion";
+import type { NotPropertyReason } from "@/modules/real-estate/domain/sale-object";
 import {
   LISTING_CAPTURE_VERSION,
   type RealEstatePortal,
@@ -106,6 +114,66 @@ function revisionRow(
   };
 }
 
+type ExclusionRow = typeof schema.reListingExclusions.$inferSelect;
+
+function exclusionEntryOf(row: ExclusionRow): ExclusionEntry {
+  const decidedAt = row.decidedAt.toISOString();
+  if (row.basis === "owner")
+    return {
+      basis: "owner",
+      decision: row.decision as "exclude" | "include",
+      decidedAt,
+    };
+  return row.decision === "propose"
+    ? {
+        basis: "rule",
+        decision: "propose",
+        reason: row.reason as NotPropertyReason,
+        phrase: row.phrase!,
+        ruleVersion: row.ruleVersion!,
+        decidedAt,
+      }
+    : {
+        basis: "rule",
+        decision: "clear",
+        ruleVersion: row.ruleVersion!,
+        decidedAt,
+      };
+}
+
+function exclusionRow(
+  listingId: string,
+  revision: number,
+  entry: ExclusionEntry,
+  recordedAt: string,
+): typeof schema.reListingExclusions.$inferInsert {
+  return {
+    listingId,
+    revision,
+    basis: entry.basis,
+    decision: entry.decision,
+    reason: "reason" in entry ? entry.reason : null,
+    phrase: "phrase" in entry ? entry.phrase : null,
+    ruleVersion: "ruleVersion" in entry ? entry.ruleVersion : null,
+    decidedAt: new Date(entry.decidedAt),
+    recordedAt: new Date(recordedAt),
+  };
+}
+
+/** La última entrada de cada base, a partir de las filas de un aviso. */
+function latestEntriesOf(
+  rows: readonly ExclusionRow[],
+): LatestExclusionEntries {
+  let owner: LatestExclusionEntries["owner"] = null;
+  let rule: LatestExclusionEntries["rule"] = null;
+  for (const row of [...rows].sort((a, b) => a.revision - b.revision)) {
+    const entry = exclusionEntryOf(row);
+    if (entry.basis === "owner") owner = entry;
+    else rule = entry;
+  }
+  return { owner, rule };
+}
+
 function listingOf(row: ListingRow) {
   return {
     source: row.sourceId as RealEstatePortal,
@@ -127,6 +195,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
   const revisions = schema.reListingRevisions;
   const fingerprints = schema.reListingPhotoFingerprints;
   const decisions = schema.reListingMatchDecisions;
+  const exclusions = schema.reListingExclusions;
 
   async function listingIdOf(ref: ListingRef): Promise<string | null> {
     const [row] = await database
@@ -239,6 +308,35 @@ export function createPostgresListingStore(database: Database): ListingStore {
             );
         }
 
+        // Lo que la regla propone sobre qué se vende (`F13-26`) va aparte de
+        // las revisiones; una captura tardía no lo mueve.
+        if (
+          plan.kind !== "out_of_order" &&
+          fingerprintListingId !== null &&
+          capture.saleObject !== undefined
+        ) {
+          const rows = await tx
+            .select()
+            .from(exclusions)
+            .where(eq(exclusions.listingId, fingerprintListingId));
+          const entry = planRuleEntry(
+            latestEntriesOf(rows).rule,
+            capture.saleObject,
+            capture.capturedAt,
+          );
+          if (entry !== null)
+            await tx
+              .insert(exclusions)
+              .values(
+                exclusionRow(
+                  fingerprintListingId,
+                  rows.reduce((top, row) => Math.max(top, row.revision), 0) + 1,
+                  entry,
+                  recordedAt,
+                ),
+              );
+        }
+
         // Las huellas de fotos van aparte de las revisiones (`F13-05`).
         if (plan.kind !== "out_of_order" && fingerprintListingId !== null) {
           const [current] = await tx
@@ -291,26 +389,32 @@ export function createPostgresListingStore(database: Database): ListingStore {
     },
 
     async readMarket() {
-      const [listingRows, revisionRows, fingerprintRows, decisionRows] =
-        await Promise.all([
-          database.select().from(listings),
-          database
-            .select()
-            .from(revisions)
-            .orderBy(revisions.listingId, asc(revisions.revision)),
-          database
-            .selectDistinctOn([fingerprints.listingId])
-            .from(fingerprints)
-            .orderBy(fingerprints.listingId, desc(fingerprints.revision)),
-          database
-            .selectDistinctOn([decisions.listingA, decisions.listingB])
-            .from(decisions)
-            .orderBy(
-              decisions.listingA,
-              decisions.listingB,
-              desc(decisions.revision),
-            ),
-        ]);
+      const [
+        listingRows,
+        revisionRows,
+        fingerprintRows,
+        decisionRows,
+        exclusionRows,
+      ] = await Promise.all([
+        database.select().from(listings),
+        database
+          .select()
+          .from(revisions)
+          .orderBy(revisions.listingId, asc(revisions.revision)),
+        database
+          .selectDistinctOn([fingerprints.listingId])
+          .from(fingerprints)
+          .orderBy(fingerprints.listingId, desc(fingerprints.revision)),
+        database
+          .selectDistinctOn([decisions.listingA, decisions.listingB])
+          .from(decisions)
+          .orderBy(
+            decisions.listingA,
+            decisions.listingB,
+            desc(decisions.revision),
+          ),
+        database.select().from(exclusions),
+      ]);
       const chains = new Map<string, ListingRevision[]>();
       for (const row of revisionRows) {
         const chain = chains.get(row.listingId);
@@ -352,7 +456,25 @@ export function createPostgresListingStore(database: Database): ListingStore {
               ];
         },
       );
-      return { listings: market, decisions: ownerDecisions };
+      const exclusionsOf = new Map<string, ExclusionRow[]>();
+      for (const row of exclusionRows) {
+        const rows = exclusionsOf.get(row.listingId);
+        if (rows === undefined) exclusionsOf.set(row.listingId, [row]);
+        else rows.push(row);
+      }
+      const ownerExclusions: StoredExclusion[] = [...exclusionsOf].flatMap(
+        ([listingId, rows]) => {
+          const listing = refs.get(listingId);
+          return listing === undefined
+            ? []
+            : [{ listing, latest: latestEntriesOf(rows) }];
+        },
+      );
+      return {
+        listings: market,
+        decisions: ownerDecisions,
+        exclusions: ownerExclusions,
+      };
     },
 
     async recordMatchDecision({ a, b, decision, decidedAt }) {
@@ -383,6 +505,33 @@ export function createPostgresListingStore(database: Database): ListingStore {
           decidedAt: new Date(decidedAt),
           recordedAt: new Date(),
         });
+        return "recorded" as const;
+      });
+    },
+
+    async recordExclusion({ listing, entry }) {
+      const listingId = await listingIdOf(listing);
+      if (listingId === null) return "unknown_listing";
+      return database.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(${LISTING_LOCK_NAMESPACE}::int4, hashtext(${`${listing.source}:${listing.externalId}`}::text))`,
+        );
+        const rows = await tx
+          .select()
+          .from(exclusions)
+          .where(eq(exclusions.listingId, listingId));
+        if (!ownerEntryChanges(latestEntriesOf(rows).owner, entry))
+          return "unchanged" as const;
+        await tx
+          .insert(exclusions)
+          .values(
+            exclusionRow(
+              listingId,
+              rows.reduce((top, row) => Math.max(top, row.revision), 0) + 1,
+              entry,
+              new Date().toISOString(),
+            ),
+          );
         return "recorded" as const;
       });
     },

@@ -57,7 +57,11 @@ export type FieldSource =
 
 /** Los campos que el adapter tiene que declarar: todos los hechos del aviso. */
 export type DeclaredField =
-  keyof ListingFacts | "externalId" | "canonicalUrl" | "portalSequence";
+  | keyof ListingFacts
+  | "externalId"
+  | "canonicalUrl"
+  | "portalSequence"
+  | "saleObject";
 
 export type PortalAdapter = {
   readonly sourceId: RealEstatePortal;

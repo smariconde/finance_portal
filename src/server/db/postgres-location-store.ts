@@ -246,52 +246,80 @@ export function createPostgresLocationStore(db: Database): LocationStore {
 
   return {
     async readState(): Promise<LocationState> {
-      const [latest, located, coded, looked, declared, landValues] =
-        await Promise.all([
-          db
-            .selectDistinctOn([revisions.listingId], {
-              listingId: revisions.listingId,
-              revision: revisions.revision,
-              propertyType: revisions.propertyType,
-              addressDeclared: revisions.addressDeclared,
-              neighborhood: revisions.neighborhood,
-              latitude: revisions.latitude,
-              longitude: revisions.longitude,
-              landAreaM2: revisions.landAreaM2,
-            })
-            .from(revisions)
-            .orderBy(revisions.listingId, desc(revisions.revision)),
-          db
-            .selectDistinctOn([locations.listingId], {
-              listingId: locations.listingId,
-              inputHash: locations.inputHash,
-              listingRevision: locations.listingRevision,
-            })
-            .from(locations)
-            .orderBy(locations.listingId, desc(locations.revision)),
-          db
-            .selectDistinctOn([geocodes.addressKey], {
-              addressKey: geocodes.addressKey,
-              result: geocodes.result,
-            })
-            .from(geocodes)
-            .orderBy(geocodes.addressKey, desc(geocodes.revision)),
-          db
-            .selectDistinctOn([lookups.pointKey], {
-              pointKey: lookups.pointKey,
-              parcels: lookups.parcels,
-            })
-            .from(lookups)
-            .orderBy(lookups.pointKey, desc(lookups.revision)),
-          db
-            .selectDistinctOn([queries.nomenclature], {
-              nomenclature: queries.nomenclature,
-              query: queries.query,
-            })
-            .from(queries)
-            .orderBy(queries.nomenclature, desc(queries.revision)),
-          readLandValues(),
-        ]);
+      const [
+        unfiltered,
+        located,
+        coded,
+        looked,
+        declared,
+        landValues,
+        ownerExclusions,
+      ] = await Promise.all([
+        db
+          .selectDistinctOn([revisions.listingId], {
+            listingId: revisions.listingId,
+            revision: revisions.revision,
+            propertyType: revisions.propertyType,
+            addressDeclared: revisions.addressDeclared,
+            neighborhood: revisions.neighborhood,
+            latitude: revisions.latitude,
+            longitude: revisions.longitude,
+            landAreaM2: revisions.landAreaM2,
+          })
+          .from(revisions)
+          .orderBy(revisions.listingId, desc(revisions.revision)),
+        db
+          .selectDistinctOn([locations.listingId], {
+            listingId: locations.listingId,
+            inputHash: locations.inputHash,
+            listingRevision: locations.listingRevision,
+          })
+          .from(locations)
+          .orderBy(locations.listingId, desc(locations.revision)),
+        db
+          .selectDistinctOn([geocodes.addressKey], {
+            addressKey: geocodes.addressKey,
+            result: geocodes.result,
+          })
+          .from(geocodes)
+          .orderBy(geocodes.addressKey, desc(geocodes.revision)),
+        db
+          .selectDistinctOn([lookups.pointKey], {
+            pointKey: lookups.pointKey,
+            parcels: lookups.parcels,
+          })
+          .from(lookups)
+          .orderBy(lookups.pointKey, desc(lookups.revision)),
+        db
+          .selectDistinctOn([queries.nomenclature], {
+            nomenclature: queries.nomenclature,
+            query: queries.query,
+          })
+          .from(queries)
+          .orderBy(queries.nomenclature, desc(queries.revision)),
+        readLandValues(),
+        db
+          .selectDistinctOn([schema.reListingExclusions.listingId], {
+            listingId: schema.reListingExclusions.listingId,
+            decision: schema.reListingExclusions.decision,
+          })
+          .from(schema.reListingExclusions)
+          .where(eq(schema.reListingExclusions.basis, "owner"))
+          .orderBy(
+            schema.reListingExclusions.listingId,
+            desc(schema.reListingExclusions.revision),
+          ),
+      ]);
+      // Un aviso que el owner excluyó (`F13-26`) no es mercado: no se ubica
+      // ni gasta cuota de las fuentes de ubicación.
+      const excludedIds = new Set(
+        ownerExclusions
+          .filter((row) => row.decision === "exclude")
+          .map((row) => row.listingId),
+      );
+      const latest = unfiltered.filter(
+        (row) => !excludedIds.has(row.listingId),
+      );
       return {
         listings: latest.map((row) => ({
           listingId: row.listingId,
