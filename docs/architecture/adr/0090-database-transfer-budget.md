@@ -1,0 +1,145 @@
+# ADR 0090: transferencia de la base acotada — medir, leer lo que se usa y no releer lo que no cambió
+
+- Estado: aceptada (2026-12-04)
+- Fecha: 2026-12-04
+- Alcance: Fase 10, `F10-08` a `F10-12`.
+- Relacionadas: [ADR 0004](0004-personal-first-runtime.md) (runtime
+  personal), [ADR 0005](0005-request-time-runtime-boundary.md) (el modo se
+  resuelve en el request), [ADR 0057](0057-neon-hosted-postgres.md) (PostgreSQL
+  personal en Neon), [ADR 0070](0070-argentina-refresh-on-open.md) y
+  [ADR 0030](0030-sector-prices-on-open.md) (las superficies se ponen al día al
+  abrirse), [ADR 0089](0089-real-estate-intelligence-cordoba.md) (inmuebles).
+
+## Contexto
+
+El 2026-12-04 el proyecto Neon de Production (`free_v3`) marcó
+`data_transfer_bytes = 4,57 GB` contra los **5 GB de transferencia por mes**
+del plan free. El almacenamiento no era el problema: la rama `production`
+ocupaba 340 MB (límite 1 GB) y la de trading 33 MB. El owner decidió que la
+plataforma tiene que vivir en el plan free.
+
+Lo que se factura es lo que **llega por el cable** al cliente —Vercel en
+`iad1`, la misma región, cuenta igual—, no las filas que el servidor recorre.
+Medido sobre los datos de Production, con el tamaño textual de lo que cada
+consulta devuelve tal como la hace el código:
+
+| Superficie                                                                                         | Qué lee por render                                                                                                        | Aprox.   |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Cada página de `/inmuebles` (lista, ficha, casos, hoy, cartera, mapa) y las directivas del barrido | avisos 0,45 MB, revisiones 1,5 MB, ubicaciones 1,6 MB, valor de la tierra 1,25 MB, capa de barrios con polígonos 1,6–2 MB | ~6–7 MB  |
+| `LocationRefresh` al abrir, cuando planea                                                          | estado de ubicación ~1 MB y **las dos capas con polígonos** 3,7 MB                                                        | ~5 MB    |
+| `/argentina`, y otra vez con cada relectura por fuente                                             | patas del CCL desde 2000 (14 MB), indicadores con toda su historia (12 MB), series del BCRA                               | ≥ 25 MB  |
+| `/sectores/[sector]`                                                                               | cinco años de precios de 45–70 securities a ~160 B por fila                                                               | ~9–14 MB |
+| `/valuacion/[ticker]`                                                                              | la última corrida de cada par, con su snapshot (~70 kB cada una)                                                          | ~3–4 MB  |
+
+En las últimas 12 horas del log de Vercel hubo ~60 vistas de `/inmuebles` y
+hermanas, 10 de `/argentina` y 9 de `/sectores`, y 285 `POST /inmuebles` en
+una sola hora: un job de ubicación sondeado cada 3 s. Neon no tenía
+`pg_stat_statements` y su historial diario es de un plan pago, así que el
+reparto exacto no se pudo medir: de ahí el primer slice.
+
+El patrón que lo explica es deliberado y correcto: cada render lee lo
+guardado y el dominio calcula, puro, con el corte del request. Lo que sobra es
+**releer historias enteras que no cambiaron** desde la vista anterior y
+**traer columnas o polígonos que la página no usa**.
+
+## Decisión
+
+### 1. Medir el cable (`F10-08`)
+
+El cliente de runtime le da a postgres.js un socket propio de `node:net`
+(opción `socket`) y suma su `bytesRead`. Ese contador es del socket **crudo**,
+así que cuenta los bytes cifrados aunque la sesión suba a TLS: medido contra
+Neon, 100 KB de texto leyeron 100.537 B. No se escucha `data`: postgres.js
+quita los listeners del socket crudo al envolverlo. El socket se devuelve sin
+esperar `connect` (postgres.js escribe enseguida y `net.Socket` encola), de
+modo que `connect_timeout` sigue acotando la espera; se le pone `host` porque
+TLS lo manda como SNI y Neon elige el endpoint por ese nombre. Probado: una
+conexión rechazada sigue siendo `ECONNREFUSED` y un host mudo
+`CONNECT_TIMEOUT` a los 3 s.
+
+`getRequestConfigHealth` —la puerta por la que pasa toda superficie y toda
+acción— registra con `after()` una línea `db-transfer bytes=… instance=…`
+después de responder. El log de runtime de Vercel ya trae la ruta. Requests
+superpuestos del mismo proceso no se cuentan dos veces: la suma de las líneas
+es exactamente lo leído y el reparto entre ellos es aproximado. La instancia
+dice cuánto reutiliza Vercel un proceso, que es lo que decide cuánto rinde una
+caché en memoria.
+
+### 2. Leer lo que la página usa (`F10-09`)
+
+- **Capas:** `readLayerHead` da la release vigente y cuándo se bajó la capa,
+  sin polígonos. Planear ubicaciones —al abrir y en cada lote de Georef— sólo
+  necesita eso. Los polígonos los lee quien resuelve lecturas.
+- **Polígonos por release:** una release es inmutable (tiene su hash de
+  contenido), así que `readLayer` guarda sus polígonos en el proceso por
+  `releaseId` (las cuatro últimas). No necesita versión.
+- **Vecinos y catálogo de barrios:** miran la cabecera primero y no bajan la
+  capa si ya calcularon esa release. Antes la bajaban entera y después
+  miraban la caché.
+- **Precios:** la serie lee fecha, cierre y moneda; el `security_id` ya es el
+  pedido y la corrida no se usa (dos UUID eran la mitad de cada fila).
+- **Sondeos:** ubicación de 3 s a 10 s; `/argentina` sondea y relee la página
+  como mucho cada 5 s (eran 2 s y 3 s). Se mantiene que las cifras de una
+  fuente llegan sin esperar a la más lenta (`F9-22`).
+
+El contexto de pares de la valuación usa el snapshot de cada corrida por
+muchas rutas: recortarlo cambiaría el dominio. `valuation_runs` sólo se
+escribe cuando el owner valúa, así que lo resuelve mejor la caché del punto 4.
+Los indicadores y el CCL ya leen sólo columnas que el dominio usa.
+
+### 3. Versión de datos en PostgreSQL (`F10-10`)
+
+Una tabla `data_versions(table_name, version)` y un trigger
+`AFTER INSERT OR UPDATE OR DELETE … FOR EACH STATEMENT` en cada tabla leída
+pesado suben la versión con una secuencia. Al vivir en la base, cubre todo
+camino de escritura —comandos, jobs, Server Actions, el endpoint de la
+extensión— sin que el código tenga que acordarse; el costo es una escritura
+por sentencia. La versión se lee **antes** que las filas: si una escritura cae
+en el medio, las filas quedan bajo la versión vieja y el request siguiente
+relee. Nunca sirve un dato viejo; a lo sumo lee una vez de más.
+
+### 4. Caché de lectura por versión (`F10-11`)
+
+Un decorador de repositorios en `src/server/read-cache/`, construido sólo por
+la raíz de composición personal. Clave: modo + dataset + parámetros + vector de
+versiones; LRU de 256 MB por bytes estimados; un solo vuelo por clave.
+
+- **Guarda filas, nunca lecturas.** El dominio recalcula con el `now` del
+  request: «Esperado hoy», frescura, el `as_of` de hoy y todo corte `knownAt`.
+  Sin escrituras, las filas son idénticas, así que no hay look-ahead posible.
+- Donde un repositorio filtra `available_at <= knownAt` en SQL, el conjunto
+  depende del corte: se guarda sin cortar y se corta en memoria, con una
+  prueba de equivalencia contra la consulta original.
+- `locked` no la construye; ningún dato sale del proceso.
+- Prueba de regresión: una segunda lectura en caliente de cada cargador hace
+  exactamente una consulta, la de versiones.
+
+### 5. Caché compartida, condicional (`F10-12`)
+
+Sólo si `F10-08` mide que Vercel casi no reutiliza instancias. Guardaría datos
+fuera del proceso, así que pide enmendar esta ADR y revisar los derechos de
+cada fuente antes (los términos de Comafi prohíben almacenar su contenido).
+
+## Alternativas descartadas
+
+- **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,
+  y los planes free comparables también limitan la transferencia; el patrón de
+  lectura tiene que ser eficiente igual.
+- **`"use cache"` de Next con tags:** guarda en la infraestructura de Vercel
+  (es el punto 5) y su invalidación depende de que cada escritor llame a
+  `revalidateTag`; un comando de terminal no puede.
+- **Tablas derivadas (CCL diario, cierres de mes):** contradicen «las
+  transformaciones son lecturas» (ADR 0066) y la caché da el mismo ahorro sin
+  un segundo dato que mantener.
+- **Compresión del protocolo:** PostgreSQL 17 no la ofrece.
+
+## Consecuencias
+
+- Toda lectura nueva de una tabla grande tiene que decidir su forma y si entra
+  a la caché; un render que relee una historia entera sin necesidad es un bug
+  de costo.
+- Medir «en memoria sobre Production» o una revisión renderizada contra una
+  rama de Neon también gasta transferencia: se prefiere la base local o una
+  réplica ya copiada.
+- La transferencia se sigue con el log `db-transfer` y con
+  `neon projects get <id> --output json | jq .data_transfer_bytes`.
