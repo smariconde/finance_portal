@@ -98,13 +98,20 @@ describe("data_versions (F10-10)", () => {
       });
   });
 
-  it("supports the paired rollbacks of 0072 and 0071 and a clean reapply", async () => {
+  it("supports the paired rollbacks of 0073, 0072 and 0071 and a clean reapply", async () => {
     const strip = (text: string) => text.replace(/^(BEGIN|COMMIT);$/gm, "");
     const read = (path: string) => readFileSync(path, "utf8");
     const triggers = sql`select count(*)::int as triggers from pg_trigger where tgname like '%\_data_version'`;
     await expect(
       database.transaction(async (transaction) => {
-        // 0072's triggers use 0071's function: undo them first.
+        // 0073's and 0072's triggers use 0071's function: undo them first.
+        await transaction.execute(
+          sql.raw(
+            strip(
+              read("drizzle/rollback/0073_calendar_data_versions.down.sql"),
+            ),
+          ),
+        );
         await transaction.execute(
           sql.raw(
             strip(read("drizzle/rollback/0072_graph_data_versions.down.sql")),
@@ -123,6 +130,7 @@ describe("data_versions (F10-10)", () => {
         for (const file of [
           "drizzle/0071_data_versions.sql",
           "drizzle/0072_graph_data_versions.sql",
+          "drizzle/0073_calendar_data_versions.sql",
         ])
           for (const statement of read(file).split("--> statement-breakpoint"))
             await transaction.execute(sql.raw(statement));

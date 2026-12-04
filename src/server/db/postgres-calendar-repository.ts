@@ -9,6 +9,10 @@ import {
   ingestionRunSchema,
 } from "@/modules/ingestion/domain/ingestion-run";
 import {
+  calendarAsKnown,
+  type CalendarHistoryRevision,
+} from "@/modules/market-calendar/domain/calendar-as-known";
+import {
   calendarEventSchema,
   type CalendarEvent,
   type CalendarRevision,
@@ -32,10 +36,39 @@ export type CalendarCapture = {
 
 type RevisionRow = { readonly key: string; readonly event: CalendarEvent };
 
+export type CalendarSnapshot = {
+  readonly observedAt: string | null;
+  readonly events: readonly CalendarRevision[];
+};
+
+/** What a calendar read needs: the whole history and the latest capture. */
+export type CalendarReader = {
+  readonly readHistory: (
+    datasetId: string,
+  ) => Promise<readonly CalendarHistoryRevision[]>;
+  readonly readObservedAt: (
+    datasetId: string,
+    knownAt: string,
+  ) => Promise<string | null>;
+};
+
+/** The calendar as known at a cutoff, from a reader cached or not. */
+export async function readCalendarAsKnown(
+  reader: CalendarReader,
+  datasetId: string,
+  knownAt: string,
+): Promise<CalendarSnapshot> {
+  const [observedAt, history] = await Promise.all([
+    reader.readObservedAt(datasetId, knownAt),
+    reader.readHistory(datasetId),
+  ]);
+  return { observedAt, events: calendarAsKnown(history, knownAt) };
+}
+
 export function createPostgresCalendarRepository(
   db: PostgresJsDatabase<typeof schema>,
 ) {
-  return {
+  const repository = {
     async record(
       capture: CalendarCapture,
       events: readonly RevisionRow[],
@@ -110,59 +143,64 @@ export function createPostgresCalendarRepository(
       });
     },
 
-    /** Current effective calendar read with an explicit as-known cutoff. */
-    async read(
-      datasetId: string,
-      knownAt: string,
-    ): Promise<{
-      readonly observedAt: string | null;
-      readonly events: readonly CalendarRevision[];
-    }> {
-      const cutoff = new Date(knownAt);
-      const captured = and(
-        eq(runs.datasetId, datasetId),
-        lte(runs.recordedAt, cutoff),
-        lte(runs.finishedAt, cutoff),
-        inArray(runs.status, ["succeeded", "empty"]),
-      );
-      const ranked = db
+    /**
+     * Every revision of a dataset from a published run, with the run's
+     * instants (`F10-14`, ADR 0090). The read cache keeps it per data version
+     * and `calendarAsKnown` applies the request's cutoff in memory. A run's
+     * status and instants never change once written.
+     */
+    async readHistory(datasetId: string): Promise<CalendarHistoryRevision[]> {
+      const rows = await db
         .select({
           key: revisions.eventKey,
+          revision: revisions.revision,
           event: revisions.event,
-          observedAt: runs.finishedAt,
-          rank: sql<number>`row_number() over (partition by ${revisions.eventKey} order by ${revisions.revision} desc)`.as(
-            "rank",
-          ),
-          previous:
-            sql<unknown>`lead(${revisions.event}) over (partition by ${revisions.eventKey} order by ${revisions.revision} desc)`.as(
-              "previous",
-            ),
+          recordedAt: runs.recordedAt,
+          finishedAt: runs.finishedAt,
         })
         .from(revisions)
         .innerJoin(runs, eq(runs.runId, revisions.runId))
-        .where(captured)
-        .as("known_revisions");
-      const [[capture], events] = await Promise.all([
-        db
-          .select({ observedAt: runs.finishedAt })
-          .from(runs)
-          .where(captured)
-          .orderBy(desc(runs.recordedAt))
-          .limit(1),
-        db.select().from(ranked).where(eq(ranked.rank, 1)),
-      ]);
-      return {
-        observedAt: capture?.observedAt?.toISOString() ?? null,
-        events: events.map((row) => ({
-          key: row.key,
-          event: calendarEventSchema.parse(row.event),
-          previous:
-            row.previous === null
-              ? null
-              : calendarEventSchema.parse(row.previous),
-          observedAt: row.observedAt!.toISOString(),
-        })),
-      };
+        .where(
+          and(
+            eq(runs.datasetId, datasetId),
+            inArray(runs.status, ["succeeded", "empty"]),
+          ),
+        );
+      return rows.map((row) => ({
+        key: row.key,
+        revision: row.revision,
+        event: calendarEventSchema.parse(row.event),
+        recordedAt: row.recordedAt.toISOString(),
+        finishedAt: row.finishedAt?.toISOString() ?? null,
+      }));
+    },
+
+    /** When the latest capture known at the cutoff finished: one row. */
+    async readObservedAt(
+      datasetId: string,
+      knownAt: string,
+    ): Promise<string | null> {
+      const cutoff = new Date(knownAt);
+      const [capture] = await db
+        .select({ observedAt: runs.finishedAt })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.datasetId, datasetId),
+            lte(runs.recordedAt, cutoff),
+            lte(runs.finishedAt, cutoff),
+            inArray(runs.status, ["succeeded", "empty"]),
+          ),
+        )
+        .orderBy(desc(runs.recordedAt))
+        .limit(1);
+      return capture?.observedAt?.toISOString() ?? null;
+    },
+
+    /** Current effective calendar read with an explicit as-known cutoff. */
+    async read(datasetId: string, knownAt: string): Promise<CalendarSnapshot> {
+      return readCalendarAsKnown(repository, datasetId, knownAt);
     },
   };
+  return repository;
 }

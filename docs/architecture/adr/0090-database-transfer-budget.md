@@ -179,6 +179,22 @@ sola vez, lo que todavía no justifica `F10-12`. Lo que queda en caliente en
 Inicio, `/cuenta`, `/plan` y `/calendario` es el calendario y el registro de
 CEDEARs, que cortan por el corte en SQL o no estaban envueltos: `F10-14`.
 
+### 7. El calendario, el registro de CEDEARs y cada corrida (`F10-14`, 2026-12-04)
+
+Lo que quedaba en caliente en Inicio, `/cuenta`, `/plan` y `/calendario`
+(~0,49 MB por render) y en la acción de cruce de `/cuenta` (~0,4 MB):
+
+| Lectura                                | Qué pesaba                                                                        | Ahora                                                                                                                                                                                                 |
+| -------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Calendario (earnings, FRED, BCRA)      | 1.179 revisiones de earnings (~190 KB de JSON) cortadas por `knownAt` en SQL      | Migración `0073`: trigger en `calendar_event_revisions`; `readHistory` trae la historia del dataset y `calendar-as-known-1.0.0` corta en memoria con la misma regla (registrada y terminada al corte) |
+| Instante de la última captura          | una fila                                                                          | `readObservedAt`, sin caché: una captura sin cambios no escribe revisiones                                                                                                                            |
+| `loadRegistry` de CEDEARs              | los 163 programas y ratios en cada render del calendario y de la valuación        | envuelta; sus tablas tienen versión desde `0072`                                                                                                                                                      |
+| `findById` de una corrida de valuación | ~80 KB por corrida: el cruce de `/cuenta` una por posición, el historial hasta 20 | envuelta por ID; una corrida no cambia y `valuation_runs` ya tiene versión                                                                                                                            |
+
+La historia del calendario hace join con `ingestion_runs` sólo por estado e
+instantes, que una corrida nunca cambia, y la corrida se escribe en la misma
+transacción que sus revisiones. El job de captura sigue leyendo sin caché.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,

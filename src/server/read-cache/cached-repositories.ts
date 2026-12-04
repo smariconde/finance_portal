@@ -9,6 +9,8 @@ import type { PriceRepository } from "@/modules/prices/application/price-reposit
 import type { ValuationRunRepository } from "@/modules/valuation/application/valuation-run-repository";
 import type { UniverseRepository } from "@/modules/universe/application/universe-repository";
 import type { ClassificationRepository } from "@/modules/classification/application/classification-repository";
+import type { CedearRegistryRepository } from "@/modules/cedears/application/cedear-registry-repository";
+import type { CalendarReader } from "@/server/db/postgres-calendar-repository";
 
 import type { VersionedReadCache } from "./versioned-read-cache";
 
@@ -182,6 +184,15 @@ export function cachedValuationRunRepository(
         tables: ["valuation_runs"],
         load: () => repository.listLatestInWindow(query),
       }),
+    // Una corrida pesa ~80 KB y no cambia: `/cuenta` y el historial de
+    // `/valuacion/[ticker]` la releían por ID en cada lectura (`F10-14`).
+    findById: (valuationRunId) =>
+      cache.read({
+        dataset: "valuation-run.findById",
+        params: valuationRunId,
+        tables: ["valuation_runs"],
+        load: () => repository.findById(valuationRunId),
+      }),
   };
 }
 
@@ -228,6 +239,50 @@ export function cachedClassificationRepository(
         params: query,
         tables: ["classification_assignments"],
         load: () => repository.loadClassifications(query),
+      }),
+  };
+}
+
+/**
+ * El registro de CEDEARs (`F10-14`): el calendario de earnings y la cuenta lo
+ * leían entero en cada render. Sale de dos tablas que ya llevan versión
+ * desde `0072`; el dominio corta la vigencia en memoria.
+ */
+export function cachedCedearRegistryRepository(
+  repository: CedearRegistryRepository,
+  cache: VersionedReadCache,
+): CedearRegistryRepository {
+  return {
+    ...repository,
+    loadRegistry: (query) =>
+      cache.read({
+        dataset: "cedear-registry.loadRegistry",
+        params: query,
+        tables: ["depositary_program_versions", "depositary_ratios"],
+        load: () => repository.loadRegistry(query),
+      }),
+  };
+}
+
+/**
+ * La historia del calendario de un dataset (`F10-14`, migración `0073`):
+ * `calendarAsKnown` corta en memoria lo que antes cortaba el SQL. El join con
+ * `ingestion_runs` lee estado e instantes, que una corrida nunca cambia; una
+ * captura sin cambios no escribe revisiones ni mueve la historia, y su
+ * instante lo lee `readObservedAt`, una fila sin caché.
+ */
+export function cachedCalendarReader(
+  reader: CalendarReader,
+  cache: VersionedReadCache,
+): CalendarReader {
+  return {
+    ...reader,
+    readHistory: (datasetId) =>
+      cache.read({
+        dataset: "calendar.readHistory",
+        params: datasetId,
+        tables: ["calendar_event_revisions"],
+        load: () => reader.readHistory(datasetId),
       }),
   };
 }
