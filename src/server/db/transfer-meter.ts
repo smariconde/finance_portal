@@ -1,0 +1,94 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+import net, { type Socket } from "node:net";
+
+/**
+ * Cuánto bajó este proceso de PostgreSQL (`F10-08`,
+ * [ADR 0090](../../../docs/architecture/adr/0090-database-transfer-budget.md)).
+ *
+ * Neon factura la transferencia de red y el plan free trae 5 GB por mes: lo
+ * que cuenta es lo que llega por el cable, no las filas que el servidor
+ * recorre. postgres.js acepta un socket propio; se abre uno de `node:net` y
+ * se lee su `bytesRead`, que cuenta los bytes **cifrados** del socket crudo
+ * aunque la sesión TLS lo envuelva (medido: 100 KB de texto leen 100.537 B).
+ * No se escucha `data`: postgres.js quita los listeners del socket crudo al
+ * subir a TLS.
+ */
+export type MeteredSocketOptions = {
+  readonly host: readonly string[];
+  readonly port: readonly number[];
+  readonly path?: string | false;
+};
+
+export type ByteSource = {
+  readonly bytesRead: number;
+  once(event: "close", listener: () => void): unknown;
+};
+
+export type TransferMeter = {
+  track(socket: ByteSource): void;
+  bytesRead(): number;
+};
+
+export function createTransferMeter(): TransferMeter {
+  const open = new Set<ByteSource>();
+  let closedBytes = 0;
+  return {
+    track(socket) {
+      open.add(socket);
+      socket.once("close", () => {
+        if (!open.delete(socket)) return;
+        closedBytes += socket.bytesRead;
+      });
+    },
+    bytesRead() {
+      let total = closedBytes;
+      for (const socket of open) total += socket.bytesRead;
+      return total;
+    },
+  };
+}
+
+const runtimeMeter = createTransferMeter();
+
+/** Identifica la instancia en el log: cuántos requests reutilizan un proceso. */
+export const PROCESS_INSTANCE_ID = randomUUID().slice(0, 8);
+
+export function runtimeDatabaseBytesRead(): number {
+  return runtimeMeter.bytesRead();
+}
+
+/**
+ * El socket que postgres.js usa en lugar del suyo. Se devuelve sin esperar
+ * `connect`: postgres.js escribe enseguida (el pedido de SSL o el arranque) y
+ * `net.Socket` encola hasta conectar, así que `connect_timeout` sigue
+ * acotando la espera. `host` es lo que TLS manda como SNI: Neon elige el
+ * endpoint por ese nombre.
+ */
+export function openMeteredSocket(options: MeteredSocketOptions): Socket {
+  const host = options.host[0] ?? "localhost";
+  const socket =
+    typeof options.path === "string" && options.path !== ""
+      ? net.connect(options.path)
+      : net.connect(options.port[0] ?? 5432, host);
+  (socket as Socket & { host?: string }).host = host;
+  runtimeMeter.track(socket);
+  return socket;
+}
+
+/**
+ * Lo que una línea de log atribuye a un request: lo leído desde que empezó,
+ * sin contar dos veces lo que ya se atribuyó a otro request concurrente del
+ * mismo proceso. La suma de las líneas es exactamente lo leído; el reparto
+ * entre requests superpuestos es aproximado.
+ */
+export function attributeTransfer(input: {
+  readonly startedAt: number;
+  readonly total: number;
+  readonly alreadyLogged: number;
+}): { readonly bytes: number; readonly logged: number } {
+  const from = Math.max(input.startedAt, input.alreadyLogged);
+  const bytes = Math.max(0, input.total - from);
+  return { bytes, logged: Math.max(input.alreadyLogged, input.total) };
+}

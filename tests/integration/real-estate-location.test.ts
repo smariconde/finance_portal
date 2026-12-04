@@ -206,6 +206,19 @@ describe("PostgreSQL location store (migration 0061)", () => {
     expect(
       layer.release?.features.map((feature) => feature.key).sort(),
     ).toEqual(zoningFeatures.map((feature) => feature.key).sort());
+    // La cabecera es la misma release sin polígonos (`F10-09`), y una
+    // segunda lectura devuelve los mismos polígonos desde el proceso.
+    const head = await store.readLayerHead("idecor.cba-ordenanza-8256");
+    expect(head).toEqual({
+      checkedAt: layer.checkedAt,
+      release: {
+        releaseId: layer.release?.releaseId,
+        observedAt: layer.release?.observedAt,
+      },
+    });
+    expect(
+      (await store.readLayer("idecor.cba-ordenanza-8256")).release?.features,
+    ).toEqual(layer.release?.features);
 
     const parcels: ParcelAtPoint[] = [
       {

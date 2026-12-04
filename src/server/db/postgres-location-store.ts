@@ -218,7 +218,54 @@ async function ensureParcel(
   return open.parcelId;
 }
 
+/**
+ * Los polígonos de cada release ya leída, por `releaseId`, en este proceso.
+ * Una release es inmutable; se guardan las cuatro últimas (dos capas, una
+ * release nueva cada 30 días como mucho).
+ */
+const releaseFeatures = new Map<string, readonly unknown[]>();
+const RELEASE_FEATURES_KEPT = 4;
+
+function rememberReleaseFeatures(
+  releaseId: string,
+  layerFeatures: readonly unknown[],
+): void {
+  releaseFeatures.set(releaseId, layerFeatures);
+  while (releaseFeatures.size > RELEASE_FEATURES_KEPT) {
+    const oldest = releaseFeatures.keys().next().value;
+    if (oldest === undefined) break;
+    releaseFeatures.delete(oldest);
+  }
+}
+
 export function createPostgresLocationStore(db: Database): LocationStore {
+  const readHead = async (layerId: string) => {
+    const [[release], [checked]] = await Promise.all([
+      db
+        .select({
+          releaseId: releases.releaseId,
+          availableAt: releases.availableAt,
+        })
+        .from(releases)
+        .where(eq(releases.layerId, layerId))
+        .orderBy(desc(releases.availableAt))
+        .limit(1),
+      db
+        .select({ at: max(runs.finishedAt) })
+        .from(runs)
+        .where(
+          and(
+            eq(runs.datasetId, layerId),
+            inArray(runs.status, ["succeeded", "duplicate"]),
+          ),
+        ),
+    ]);
+    return {
+      release: release ?? null,
+      checkedAt: checked?.at ? checked.at.toISOString() : null,
+    };
+  };
+
   const lock = (tx: Transaction, key: string) =>
     tx.execute(
       sql`select pg_advisory_xact_lock(${LOCATION_LOCK_NAMESPACE}, hashtext(${key}))`,
@@ -361,44 +408,50 @@ export function createPostgresLocationStore(db: Database): LocationStore {
       };
     },
 
+    async readLayerHead(layerId) {
+      const head = await readHead(layerId);
+      return {
+        checkedAt: head.checkedAt,
+        release:
+          head.release === null
+            ? null
+            : {
+                releaseId: head.release.releaseId,
+                observedAt: head.release.availableAt.toISOString(),
+              },
+      };
+    },
+
     async readLayer(layerId) {
-      const [release] = await db
-        .select()
-        .from(releases)
-        .where(eq(releases.layerId, layerId))
-        .orderBy(desc(releases.availableAt))
-        .limit(1);
-      const [checked] = await db
-        .select({ at: max(runs.finishedAt) })
-        .from(runs)
-        .where(
-          and(
-            eq(runs.datasetId, layerId),
-            inArray(runs.status, ["succeeded", "duplicate"]),
-          ),
-        );
-      const checkedAt = checked?.at ? checked.at.toISOString() : null;
-      if (release === undefined) return { release: null, checkedAt };
-      const rows = await db
-        .select()
-        .from(features)
-        .where(eq(features.releaseId, release.releaseId));
+      const { release, checkedAt } = await readHead(layerId);
+      if (release === null) return { release: null, checkedAt };
+      // Una release no cambia nunca (tiene su hash de contenido): sus
+      // polígonos se bajan una vez por proceso (`F10-09`, ADR 0090).
+      let layerFeatures = releaseFeatures.get(release.releaseId);
+      if (layerFeatures === undefined) {
+        const rows = await db
+          .select()
+          .from(features)
+          .where(eq(features.releaseId, release.releaseId));
+        layerFeatures = rows.map((row) => ({
+          key: row.featureKey,
+          box: {
+            minLon: row.minLon,
+            minLat: row.minLat,
+            maxLon: row.maxLon,
+            maxLat: row.maxLat,
+          },
+          geometry: row.geometry as MultiPolygon,
+          properties: row.properties,
+        }));
+        rememberReleaseFeatures(release.releaseId, layerFeatures);
+      }
       return {
         checkedAt,
         release: {
           releaseId: release.releaseId,
           observedAt: release.availableAt.toISOString(),
-          features: rows.map((row) => ({
-            key: row.featureKey,
-            box: {
-              minLon: row.minLon,
-              minLat: row.minLat,
-              maxLon: row.maxLon,
-              maxLat: row.maxLat,
-            },
-            geometry: row.geometry as MultiPolygon,
-            properties: row.properties as never,
-          })),
+          features: layerFeatures as never,
         },
       };
     },

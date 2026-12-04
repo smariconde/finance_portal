@@ -65,10 +65,12 @@ type FreshnessContextValue = {
 
 const FreshnessContext = createContext<FreshnessContextValue | null>(null);
 
-const POLL_MS = 2_000;
+// Every poll is a Server Action that reads the database, and every re-read
+// is the whole page: both at most every 5 s (`F10-09`, ADR 0090).
+const POLL_MS = 5_000;
 const MAX_WAIT_POLL_MS = 30_000;
 /** A page re-read in flight is not asked again before this. */
-const MIN_PROGRESSIVE_REFRESH_MS = 3_000;
+const MIN_PROGRESSIVE_REFRESH_MS = 5_000;
 
 function pollDelay(status: RunningStatus): number {
   if (status.waitingUntil === null) return POLL_MS;

@@ -1,11 +1,39 @@
 import "server-only";
 
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 
 import {
   getConfigHealth,
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
+import {
+  attributeTransfer,
+  PROCESS_INSTANCE_ID,
+  runtimeDatabaseBytesRead,
+} from "@/server/db/transfer-meter";
+
+let loggedBytes = 0;
+
+/**
+ * Deja, después de responder, cuántos bytes bajó este request de la base
+ * (`F10-08`, ADR 0090). El log de runtime de Vercel ya trae la ruta; la
+ * línea trae los bytes y la instancia. Sin lectura no escribe nada.
+ */
+function logDatabaseTransferAfterResponse(): void {
+  const startedAt = runtimeDatabaseBytesRead();
+  after(() => {
+    const { bytes, logged } = attributeTransfer({
+      startedAt,
+      total: runtimeDatabaseBytesRead(),
+      alreadyLogged: loggedBytes,
+    });
+    loggedBytes = logged;
+    if (bytes > 0)
+      console.info(
+        `db-transfer bytes=${bytes} instance=${PROCESS_INSTANCE_ID}`,
+      );
+  });
+}
 
 /**
  * Único lector del modo efectivo desde una superficie
@@ -23,6 +51,7 @@ import {
  */
 export async function getRequestConfigHealth(): Promise<ConfigHealth> {
   await connection();
+  logDatabaseTransferAfterResponse();
 
   return getConfigHealth(process.env);
 }

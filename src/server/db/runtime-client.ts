@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
 
 import * as schema from "./schema";
+import { openMeteredSocket, type MeteredSocketOptions } from "./transfer-meter";
 
 const runtimePostgresOptions = {
   max: 1,
@@ -16,6 +17,9 @@ const runtimePostgresOptions = {
   // 57 s en fallar. Una superficie que lee en el request tiene que decir «la
   // base no respondió» enseguida; reintentar es decisión del próximo request.
   backoff: () => 0,
+  // Cuenta los bytes que llegan de la base (`F10-08`, ADR 0090): Neon cobra
+  // la transferencia, no las filas recorridas.
+  socket: (options: MeteredSocketOptions) => openMeteredSocket(options),
 } as const;
 
 const globalForPostgres = globalThis as typeof globalThis & {

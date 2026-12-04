@@ -63,6 +63,25 @@ export function createInMemoryLocationStore(
         queries,
       };
     },
+    async readLayerHead(layerId) {
+      const stored = layers.get(layerId);
+      const checked = runs
+        .filter((run) => run.datasetId === layerId)
+        .map((run) => run.finishedAt)
+        .sort()
+        .at(-1);
+      const release = stored?.status.release ?? null;
+      return {
+        release:
+          release === null
+            ? null
+            : {
+                releaseId: release.releaseId,
+                observedAt: release.observedAt,
+              },
+        checkedAt: checked ?? null,
+      };
+    },
     async readLayer(layerId) {
       const stored = layers.get(layerId);
       const checked = runs

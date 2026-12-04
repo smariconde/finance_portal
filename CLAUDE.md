@@ -1310,6 +1310,18 @@ Against Neon, the repo's commands need both env files, the last one winning —
 an exported `DATABASE_URL` does not beat `--env-file`:
 `node --env-file=.env.local --env-file=.env.neon.local --conditions=react-server --import tsx scripts/<command>.ts`.
 
+Neon's free plan bills **network transfer** (5 GB/month), not rows scanned, and
+it ran out before storage did (4.57 GB vs 340 MB on 2026-12-04,
+[ADR 0090](docs/architecture/adr/0090-database-transfer-budget.md)). Every
+render re-reads stored history, so a read of a big table must take only the
+columns the page uses, and planning must not pull what only a worker needs
+(`readLayerHead`, never the polygons). The runtime client counts the raw
+socket's `bytesRead` (`transfer-meter.ts`, TLS included) and
+`getRequestConfigHealth` logs `db-transfer bytes=… instance=…` after each
+response. Measuring "in memory on Production" or reviewing against a Neon
+branch spends the same quota: prefer the local database. `F10-10`/`F10-11`
+(data versions by trigger, a row cache keyed by them) are next.
+
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call
 pnpm ai:smoke --rung 1 --apply                     # one real call: echo a random token, measure it

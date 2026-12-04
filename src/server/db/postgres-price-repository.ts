@@ -56,8 +56,15 @@ export function createPostgresPriceRepository(
     async loadSeries(query) {
       const parsed = priceSeriesQuerySchema.parse(query);
 
+      // Sólo lo que la serie usa: el `security_id` ya es el pedido y la
+      // corrida no se lee; dos UUID por fila eran la mitad de lo transferido
+      // (`F10-09`, ADR 0090).
       const rows = await database
-        .select()
+        .select({
+          marketDate: schema.securityPrices.marketDate,
+          close: schema.securityPrices.close,
+          currency: schema.securityPrices.currency,
+        })
         .from(schema.securityPrices)
         .where(
           and(
@@ -81,7 +88,7 @@ export function createPostgresPriceRepository(
 
       return rows.map((row) =>
         dailyCloseSchema.parse({
-          securityId: row.securityId,
+          securityId: parsed.securityId,
           marketDate: row.marketDate,
           close: row.close,
           currency: row.currency,

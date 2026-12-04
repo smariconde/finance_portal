@@ -14,11 +14,15 @@ let cached: {
  * hacia la ciudad como antes, sin inventar vecinos.
  */
 export async function loadBarrioNeighbors(
-  store: Pick<LocationStore, "readLayer">,
+  store: Pick<LocationStore, "readLayer" | "readLayerHead">,
 ): Promise<BarrioNeighbors> {
+  // Primero la release sin polígonos: con los vecinos ya calculados no hace
+  // falta bajar la capa (`F10-09`, ADR 0090).
+  const head = await store.readLayerHead("cordoba.barrios");
+  if (head.release === null) return new Map();
+  if (cached?.releaseId === head.release.releaseId) return cached.neighbors;
   const { release } = await store.readLayer("cordoba.barrios");
   if (release === null) return new Map();
-  if (cached?.releaseId === release.releaseId) return cached.neighbors;
   const neighbors = barrioNeighbors(release.features);
   cached = { releaseId: release.releaseId, neighbors };
   return neighbors;
@@ -35,8 +39,12 @@ export type BarrioCatalogEntry = {
  * vacío.
  */
 export async function loadBarrioCatalog(
-  store: Pick<LocationStore, "readLayer">,
+  store: Pick<LocationStore, "readLayer" | "readLayerHead">,
 ): Promise<readonly BarrioCatalogEntry[]> {
+  const head = await store.readLayerHead("cordoba.barrios");
+  if (head.release === null) return [];
+  if (cachedCatalog?.releaseId === head.release.releaseId)
+    return cachedCatalog.entries;
   const { release } = await store.readLayer("cordoba.barrios");
   if (release === null) return [];
   const byKey = new Map<string, string>();
@@ -46,10 +54,17 @@ export async function loadBarrioCatalog(
         feature.properties.barrioKey,
         displayBarrioName(feature.properties.name),
       );
-  return [...byKey]
+  const entries = [...byKey]
     .map(([barrioKey, name]) => ({ barrioKey, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  cachedCatalog = { releaseId: release.releaseId, entries };
+  return entries;
 }
+
+let cachedCatalog: {
+  readonly releaseId: string;
+  readonly entries: readonly BarrioCatalogEntry[];
+} | null = null;
 
 /** La capa publica los nombres en mayúsculas: «GENERAL PAZ» se lee «General Paz». */
 export function displayBarrioName(name: string): string {
