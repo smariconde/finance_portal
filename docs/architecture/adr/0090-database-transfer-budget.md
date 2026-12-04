@@ -145,6 +145,32 @@ Sólo si `F10-08` mide que Vercel casi no reutiliza instancias. Guardaría datos
 fuera del proceso, así que pide enmendar esta ADR y revisar los derechos de
 cada fuente antes (los términos de Comafi prohíben almacenar su contenido).
 
+### 6. Medido en Production y ajustado (`F10-13`, 2026-12-04)
+
+Con `F10-08`–`F10-11` desplegados, el owner abrió `/inmuebles`, una ficha,
+`/sectores`, una matriz y `/argentina`, y el log de runtime dio:
+
+| Qué                                                                   | Bytes                                 | Lectura                                                       |
+| --------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------- |
+| `/inmuebles` después de la primera vista                              | 0,8–1,5 MB, sin faltantes del mercado | la caché acierta; lo que queda es la ubicación recién escrita |
+| Ficha de un aviso                                                     | 102 KB                                | antes ~11 MB                                                  |
+| `/sectores/[sector]`, cada render y cada sondeo de 3 s de su descarga | ~1,8 MB                               | el grafo de identidad entero, sin caché                       |
+| `/argentina` mientras se pone al día                                  | 15–18 MB por relectura, tres en 35 s  | cada pata del CCL y cada serie que entra mueve una versión    |
+| Sondeo de `/argentina`                                                | 0,5–0,6 MB                            | corridas de ingesta, que cambian justo entonces               |
+
+Casi todos los renders los sirvió **una** instancia, así que la caché del
+proceso alcanza: `F10-12` queda `deferred` hasta que una medición diga otra
+cosa. Ajustes de `F10-13`:
+
+- Migración `0072`: el trigger de versión en las ocho tablas que lee
+  `loadState` y en `classification_assignments`; `loadState` y
+  `loadClassifications` envueltos (no cortan por el corte en SQL).
+- Sondeos de la descarga de precios y de fundamentos de `/sectores`: 10 s
+  (eran 2 s más la acción).
+- `/argentina`: sondea cada 10 s y, mientras sus fuentes escriben, relee la
+  página como mucho cada 30 s; siempre una vez al terminar. Las cifras siguen
+  llegando sin recargar, pero en una o dos lecturas y no en una por fuente.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,

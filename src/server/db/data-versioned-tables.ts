@@ -35,6 +35,17 @@ export const DATA_VERSIONED_TABLES = [
   "re_portfolio",
   "re_negotiation",
   "re_theses",
+  // Grafo de identidad y clasificaciones (`F10-13`, migración `0072`): cada
+  // matriz sectorial y cada sondeo de su descarga lo leían entero (~2 MB).
+  "legal_entity_versions",
+  "security_versions",
+  "listing_versions",
+  "listing_symbols",
+  "identifier_assignments",
+  "index_memberships",
+  "depositary_program_versions",
+  "depositary_ratios",
+  "classification_assignments",
 ] as const;
 
 export type DataVersionedTable = (typeof DATA_VERSIONED_TABLES)[number];

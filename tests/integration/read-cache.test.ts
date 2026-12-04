@@ -11,6 +11,8 @@ import { createPostgresLocationStore } from "@/server/db/postgres-location-store
 import { createPostgresMacroSeriesRepository } from "@/server/db/postgres-macro-series-repository";
 import { createPostgresPriceRepository } from "@/server/db/postgres-price-repository";
 import { createPostgresValuationRunRepository } from "@/server/db/postgres-valuation-run-repository";
+import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
+import { createPostgresClassificationRepository } from "@/server/db/postgres-classification-repository";
 import * as schema from "@/server/db/schema";
 import {
   cachedAdrPairRepository,
@@ -20,6 +22,8 @@ import {
   cachedMacroSeriesRepository,
   cachedPriceRepository,
   cachedValuationRunRepository,
+  cachedUniverseRepository,
+  cachedClassificationRepository,
 } from "@/server/read-cache/cached-repositories";
 import { createVersionedReadCache } from "@/server/read-cache/versioned-read-cache";
 
@@ -66,6 +70,8 @@ const macro = createPostgresMacroSeriesRepository(db);
 const adr = createPostgresAdrPairRepository(db);
 const prices = createPostgresPriceRepository(db);
 const runs = createPostgresValuationRunRepository(db);
+const universe = createPostgresUniverseRepository(db);
+const classifications = createPostgresClassificationRepository(db);
 
 const cases: {
   readonly name: string;
@@ -170,6 +176,29 @@ const cases: {
         limit: 600,
       }),
     table: "valuation_runs",
+  },
+  {
+    name: "universe.loadState",
+    direct: () => universe.loadState({ indexId: "sp-500", versions: "all" }),
+    cached: () =>
+      cachedUniverseRepository(universe, cache).loadState({
+        indexId: "sp-500",
+        versions: "all",
+      }),
+    table: "listing_symbols",
+  },
+  {
+    name: "classification.loadClassifications",
+    direct: () =>
+      classifications.loadClassifications({
+        taxonomyId: "sp500-wikipedia-gics-sector",
+      }),
+    cached: () =>
+      cachedClassificationRepository(
+        classifications,
+        cache,
+      ).loadClassifications({ taxonomyId: "sp500-wikipedia-gics-sector" }),
+    table: "classification_assignments",
   },
 ];
 
