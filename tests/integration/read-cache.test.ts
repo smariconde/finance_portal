@@ -13,6 +13,9 @@ import { createPostgresPriceRepository } from "@/server/db/postgres-price-reposi
 import { createPostgresValuationRunRepository } from "@/server/db/postgres-valuation-run-repository";
 import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
 import { createPostgresClassificationRepository } from "@/server/db/postgres-classification-repository";
+import { createPostgresCalendarRepository } from "@/server/db/postgres-calendar-repository";
+import { createPostgresCedearRegistryRepository } from "@/server/db/postgres-cedear-registry-repository";
+import { EARNINGS_CALENDAR_DATASET } from "@/modules/market-calendar/domain/earnings-calendar";
 import * as schema from "@/server/db/schema";
 import {
   cachedAdrPairRepository,
@@ -24,6 +27,8 @@ import {
   cachedValuationRunRepository,
   cachedUniverseRepository,
   cachedClassificationRepository,
+  cachedCalendarReader,
+  cachedCedearRegistryRepository,
 } from "@/server/read-cache/cached-repositories";
 import { createVersionedReadCache } from "@/server/read-cache/versioned-read-cache";
 
@@ -72,6 +77,10 @@ const prices = createPostgresPriceRepository(db);
 const runs = createPostgresValuationRunRepository(db);
 const universe = createPostgresUniverseRepository(db);
 const classifications = createPostgresClassificationRepository(db);
+const calendar = createPostgresCalendarRepository(db);
+const cedears = createPostgresCedearRegistryRepository(db);
+/** Un ID que no existe también se guarda: `null` es una respuesta. */
+const missingRunId = "00000000-0000-4000-8000-000000000000";
 
 const cases: {
   readonly name: string;
@@ -199,6 +208,29 @@ const cases: {
         cache,
       ).loadClassifications({ taxonomyId: "sp500-wikipedia-gics-sector" }),
     table: "classification_assignments",
+  },
+  {
+    name: "valuation-run.findById",
+    direct: () => runs.findById(missingRunId),
+    cached: () =>
+      cachedValuationRunRepository(runs, cache).findById(missingRunId),
+    table: "valuation_runs",
+  },
+  {
+    name: "cedear-registry.loadRegistry",
+    direct: () => cedears.loadRegistry({}),
+    cached: () =>
+      cachedCedearRegistryRepository(cedears, cache).loadRegistry({}),
+    table: "depositary_ratios",
+  },
+  {
+    name: "calendar.readHistory",
+    direct: () => calendar.readHistory(EARNINGS_CALENDAR_DATASET),
+    cached: () =>
+      cachedCalendarReader(calendar, cache).readHistory(
+        EARNINGS_CALENDAR_DATASET,
+      ),
+    table: "calendar_event_revisions",
   },
 ];
 

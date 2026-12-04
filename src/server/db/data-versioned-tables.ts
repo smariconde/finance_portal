@@ -46,6 +46,9 @@ export const DATA_VERSIONED_TABLES = [
   "depositary_program_versions",
   "depositary_ratios",
   "classification_assignments",
+  // Calendario (`F10-14`, migración `0073`): Inicio, `/cuenta`, `/plan` y
+  // `/calendario` leían las revisiones de earnings en cada render.
+  "calendar_event_revisions",
 ] as const;
 
 export type DataVersionedTable = (typeof DATA_VERSIONED_TABLES)[number];

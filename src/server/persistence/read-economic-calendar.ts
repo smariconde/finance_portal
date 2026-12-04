@@ -26,8 +26,7 @@ import {
   NEW_YORK,
   wallTimeIn,
 } from "@/modules/market-calendar/domain/zoned-time";
-import { createPostgresCalendarRepository } from "@/server/db/postgres-calendar-repository";
-import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { readStoredCalendar } from "@/server/persistence/get-calendar-reader";
 
 export type EconomicAgendaRow = EconomicPublication & {
   readonly key: string;
@@ -39,10 +38,6 @@ export type EconomicAgendaRow = EconomicPublication & {
   readonly previousDate: string | null;
   readonly important: boolean;
 };
-
-function repository() {
-  return createPostgresCalendarRepository(getRuntimeDatabase());
-}
 
 export function readDeclaredArgentinaCalendar(at: string): EconomicAgendaRow[] {
   const today = calendarDateIn(at, BUENOS_AIRES);
@@ -89,9 +84,7 @@ export async function readArgentinaCalendar(
   personal: boolean,
 ): Promise<EconomicAgendaRow[]> {
   const captured = personal
-    ? await repository()
-        .read(BCRA_CALENDAR_DATASET, at)
-        .catch(() => null)
+    ? await readStoredCalendar(BCRA_CALENDAR_DATASET, at).catch(() => null)
     : null;
   return [
     ...readDeclaredArgentinaCalendar(at),
@@ -128,9 +121,7 @@ export async function readUnitedStatesCalendar(
   personal: boolean,
 ): Promise<EconomicAgendaRow[]> {
   const captured = personal
-    ? await repository()
-        .read(FRED_CALENDAR_DATASET, at)
-        .catch(() => null)
+    ? await readStoredCalendar(FRED_CALENDAR_DATASET, at).catch(() => null)
     : null;
   const rows: EconomicAgendaRow[] = (captured?.events ?? []).flatMap(
     ({ key, event, previous, observedAt }) => {

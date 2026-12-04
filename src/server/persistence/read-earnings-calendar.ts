@@ -11,10 +11,10 @@ import {
 import { resolvePositionIdentity } from "@/modules/trading/domain/position-context";
 import { SP500_INDEX_ID } from "@/modules/universe/application/live-universe-source";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
-import { createPostgresCalendarRepository } from "@/server/db/postgres-calendar-repository";
 import { valuationJobs } from "@/server/db/schema";
 import { getUniverseRepository } from "@/server/persistence/get-universe-repository";
 import { getCedearRegistryRepository } from "@/server/persistence/get-cedear-registry-repository";
+import { readStoredCalendar } from "@/server/persistence/get-calendar-reader";
 
 export async function readEarningsCalendar(
   at: string,
@@ -25,10 +25,7 @@ export async function readEarningsCalendar(
   },
 ): Promise<EarningsCalendarView> {
   const db = getRuntimeDatabase();
-  const snapshot = await createPostgresCalendarRepository(db).read(
-    EARNINGS_CALENDAR_DATASET,
-    at,
-  );
+  const snapshot = await readStoredCalendar(EARNINGS_CALENDAR_DATASET, at);
   const reports = snapshot.events
     .flatMap(({ event, previous }) =>
       event.kind === "earnings"

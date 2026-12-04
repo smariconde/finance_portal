@@ -7,6 +7,8 @@ import {
 import { getConfigHealth } from "@/modules/configuration/domain/config-health";
 import { createPostgresCedearRegistryRepository } from "@/server/db/postgres-cedear-registry-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { cachedCedearRegistryRepository } from "@/server/read-cache/cached-repositories";
+import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
 
 let repository: CedearRegistryRepository | undefined;
 
@@ -18,7 +20,10 @@ export function getCedearRegistryRepository(): CedearRegistryRepository {
   const effectiveMode = getConfigHealth(process.env).mode;
   repository = selectCedearRegistryRepository(effectiveMode, {
     personal: () =>
-      createPostgresCedearRegistryRepository(getRuntimeDatabase()),
+      cachedCedearRegistryRepository(
+        createPostgresCedearRegistryRepository(getRuntimeDatabase()),
+        getRuntimeReadCache(),
+      ),
   });
 
   return repository;

@@ -1331,7 +1331,10 @@ is not wrapped. Since `F10-13` (migration `0072`) the identity graph
 (`loadState`) and classifications are wrapped too; measured in Production,
 one instance served almost every render, so `F10-12` (a shared cache) is
 `deferred`. Sector downloads poll every 10 s and `/argentina` re-reads at
-most every 30 s while its sources write.
+most every 30 s while its sources write. Since `F10-14` (migration `0073`)
+the stored calendar is read whole per dataset (`readHistory`, cached) and cut
+in memory by `calendar-as-known-1.0.0`; the CEDEAR registry and each
+valuation run by ID are cached too.
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call
