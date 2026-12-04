@@ -171,6 +171,14 @@ cosa. Ajustes de `F10-13`:
   página como mucho cada 30 s; siempre una vez al terminar. Las cifras siguen
   llegando sin recargar, pero en una o dos lecturas y no en una por fuente.
 
+Medido de nuevo con `0072` desplegada (owner, 2026-12-04): Inicio pagó
+2,03 MB en una instancia nueva —el grafo, 1,5–1,65 MB— y 0,49 MB en caliente;
+`/cuenta`, 0,49 MB por render; el sondeo de `/argentina`, 17 KB. Esta vez la
+sesión pasó por cinco instancias: cada una nueva paga ~2 MB por superficie una
+sola vez, lo que todavía no justifica `F10-12`. Lo que queda en caliente en
+Inicio, `/cuenta`, `/plan` y `/calendario` es el calendario y el registro de
+CEDEARs, que cortan por el corte en SQL o no estaban envueltos: `F10-14`.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,
