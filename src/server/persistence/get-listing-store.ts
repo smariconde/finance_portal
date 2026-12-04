@@ -5,6 +5,8 @@ import { selectPersonalDependency } from "@/modules/configuration/domain/runtime
 import type { ListingStore } from "@/modules/real-estate/application/listing-store";
 import { createPostgresListingStore } from "@/server/db/postgres-listing-store";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { cachedListingStore } from "@/server/read-cache/cached-repositories";
+import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
 
 let store: ListingStore | undefined;
 
@@ -14,7 +16,11 @@ export function getListingStore(): ListingStore {
   store = selectPersonalDependency(
     getConfigHealth(process.env).mode,
     "listing-store",
-    () => createPostgresListingStore(getRuntimeDatabase()),
+    () =>
+      cachedListingStore(
+        createPostgresListingStore(getRuntimeDatabase()),
+        getRuntimeReadCache(),
+      ),
   );
   return store;
 }

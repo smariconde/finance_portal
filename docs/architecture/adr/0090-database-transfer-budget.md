@@ -108,11 +108,36 @@ versiones; LRU de 256 MB por bytes estimados; un solo vuelo por clave.
   request: «Esperado hoy», frescura, el `as_of` de hoy y todo corte `knownAt`.
   Sin escrituras, las filas son idénticas, así que no hay look-ahead posible.
 - Donde un repositorio filtra `available_at <= knownAt` en SQL, el conjunto
-  depende del corte: se guarda sin cortar y se corta en memoria, con una
-  prueba de equivalencia contra la consulta original.
-- `locked` no la construye; ningún dato sale del proceso.
-- Prueba de regresión: una segunda lectura en caliente de cada cargador hace
-  exactamente una consulta, la de versiones.
+  depende del corte y la clave cambiaría en cada request: esas lecturas
+  **no** se envuelven. Hoy son `chartObservations` y `latestPublishedPeriods`
+  de los indicadores (ITCRM y riesgo país, unos cientos de KB); si pesan, se
+  cortan en memoria con una prueba de equivalencia antes de envolverlas.
+- `locked` no la construye (`getRuntimeReadCache` se niega); ningún dato sale
+  del proceso.
+- Lo guardado se congela en profundidad: un valor compartido que alguien
+  mutara fallaría a la vista en vez de corromper otra página.
+- Prueba de regresión (integración): con la caché caliente, cada lectura
+  envuelta hace exactamente una consulta —la de versiones—, devuelve lo mismo
+  que el repositorio directo y relee tras una escritura en cualquiera de sus
+  tablas.
+
+Envueltas en el primer incremento, cada una con **todas** sus tablas (una de
+más sólo baja los aciertos; una de menos serviría un dato viejo; los joins
+con `ingestion_runs` leen `recorded_at`, que nunca se actualiza):
+
+| Lectura                                                     | Tablas                                                                                      |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `readMarket`                                                | avisos, revisiones, huellas de fotos, decisiones de pares, exclusiones                      |
+| `readState`, `listListingLocations`, `listLandValueLookups` | las de ubicación, geocodificación, parcelas, valor de la tierra, zonificación y exclusiones |
+| `allObservationsOf`                                         | observaciones y definiciones de indicadores                                                 |
+| `listObservations`, `listSeriesDefinitions`                 | observaciones y definiciones del BCRA                                                       |
+| `listLegCloses`                                             | patas del CCL                                                                               |
+| `loadSeries`, `loadEvents`, `loadBenchmarkSeries`           | precios, eventos y referencia                                                               |
+| `listLatestInWindow`                                        | corridas de valuación                                                                       |
+
+El tamaño de una entrada se estima en tres veces lo que bajó del cable
+(texto del protocolo frente a objetos de JS). Cada faltante deja
+`read-cache miss dataset=… bytes=…` en el log; un acierto no baja nada.
 
 ### 5. Caché compartida, condicional (`F10-12`)
 

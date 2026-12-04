@@ -7,6 +7,8 @@ import {
 } from "@/modules/macro-series/application/argentina-indicator-repository";
 import { createPostgresArgentinaIndicatorRepository } from "@/server/db/postgres-argentina-indicator-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { cachedArgentinaIndicatorRepository } from "@/server/read-cache/cached-repositories";
+import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
 
 let repository: ArgentinaIndicatorRepository | undefined;
 
@@ -18,7 +20,10 @@ export function getArgentinaIndicatorRepository(): ArgentinaIndicatorRepository 
   const effectiveMode = getConfigHealth(process.env).mode;
   repository = selectArgentinaIndicatorRepository(effectiveMode, {
     personal: () =>
-      createPostgresArgentinaIndicatorRepository(getRuntimeDatabase()),
+      cachedArgentinaIndicatorRepository(
+        createPostgresArgentinaIndicatorRepository(getRuntimeDatabase()),
+        getRuntimeReadCache(),
+      ),
   });
 
   return repository;

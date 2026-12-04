@@ -5,6 +5,8 @@ import { selectPersonalDependency } from "@/modules/configuration/domain/runtime
 import type { LocationStore } from "@/modules/real-estate/application/location-store";
 import { createPostgresLocationStore } from "@/server/db/postgres-location-store";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { cachedLocationStore } from "@/server/read-cache/cached-repositories";
+import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
 
 let store: LocationStore | undefined;
 
@@ -14,7 +16,11 @@ export function getLocationStore(): LocationStore {
   store = selectPersonalDependency(
     getConfigHealth(process.env).mode,
     "location-store",
-    () => createPostgresLocationStore(getRuntimeDatabase()),
+    () =>
+      cachedLocationStore(
+        createPostgresLocationStore(getRuntimeDatabase()),
+        getRuntimeReadCache(),
+      ),
   );
   return store;
 }

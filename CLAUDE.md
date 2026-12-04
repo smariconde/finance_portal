@@ -1319,8 +1319,15 @@ columns the page uses, and planning must not pull what only a worker needs
 socket's `bytesRead` (`transfer-meter.ts`, TLS included) and
 `getRequestConfigHealth` logs `db-transfer bytes=… instance=…` after each
 response. Measuring "in memory on Production" or reviewing against a Neon
-branch spends the same quota: prefer the local database. `F10-10`/`F10-11`
-(data versions by trigger, a row cache keyed by them) are next.
+branch spends the same quota: prefer the local database. Since `F10-10`
+(migration `0071`) a `FOR EACH STATEMENT` trigger moves `data_versions` on
+every write to the 24 tables of `DATA_VERSIONED_TABLES`, and since `F10-11`
+the personal composition roots wrap the heavy reads (`readMarket`, location
+state, indicators, BCRA series, CCL legs, prices, valuation runs) in
+`src/server/read-cache/`: rows, never readings, kept per process while their
+tables keep their version, frozen, 256 MB LRU. A new wrapped read must list
+**every** table its rows come from; a read that filters by `knownAt` in SQL
+is not wrapped.
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call

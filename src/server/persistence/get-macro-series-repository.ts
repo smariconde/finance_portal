@@ -7,6 +7,8 @@ import {
 } from "@/modules/macro-series/application/macro-series-repository";
 import { createPostgresMacroSeriesRepository } from "@/server/db/postgres-macro-series-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { cachedMacroSeriesRepository } from "@/server/read-cache/cached-repositories";
+import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
 
 let repository: MacroSeriesRepository | undefined;
 
@@ -17,7 +19,11 @@ export function getMacroSeriesRepository(): MacroSeriesRepository {
 
   const effectiveMode = getConfigHealth(process.env).mode;
   repository = selectMacroSeriesRepository(effectiveMode, {
-    personal: () => createPostgresMacroSeriesRepository(getRuntimeDatabase()),
+    personal: () =>
+      cachedMacroSeriesRepository(
+        createPostgresMacroSeriesRepository(getRuntimeDatabase()),
+        getRuntimeReadCache(),
+      ),
   });
 
   return repository;

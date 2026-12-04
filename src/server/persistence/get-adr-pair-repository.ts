@@ -7,6 +7,8 @@ import {
 } from "@/modules/implied-fx/application/adr-pair-repository";
 import { createPostgresAdrPairRepository } from "@/server/db/postgres-adr-pair-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
+import { cachedAdrPairRepository } from "@/server/read-cache/cached-repositories";
+import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
 
 let repository: AdrPairRepository | undefined;
 
@@ -17,7 +19,11 @@ export function getAdrPairRepository(): AdrPairRepository {
 
   const effectiveMode = getConfigHealth(process.env).mode;
   repository = selectAdrPairRepository(effectiveMode, {
-    personal: () => createPostgresAdrPairRepository(getRuntimeDatabase()),
+    personal: () =>
+      cachedAdrPairRepository(
+        createPostgresAdrPairRepository(getRuntimeDatabase()),
+        getRuntimeReadCache(),
+      ),
   });
 
   return repository;
