@@ -41,6 +41,19 @@ export type LayerStatus<L extends LocationLayerId> = {
   readonly checkedAt: string | null;
 };
 
+/**
+ * La release vigente sin sus polígonos y cuándo se bajó la capa por última
+ * vez (`F10-09`, ADR 0090): lo que basta para planear. Los polígonos pesan
+ * ~3,7 MB por lectura y sólo los usa quien resuelve lecturas.
+ */
+export type LayerHead = {
+  readonly release: {
+    readonly releaseId: string;
+    readonly observedAt: string;
+  } | null;
+  readonly checkedAt: string | null;
+};
+
 /** La corrida que respalda una escritura (ADR 0018). */
 export type LocationRun = {
   readonly runId: string;
@@ -62,6 +75,7 @@ export type StoredListingLocation = {
 
 export type LocationStore = {
   readonly readState: () => Promise<LocationState>;
+  readonly readLayerHead: (layerId: LocationLayerId) => Promise<LayerHead>;
   readonly readLayer: <L extends LocationLayerId>(
     layerId: L,
   ) => Promise<LayerStatus<L>>;

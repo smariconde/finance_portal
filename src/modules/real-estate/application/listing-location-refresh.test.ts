@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { runIngestionJob } from "@/modules/ingestion/application/run-ingestion-job";
 import { createInMemoryIngestionJobStore } from "@/modules/ingestion/infrastructure/in-memory-ingestion-job-store";
@@ -183,6 +183,15 @@ describe("listing-location-refresh-1.0.0", () => {
     expect((await ensure()).status).toEqual({ state: "fresh" });
     await runOpen();
     expect(calls).toHaveLength(7);
+  });
+
+  it("plans and reports without reading a layer's polygons (F10-09)", async () => {
+    const { store, runOpen, ensure } = setup();
+    await ensure();
+    await runOpen();
+    const polygonReads = vi.spyOn(store, "readLayer");
+    expect((await ensure()).status).toEqual({ state: "fresh" });
+    expect(polygonReads).not.toHaveBeenCalled();
   });
 
   it("reports an open job instead of planning another", async () => {

@@ -50,8 +50,7 @@ import {
   type LocationSources,
 } from "./live-location-sources";
 import type {
-  LayerStatus,
-  LocationLayerId,
+  LayerHead,
   LocationRun,
   LocationState,
   LocationStore,
@@ -134,10 +133,7 @@ export const LOCATION_REFRESH_DATASETS = [
 
 type DatasetId = (typeof LOCATION_REFRESH_DATASETS)[number]["datasetId"];
 
-export function layerDue(
-  status: LayerStatus<LocationLayerId>,
-  now: string,
-): boolean {
+export function layerDue(status: LayerHead, now: string): boolean {
   return (
     status.release === null ||
     status.checkedAt === null ||
@@ -148,8 +144,8 @@ export function layerDue(
 /** Lo que falta preguntar, por dataset; sin red. */
 export function pendingSubjects(input: {
   readonly state: LocationState;
-  readonly barrios: LayerStatus<"cordoba.barrios">;
-  readonly zoning: LayerStatus<"idecor.cba-ordenanza-8256">;
+  readonly barrios: LayerHead;
+  readonly zoning: LayerHead;
   readonly now: string;
 }): Record<DatasetId, string[]> & { readonly addressKeys: string[] } {
   const { state } = input;
@@ -375,8 +371,8 @@ export function createLocationRecorder(dependencies: {
         // respondido.
         const [state, barrios, zoning] = await Promise.all([
           store.readState(),
-          store.readLayer("cordoba.barrios"),
-          store.readLayer("idecor.cba-ordenanza-8256"),
+          store.readLayerHead("cordoba.barrios"),
+          store.readLayerHead("idecor.cba-ordenanza-8256"),
         ]);
         const queries: GeorefQuery[] = pendingSubjects({
           state,
@@ -650,10 +646,11 @@ export async function ensureLocationRefresh(
     return { status: progress, runWorker: true };
   }
 
+  // Planear sólo pide la release vigente, no sus polígonos (`F10-09`).
   const [state, barrios, zoning] = await Promise.all([
     store.readState(),
-    store.readLayer("cordoba.barrios"),
-    store.readLayer("idecor.cba-ordenanza-8256"),
+    store.readLayerHead("cordoba.barrios"),
+    store.readLayerHead("idecor.cba-ordenanza-8256"),
   ]);
   const pending = pendingSubjects({ state, barrios, zoning, now: now() });
   const failed = await failedSubjects(jobs);

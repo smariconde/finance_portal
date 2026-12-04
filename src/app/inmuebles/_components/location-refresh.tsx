@@ -13,7 +13,9 @@ import {
   type LocationRefreshResult,
 } from "../actions";
 
-const POLL_MS = 3000;
+// Cada sondeo es una Server Action que lee jobs de la base: cada 10 s y no
+// cada 3 s (`F10-09`, ADR 0090). La ubicación tarda minutos igual.
+const POLL_MS = 10_000;
 
 const BLOCKED_COPY: Readonly<
   Record<Extract<LocationRefreshResult, { state: "blocked" }>["reason"], string>
