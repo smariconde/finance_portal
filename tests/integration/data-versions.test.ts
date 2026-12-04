@@ -98,15 +98,21 @@ describe("data_versions (F10-10)", () => {
       });
   });
 
-  it("supports the paired rollback and a clean reapply", async () => {
+  it("supports the paired rollbacks of 0072 and 0071 and a clean reapply", async () => {
     const strip = (text: string) => text.replace(/^(BEGIN|COMMIT);$/gm, "");
-    const down = strip(
-      readFileSync("drizzle/rollback/0071_data_versions.down.sql", "utf8"),
-    );
-    const up = readFileSync("drizzle/0071_data_versions.sql", "utf8");
+    const read = (path: string) => readFileSync(path, "utf8");
+    const triggers = sql`select count(*)::int as triggers from pg_trigger where tgname like '%\_data_version'`;
     await expect(
       database.transaction(async (transaction) => {
-        await transaction.execute(sql.raw(down));
+        // 0072's triggers use 0071's function: undo them first.
+        await transaction.execute(
+          sql.raw(
+            strip(read("drizzle/rollback/0072_graph_data_versions.down.sql")),
+          ),
+        );
+        await transaction.execute(
+          sql.raw(strip(read("drizzle/rollback/0071_data_versions.down.sql"))),
+        );
         const [gone] = await transaction.execute(
           sql`select to_regclass('public.data_versions') as name,
                      (select count(*) from pg_trigger where tgname like '%\_data_version')::int as triggers`,
@@ -114,11 +120,13 @@ describe("data_versions (F10-10)", () => {
         expect(gone).toEqual({ name: null, triggers: 0 });
         // A write with the triggers gone still works.
         await transaction.execute(emptyWrite("re_listings"));
-        for (const statement of up.split("--> statement-breakpoint"))
-          await transaction.execute(sql.raw(statement));
-        const [back] = await transaction.execute(
-          sql`select (select count(*) from pg_trigger where tgname like '%\_data_version')::int as triggers`,
-        );
+        for (const file of [
+          "drizzle/0071_data_versions.sql",
+          "drizzle/0072_graph_data_versions.sql",
+        ])
+          for (const statement of read(file).split("--> statement-breakpoint"))
+            await transaction.execute(sql.raw(statement));
+        const [back] = await transaction.execute(triggers);
         expect(back).toEqual({ triggers: DATA_VERSIONED_TABLES.length });
         throw new Error("rollback-test-complete");
       }),

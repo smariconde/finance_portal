@@ -1327,7 +1327,11 @@ state, indicators, BCRA series, CCL legs, prices, valuation runs) in
 `src/server/read-cache/`: rows, never readings, kept per process while their
 tables keep their version, frozen, 256 MB LRU. A new wrapped read must list
 **every** table its rows come from; a read that filters by `knownAt` in SQL
-is not wrapped.
+is not wrapped. Since `F10-13` (migration `0072`) the identity graph
+(`loadState`) and classifications are wrapped too; measured in Production,
+one instance served almost every render, so `F10-12` (a shared cache) is
+`deferred`. Sector downloads poll every 10 s and `/argentina` re-reads at
+most every 30 s while its sources write.
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call

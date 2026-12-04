@@ -27,8 +27,10 @@ type View =
   | { readonly kind: "unavailable" }
   | { readonly kind: "done"; readonly status: FreshStatus };
 
-const POLL_MS = 2_000;
-const OTHER_SECTOR_POLL_MS = 4_000;
+// Every poll is a Server Action that reads the database: at most every 10 s
+// (`F10-13`, ADR 0090). A download takes minutes either way.
+const POLL_MS = 10_000;
+const OTHER_SECTOR_POLL_MS = 10_000;
 const MAX_WAIT_POLL_MS = 30_000;
 
 function pollDelay(status: RunningStatus): number {

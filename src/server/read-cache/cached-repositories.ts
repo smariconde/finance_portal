@@ -7,6 +7,8 @@ import type { MacroSeriesRepository } from "@/modules/macro-series/application/m
 import type { AdrPairRepository } from "@/modules/implied-fx/application/adr-pair-repository";
 import type { PriceRepository } from "@/modules/prices/application/price-repository";
 import type { ValuationRunRepository } from "@/modules/valuation/application/valuation-run-repository";
+import type { UniverseRepository } from "@/modules/universe/application/universe-repository";
+import type { ClassificationRepository } from "@/modules/classification/application/classification-repository";
 
 import type { VersionedReadCache } from "./versioned-read-cache";
 
@@ -179,6 +181,53 @@ export function cachedValuationRunRepository(
         params: query,
         tables: ["valuation_runs"],
         load: () => repository.listLatestInWindow(query),
+      }),
+  };
+}
+
+/**
+ * El grafo de identidad (`F10-13`): cada matriz sectorial, cada sondeo de su
+ * descarga y cada valuación lo leían entero (~2 MB). `loadState` no corta por
+ * el corte en SQL: con `versions: "all"` trae la historia y el dominio decide
+ * con `isEffectiveAt` e `isKnownAt`.
+ */
+export function cachedUniverseRepository(
+  repository: UniverseRepository,
+  cache: VersionedReadCache,
+): UniverseRepository {
+  return {
+    ...repository,
+    loadState: (query) =>
+      cache.read({
+        dataset: "universe.loadState",
+        params: query,
+        tables: [
+          "legal_entity_versions",
+          "security_versions",
+          "listing_versions",
+          "listing_symbols",
+          "identifier_assignments",
+          "index_memberships",
+          "depositary_program_versions",
+          "depositary_ratios",
+        ],
+        load: () => repository.loadState(query),
+      }),
+  };
+}
+
+export function cachedClassificationRepository(
+  repository: ClassificationRepository,
+  cache: VersionedReadCache,
+): ClassificationRepository {
+  return {
+    ...repository,
+    loadClassifications: (query) =>
+      cache.read({
+        dataset: "classification.loadClassifications",
+        params: query,
+        tables: ["classification_assignments"],
+        load: () => repository.loadClassifications(query),
       }),
   };
 }
