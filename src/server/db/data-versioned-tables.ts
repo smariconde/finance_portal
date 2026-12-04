@@ -1,0 +1,40 @@
+/**
+ * Las tablas cuya versión de datos lleva `data_versions` (`F10-10`,
+ * [ADR 0090](../../../docs/architecture/adr/0090-database-transfer-budget.md)):
+ * las que las superficies releen enteras en cada render. Cada una tiene un
+ * trigger `<tabla>_data_version` creado por migración; una prueba de
+ * integración exige que esta lista y los triggers de la base coincidan.
+ * Sumar una tabla es una migración nueva con su trigger.
+ */
+export const DATA_VERSIONED_TABLES = [
+  // Precios (`/sectores`, valuación).
+  "security_prices",
+  "benchmark_prices",
+  "price_events",
+  // Argentina (`/argentina`).
+  "adr_pair_closes",
+  "macro_series_definitions",
+  "macro_series_observations",
+  "argentina_indicator_definitions",
+  "argentina_indicator_observations",
+  // Valuación (contexto de pares y lista).
+  "valuation_runs",
+  // Inmuebles (cada página de `/inmuebles` y las directivas del barrido).
+  "re_listings",
+  "re_listing_revisions",
+  "re_listing_photo_fingerprints",
+  "re_listing_match_decisions",
+  "re_listing_exclusions",
+  "re_listing_locations",
+  "re_address_geocodes",
+  "re_point_parcel_lookups",
+  "re_point_land_value_lookups",
+  "re_zoning_queries",
+  "re_geo_layer_releases",
+  "re_geo_layer_features",
+  "re_portfolio",
+  "re_negotiation",
+  "re_theses",
+] as const;
+
+export type DataVersionedTable = (typeof DATA_VERSIONED_TABLES)[number];
