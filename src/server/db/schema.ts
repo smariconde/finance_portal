@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  pgSequence,
   boolean,
   char,
   check,
@@ -3558,6 +3559,21 @@ export const surfaceVisits = pgTable(
     ),
   ],
 );
+
+/**
+ * La versión de datos de cada tabla leída pesado (`F10-10`, ADR 0090). Un
+ * trigger `FOR EACH STATEMENT` la sube con `data_version_seq` en cualquier
+ * escritura —comando, job, Server Action o la extensión—, en la misma
+ * transacción que las filas. La caché compara versiones por igualdad: la
+ * secuencia nunca repite un valor. Las tablas con trigger son las de
+ * `DATA_VERSIONED_TABLES`.
+ */
+export const dataVersionSequence = pgSequence("data_version_seq");
+
+export const dataVersions = pgTable("data_versions", {
+  tableName: varchar("table_name", { length: 63 }).primaryKey(),
+  version: bigint("version", { mode: "number" }).notNull(),
+});
 
 /**
  * Consenso de analistas por ejercicio (ADR 0083): una cadena de revisiones por
