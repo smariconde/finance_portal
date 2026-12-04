@@ -1,0 +1,193 @@
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, describe, expect, it } from "vitest";
+
+import { createPostgresAdrPairRepository } from "@/server/db/postgres-adr-pair-repository";
+import { createPostgresArgentinaIndicatorRepository } from "@/server/db/postgres-argentina-indicator-repository";
+import { readDataVersions } from "@/server/db/postgres-data-versions";
+import { createPostgresListingStore } from "@/server/db/postgres-listing-store";
+import { createPostgresLocationStore } from "@/server/db/postgres-location-store";
+import { createPostgresMacroSeriesRepository } from "@/server/db/postgres-macro-series-repository";
+import { createPostgresPriceRepository } from "@/server/db/postgres-price-repository";
+import { createPostgresValuationRunRepository } from "@/server/db/postgres-valuation-run-repository";
+import * as schema from "@/server/db/schema";
+import {
+  cachedAdrPairRepository,
+  cachedArgentinaIndicatorRepository,
+  cachedListingStore,
+  cachedLocationStore,
+  cachedMacroSeriesRepository,
+  cachedPriceRepository,
+  cachedValuationRunRepository,
+} from "@/server/read-cache/cached-repositories";
+import { createVersionedReadCache } from "@/server/read-cache/versioned-read-cache";
+
+/**
+ * `F10-11` (ADR 0090): con la caché caliente, cada lectura envuelta hace una
+ * sola consulta —la de versiones— y devuelve lo mismo que el repositorio
+ * directo; una escritura en cualquiera de sus tablas la hace releer.
+ */
+let queries = 0;
+const client = postgres(process.env.DATABASE_TEST_URL!.trim(), {
+  max: 1,
+  prepare: false,
+  debug: () => {
+    queries += 1;
+  },
+});
+const database = drizzle(client, { schema });
+
+afterAll(async () => {
+  await client.end();
+});
+
+const cache = createVersionedReadCache({
+  maxBytes: 64 * 1024 * 1024,
+  readVersions: (tables) => readDataVersions(database as never, tables),
+  measure: async (load) => ({ value: await load(), bytes: 1 }),
+});
+
+const counted = async <T>(read: () => Promise<T>) => {
+  const before = queries;
+  const value = await read();
+  return { value, queries: queries - before };
+};
+
+/** Una escritura que no cambia filas: igual sube la versión de la tabla. */
+const touch = (table: string) =>
+  database.execute(sql.raw(`delete from "${table}" where false`));
+
+const db = database as never;
+const listing = createPostgresListingStore(db);
+const location = createPostgresLocationStore(db);
+const indicators = createPostgresArgentinaIndicatorRepository(db);
+const macro = createPostgresMacroSeriesRepository(db);
+const adr = createPostgresAdrPairRepository(db);
+const prices = createPostgresPriceRepository(db);
+const runs = createPostgresValuationRunRepository(db);
+
+const cases: {
+  readonly name: string;
+  readonly direct: () => Promise<unknown>;
+  readonly cached: () => Promise<unknown>;
+  readonly table: string;
+}[] = [
+  {
+    name: "listing-store.readMarket",
+    direct: () => listing.readMarket(),
+    cached: () => cachedListingStore(listing, cache).readMarket(),
+    table: "re_listing_exclusions",
+  },
+  {
+    name: "location-store.readState",
+    direct: () => location.readState(),
+    cached: () => cachedLocationStore(location, cache).readState(),
+    table: "re_zoning_queries",
+  },
+  {
+    name: "location-store.listListingLocations",
+    direct: () => location.listListingLocations(),
+    cached: () => cachedLocationStore(location, cache).listListingLocations(),
+    table: "re_listing_locations",
+  },
+  {
+    name: "location-store.listLandValueLookups",
+    direct: () => location.listLandValueLookups(),
+    cached: () => cachedLocationStore(location, cache).listLandValueLookups(),
+    table: "re_point_land_value_lookups",
+  },
+  {
+    name: "argentina-indicator.allObservationsOf",
+    direct: () => indicators.allObservationsOf(["emae_sa", "ipc_nacional"]),
+    cached: () =>
+      cachedArgentinaIndicatorRepository(indicators, cache).allObservationsOf([
+        "ipc_nacional",
+        "emae_sa",
+      ]),
+    table: "argentina_indicator_definitions",
+  },
+  {
+    name: "macro-series.listObservations",
+    direct: () => macro.listObservations("bcra-monetarias-v4:1"),
+    cached: () =>
+      cachedMacroSeriesRepository(macro, cache).listObservations(
+        "bcra-monetarias-v4:1",
+      ),
+    table: "macro_series_observations",
+  },
+  {
+    name: "macro-series.listSeriesDefinitions",
+    direct: () => macro.listSeriesDefinitions("bcra-monetarias-v4:1"),
+    cached: () =>
+      cachedMacroSeriesRepository(macro, cache).listSeriesDefinitions(
+        "bcra-monetarias-v4:1",
+      ),
+    table: "macro_series_definitions",
+  },
+  {
+    name: "adr-pair.listLegCloses",
+    direct: () => adr.listLegCloses(["GGAL.ADR", "GGAL.BA"], "2026-12-04"),
+    cached: () =>
+      cachedAdrPairRepository(adr, cache).listLegCloses(
+        ["GGAL.BA", "GGAL.ADR"],
+        "2026-12-04",
+      ),
+    table: "adr_pair_closes",
+  },
+  {
+    name: "price.loadBenchmarkSeries",
+    direct: () =>
+      prices.loadBenchmarkSeries({
+        benchmarkId: "sp500-total-return",
+        from: "2026-01-01",
+        to: "2026-12-04",
+      }),
+    cached: () =>
+      cachedPriceRepository(prices, cache).loadBenchmarkSeries({
+        benchmarkId: "sp500-total-return",
+        from: "2026-01-01",
+        to: "2026-12-04",
+      }),
+    table: "benchmark_prices",
+  },
+  {
+    name: "valuation-run.listLatestInWindow",
+    direct: () =>
+      runs.listLatestInWindow({
+        from: "2026-11-01",
+        to: "2026-12-04",
+        methods: ["fcff_base"],
+        statuses: ["computed"],
+        limit: 600,
+      }),
+    cached: () =>
+      cachedValuationRunRepository(runs, cache).listLatestInWindow({
+        from: "2026-11-01",
+        to: "2026-12-04",
+        methods: ["fcff_base"],
+        statuses: ["computed"],
+        limit: 600,
+      }),
+    table: "valuation_runs",
+  },
+];
+
+describe("read cache over PostgreSQL (F10-11)", () => {
+  for (const testCase of cases) {
+    it(`${testCase.name}: one query when warm, the same rows, a reload after a write`, async () => {
+      const direct = await testCase.direct();
+      const first = await counted(testCase.cached);
+      expect(first.value).toEqual(direct);
+
+      const warm = await counted(testCase.cached);
+      expect(warm.queries).toBe(1);
+      expect(warm.value).toBe(first.value);
+
+      await touch(testCase.table);
+      const reloaded = await counted(testCase.cached);
+      expect(reloaded.queries).toBeGreaterThan(1);
+      expect(reloaded.value).toEqual(direct);
+    });
+  }
+});
