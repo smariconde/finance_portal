@@ -9,10 +9,9 @@ import {
   isKnownAt,
 } from "@/modules/temporal/domain/temporal-version";
 import { resolvePositionIdentity } from "@/modules/trading/domain/position-context";
-import { SP500_INDEX_ID } from "@/modules/universe/application/live-universe-source";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
 import { valuationJobs } from "@/server/db/schema";
-import { getUniverseRepository } from "@/server/persistence/get-universe-repository";
+import { readSymbolResolutionGraph } from "@/server/persistence/get-symbol-resolution-graph";
 import { getCedearRegistryRepository } from "@/server/persistence/get-cedear-registry-repository";
 import { readStoredCalendar } from "@/server/persistence/get-calendar-reader";
 
@@ -54,12 +53,8 @@ export async function readEarningsCalendar(
     knowledgeBasis: "system_recorded",
     adjustmentPolicy: "as_known",
   } as const;
-  const [state, cedears, valuations] = await Promise.all([
-    getUniverseRepository().loadState({
-      indexId: SP500_INDEX_ID,
-      versions: "all",
-      limit: 50_000,
-    }),
+  const [graph, cedears, valuations] = await Promise.all([
+    readSymbolResolutionGraph(),
     options.includeFollowed
       ? getCedearRegistryRepository().loadRegistry({})
       : null,
@@ -77,7 +72,7 @@ export async function readEarningsCalendar(
       : [],
   ]);
   const identityOf = (symbol: string) =>
-    resolvePositionIdentity(state.graph, symbol, query);
+    resolvePositionIdentity(graph, symbol, query);
   const tickers = [
     ...(options.symbols ?? []),
     ...valuations.map(({ ticker }) => ticker),

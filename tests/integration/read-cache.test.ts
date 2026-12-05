@@ -15,6 +15,7 @@ import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-
 import { createPostgresClassificationRepository } from "@/server/db/postgres-classification-repository";
 import { createPostgresCalendarRepository } from "@/server/db/postgres-calendar-repository";
 import { createPostgresCedearRegistryRepository } from "@/server/db/postgres-cedear-registry-repository";
+import { createPostgresSymbolResolutionReader } from "@/server/db/postgres-symbol-resolution-reader";
 import { EARNINGS_CALENDAR_DATASET } from "@/modules/market-calendar/domain/earnings-calendar";
 import * as schema from "@/server/db/schema";
 import {
@@ -29,6 +30,7 @@ import {
   cachedClassificationRepository,
   cachedCalendarReader,
   cachedCedearRegistryRepository,
+  cachedSymbolResolutionReader,
 } from "@/server/read-cache/cached-repositories";
 import { createVersionedReadCache } from "@/server/read-cache/versioned-read-cache";
 
@@ -79,6 +81,7 @@ const universe = createPostgresUniverseRepository(db);
 const classifications = createPostgresClassificationRepository(db);
 const calendar = createPostgresCalendarRepository(db);
 const cedears = createPostgresCedearRegistryRepository(db);
+const symbols = createPostgresSymbolResolutionReader(db);
 /** Un ID que no existe también se guarda: `null` es una respuesta. */
 const missingRunId = "00000000-0000-4000-8000-000000000000";
 
@@ -195,6 +198,13 @@ const cases: {
         versions: "all",
       }),
     table: "listing_symbols",
+  },
+  {
+    name: "identity.readSymbolGraph",
+    direct: () => symbols.readSymbolGraph(),
+    cached: () =>
+      cachedSymbolResolutionReader(symbols, cache).readSymbolGraph(),
+    table: "security_versions",
   },
   {
     name: "classification.loadClassifications",

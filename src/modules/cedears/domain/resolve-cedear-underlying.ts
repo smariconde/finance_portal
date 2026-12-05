@@ -3,6 +3,7 @@ import { pointInTimeQuerySchema } from "@/modules/temporal/domain/point-in-time-
 import {
   isEffectiveAt,
   isKnownAt,
+  type PointInTimeFields,
 } from "@/modules/temporal/domain/temporal-version";
 
 import type { CedearClaim } from "./cedear-claim";
@@ -64,7 +65,7 @@ export function buildUnderlyingSymbolIndex(
     knownAt: observedAt,
     sourcePolicyVersion: CEDEAR_UNDERLYING_RESOLUTION_VERSION,
   });
-  const current = <T extends Parameters<typeof isKnownAt>[0]>(version: T) =>
+  const current = <T extends PointInTimeFields>(version: T) =>
     isEffectiveAt(version, observedAt) && isKnownAt(version, query);
 
   const listingById = new Map(

@@ -76,9 +76,15 @@ export const temporalVersionSchema = z
   .object(temporalVersionShape)
   .superRefine(refineTemporalVersion);
 
+/** Los campos que deciden vigencia y conocimiento al corte. */
+export type PointInTimeFields = Pick<
+  TemporalVersion,
+  "validFrom" | "validTo" | "availableAt" | "supersededAt" | "recordedAt"
+>;
+
 /** `[validFrom, validTo)`: el borde superior es exclusivo. */
 export function isEffectiveAt(
-  version: TemporalVersion,
+  version: Pick<TemporalVersion, "validFrom" | "validTo">,
   effectiveAt: string,
 ): boolean {
   const at = Date.parse(effectiveAt);
@@ -95,7 +101,7 @@ export function isEffectiveAt(
  * `recorded_at <= known_at` cuando la basis es `system_recorded`.
  */
 export function isKnownAt(
-  version: TemporalVersion,
+  version: Pick<TemporalVersion, "availableAt" | "supersededAt" | "recordedAt">,
   query: PointInTimeQuery,
 ): boolean {
   if (query.revisionPolicy === "latest_restated") {
