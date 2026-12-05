@@ -11,6 +11,7 @@ import type { UniverseRepository } from "@/modules/universe/application/universe
 import type { ClassificationRepository } from "@/modules/classification/application/classification-repository";
 import type { CedearRegistryRepository } from "@/modules/cedears/application/cedear-registry-repository";
 import type { CalendarReader } from "@/server/db/postgres-calendar-repository";
+import type { SymbolResolutionReader } from "@/server/db/postgres-symbol-resolution-reader";
 
 import type { VersionedReadCache } from "./versioned-read-cache";
 
@@ -283,6 +284,25 @@ export function cachedCalendarReader(
         params: datasetId,
         tables: ["calendar_event_revisions"],
         load: () => reader.readHistory(datasetId),
+      }),
+  };
+}
+
+/**
+ * Las columnas del grafo con las que se resuelve un símbolo (`F10-15`): el
+ * calendario de earnings las lee en Inicio, `/cuenta`, `/plan` y
+ * `/calendario`.
+ */
+export function cachedSymbolResolutionReader(
+  reader: SymbolResolutionReader,
+  cache: VersionedReadCache,
+): SymbolResolutionReader {
+  return {
+    readSymbolGraph: () =>
+      cache.read({
+        dataset: "identity.readSymbolGraph",
+        tables: ["listing_versions", "listing_symbols", "security_versions"],
+        load: () => reader.readSymbolGraph(),
       }),
   };
 }

@@ -1,11 +1,14 @@
 import {
   normalizeSymbol,
-  type IdentityGraph,
+  type Listing,
+  type ListingSymbol,
+  type Security,
 } from "@/modules/identity/domain/identity-graph";
 import type { PointInTimeQuery } from "@/modules/temporal/domain/point-in-time-query";
 import {
   isEffectiveAt,
   isKnownAt,
+  type PointInTimeFields,
 } from "@/modules/temporal/domain/temporal-version";
 import type { StoredValuationRun } from "@/modules/valuation/domain/stored-valuation-run";
 
@@ -39,14 +42,38 @@ export type PositionIdentity =
       readonly reason: "not_in_universe" | "ambiguous_symbol";
     };
 
+type ResolutionTemporalFields = keyof PointInTimeFields;
+
+/**
+ * Lo único del grafo que la resolución de un símbolo lee (`F10-15`, ADR 0090):
+ * el grafo entero cumple este tipo, y una lectura liviana también, sin
+ * entidades, identificadores, membresías ni programas de CEDEAR.
+ */
+export type SymbolResolutionGraph = {
+  readonly listings: readonly Pick<
+    Listing,
+    | "listingId"
+    | "securityId"
+    | "status"
+    | "quoteCurrency"
+    | ResolutionTemporalFields
+  >[];
+  readonly listingSymbols: readonly Pick<
+    ListingSymbol,
+    "listingId" | "symbol" | ResolutionTemporalFields
+  >[];
+  readonly securities: readonly Pick<
+    Security,
+    "securityId" | "issuerLegalEntityId" | ResolutionTemporalFields
+  >[];
+};
+
 export function resolvePositionIdentity(
-  graph: IdentityGraph,
+  graph: SymbolResolutionGraph,
   symbol: string,
   query: PointInTimeQuery,
 ): PositionIdentity {
-  const current = <T extends Parameters<typeof isEffectiveAt>[0]>(
-    rows: readonly T[],
-  ) =>
+  const current = <T extends PointInTimeFields>(rows: readonly T[]) =>
     rows.filter(
       (row) => isEffectiveAt(row, query.effectiveAt) && isKnownAt(row, query),
     );

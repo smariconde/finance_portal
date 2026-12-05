@@ -19,6 +19,8 @@ import {
   FIXTURE_UNIVERSE_DOCUMENT,
   FIXTURE_UNIVERSE_SOURCE_ID,
 } from "@/modules/universe/infrastructure/fixture-universe-source";
+import { resolvePositionIdentity } from "@/modules/trading/domain/position-context";
+import { createPostgresSymbolResolutionReader } from "@/server/db/postgres-symbol-resolution-reader";
 import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
 import * as schema from "@/server/db/schema";
 
@@ -272,6 +274,48 @@ describe("universo S&P 500 sobre PostgreSQL", () => {
       "Andes Synthetic Corp",
       "Andes Synthetic Holdings",
     ]);
+  });
+
+  it("resuelve cada símbolo con la lectura liviana igual que con el grafo entero (F10-15)", async () => {
+    // Un renombre deja versiones cerradas: la lectura liviana trae la historia
+    // y el corte decide en memoria, como con `versions: "all"`.
+    await constitute({
+      effectiveAt: LATER_EFFECTIVE_AT,
+      availableAt: LATER_AVAILABLE_AT,
+      assignments: FIXTURE_TICKER_ASSIGNMENTS.map((assignment) =>
+        assignment.ticker === "ANDES"
+          ? { ...assignment, name: "Andes Synthetic Holdings" }
+          : assignment,
+      ),
+    });
+
+    const { graph } = await repository.loadState({
+      indexId: FIXTURE_INDEX_ID,
+      versions: "all",
+    });
+    const slim =
+      await createPostgresSymbolResolutionReader(database).readSymbolGraph();
+    const symbols = [...graph.listingSymbols.map((row) => row.symbol), "NOPE"];
+
+    expect(symbols.length).toBeGreaterThan(1);
+    for (const at of [
+      "2025-12-01T00:00:00.000Z",
+      "2026-02-01T00:00:00.000Z",
+      "2026-05-01T00:00:00.000Z",
+    ]) {
+      const cutoff = query({ effectiveAt: at, knownAt: at });
+      for (const symbol of symbols) {
+        expect(resolvePositionIdentity(slim, symbol, cutoff)).toEqual(
+          resolvePositionIdentity(graph, symbol, cutoff),
+        );
+      }
+    }
+    expect(
+      symbols.filter(
+        (symbol) =>
+          resolvePositionIdentity(slim, symbol, query()).status === "resolved",
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it("se niega a truncar el estado cuando supera su techo", async () => {

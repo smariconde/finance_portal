@@ -202,6 +202,19 @@ el calendario de earnings sólo usa para resolver símbolos. Una visita cayó en
 tres instancias nuevas a la vez: el arranque en frío pesa más que lo medido en
 `F10-13`, y lo ataca `F10-15`.
 
+### 8. Resolver símbolos sin el grafo entero (`F10-15`, 2026-12-05)
+
+El calendario de earnings —en Inicio, `/cuenta`, `/plan` y `/calendario`—
+leía el grafo de identidad completo (`loadState` con la historia, 1,67 MB en
+Production) sólo para pasar los símbolos por `resolvePositionIdentity`.
+`readSymbolGraph` trae de tres tablas lo que esa resolución usa: listings
+activos en dólares (el dominio filtra fila por fila por esas dos columnas, así
+que filtrar en SQL no cambia la respuesta), tickers y securities, cada una con
+sus campos de vigencia y conocimiento, sin hashes, fuentes, entidades,
+identificadores, membresías ni programas. Va en la caché por versión con esas
+tres tablas. Medido en la base local: 1,86 MB → 0,44 MB de JSON. Las matrices
+y la valuación siguen leyendo el grafo entero, que necesitan.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,

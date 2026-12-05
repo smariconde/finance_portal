@@ -1334,7 +1334,9 @@ one instance served almost every render, so `F10-12` (a shared cache) is
 most every 30 s while its sources write. Since `F10-14` (migration `0073`)
 the stored calendar is read whole per dataset (`readHistory`, cached) and cut
 in memory by `calendar-as-known-1.0.0`; the CEDEAR registry and each
-valuation run by ID are cached too.
+valuation run by ID are cached too. Since `F10-15` the earnings calendar resolves symbols
+with `readSymbolGraph` (listings, tickers and securities with their temporal
+fields only), never the whole graph.
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call
