@@ -215,6 +215,11 @@ identificadores, membresías ni programas. Va en la caché por versión con esas
 tres tablas. Medido en la base local: 1,86 MB → 0,44 MB de JSON. Las matrices
 y la valuación siguen leyendo el grafo entero, que necesitan.
 
+Medido en Production el 2026-12-05: la lectura bajó de 1,67 MB a 0,48 MB por
+instancia nueva; Inicio en frío pasó de 2,12 MB a 0,93 MB y `/calendario` de
+2,24 MB a 1,17 MB. Cada deploy arranca instancias nuevas, así que también paga
+esas lecturas una vez por instancia.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,
