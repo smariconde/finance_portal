@@ -195,6 +195,13 @@ La historia del calendario hace join con `ingestion_runs` sólo por estado e
 instantes, que una corrida nunca cambia, y la corrida se escribe en la misma
 transacción que sus revisiones. El job de captura sigue leyendo sin caché.
 
+Medido en Production el 2026-12-04 con el owner: Inicio y `/cuenta` bajaron de
+~0,49 MB a ~0,1 MB por render en caliente. Una instancia nueva todavía paga
+~2,24 MB en `/calendario`, y 1,67 MB de eso es el grafo de identidad entero, que
+el calendario de earnings sólo usa para resolver símbolos. Una visita cayó en
+tres instancias nuevas a la vez: el arranque en frío pesa más que lo medido en
+`F10-13`, y lo ataca `F10-15`.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,
