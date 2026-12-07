@@ -60,12 +60,7 @@ function Rubric({
 }
 
 function ScopeLine({ scope }: { readonly scope: VisitScope | null }) {
-  if (scope === null)
-    return (
-      <p className="text-sm text-muted-foreground">
-        Obra: la del estado publicado
-      </p>
-    );
+  if (scope === null) return null;
   return (
     <p className="text-sm">
       <span className="text-muted-foreground">Obra para los casos: </span>

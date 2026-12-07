@@ -212,7 +212,7 @@ export function ReferenceValueSection({
       </div>
 
       <div className="flex flex-col gap-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatTile
             variant="inset"
             size="default"

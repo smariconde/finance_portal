@@ -11,6 +11,9 @@ import { NO_FILTER, type OpportunityFilter } from "./opportunity-ranking";
  */
 export const FOCUS_CODES = [
   "best_use_passes",
+  "best_use_almost",
+  "best_use_no",
+  "best_use_none",
   "below_p25",
   "since_visit",
   "price_cut",

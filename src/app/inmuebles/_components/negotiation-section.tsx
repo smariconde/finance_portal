@@ -221,13 +221,13 @@ function RangeBlock({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <StatTile
           variant="inset"
           size="default"
           label="Rango de oferta"
           value={`${money(range.lowUsd)}–${new Intl.NumberFormat("es-AR").format(range.highUsd)}`}
-          className="col-span-2 md:col-span-1"
+          className="sm:col-span-2 xl:col-span-1"
         />
         <StatTile
           variant="inset"

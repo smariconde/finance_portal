@@ -1,4 +1,3 @@
-import { CircleAlert, CircleCheck } from "lucide-react";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -9,14 +8,6 @@ import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
@@ -41,11 +32,7 @@ import {
   type PortfolioRow,
 } from "@/modules/real-estate/application/portfolio-view";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
-import {
-  DEAL_STRESS_VERSION,
-  STRESS_VALUE_QUANTILES,
-  STRESS_WORKS_FACTORS,
-} from "@/modules/real-estate/domain/deal-stress";
+import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import {
   CONFIDENCE_CHECKS,
   LISTING_CONFIDENCE_VERSION,
@@ -68,17 +55,23 @@ import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
+import { barrioLabel } from "../_components/listing-format";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
 import { SaleObjectMark } from "../_components/sale-object-mark";
 import { PortfolioAlertBadge } from "../_components/portfolio-alert-badge";
 import {
   THESIS_DEAL_KIND_LABELS,
-  DISCARD_LABELS,
   STAGE_LABELS,
 } from "../_components/portfolio-labels";
 import { RealEstateNav } from "../_components/real-estate-nav";
 import { ThesisEditor } from "../_components/thesis-editor";
 import { ThesisRowActions } from "../_components/thesis-row-actions";
+import {
+  VERDICT_STYLE,
+  VerdictCard,
+  VerdictGrid,
+  readStressVerdict,
+} from "../_components/verdict-card";
 
 export const metadata: Metadata = {
   title: "Hoy | Inmuebles | Portal Financiero",
@@ -102,8 +95,6 @@ const CHECK_LABELS: Readonly<Record<ConfidenceCheck, string>> = {
   surfaces_coherent: "Superficies coherentes",
 };
 
-const QUANTILE_LABELS = { p25: "p25", p50: "p50", p75: "p75" } as const;
-
 /**
  * «Hoy» (`F13-17`): las tesis del owner contra el mercado de hoy. Primero lo
  * que cambió en lo que sigue; después, por tesis, lo que pasa el caso con un
@@ -120,31 +111,27 @@ export default async function TodayPage() {
       <PageHeader
         id="hoy-title"
         title="Inmuebles"
-        nav={<RealEstateNav current="today" />}
-        lead={
-          <>
-            Lo que pasa mis tesis hoy
-            <InfoTip title="Cómo se lee «Hoy»" wide>
+        nav={
+          <div className="flex flex-wrap items-center gap-1">
+            <RealEstateNav current="today" />
+            <InfoTip title="Cómo se lee" wide>
               <p>
-                Pasa: el caso cierra con la casa terminada al p50 de su banda y
-                la obra un 25 % más cara. Desarrollo: el departamento nuevo al
-                p50 y la obra +25 %.
+                <strong>Pasa</strong>: el caso cierra con la venta al p50 y la
+                obra 25 % más cara; flip y desarrollo dejan además 15 % anual en
+                dólares. <strong>Casi</strong>: cierra bajando hasta el umbral
+                de la tesis.
               </p>
               <p>
-                Casi pasa: la baja que necesita para cerrar ahí no supera el
-                umbral de la tesis. Los seis cuadros son p25, p50 y p75 por la
-                obra al costo y +25 %; lleno, cierra.
+                Lo descartado no vuelve salvo que baje. Lo que pasa o casi pasa
+                sin ficha se le pide al barrido. Los cinco puntos son cuánto se
+                sabe del aviso.
               </p>
-              <p>
-                Lo descartado no vuelve salvo que su precio baje. Lo que pasa o
-                casi pasa sin ficha se le pide al barrido.
-              </p>
-              <p className="numeric text-xs text-muted-foreground">
+              <p className="text-xs">
                 {THESIS_TODAY_VERSION} · {DEAL_STRESS_VERSION} ·{" "}
                 {LISTING_CONFIDENCE_VERSION} · {REAL_ESTATE_THESIS_VERSION}
               </p>
             </InfoTip>
-          </>
+          </div>
         }
       />
       <Suspense
@@ -225,7 +212,9 @@ async function Today() {
     return <ListingsUnavailable />;
   }
 
-  const nameOf = new Map(catalog.map((entry) => [entry.barrioKey, entry.name]));
+  const nameOf = new Map(
+    catalog.map((entry) => [entry.barrioKey, barrioLabel(entry.name)]),
+  );
   return (
     <div className="flex flex-col gap-8">
       {changes.length === 0 ? null : <FollowedChanges rows={changes} />}
@@ -337,7 +326,9 @@ function ThesisSection({
     (total, count) => total + (count ?? 0),
     0,
   );
-  const rows = [...today.passes, ...today.almost];
+  const decided = [...today.passes, ...today.almost];
+  // Si nada pasa, lo más cerca: el «No» de cada tarjeta dice cuánto le falta.
+  const rows = decided.length > 0 ? decided : today.nearest;
   const range =
     thesis.priceMinUsd === null && thesis.priceMaxUsd === null
       ? null
@@ -348,65 +339,81 @@ function ThesisSection({
           : `${money(thesis.priceMinUsd)}–${integer.format(thesis.priceMaxUsd)}`;
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <h2 id={titleId} className="text-lg font-semibold tracking-tight">
-          {thesis.name}
-        </h2>
-        <ul className="flex flex-wrap gap-1.5" aria-label="Qué busca la tesis">
-          <li>
-            <Badge variant="outline">
-              {THESIS_DEAL_KIND_LABELS[thesis.dealKind]}
-            </Badge>
-          </li>
-          <li>
-            <Badge variant="outline">
-              {thesis.propertyTypes
-                .map((type) => PROPERTY_TYPE_LABELS[type])
-                .join(", ")}
-            </Badge>
-          </li>
-          {range === null ? null : (
-            <li>
-              <Badge variant="outline" className="numeric">
-                {range}
-              </Badge>
-            </li>
-          )}
-          <li>
-            <Badge variant="outline" className="numeric">
-              Casi: hasta −{percent(thesis.almostWithin)}
-            </Badge>
-          </li>
-        </ul>
-        <p className="text-sm text-muted-foreground">
-          {thesis.barrios.map((key) => nameOf.get(key) ?? key).join(", ")}
-          {thesis.includeNeighbors
-            ? ` y ${integer.format(reading.barrios.length - thesis.barrios.length)} que los tocan`
-            : ""}
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h2 id={titleId} className="text-lg font-semibold tracking-tight">
+            {thesis.name}
+          </h2>
+          <dl className="flex items-center gap-3 text-sm">
+            <VerdictCount verdict="passes" value={today.passes.length} />
+            <VerdictCount verdict="almost" value={today.almost.length} />
+          </dl>
+          <InfoTip title="La tesis" className="-ml-2">
+            <dl className="flex flex-col gap-1">
+              <Count
+                label="Barrios"
+                value={`${thesis.barrios.map((key) => nameOf.get(key) ?? key).join(", ")}${
+                  thesis.includeNeighbors
+                    ? ` y ${integer.format(reading.barrios.length - thesis.barrios.length)} vecinos`
+                    : ""
+                }`}
+              />
+              <Count
+                label="Casi"
+                value={`hasta −${percent(thesis.almostWithin)}`}
+              />
+              <Count label="Entran" value={today.counts.matching} />
+              <Count label="Piden más baja" value={today.counts.beyond} />
+              <Count label="Sin caso" value={unavailable} />
+              <Count label="Descartadas" value={today.counts.discarded} />
+              <Count label="Sin ficha" value={today.verify.length} />
+            </dl>
+          </InfoTip>
+        </div>
+        <p className="numeric text-sm text-muted-foreground">
+          {[
+            THESIS_DEAL_KIND_LABELS[thesis.dealKind],
+            thesis.propertyTypes
+              .map((type) => PROPERTY_TYPE_LABELS[type])
+              .join(", "),
+            range,
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")}
         </p>
-        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <Count label="Pasan" value={today.passes.length} strong />
-          <Count label="Casi" value={today.almost.length} strong />
-          <Count label="Piden más baja" value={today.counts.beyond} />
-          <Count label="Sin caso" value={unavailable} />
-          <Count label="Descartadas" value={today.counts.discarded} />
-          <Count label="A verificar" value={today.verify.length} />
-        </dl>
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Hoy nada pasa ni casi pasa en {integer.format(today.counts.matching)}{" "}
-          {today.counts.matching === 1 ? "unidad" : "unidades"} de la tesis.
-        </p>
+        <p className="text-sm text-muted-foreground">Nada por ahora.</p>
       ) : (
-        <ThesisTable
-          rows={rows}
-          nameOf={nameOf}
-          name={thesis.name}
-          showKind={thesis.dealKind === "best_use"}
-          proposalOf={(key) => unitProposalOf(market, key)}
-        />
+        <VerdictGrid label={thesis.name}>
+          {rows.map((row) => (
+            <VerdictCard
+              key={row.unitKey}
+              listing={row.key}
+              address={row.address}
+              meta={[
+                PROPERTY_TYPE_LABELS[row.propertyType],
+                row.barrio === null
+                  ? null
+                  : (nameOf.get(row.barrio) ?? row.barrio),
+                `${daysListedLabel(row)} d`,
+              ]}
+              reading={readStressVerdict(row.stress, {
+                almostWithin: thesis.almostWithin,
+              })}
+              priceUsd={row.priceUsd}
+              band={null}
+              marks={
+                <RowMarks
+                  row={row}
+                  proposal={unitProposalOf(market, row.key)}
+                />
+              }
+              actions={<ThesisRowActions listing={row.key} stage={row.stage} />}
+            />
+          ))}
+        </VerdictGrid>
       )}
 
       <Fold summary={<span className="text-sm font-medium">Editar tesis</span>}>
@@ -423,213 +430,64 @@ function ThesisSection({
 function Count({
   label,
   value,
-  strong = false,
 }: {
   readonly label: string;
-  readonly value: number;
-  readonly strong?: boolean;
+  readonly value: number | string;
 }) {
   return (
-    <div className="flex items-baseline gap-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn("numeric", strong && "font-semibold")}>
-        {integer.format(value)}
+    <div className="flex items-baseline justify-between gap-4">
+      <dt>{label}</dt>
+      <dd className="numeric text-right font-medium text-foreground">
+        {typeof value === "number" ? integer.format(value) : value}
       </dd>
     </div>
   );
 }
 
-function ThesisTable({
-  rows,
-  nameOf,
-  name,
-  showKind,
-  proposalOf,
+function VerdictCount({
+  verdict,
+  value,
 }: {
-  readonly rows: readonly ThesisRow[];
-  readonly name: string;
-  readonly nameOf: ReadonlyMap<string, string>;
-  /** La tesis pide el mejor uso: cada fila dice cuál es. */
-  readonly showKind: boolean;
-  /** Lo que la regla cree que no es una venta (`F13-26`). */
-  readonly proposalOf: (key: string) => ExclusionProposal | null;
+  readonly verdict: "passes" | "almost";
+  readonly value: number;
 }) {
+  const { icon: Icon, text, label } = VERDICT_STYLE[verdict];
   return (
-    <Table containerLabel={`Tabla de la tesis ${name}`}>
-      <caption className="sr-only">
-        {name}: unidades que pasan o casi pasan la tesis: precio, máximo de
-        compra en el escenario estricto, escenarios que cierran, confianza del
-        dato y acciones
-      </caption>
-      <TableHeader>
-        <TableRow>
-          <TableHead scope="col">Aviso</TableHead>
-          <TableHead scope="col">Resultado</TableHead>
-          <TableHead scope="col" className="text-right">
-            Precio
-          </TableHead>
-          <TableHead scope="col" className="text-right">
-            Máx. estricto
-          </TableHead>
-          <TableHead scope="col">Escenarios</TableHead>
-          <TableHead scope="col">Dato</TableHead>
-          <TableHead scope="col" className="text-right">
-            <span className="sr-only">Acciones</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.unitKey}>
-            <TableCell className="max-w-64 whitespace-normal">
-              <Link
-                href={`/inmuebles/${row.key}` as Route}
-                className="font-medium text-foreground underline-offset-4 hover:underline"
-              >
-                {row.address ?? "Sin dirección publicada"}
-              </Link>
-              <span className="numeric block text-xs text-muted-foreground">
-                {[
-                  PROPERTY_TYPE_LABELS[row.propertyType],
-                  row.barrio === null
-                    ? null
-                    : (nameOf.get(row.barrio) ?? row.barrio),
-                  daysListedLabel(row),
-                  row.percentile === null
-                    ? null
-                    : `p${integer.format(row.percentile)}`,
-                ]
-                  .filter((part) => part !== null)
-                  .join(" · ")}
-              </span>
-              <ProposalMark proposal={proposalOf(row.key)} listing={row.key} />
-            </TableCell>
-            <TableCell className="whitespace-normal">
-              <Outcome row={row} showKind={showKind} />
-            </TableCell>
-            <TableCell className="numeric text-right">
-              {money(row.priceUsd)}
-            </TableCell>
-            <TableCell className="numeric text-right">
-              {money(row.stress.strict.maxPurchaseUsd)}
-            </TableCell>
-            <TableCell>
-              <ScenarioGrid row={row} />
-            </TableCell>
-            <TableCell>
-              <ConfidenceMarks confidence={row.confidence} />
-            </TableCell>
-            <TableCell className="text-right">
-              <ThesisRowActions listing={row.key} stage={row.stage} />
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="flex flex-wrap items-center gap-1">
+      <dt className={cn("flex items-center gap-1", text)}>
+        <Icon aria-hidden="true" className="size-4" />
+        {verdict === "passes" && value !== 1 ? "Pasan" : label}
+      </dt>
+      <dd className="numeric font-semibold">{integer.format(value)}</dd>
+    </div>
   );
 }
 
-function ProposalMark({
-  proposal,
-  listing,
-}: {
-  readonly proposal: ExclusionProposal | null;
-  readonly listing: string;
-}) {
-  if (proposal === null) return null;
-  return (
-    <span className="mt-1 block">
-      <SaleObjectMark proposal={proposal} listing={listing} />
-    </span>
-  );
-}
-
-function Outcome({
+function RowMarks({
   row,
-  showKind,
+  proposal,
 }: {
   readonly row: ThesisRow;
-  readonly showKind: boolean;
+  readonly proposal: ExclusionProposal | null;
 }) {
-  const verify = row.confidence.missing.includes("detail_seen");
   return (
-    <span className="flex flex-wrap items-center gap-1">
-      {row.stress.passes ? (
-        <Badge
-          variant="outline"
-          className="gap-1 border-positive-border bg-positive-surface text-positive"
-        >
-          <CircleCheck aria-hidden="true" className="size-3.5" />
-          Pasa
-        </Badge>
-      ) : (
-        <Badge
-          variant="outline"
-          className="numeric gap-1 border-warning-border bg-warning-surface text-warning"
-        >
-          <CircleAlert aria-hidden="true" className="size-3.5" />
-          Casi · baja −{percent(row.stress.requiredDrop)}
-        </Badge>
-      )}
-      {showKind ? (
-        <Badge variant="outline">
-          {THESIS_DEAL_KIND_LABELS[row.stress.kind]}
-        </Badge>
+    <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+      <ConfidenceMarks confidence={row.confidence} />
+      {row.confidence.missing.includes("detail_seen") ? (
+        <Badge variant="outline">Sin ficha</Badge>
       ) : null}
       {row.discard?.returned ? (
-        <Badge variant="outline" className="numeric">
+        <Badge
+          variant="outline"
+          className="numeric border-info-border bg-info-surface text-info"
+        >
           Volvió · −{percent(row.discard.drop ?? 0)}
-          {row.discard.reason === null
-            ? ""
-            : ` · ${DISCARD_LABELS[row.discard.reason].toLowerCase()}`}
         </Badge>
       ) : null}
-      {verify ? (
-        <Badge variant="outline" className="text-info">
-          Verificar
-        </Badge>
-      ) : null}
-    </span>
-  );
-}
-
-/** Seis cuadros: valor terminado p25/p50/p75 por obra al costo y +25 %. */
-function ScenarioGrid({ row }: { readonly row: ThesisRow }) {
-  const { scenarios, closing } = row.stress;
-  return (
-    <span className="flex items-center gap-2">
-      <span
-        role="img"
-        aria-label={`Cierra en ${closing} de ${scenarios.length} escenarios`}
-        className="grid grid-cols-3 gap-0.5"
-      >
-        {STRESS_WORKS_FACTORS.map((works) =>
-          STRESS_VALUE_QUANTILES.map((value) => {
-            const scenario = scenarios.find(
-              (item) => item.value === value && item.worksFactor === works,
-            )!;
-            return (
-              <span
-                key={`${works}-${value}`}
-                title={`${QUANTILE_LABELS[value]}, obra ${works === 1 ? "al costo" : "+25 %"}: máx. ${money(scenario.maxPurchaseUsd)}`}
-                className={cn(
-                  "size-3 rounded-[2px] border",
-                  scenario.closes
-                    ? "border-positive-border bg-positive-fill"
-                    : "border-border bg-muted",
-                )}
-              />
-            );
-          }),
-        )}
-      </span>
-      <span
-        aria-hidden="true"
-        className="numeric text-xs text-muted-foreground"
-      >
-        {closing}/{scenarios.length}
-      </span>
-    </span>
+      {proposal === null ? null : (
+        <SaleObjectMark proposal={proposal} listing={row.key} />
+      )}
+    </div>
   );
 }
 

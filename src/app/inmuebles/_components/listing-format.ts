@@ -14,6 +14,21 @@ export function formatListingPrice(
   return `${currency} ${formatAmount(amount, { scale: scaleOf(amount) })}`;
 }
 
+/** El catálogo municipal viene en mayúsculas: «GENERAL PAZ» → «General Paz». */
+export function barrioLabel(name: string): string {
+  return name
+    .toLocaleLowerCase("es-AR")
+    .split(" ")
+    .map((word, index) =>
+      /^[ivx]+$/u.test(word)
+        ? word.toUpperCase()
+        : index > 0 && /^(de|del|la|las|los|el|y)$/u.test(word)
+          ? word
+          : word.charAt(0).toLocaleUpperCase("es-AR") + word.slice(1),
+    )
+    .join(" ");
+}
+
 export function formatArea(value: string | null): string | null {
   return value === null
     ? null

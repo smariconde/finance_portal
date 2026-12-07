@@ -1,0 +1,57 @@
+import { Building2, Hammer, House, type LucideIcon } from "lucide-react";
+
+import type {
+  BestUse,
+  BestUseDiscardReason,
+} from "@/modules/real-estate/domain/best-use";
+import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
+
+const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
+
+/** El ícono de cada negocio; el nombre va siempre al lado. */
+export const DEAL_KIND_ICONS: Readonly<Record<DealKind, LucideIcon>> = {
+  livein: House,
+  flip: Hammer,
+  develop: Building2,
+};
+
+/** El motivo de un negocio descartado, en pocas palabras. */
+const REASON_LABELS: Readonly<Record<BestUseDiscardReason, string>> = {
+  no_price: "Sin precio",
+  no_covered_area: "Sin superficie cubierta",
+  fx_unavailable: "Sin tipo de cambio",
+  finished_band_unavailable: "Sin banda de su tipo",
+  new_band_unavailable: "Sin banda de deptos",
+  no_apartment_market: "Sin deptos en la zona",
+  horizontal_property_unit: "Unidad en PH",
+  no_own_lot: "Sin lote propio",
+  no_location: "Sin ubicación",
+  lot_too_large: "Lote de loteo",
+  land_area_missing: "Sin superficie de terreno",
+  zoning_unknown: "Zona desconocida",
+  fos_not_published: "Zona sin FOS",
+  fot_and_height_not_published: "Zona sin FOT ni altura",
+  not_applicable: "No aplica",
+  case_unavailable: "Sin caso",
+  value_quantiles_missing: "Sin banda propia",
+};
+
+/** Por qué no hay negocio: el primer motivo que dice algo del inmueble. */
+export function noBusinessText(use: BestUse | null): string {
+  const discarded = use?.discarded ?? [];
+  const reason =
+    discarded.find((item) => item.reason !== "not_applicable") ?? discarded[0];
+  return reason === undefined ? "Sin caso" : REASON_LABELS[reason.reason];
+}
+
+/**
+ * El margen en palabras: lo que sobra o lo que hay que bajar. Desde −100 % el
+ * máximo es cero o menos y ninguna baja lo cierra.
+ */
+export function marginHeadline(margin: number): string {
+  if (margin <= -1) return "No cierra";
+  const points = Math.round(Math.abs(margin) * 100);
+  const text =
+    points === 0 && margin !== 0 ? "<1 %" : `${integer.format(points)} %`;
+  return margin >= 0 ? `Margen ${text}` : `Bajar ${text}`;
+}

@@ -184,9 +184,17 @@ describe("opportunity-ranking-1.4.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(filterOpportunities(reading, NO_FILTER).summary.bestUsePasses).toBe(
-      2,
+    const all = filterOpportunities(reading, NO_FILTER);
+    expect(all.summary.verdicts.passes).toBe(2);
+    expect(Object.values(all.summary.verdicts).reduce((a, b) => a + b, 0)).toBe(
+      all.ranked.length,
     );
+    expect(
+      filterOpportunities(reading, {
+        ...NO_FILTER,
+        focus: "best_use_passes",
+      }).ranked.map((item) => item.key),
+    ).toEqual(["remax-ar.a", "remax-ar.b"]);
   });
 });
 
@@ -469,7 +477,7 @@ describe("opportunity-ranking-1.0.0", () => {
     expect(all.unranked).toHaveLength(1);
     expect(all.summary).toEqual({
       belowP25: 1,
-      bestUsePasses: 0,
+      verdicts: { passes: 0, almost: 0, no: 0, none: 2 },
       sinceVisit: 0,
       alerts: { price_cut: 1, stale: 0, new_below_p25: 0, relist: 0 },
     });

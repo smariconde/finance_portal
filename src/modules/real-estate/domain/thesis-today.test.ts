@@ -60,7 +60,7 @@ function unit(
   };
 }
 
-describe("thesis-today-1.0.0", () => {
+describe("thesis-today-1.1.0", () => {
   it("pasa, casi pasa por el umbral, cuenta el resto y pide la ficha de lo que importa", () => {
     const today = thesisToday({
       thesis: FIRST_THESIS_PROPOSAL,
@@ -113,6 +113,7 @@ describe("thesis-today-1.0.0", () => {
       unavailable: { case_unavailable: 1 },
       discarded: 1,
     });
+    expect(today.nearest.map((row) => row.key)).toEqual(["lejos"]);
     expect(today.verify).toEqual(["pasa-mucho"]);
   });
 

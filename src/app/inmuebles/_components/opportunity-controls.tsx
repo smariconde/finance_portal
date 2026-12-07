@@ -5,6 +5,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
+import {
+  VERDICTS,
+  type Verdict,
+} from "@/modules/real-estate/domain/best-use-verdict";
 import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
@@ -18,130 +22,150 @@ import type {
   OpportunitySummary,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
+import { VERDICT_STYLE } from "./verdict-card";
+
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
-type Tile = {
-  readonly focus: FocusCode;
-  readonly label: string;
-  /** `null` cuando la cifra no se puede decidir todavía. */
-  readonly value: number | null;
-  readonly detail: string;
+/**
+ * Los veredictos como conteos que filtran (`F13-21`): tocar uno deja sólo
+ * esos, tocarlo otra vez lo saca. Son del tipo, barrio y precio elegidos.
+ */
+export function VerdictTiles({
+  summary,
+  query,
+}: {
+  readonly summary: OpportunitySummary;
+  readonly query: OpportunityQuery;
+}) {
+  return (
+    <nav aria-label="Veredictos">
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {VERDICTS.map((verdict) => {
+          const { label, icon: Icon, text } = VERDICT_STYLE[verdict];
+          const focus: FocusCode = `best_use_${verdict}`;
+          const active = query.filter.focus === focus;
+          return (
+            <li key={verdict}>
+              <Link
+                href={
+                  opportunityHref(query, {
+                    focus: active ? null : focus,
+                    showAll: false,
+                  }) as Route
+                }
+                aria-current={active ? "true" : undefined}
+                scroll={false}
+                className={cn(
+                  "flex h-full items-center justify-between gap-2 rounded-lg bg-card px-3 py-2.5 ring-1 ring-foreground/10 transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+                  active && "bg-accent ring-2 ring-ring",
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-sm font-medium">
+                  <Icon aria-hidden="true" className={cn("size-4", text)} />
+                  {TILE_LABELS[verdict] ?? label}
+                </span>
+                <span className="numeric text-xl font-semibold">
+                  {integer.format(summary.verdicts[verdict])}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+const TILE_LABELS: Readonly<Partial<Record<Verdict, string>>> = {
+  passes: "Pasan",
 };
 
-/**
- * Lo que cambió y dónde mirar, como conteos que filtran la lista. Cada ficha
- * es un enlace: tocarla deja la lista en ese foco y tocarla otra vez lo
- * saca. Los conteos son del tipo, barrio y precio elegidos.
- */
-export function OpportunitySummaryTiles({
+/** Lo que se movió, como pastillas que filtran; lo que está en cero no se muestra. */
+export function FocusChips({
   summary,
   reading,
   query,
+  hiddenFarBelow,
 }: {
   readonly summary: OpportunitySummary;
   readonly reading: OpportunityReading;
   readonly query: OpportunityQuery;
+  readonly hiddenFarBelow: number;
 }) {
-  const tiles: readonly Tile[] = [
-    {
-      focus: "best_use_passes",
-      label: "Pasan",
-      value: summary.bestUsePasses,
-      detail: "flip o desarrollo al p50",
-    },
+  const chips: readonly {
+    readonly focus: FocusCode;
+    readonly label: string;
+    readonly value: number;
+  }[] = [
     {
       focus: "since_visit",
       label: "Desde tu visita",
-      value: reading.baseline === null ? null : summary.sinceVisit,
-      detail:
-        reading.baseline === null
-          ? "primera visita: nada que comparar"
-          : "nuevos o con baja",
+      value: reading.baseline === null ? 0 : summary.sinceVisit,
     },
-    {
-      focus: "below_p25",
-      label: "Debajo del p25",
-      value: summary.belowP25,
-      detail: "de su banda",
-    },
+    { focus: "price_cut", label: "Bajaron", value: summary.alerts.price_cut },
     {
       focus: "new_below_p25",
       label: "Nuevos bajo p25",
       value: summary.alerts.new_below_p25,
-      detail: "vistos en 7 días",
     },
-    {
-      focus: "price_cut",
-      label: "Con bajas",
-      value: summary.alerts.price_cut,
-      detail: "de precio",
-    },
+    { focus: "below_p25", label: "Bajo p25", value: summary.belowP25 },
     {
       focus: "stale",
       label: "Estancados",
-      value: reading.staleGap === null ? summary.alerts.stale : null,
-      detail:
-        reading.staleGap === "coverage_too_short"
-          ? "pide 60 días de barrido"
-          : reading.staleGap === "segment_too_small"
-            ? "pide 30 por tipo"
-            : "arriba del p75 de días",
+      value: reading.staleGap === null ? summary.alerts.stale : 0,
     },
-    {
-      focus: "relist",
-      label: "Republicados",
-      value: summary.alerts.relist,
-      detail: "misma agencia",
-    },
+    { focus: "relist", label: "Republicados", value: summary.alerts.relist },
   ];
-
+  const shape = (active: boolean) =>
+    cn(
+      buttonVariants({ variant: "outline", size: "sm" }),
+      "rounded-full",
+      active && "border-ring bg-accent text-accent-foreground",
+    );
   return (
     <nav aria-label="Focos de la lista">
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        {tiles.map((tile) => {
-          const active = query.filter.focus === tile.focus;
-          const disabled = tile.value === null;
-          const body = (
-            <>
-              <span className="text-xs font-medium text-muted-foreground">
-                {tile.label}
-              </span>
-              <span className="numeric text-xl font-semibold">
-                {tile.value === null ? "—" : integer.format(tile.value)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {tile.detail}
-              </span>
-            </>
-          );
-          const shape =
-            "flex h-full flex-col gap-0.5 rounded-lg px-3 py-2 ring-1 ring-foreground/10";
+      <ul className="flex flex-wrap gap-1.5">
+        {chips.map(({ focus, label, value }) => {
+          const active = query.filter.focus === focus;
+          if (value === 0 && !active) return null;
           return (
-            <li key={tile.focus}>
-              {disabled ? (
-                <div className={cn(shape, "bg-muted/40")}>{body}</div>
-              ) : (
-                <Link
-                  href={
-                    opportunityHref(query, {
-                      focus: active ? null : tile.focus,
-                      showAll: false,
-                    }) as Route
-                  }
-                  aria-current={active ? "true" : undefined}
-                  scroll={false}
-                  className={cn(
-                    shape,
-                    "bg-card transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
-                    active && "bg-accent text-accent-foreground ring-ring",
-                  )}
-                >
-                  {body}
-                </Link>
-              )}
+            <li key={focus}>
+              <Link
+                href={
+                  opportunityHref(query, {
+                    focus: active ? null : focus,
+                    showAll: false,
+                  }) as Route
+                }
+                aria-current={active ? "true" : undefined}
+                scroll={false}
+                className={shape(active)}
+              >
+                {label}
+                <span className="numeric text-muted-foreground">
+                  {integer.format(value)}
+                </span>
+              </Link>
             </li>
           );
         })}
+        {query.review || hiddenFarBelow > 0 ? (
+          <li>
+            <Link
+              href={opportunityHref(query, { review: !query.review }) as Route}
+              aria-current={query.review ? "true" : undefined}
+              scroll={false}
+              className={shape(query.review)}
+            >
+              Precios a revisar
+              {query.review ? null : (
+                <span className="numeric text-muted-foreground">
+                  {integer.format(hiddenFarBelow)}
+                </span>
+              )}
+            </Link>
+          </li>
+        ) : null}
       </ul>
     </nav>
   );

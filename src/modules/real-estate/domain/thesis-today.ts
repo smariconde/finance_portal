@@ -6,7 +6,7 @@ import type { DiscardReason, PortfolioStage } from "./listing-portfolio";
 import type { ThesisDefinition } from "./real-estate-thesis";
 
 /**
- * Lo que una tesis tiene hoy (`thesis-today-1.0.0`, `F13-17`). Sobre las
+ * Lo que una tesis tiene hoy (`thesis-today-1.1.0`, `F13-17`). Sobre las
  * unidades en venta que entran en la tesis (tipo, barrio, rango):
  *
  * - **Pasa**: el caso de la tesis cierra en el escenario estricto de
@@ -25,9 +25,12 @@ import type { ThesisDefinition } from "./real-estate-thesis";
  * - **Verificar**: lo que pasa o casi pasa sin la ficha leída. Es lo único
  *   que el barrido puede ir a buscar (`listing-sweep-directives`).
  *
+ * - **Lo más cerca** (`1.1.0`, `F13-21`): hasta tres de las que piden más baja,
+ *   de menor a mayor, para cuando nada pasa. No se le piden al barrido.
+ *
  * Ordena y cuenta; no recomienda.
  */
-export const THESIS_TODAY_VERSION = "thesis-today-1.0.0";
+export const THESIS_TODAY_VERSION = "thesis-today-1.1.0";
 
 export type DiscardMark = {
   readonly reason: DiscardReason | null;
@@ -72,6 +75,8 @@ export type ThesisToday = {
   readonly version: typeof THESIS_TODAY_VERSION;
   readonly passes: readonly ThesisRow[];
   readonly almost: readonly ThesisRow[];
+  /** Hasta tres que piden más baja que el umbral, las más cercanas. */
+  readonly nearest: readonly ThesisRow[];
   readonly counts: {
     /** Unidades que entran en la tesis, descartadas incluidas. */
     readonly matching: number;
@@ -124,7 +129,7 @@ export function thesisToday(input: {
   const unavailable: Partial<
     Record<Extract<DealStress, { status: "unavailable" }>["reason"], number>
   > = {};
-  let beyond = 0;
+  const beyond: ThesisRow[] = [];
   let discarded = 0;
   for (const unit of input.units) {
     if (unit.discard !== null && !unit.discard.returned) {
@@ -143,21 +148,23 @@ export function thesisToday(input: {
     };
     if (stress.passes) passes.push(row);
     else if (stress.requiredDrop <= input.thesis.almostWithin) almost.push(row);
-    else beyond += 1;
+    else beyond.push(row);
   }
   const byKey = (a: ThesisRow, b: ThesisRow) =>
     a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
   passes.sort((a, b) => b.headroom - a.headroom || byKey(a, b));
-  almost.sort(
-    (a, b) => a.stress.requiredDrop - b.stress.requiredDrop || byKey(a, b),
-  );
+  const byDrop = (a: ThesisRow, b: ThesisRow) =>
+    a.stress.requiredDrop - b.stress.requiredDrop || byKey(a, b);
+  almost.sort(byDrop);
+  beyond.sort(byDrop);
   return {
     version: THESIS_TODAY_VERSION,
     passes,
     almost,
+    nearest: beyond.slice(0, 3),
     counts: {
       matching: input.units.length,
-      beyond,
+      beyond: beyond.length,
       unavailable,
       discarded,
     },
