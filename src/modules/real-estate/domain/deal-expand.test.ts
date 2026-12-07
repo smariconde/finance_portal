@@ -107,7 +107,7 @@ describe("el lugar en el patio", () => {
   });
 });
 
-describe("deal-expand-1.0.0", () => {
+describe("deal-expand-1.1.0", () => {
   it("vende la casa como está y las unidades nuevas", () => {
     const result = expandCase(context());
     if (result.status !== "computed") throw new Error(result.status);
@@ -205,5 +205,41 @@ describe("deal-expand-1.0.0", () => {
     expect(at("p25", 1.25)).toBeLessThan(at("p50", 1.25));
     expect(at("p50", 1.25)).toBeLessThan(at("p50", 1));
     expect(stress.strict.maxPurchaseUsd).toBe(at("p50", 1.25));
+  });
+});
+
+describe("el tope de unidades de la zona", () => {
+  const capped = (maxUnits: number) =>
+    ({
+      status: "capped",
+      maxUnits,
+      m2PerUnit: 100,
+      sewerMayRaise: false,
+    }) as const;
+
+  it("cuenta la casa que queda", () => {
+    expect(expandPlan(context({ unitLimit: capped(3) }))).toMatchObject({
+      units: 2,
+      floors: 2,
+      groundM2: 60,
+    });
+    expect(expandPlan(context({ unitLimit: capped(9) }))?.units).toBe(4);
+  });
+
+  it("sin vivienda admitida no hay caso", () => {
+    expect(gapsOf(context({ unitLimit: { status: "no_housing" } }))).toEqual([
+      "housing_not_admitted",
+    ]);
+  });
+
+  it("mueve el hash de ampliar y no el de remodelar", () => {
+    const hash = (
+      result: ReturnType<typeof expandCase> | ReturnType<typeof flipCase>,
+    ) => (result.status === "computed" ? result.inputHash : null);
+    const free = context();
+    const limited = context({ unitLimit: capped(9) });
+    expect(hash(expandCase(limited))).not.toBe(hash(expandCase(free)));
+    expect(hash(flipCase(free))).not.toBeNull();
+    expect(hash(flipCase(limited))).toBe(hash(flipCase(free)));
   });
 });

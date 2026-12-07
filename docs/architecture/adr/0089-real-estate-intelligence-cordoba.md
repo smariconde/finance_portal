@@ -1155,3 +1155,49 @@ Casos, en las tesis (`real-estate-thesis-1.2.0`) y en la negociación (migració
 
 Medido con el código: 11 casas con el caso, mejor uso en las 11; pasan 2 y casi 4. El resultado depende de lo que pida el departamento nuevo: los seis
 departamentos del Cerro de las Rosas se leen a 3.258 USD/m².
+
+### Enmienda del 2026-12-07: cuántas viviendas admite cada zona (`F13-23`)
+
+Contexto medido. La Ord. 8133 regula sólo usos industriales y asimilables:
+IDECOR publica su capa y la Municipalidad una planilla de 596 filas de
+actividades por patrón, sin ninguna playa de estacionamiento ni vivienda. Ningún caso
+depende de ella. La que sí los limita es la propia Ord. 8256: el punto 4 de
+cada zona dice cuántas viviendas admite el lote, y los casos sólo leían FOS, FOT
+y altura.
+
+| Réplica local              | Sin tope | Con tope |
+| -------------------------- | -------- | -------- |
+| Desarrollos con caso       | 311      | 308      |
+| Desarrollos que casi pasan | 1        | 0        |
+| Ampliar: pasan             | 2        | 2        |
+| Ampliar: casi              | 4        | 2        |
+
+El tope recorta 191 de los 308 desarrollos. Suponer cloaca, o departamentos más
+grandes en vez de menos metros, da los mismos veredictos.
+
+Decisiones:
+
+1. **`unit-density-cordoba-1.0.0`** transcribe a mano el tope de cada zona del
+   [texto actualizado del Digesto](https://static.cordoba.gov.ar/DigestoWeb/pdf/0c0c8b06-2a43-463d-bb81-f0e252b101b0/TEX_8256.pdf)
+   (archivo del 2017-06-02): m² de parcela por unidad, el redondeo del Art. 42,
+   las dos por parcela del Art. 26 y la vivienda colectiva desde su superficie.
+   Las zonas A a D y APH no ponen tope; L, M, N y N1 no admiten departamentos
+   (`housing_not_admitted`); otra ordenanza es `not_read`, sin tope y nombrada.
+2. **La cloaca no se supone**: ninguna fuente guardada dice qué lote la tiene.
+   La ficha dice «más con cloaca» donde puede subir el tope.
+3. **`deal-develop-1.4.0`** construye a lo sumo ese tope en departamentos tipo;
+   la incidencia sigue sobre la envolvente, como la mediana del barrio.
+   **`deal-expand-1.1.0`** cuenta la casa que queda como una.
+4. **La capa 8133 no se baja** hasta que un caso la necesite. No se leen las
+   parcelas frentistas a Patrón Id, los retiros ni los topes posteriores al
+   texto de 2017.
+
+Los hashes de vivir y remodelar no se mueven; los de desarrollo y ampliar
+sí, y una negociación congelada lo muestra.
+
+Para `F13-24`: la playa no se decide por zona sino por la
+[Ord. 12625](https://static.cordoba.gov.ar/DigestoWeb/pdf/6d7ef0a5-d636-46f7-b926-c076cef202fc/TEX_12625.pdf),
+desde diez vehículos: factibilidad de Tránsito, ninguna nueva sobre vía
+selectiva, ingreso a 15 m de la esquina, boxes de 4,50 × 2,40 m (una parte de
+5,00 × 2,50 m), y techo rígido si cobra por hora o está en el radio céntrico.
+Una mensual fuera de ese radio puede ser descubierta, con 3 m de ingreso.

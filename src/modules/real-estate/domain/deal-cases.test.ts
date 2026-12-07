@@ -239,6 +239,44 @@ describe("deal-develop-1.0.0", () => {
     expect(result.incidenceUsdPerM2).toBeNull();
   });
 
+  it("el tope de unidades de la zona recorta los metros (1.4.0)", () => {
+    const limited = (maxUnits: number) =>
+      developCase(
+        context({
+          unitLimit: {
+            status: "capped",
+            maxUnits,
+            m2PerUnit: 100,
+            sewerMayRaise: false,
+          },
+        }),
+      );
+    const free = developCase(context());
+    const three = limited(3);
+    const twenty = limited(20);
+    if (
+      free.status !== "computed" ||
+      three.status !== "computed" ||
+      twenty.status !== "computed"
+    )
+      throw new Error("sin caso");
+    // Tres departamentos de 60 m² vendibles al 80 %: 225 m² de los 600.
+    expect(three).toMatchObject({
+      buildableM2: 225,
+      sellableM2: 180,
+      cappedAtUnits: 3,
+      // La incidencia sigue sobre la envolvente, como la mediana del barrio.
+      incidenceUsdPerM2: free.incidenceUsdPerM2,
+    });
+    expect(three.sensitivity.map((row) => row.buildableM2)).toEqual([
+      225, 225, 225,
+    ]);
+    expect(twenty).toMatchObject({ buildableM2: 600, cappedAtUnits: null });
+    expect(
+      developCase(context({ unitLimit: { status: "no_housing" } })),
+    ).toEqual({ status: "unavailable", gaps: ["housing_not_admitted"] });
+  });
+
   it("un lote de más de 2.500 m² es un loteo y se nombra", () => {
     const big = { ...ENVELOPE, landAreaM2: "2500.01" };
     expect(developCase(context({ envelope: big }))).toEqual({

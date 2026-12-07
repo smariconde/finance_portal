@@ -2460,6 +2460,18 @@ assumption (`expansion-cordoba-1.0.0`). It joins `best-use-1.1.0`,
 `deal-stress-2.1.0`, theses and negotiation; no other case's hash moved.
 Measured: 11 houses, 2 pass, 4 almost.
 
+Since `F13-23` (ADR 0089 amendment of 2026-12-07, no migration)
+`unit-density-cordoba-1.0.0` declares how many dwellings a lot admits by zone,
+transcribed from Ord. 8256 (m² per unit, Art. 42 rounding, two per parcel by
+Art. 26; L, M, N and N1 admit no apartments, `housing_not_admitted`; another
+ordinance is `not_read`). Sewer connection, which raises some caps, is never
+assumed. `deal-develop-1.4.0` builds at most that many typical apartments and
+`deal-expand-1.1.0` counts the standing house as one; `unitLimit` stays out of
+the common case hash, so live-in and flip hashes do not move. Ord. 8133
+regulates only industrial uses, so its layer is not downloaded; parking lots
+follow Ord. 12625 (read in the amendment, for `F13-24`). Measured: it trims 191
+of 308 develop cases; expand almost-passes go from 4 to 2.
+
 Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
 that is not a property sale —a business sold as a house, a plan with

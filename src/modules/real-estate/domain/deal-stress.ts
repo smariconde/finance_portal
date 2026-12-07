@@ -1,4 +1,3 @@
-import type { BuildableEnvelope } from "./buildable-envelope";
 import {
   buyFactor,
   developResidual,
@@ -50,12 +49,13 @@ import type { DealKind } from "./deals-summary";
  * negociación no cambian: esto se calcula al leer y **no** entra en el
  * contexto del caso, así ningún hash se mueve. `2.1.0` (`F13-22`)
  * suma ampliar: el precio de las unidades nuevas se mueve entre p25 y p75 y la
- * casa se vende siempre como está. Dólares enteros; estimación en
+ * casa se vende siempre como está; `2.2.0` (`F13-23`) desarrolla los m² del
+ * caso, con el tope de unidades de la zona. Dólares enteros; estimación en
  * `number`, como los casos.
  */
 export { STRICT_SCENARIO };
 
-export const DEAL_STRESS_VERSION = "deal-stress-2.1.0";
+export const DEAL_STRESS_VERSION = "deal-stress-2.2.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
@@ -112,12 +112,9 @@ export function dealStress(input: {
 
   let maxPurchase: (value: StressQuantile, works: number) => number;
   if (kind === "develop") {
-    const envelope = context.envelope as Extract<
-      BuildableEnvelope,
-      { status: "computed" }
-    >;
     const band = context.newApartmentPerM2!;
-    const buildable = Number(envelope.buildableM2);
+    const buildable = (result as Extract<DevelopCase, { status: "computed" }>)
+      .buildableM2;
     const growth = requiredGrowth(BUSINESS_TERMS.developMonths);
     maxPurchase = (value, works) => {
       const { sales, construction } = developResidual(

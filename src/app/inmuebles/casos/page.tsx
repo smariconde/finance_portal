@@ -104,6 +104,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   zoning_unknown: "zonificación desconocida",
   fos_not_published: "sin FOS publicado",
   fot_and_height_not_published: "sin FOT ni altura",
+  housing_not_admitted: "la zona no admite departamentos",
   no_yard_surplus: "sin lugar en el patio",
   units_leave_nothing: "las unidades no dejan",
   not_applicable: "no aplica",

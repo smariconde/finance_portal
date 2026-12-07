@@ -3,6 +3,7 @@ import {
   buyFactor,
   dealInputHash,
   sellFactor,
+  unitLimitInput,
   type DealContext,
   type DealGap,
 } from "./deal-cases";
@@ -25,7 +26,8 @@ import type { PropertyType } from "./listing-capture";
  * - **Cuántas entran**: el FOS libre (huella máxima menos la cubierta, como si
  *   la casa fuera de una planta: los avisos no dicen cuántas tiene) da las
  *   unidades por planta; por las plantas que admite la zona, hasta dos; y sin
- *   pasar el construible que sobra. Sobre la casa no se construye: no se sabe
+ *   pasar el construible que sobra ni, con la casa, el tope de unidades de la
+ *   zona (`1.1.0`, `F13-23`). Sobre la casa no se construye: no se sabe
  *   si la estructura aguanta.
  * - **La casa** se vende como está, sin obra, a lo que se pagó o a su p50 si
  *   es menor, y sin el patio que ocupan las unidades (`houseFactor`).
@@ -38,7 +40,7 @@ import type { PropertyType } from "./listing-capture";
  * El precio máximo es el que hace crecer lo invertido al retorno exigido en
  * `EXPANSION.months`, como los otros negocios de `deal-stress`.
  */
-export const DEAL_EXPAND_VERSION = "deal-expand-1.0.0";
+export const DEAL_EXPAND_VERSION = "deal-expand-1.1.0";
 
 const EXPANDS: ReadonlySet<PropertyType> = new Set(["house", "ph"]);
 
@@ -98,6 +100,10 @@ export function expandPlan(context: DealContext): ExpandPlan | null {
   const units = Math.min(
     Math.floor(freeFootprintM2 / unitM2) * floors,
     Math.floor(surplusM2 / unitM2),
+    // La casa que queda en pie ya es una de las que admite la zona.
+    context.unitLimit?.status === "capped"
+      ? context.unitLimit.maxUnits - 1
+      : Number.POSITIVE_INFINITY,
   );
   if (!(units >= 1)) return null;
   return {
@@ -182,6 +188,8 @@ export function expandCase(
     gaps.push(context.envelope.reason);
   else if (Number(context.envelope.landAreaM2) > DEVELOPMENT.maxLotM2)
     gaps.push("lot_too_large");
+  if (context.unitLimit?.status === "no_housing")
+    gaps.push("housing_not_admitted");
   if (gaps.length > 0) return unavailable(...gaps);
 
   const plan = expandPlan(context);
@@ -205,6 +213,7 @@ export function expandCase(
       expansion: EXPANSION.version,
       terms: BUSINESS_TERMS.version,
       houseFactor: houseFactor.toFixed(6),
+      ...unitLimitInput(context),
     }),
     months: EXPANSION.months,
     plan,
