@@ -5,6 +5,7 @@ import type {
   BarrioNeighbors,
 } from "./avm-comparable";
 import type { BestUse } from "./best-use";
+import { bestUseVerdict, type Verdict } from "./best-use-verdict";
 import type { PropertyType } from "./listing-capture";
 import type { Staleness, UnitHistory } from "./listing-price-history";
 
@@ -426,7 +427,7 @@ export type OpportunityFilter = {
   readonly minUsd: number | null;
   readonly maxUsd: number | null;
   readonly focus:
-    AlertKind | "best_use_passes" | "below_p25" | "since_visit" | null;
+    AlertKind | `best_use_${Verdict}` | "below_p25" | "since_visit" | null;
 };
 
 export const NO_FILTER: OpportunityFilter = {
@@ -469,8 +470,13 @@ function matchesFocus(
   focus: OpportunityFilter["focus"],
 ): boolean {
   if (focus === null) return true;
-  if (focus === "best_use_passes")
-    return item.bestUse?.best?.stress.passes === true;
+  if (
+    focus === "best_use_passes" ||
+    focus === "best_use_almost" ||
+    focus === "best_use_no" ||
+    focus === "best_use_none"
+  )
+    return focus === `best_use_${bestUseVerdict(item.bestUse)}`;
   if (focus === "below_p25")
     return item.status === "ranked" && item.zone === "below_p25";
   if (focus === "since_visit") return item.sinceVisit.length > 0;
@@ -479,8 +485,8 @@ function matchesFocus(
 
 export type OpportunitySummary = {
   readonly belowP25: number;
-  /** Con un mejor uso que cierra en el escenario estricto. */
-  readonly bestUsePasses: number;
+  /** Las ordenadas, por el veredicto de su mejor uso (`F13-21`). */
+  readonly verdicts: Readonly<Record<Verdict, number>>;
   readonly sinceVisit: number;
   readonly alerts: Readonly<Record<AlertKind, number>>;
 };
@@ -510,14 +516,19 @@ export function filterOpportunities(
   const count = (kind: AlertKind) =>
     all.filter((item) => item.alerts.some((alert) => alert.kind === kind))
       .length;
+  const verdicts: Record<Verdict, number> = {
+    passes: 0,
+    almost: 0,
+    no: 0,
+    none: 0,
+  };
+  for (const item of scopedRanked) verdicts[bestUseVerdict(item.bestUse)] += 1;
   return {
     ranked: scopedRanked.filter((item) => matchesFocus(item, filter.focus)),
     unranked: scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
     summary: {
       belowP25: scopedRanked.filter((item) => item.zone === "below_p25").length,
-      bestUsePasses: scopedRanked.filter((item) =>
-        matchesFocus(item, "best_use_passes"),
-      ).length,
+      verdicts,
       sinceVisit: all.filter((item) => item.sinceVisit.length > 0).length,
       alerts: {
         price_cut: count("price_cut"),

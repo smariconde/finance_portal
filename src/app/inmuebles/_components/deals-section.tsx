@@ -10,10 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import {
-  bestUseOfDeals,
-  type ListingDeals,
-} from "@/modules/real-estate/application/listing-deals";
+import type { ListingDeals } from "@/modules/real-estate/application/listing-deals";
 import type {
   DealGap,
   DevelopCase,
@@ -33,7 +30,6 @@ import {
   type ParameterSource,
 } from "@/modules/real-estate/domain/deal-parameters";
 
-import { BestUseVerdict } from "./best-use-verdict";
 import { SCOPE_LABELS } from "./portfolio-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
@@ -213,7 +209,7 @@ function Flip({ result }: { readonly result: FlipCase }) {
         <Gaps gaps={result.gaps} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               variant="inset"
               size="sm"
@@ -298,7 +294,7 @@ function Develop({ result }: { readonly result: DevelopCase }) {
         <Gaps gaps={result.gaps} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               variant="inset"
               size="sm"
@@ -540,14 +536,7 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
  * desarrollo, calculados al leer con su hash de entradas. Renta y cocheras
  * esperan avisos de alquiler.
  */
-export function DealsSection({
-  deals,
-  farBelowBand,
-}: {
-  readonly deals: ListingDeals;
-  /** Pide menos de la mitad del p25 de su banda (`F13-11`). */
-  readonly farBelowBand: boolean;
-}) {
+export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
   return (
     <section aria-labelledby="deals-title" className="flex flex-col gap-4">
       <h2
@@ -564,25 +553,6 @@ export function DealsSection({
         </InfoTip>
       </h2>
       <div className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <div className="flex flex-col gap-1.5">
-          <span className="flex items-center gap-0.5 text-sm font-medium">
-            Mejor uso
-            <InfoTip title="Mejor uso">
-              <p>
-                El negocio que más deja sobre el precio con la terminada al p50
-                y la obra 25 % más cara: flip o desarrollo. Vivir no compite: no
-                vende.
-              </p>
-            </InfoTip>
-          </span>
-          <BestUseVerdict use={bestUseOfDeals(deals)} />
-        </div>
-        {farBelowBand ? (
-          <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning">
-            Pide menos de la mitad del p25 de su banda: revisá el aviso antes de
-            leer los casos.
-          </p>
-        ) : null}
         <LiveIn result={deals.liveIn} />
         <Flip result={deals.flip} />
         <Develop result={deals.develop} />

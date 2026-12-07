@@ -8,6 +8,8 @@ import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { formatDateTime } from "@/app/_components/trading-format";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   loadListingMarket,
@@ -20,6 +22,7 @@ import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
+import { bestUseVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
 import {
@@ -40,16 +43,14 @@ import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visi
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
 import { ListingsUnavailable } from "./_components/listings-unavailable";
+import { barrioLabel } from "./_components/listing-format";
 import { LocationRefresh } from "./_components/location-refresh";
 import {
+  FocusChips,
   OpportunityFilters,
-  OpportunitySummaryTiles,
+  VerdictTiles,
 } from "./_components/opportunity-controls";
-import {
-  BandLegend,
-  OpportunityList,
-  UnrankedTable,
-} from "./_components/opportunity-list";
+import { OpportunityList, UnrankedTable } from "./_components/opportunity-list";
 import { RealEstateNav } from "./_components/real-estate-nav";
 import { RecentListingsTable } from "./_components/recent-listings-table";
 import { VisitRecorder } from "./_components/visit-recorder";
@@ -63,15 +64,17 @@ export const metadata: Metadata = {
 /** Ver [ADR 0005](../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
 export const instant = false;
 
-/** Filas antes de «Ver todos». */
-const FIRST_ROWS = 40;
+/** Tarjetas de un foco antes de «Ver todos». */
+const FIRST_CARDS = 30;
+/** Si nada pasa, las más cercanas. */
+const NEAREST_CARDS = 6;
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * `/inmuebles` abre con las decisiones (`F13-11`, ADR 0089 Decisión 11): los
- * avisos de venta ordenados por su percentil en la banda de `F13-07`, las
- * alertas de `F13-05` y lo nuevo desde la visita anterior (ADR 0079). Sólo
+ * `/inmuebles` abre con las decisiones (`F13-11`, ADR 0089 Decisión 11): una
+ * tarjeta de veredicto por casa (`F13-21`), por el margen de su mejor uso,
+ * con lo nuevo desde la visita anterior (ADR 0079). Sólo
  * lee lo guardado; la ubicación se pone al día al abrir (`F13-06`).
  */
 export default async function RealEstatePage({
@@ -91,22 +94,32 @@ export default async function RealEstatePage({
       <PageHeader
         id="inmuebles-title"
         title="Inmuebles"
-        nav={<RealEstateNav current="opportunities" />}
-        lead={
-          <>
-            Avisos de venta por el margen de su mejor uso
-            <InfoTip title="De dónde salen">
+        nav={
+          <div className="flex flex-wrap items-center gap-1">
+            <RealEstateNav current="opportunities" />
+            <InfoTip title="Cómo se lee" wide>
               <p>
-                La extensión del perfil Inmuebles de Brave lee cada ficha y
-                listado que se abre y los envía acá. Una revisión nueva sólo
-                aparece cuando algo del aviso cambió.
+                <strong>Pasa</strong>: el mejor negocio —flip o desarrollo— deja
+                15 % anual en dólares con la venta al p50 y la obra 25 % más
+                cara. <strong>Casi</strong>: cierra bajando hasta 15 %.
               </p>
               <p>
-                El orden describe precios pedidos frente a avisos parecidos; no
-                es una recomendación.
+                La barra mide desde cero: el punto es lo que pide; la raya
+                verde, hasta dónde cierra. El tramo fuerte es lo que sobra o lo
+                que hay que bajar.
+              </p>
+              <p>
+                Cada casa entra una vez, al precio más bajo que se pide por
+                ella. «Nuevo» es un alta de los últimos{" "}
+                {OPPORTUNITY_PARAMETERS.newWithinDays} días. Ordena; no
+                recomienda.
+              </p>
+              <p className="text-xs">
+                {OPPORTUNITY_RANKING_VERSION} · {BEST_USE_VERSION} ·{" "}
+                {DEAL_STRESS_VERSION} · {AVM_COMPARABLE_VERSION}
               </p>
             </InfoTip>
-          </>
+          </div>
         }
       />
       <LocationRefresh />
@@ -141,7 +154,7 @@ function barrioNames(
   const names = new Map<string, string>();
   for (const location of locations.values())
     if (location.barrio !== null)
-      names.set(location.barrio.barrioKey, location.barrio.name);
+      names.set(location.barrio.barrioKey, barrioLabel(location.barrio.name));
   return names;
 }
 
@@ -233,80 +246,66 @@ async function Opportunities({
     market.listings.get(key)?.revisions.at(-1)?.facts.addressDeclared ?? null;
   const barrioNameOf = (key: string | null) =>
     key === null ? null : (names.get(key) ?? null);
-  const shown = query.showAll ? view.ranked : view.ranked.slice(0, FIRST_ROWS);
+  // Sin foco la vista abre con lo que decide: lo que pasa y lo que casi; si
+  // nada llega, lo más cerca. «Ver todos» abre el resto.
+  const potable = view.ranked.filter((item) => {
+    const verdict = bestUseVerdict(item.bestUse);
+    return verdict === "passes" || verdict === "almost";
+  });
+  const deciding = query.filter.focus === null && !query.showAll;
+  const shown = query.showAll
+    ? view.ranked
+    : !deciding
+      ? view.ranked.slice(0, FIRST_CARDS)
+      : potable.length > 0
+        ? potable
+        : view.ranked.slice(0, NEAREST_CARDS);
+  const { filter } = query;
+  const filtered =
+    filter.propertyType !== null ||
+    filter.barrio !== null ||
+    filter.minUsd !== null ||
+    filter.maxUsd !== null;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <VisitRecorder readAt={readAt} />
-      <OpportunitySummaryTiles
+      <VerdictTiles summary={view.summary} query={query} />
+      <FocusChips
         summary={view.summary}
         reading={reading}
         query={query}
+        hiddenFarBelow={view.hiddenFarBelow}
       />
-      <OpportunityFilters
-        query={query}
-        barrios={barrioOptions}
-        keep={query.review ? { revisar: "1" } : undefined}
-      />
+      <Fold
+        key={opportunityHref(query, {})}
+        summary="Filtrar"
+        divided={false}
+        defaultOpen={filtered}
+      >
+        <OpportunityFilters
+          query={query}
+          barrios={barrioOptions}
+          keep={query.review ? { revisar: "1" } : undefined}
+        />
+      </Fold>
 
       <section aria-labelledby="ranked-title" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2
-            id="ranked-title"
-            className="flex items-center gap-1 text-lg font-semibold"
-          >
-            Por su mejor uso
-            <span className="numeric text-sm font-normal text-muted-foreground">
-              {view.ranked.length}
-            </span>
-            <InfoTip title="Cómo se ordena">
-              <p>
-                Primero lo que más deja su mejor negocio —flip o desarrollo—
-                sobre el precio, con la terminada al p50 y la obra 25 % más
-                cara. Pasa si deja algo; casi, si pide hasta un 15 % de baja. Lo
-                que no tiene negocio va al final, por percentil.
-              </p>
-              <p>
-                Cada casa entra una vez, con el precio más bajo que se pide por
-                ella. El percentil dice dónde cae ese precio entre avisos
-                parecidos: 10 es que el 90 % pide más de lo esperado.
-              </p>
-              <p>
-                La mediana del barrio es de los otros avisos del mismo tipo y
-                barrio, con al menos {OPPORTUNITY_PARAMETERS.barrioMinUnits}.
-                «Nuevo» es visto en los últimos{" "}
-                {OPPORTUNITY_PARAMETERS.newWithinDays} días y no en el primer
-                barrido.
-              </p>
-              <p>
-                Reglas{" "}
-                <code className="font-mono">{OPPORTUNITY_RANKING_VERSION}</code>
-                , <code className="font-mono">{BEST_USE_VERSION}</code>,{" "}
-                <code className="font-mono">{DEAL_STRESS_VERSION}</code> y{" "}
-                <code className="font-mono">{AVM_COMPARABLE_VERSION}</code>.
-              </p>
-            </InfoTip>
-          </h2>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <BandLegend />
-            {query.review || view.hiddenFarBelow > 0 ? (
-              <Link
-                href={
-                  opportunityHref(query, { review: !query.review }) as Route
-                }
-                scroll={false}
-                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-              >
-                {query.review
-                  ? "Ocultar precios a revisar"
-                  : `Mostrar precios a revisar (${view.hiddenFarBelow})`}
-              </Link>
-            ) : null}
-          </div>
-        </div>
+        <h2
+          id="ranked-title"
+          className={
+            deciding && potable.length === 0 && shown.length > 0
+              ? "text-base font-semibold"
+              : "sr-only"
+          }
+        >
+          {deciding && potable.length === 0
+            ? "Nada pasa: lo más cerca"
+            : "Avisos por veredicto"}
+        </h2>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Ningún aviso con banda en esta vista.
+            Ningún aviso en esta vista.
           </p>
         ) : (
           <OpportunityList
@@ -316,38 +315,39 @@ async function Opportunities({
             proposalOf={(key) => unitProposalOf(market, key)}
           />
         )}
-        {!query.showAll && view.ranked.length > FIRST_ROWS ? (
+        {shown.length < view.ranked.length ? (
           <Link
             href={opportunityHref(query, { showAll: true }) as Route}
             scroll={false}
-            className="w-fit text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className={cn(buttonVariants({ variant: "outline" }), "w-fit")}
           >
-            Ver los {view.ranked.length}
+            Ver los {view.ranked.length.toLocaleString("es-AR")}
           </Link>
         ) : null}
       </section>
 
       {view.unranked.length > 0 ? (
-        <section
-          aria-labelledby="unranked-title"
-          className="flex flex-col gap-3"
+        <Fold
+          summary={
+            <>
+              Sin valor de referencia
+              <span className="numeric font-normal text-muted-foreground">
+                {view.unranked.length}
+              </span>
+            </>
+          }
         >
-          <h2
-            id="unranked-title"
-            className="flex items-baseline gap-1.5 text-lg font-semibold"
-          >
-            Sin orden
-            <span className="numeric text-sm font-normal text-muted-foreground">
-              {view.unranked.length}
-            </span>
-          </h2>
           <UnrankedTable
             items={view.unranked}
             addressOf={addressOf}
             barrioNameOf={barrioNameOf}
           />
-        </section>
+        </Fold>
       ) : null}
+
+      <Fold summary="Capturas recientes">
+        <RecentListingsTable market={market} valuation={valuation} />
+      </Fold>
 
       <p className="numeric text-xs text-muted-foreground">
         Remax · barrido desde{" "}
@@ -369,10 +369,6 @@ async function Opportunities({
           </>
         )}
       </p>
-
-      <Fold summary="Capturas recientes">
-        <RecentListingsTable market={market} valuation={valuation} />
-      </Fold>
     </div>
   );
 }

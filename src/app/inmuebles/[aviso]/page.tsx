@@ -1,14 +1,30 @@
-import { ExternalLink } from "lucide-react";
+import {
+  Bath,
+  BedDouble,
+  Calculator,
+  CalendarDays,
+  Car,
+  ChartNoAxesColumn,
+  ChevronDown,
+  ExternalLink,
+  Handshake,
+  History,
+  LandPlot,
+  MapPin,
+  Receipt,
+  Ruler,
+  type LucideIcon,
+} from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { DataUnavailableNotice } from "@/app/_components/data-unavailable-notice";
 import { InfoTip } from "@/app/_components/info-tip";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
-import { ChangeIndicator, StatTile } from "@/app/_components/stat-tile";
+import { ChangeIndicator } from "@/app/_components/stat-tile";
 import { formatDateTime } from "@/app/_components/trading-format";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -20,12 +36,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   loadListingMarket,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
 import {
+  bestUseOfDeals,
   readListingDeals,
   unitVisits,
   type ListingDeals,
@@ -65,6 +83,8 @@ import {
   priceHistory,
   type PriceHistoryEntry,
 } from "@/modules/real-estate/domain/listing-view";
+import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
+import type { ListingFacts } from "@/modules/real-estate/domain/listing-revisions";
 import { formatPercent } from "@/modules/valuation/domain/display-format";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
@@ -73,7 +93,11 @@ import { getNegotiationStore } from "@/server/persistence/get-negotiation-store"
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
-import { formatArea, formatListingPrice } from "../_components/listing-format";
+import {
+  barrioLabel,
+  formatArea,
+  formatListingPrice,
+} from "../_components/listing-format";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
 import { DealsSection } from "../_components/deals-section";
@@ -85,6 +109,14 @@ import {
   MarketSignals,
   SameHouseSection,
 } from "../_components/same-house-section";
+import { DEAL_KIND_LABELS } from "../_components/portfolio-labels";
+import {
+  ScenarioTable,
+  VerdictGauge,
+  VerdictHeadline,
+  readBestUseVerdict,
+} from "../_components/verdict-card";
+import { marginHeadline } from "../_components/verdict-labels";
 
 export const metadata: Metadata = {
   title: "Aviso | Inmuebles | Portal Financiero",
@@ -97,8 +129,8 @@ export const instant = false;
 type PageProps = { readonly params: Promise<{ aviso: string }> };
 
 /**
- * La ficha mínima de un aviso (`F13-02`): lo último que publica y su
- * historial de precio, revisión por revisión. Sólo lee lo guardado; el
+ * La ficha de un aviso: abre con el veredicto de su mejor uso (`F13-21`) y
+ * deja precio, cuentas, negociación, lugar e historial plegados. Sólo lee lo guardado; el
  * vínculo al portal abre la página original en otra pestaña.
  */
 export default async function ListingPage({ params }: PageProps) {
@@ -223,6 +255,8 @@ async function ListingSheet({
   // lo publicado y la exclusión, nada de valor, casos ni negociación.
   const exclusion = market?.exclusions.get(listingKey) ?? null;
   const excluded = exclusion?.status === "excluded";
+  // Sin exclusión ni sospecha es un botón más; con una, un aviso en la página.
+  const plainExclusion = exclusion === null || exclusion.status === "kept";
   const unit = market?.units.unitOf.get(listingKey) ?? null;
   const unitHistory = unit === null ? undefined : market!.histories.get(unit);
   const unitStaleness = unit === null ? undefined : market!.staleness.get(unit);
@@ -231,17 +265,24 @@ async function ListingSheet({
   const facts = latest.facts;
   const history = priceHistory(listing.revisions);
   const cuts = priceCuts(history);
-  // El primer precio publicado, si fue otro en la misma moneda: «desde …».
-  const firstPublished = [...history]
-    .reverse()
-    .find((entry) => entry.priceAmount !== null);
-  const movedFromFirst =
-    firstPublished !== undefined &&
-    facts.priceAmount !== null &&
-    firstPublished.priceCurrency === facts.priceCurrency &&
-    firstPublished.priceAmount !== facts.priceAmount
-      ? firstPublished
-      : null;
+  const unitReading =
+    valuation === null
+      ? null
+      : unitReadingOf(valuation, listingKey, facts.propertyType);
+  const percentile = unitReading?.percentile ?? null;
+  const unitBand = unitReading?.bandTotal ?? null;
+  const best = deals === null ? null : bestUseOfDeals(deals);
+  const verdict =
+    deals === null ? null : readBestUseVerdict(best, deals.farBelowBand);
+  const usesFigure =
+    best === null || best.options.length === 0
+      ? null
+      : best.options
+          .map(
+            (option) =>
+              `${DEAL_KIND_LABELS[option.kind]}: ${marginHeadline(option.margin).toLowerCase()}`,
+          )
+          .join(" · ");
   const portal = PORTAL_LABELS[listing.source];
 
   return (
@@ -258,127 +299,58 @@ async function ListingSheet({
           .filter((part): part is string => part !== null)
           .join(" · ")}
         actions={
-          <a
-            href={listing.canonicalUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Ver en {portal}
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-          </a>
+          <>
+            {market !== null && plainExclusion ? (
+              <ExclusionControl listing={listingKey} state={exclusion} />
+            ) : null}
+            <a
+              href={listing.canonicalUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Ver en {portal}
+              <ExternalLink aria-hidden="true" className="size-3.5" />
+            </a>
+          </>
         }
-      >
-        <p className="numeric text-xs text-muted-foreground">
-          Visto por primera vez{" "}
-          <time dateTime={listing.firstSeenAt}>
-            {formatDateTime(listing.firstSeenAt)}
-          </time>{" "}
-          · última vez{" "}
-          <time dateTime={listing.lastSeenAt}>
-            {formatDateTime(listing.lastSeenAt)}
-          </time>
-        </p>
-      </PageHeader>
+      />
 
-      <section
-        aria-label="Lo que publica hoy"
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6"
-      >
-        <StatTile
-          label="Precio"
-          value={formatListingPrice(facts.priceAmount, facts.priceCurrency)}
-          change={
-            movedFromFirst === null ? undefined : (
-              <SinceFirstChange first={movedFromFirst} />
-            )
-          }
-          detail={
-            cuts > 0 ? `${cuts} ${cuts === 1 ? "baja" : "bajas"}` : undefined
-          }
-          className="col-span-2"
-        />
-        <StatTile
-          label="Expensas"
-          value={
-            facts.expensesAmount === null
-              ? "—"
-              : formatListingPrice(facts.expensesAmount, facts.expensesCurrency)
-          }
-          size="sm"
-        />
-        <StatTile
-          label="Cubierta"
-          value={formatArea(facts.coveredAreaM2) ?? "—"}
-          size="sm"
-        />
-        <StatTile
-          label={facts.landAreaM2 === null ? "Total" : "Terreno"}
-          value={formatArea(facts.landAreaM2 ?? facts.totalAreaM2) ?? "—"}
-          size="sm"
-        />
-        <StatTile
-          label="Ambientes"
-          value={facts.rooms ?? "—"}
-          detail={
-            [
-              facts.bedrooms === null ? null : `${facts.bedrooms} dorm.`,
-              facts.bathrooms === null ? null : `${facts.bathrooms} baños`,
-              facts.parkingSpaces === null || facts.parkingSpaces === 0
-                ? null
-                : `${facts.parkingSpaces} cochera${facts.parkingSpaces === 1 ? "" : "s"}`,
-            ]
-              .filter((part) => part !== null)
-              .join(" · ") || undefined
-          }
-          size="sm"
-        />
-      </section>
-
-      <section
-        aria-label="Rasgos"
-        className="flex flex-wrap items-center gap-2 text-sm"
-      >
-        {facts.condition === "unknown" ? null : (
-          <Badge variant="outline">{CONDITION_LABELS[facts.condition]}</Badge>
-        )}
-        {facts.ageYears === null ? null : (
-          <Badge variant="outline" className="numeric">
-            {facts.ageYears} años
-          </Badge>
-        )}
-        {facts.legalFlags.map((flag) => (
-          <Badge key={flag} variant="secondary">
-            {LEGAL_FLAG_LABELS[flag]}
-          </Badge>
-        ))}
-        {facts.amenities.map((amenity) => (
-          <Badge key={amenity} variant="outline">
-            {AMENITY_LABELS[amenity]}
-          </Badge>
-        ))}
-      </section>
-
-      {market === null ? null : (
+      {market === null || plainExclusion ? null : (
         <ExclusionControl listing={listingKey} state={exclusion} />
       )}
 
-      {valuation === null || market === null || excluded ? null : (
-        <ReferenceValueSection
-          listingKey={listingKey}
-          facts={facts}
-          active={latest.status === "active"}
-          valuation={valuation}
-          addressOf={(key) =>
-            market!.listings.get(key)?.revisions.at(-1)?.facts
-              .addressDeclared ?? null
-          }
-        />
-      )}
-
-      {deals === null || excluded ? null : (
-        <DealsSection deals={deals} farBelowBand={deals.farBelowBand} />
-      )}
+      <section
+        aria-label="Veredicto"
+        className="flex flex-col gap-5 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 md:p-6"
+      >
+        {verdict === null || deals === null || excluded ? (
+          <p className="numeric text-3xl font-semibold tracking-tight">
+            {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
+          </p>
+        ) : (
+          <div className="grid gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
+            <div className="flex min-w-0 flex-col gap-4">
+              <VerdictHeadline reading={verdict} large />
+              {deals.context.priceUsd === null ? (
+                <p className="numeric font-semibold">
+                  {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
+                </p>
+              ) : (
+                <VerdictGauge
+                  reading={verdict}
+                  priceUsd={Math.round(deals.context.priceUsd)}
+                  band={unitBand}
+                />
+              )}
+            </div>
+            {verdict.stress === null ? null : (
+              <ScenarioTable stress={verdict.stress} />
+            )}
+          </div>
+        )}
+        <Facts facts={facts} />
+      </section>
 
       {portfolio === null || excluded ? null : (
         <PortfolioSection
@@ -389,95 +361,167 @@ async function ListingSheet({
         />
       )}
 
-      {negotiation === null || facts.operation !== "sale" || excluded ? null : (
-        <NegotiationSection
-          listing={listingKey}
-          negotiation={negotiation}
-          today={todayInBuenosAires(now)}
-        />
-      )}
+      <div className="divide-y rounded-xl ring-1 ring-foreground/10">
+        {valuation === null || market === null || excluded ? null : (
+          <SheetFold
+            icon={ChartNoAxesColumn}
+            title="Precio"
+            figure={
+              percentile === null ? "sin banda" : `percentil ${percentile}`
+            }
+          >
+            <ReferenceValueSection
+              listingKey={listingKey}
+              facts={facts}
+              active={latest.status === "active"}
+              valuation={valuation}
+              addressOf={(key) =>
+                market!.listings.get(key)?.revisions.at(-1)?.facts
+                  .addressDeclared ?? null
+              }
+            />
+          </SheetFold>
+        )}
 
-      {unitHistory === undefined || unitStaleness === undefined ? null : (
-        <MarketSignals history={unitHistory} staleness={unitStaleness} />
-      )}
+        {deals === null || excluded ? null : (
+          <SheetFold icon={Calculator} title="Cuentas" figure={usesFigure}>
+            <DealsSection deals={deals} />
+          </SheetFold>
+        )}
 
-      {market === null || excluded ? null : (
-        <SameHouseSection listingKey={listingKey} market={market} />
-      )}
+        {negotiation === null ||
+        facts.operation !== "sale" ||
+        excluded ? null : (
+          <SheetFold
+            icon={Handshake}
+            title="Negociar"
+            figure={
+              negotiation.leverage.status === "computed"
+                ? `retirada ${usd(negotiation.leverage.walkAway.usd)}`
+                : null
+            }
+          >
+            <NegotiationSection
+              listing={listingKey}
+              negotiation={negotiation}
+              today={todayInBuenosAires(now)}
+            />
+          </SheetFold>
+        )}
 
-      <LocationRefresh />
-
-      <LocationSection
-        location={location}
-        propertyType={facts.propertyType}
-        landAreaM2={facts.landAreaM2}
-      />
-
-      <section aria-labelledby="history-title" className="flex flex-col gap-3">
-        <h2
-          id="history-title"
-          className="flex items-center gap-0.5 text-lg font-semibold"
+        <SheetFold
+          icon={MapPin}
+          title="Lugar"
+          figure={
+            location?.reading.barrio == null
+              ? "sin ubicar"
+              : barrioLabel(location.reading.barrio.name)
+          }
         >
-          Historial
-          <span className="numeric ml-1.5 text-sm font-normal text-muted-foreground">
-            {listing.revisions.length}
-          </span>
-          <InfoTip title="Qué es una revisión">
-            <p>
-              Una revisión por cada vez que el aviso cambió algo. Verlo igual no
-              suma una fila: sólo mueve «última vez».
-            </p>
-            <p>
-              Regla <code className="font-mono">{LISTING_VIEW_VERSION}</code>.
-            </p>
-          </InfoTip>
-        </h2>
-        <Table containerLabel="Historial del aviso, tabla desplazable">
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Visto</TableHead>
-              <TableHead scope="col">Desde</TableHead>
-              <TableHead scope="col" className="text-right">
-                Precio
-              </TableHead>
-              <TableHead scope="col" className="text-right">
-                Variación
-              </TableHead>
-              <TableHead scope="col">Cambió</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {history.map((entry) => (
-              <TableRow key={entry.revision}>
-                <TableCell className="numeric whitespace-nowrap">
-                  <time dateTime={entry.observedAt}>
-                    {formatDateTime(entry.observedAt)}
-                  </time>
-                </TableCell>
-                <TableCell>{PAGE_KIND_LABELS[entry.pageKind]}</TableCell>
-                <TableCell className="numeric text-right whitespace-nowrap">
-                  {formatListingPrice(entry.priceAmount, entry.priceCurrency)}
-                </TableCell>
-                <TableCell className="text-right whitespace-nowrap">
-                  <HistoryChange entry={entry} />
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {entry.changes.length === 0
-                    ? "Primer avistaje"
-                    : entry.changes
-                        .map((change) => CHANGE_LABELS[change])
-                        .join(", ")}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </section>
+          <LocationRefresh />
+          <LocationSection
+            location={location}
+            propertyType={facts.propertyType}
+            landAreaM2={facts.landAreaM2}
+          />
+        </SheetFold>
+
+        <SheetFold
+          icon={History}
+          title="Aviso"
+          figure={
+            unitHistory === undefined
+              ? null
+              : `${daysListedLabel(unitHistory)} días${cuts > 0 ? ` · ${cuts} ${cuts === 1 ? "baja" : "bajas"}` : ""}`
+          }
+        >
+          {unitHistory === undefined || unitStaleness === undefined ? null : (
+            <MarketSignals history={unitHistory} staleness={unitStaleness} />
+          )}
+          {market === null || excluded ? null : (
+            <SameHouseSection listingKey={listingKey} market={market} />
+          )}
+          <section
+            aria-labelledby="history-title"
+            className="flex flex-col gap-3"
+          >
+            <h2
+              id="history-title"
+              className="flex items-center gap-0.5 text-lg font-semibold"
+            >
+              Historial
+              <span className="numeric ml-1.5 text-sm font-normal text-muted-foreground">
+                {listing.revisions.length}
+              </span>
+              <InfoTip title="Qué es una revisión">
+                <p>
+                  Una revisión por cada vez que el aviso cambió algo. Verlo
+                  igual no suma una fila: sólo mueve «última vez».
+                </p>
+                <p>
+                  Regla{" "}
+                  <code className="font-mono">{LISTING_VIEW_VERSION}</code>.
+                </p>
+              </InfoTip>
+            </h2>
+            <Table containerLabel="Historial del aviso, tabla desplazable">
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Visto</TableHead>
+                  <TableHead scope="col">Desde</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Precio
+                  </TableHead>
+                  <TableHead scope="col" className="text-right">
+                    Variación
+                  </TableHead>
+                  <TableHead scope="col">Cambió</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {history.map((entry) => (
+                  <TableRow key={entry.revision}>
+                    <TableCell className="numeric whitespace-nowrap">
+                      <time dateTime={entry.observedAt}>
+                        {formatDateTime(entry.observedAt)}
+                      </time>
+                    </TableCell>
+                    <TableCell>{PAGE_KIND_LABELS[entry.pageKind]}</TableCell>
+                    <TableCell className="numeric text-right whitespace-nowrap">
+                      {formatListingPrice(
+                        entry.priceAmount,
+                        entry.priceCurrency,
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      <HistoryChange entry={entry} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {entry.changes.length === 0
+                        ? "Primer avistaje"
+                        : entry.changes
+                            .map((change) => CHANGE_LABELS[change])
+                            .join(", ")}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </section>
+        </SheetFold>
+      </div>
 
       <p className="text-xs text-muted-foreground">
         Fuente: {portal}, capturado al ver la página · leído del{" "}
         {PARSE_BASIS_LABELS[latest.parseBasis]} · {facts.photoCount} fotos
-        publicadas
+        publicadas · visto{" "}
+        <time dateTime={listing.firstSeenAt}>
+          {formatDateTime(listing.firstSeenAt)}
+        </time>
+        –
+        <time dateTime={listing.lastSeenAt}>
+          {formatDateTime(listing.lastSeenAt)}
+        </time>
       </p>
     </PageContainer>
   );
@@ -493,11 +537,139 @@ function todayInBuenosAires(at: string): string {
   }).format(new Date(at));
 }
 
-function SinceFirstChange({ first }: { readonly first: PriceHistoryEntry }) {
+const usd = (value: number) =>
+  `USD ${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(value)}`;
+
+function unitReadingOf(
+  valuation: ListingValuationReading,
+  listingKey: string,
+  propertyType: ListingFacts["propertyType"],
+) {
+  const unit = valuation.units.get(listingKey);
+  const segment = valuation.segments.get(propertyType);
+  return unit !== undefined && segment?.status === "published"
+    ? (segment.units.get(unit.key) ?? null)
+    : null;
+}
+
+/** Lo que publica, en una tira de íconos; lo que falta no se muestra. */
+function Facts({ facts }: { readonly facts: ListingFacts }) {
+  const land = formatArea(facts.landAreaM2 ?? facts.totalAreaM2);
+  const items: readonly {
+    readonly icon: LucideIcon;
+    readonly label: string;
+    readonly value: string | null;
+  }[] = [
+    { icon: Ruler, label: "Cubierta", value: formatArea(facts.coveredAreaM2) },
+    {
+      icon: LandPlot,
+      label: facts.landAreaM2 === null ? "Total" : "Terreno",
+      value: land,
+    },
+    {
+      icon: BedDouble,
+      label: "Dormitorios",
+      value: facts.bedrooms === null ? null : String(facts.bedrooms),
+    },
+    {
+      icon: Bath,
+      label: "Baños",
+      value: facts.bathrooms === null ? null : String(facts.bathrooms),
+    },
+    {
+      icon: Car,
+      label: "Cocheras",
+      value: facts.parkingSpaces ? String(facts.parkingSpaces) : null,
+    },
+    {
+      icon: CalendarDays,
+      label: "Antigüedad",
+      value: facts.ageYears === null ? null : `${facts.ageYears} años`,
+    },
+    {
+      icon: Receipt,
+      label: "Expensas",
+      value:
+        facts.expensesAmount === null
+          ? null
+          : formatListingPrice(facts.expensesAmount, facts.expensesCurrency),
+    },
+  ];
   return (
-    <span className="text-xs text-muted-foreground">
-      desde {formatListingPrice(first.priceAmount, first.priceCurrency)}
-    </span>
+    <div className="flex flex-col gap-3 border-t pt-4">
+      <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        {items.map(({ icon: Icon, label, value }) =>
+          value === null ? null : (
+            <div key={label} className="flex items-center gap-1.5">
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <Icon aria-hidden="true" className="size-4" />
+                {label}
+              </dt>
+              <dd className="numeric font-medium">{value}</dd>
+            </div>
+          ),
+        )}
+      </dl>
+      {facts.condition === "unknown" &&
+      facts.legalFlags.length === 0 &&
+      facts.amenities.length === 0 ? null : (
+        <div className="flex flex-wrap gap-1.5">
+          {facts.condition === "unknown" ? null : (
+            <Badge variant="outline">{CONDITION_LABELS[facts.condition]}</Badge>
+          )}
+          {facts.legalFlags.map((flag) => (
+            <Badge key={flag} variant="secondary">
+              {LEGAL_FLAG_LABELS[flag]}
+            </Badge>
+          ))}
+          {facts.amenities.map((amenity) => (
+            <Badge key={amenity} variant="outline">
+              {AMENITY_LABELS[amenity]}
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Un capítulo plegado de la ficha: ícono, nombre y la cifra que lo resume. */
+function SheetFold({
+  icon: Icon,
+  title,
+  figure,
+  children,
+}: {
+  readonly icon: LucideIcon;
+  readonly title: string;
+  readonly figure: string | null;
+  readonly children: ReactNode;
+}) {
+  return (
+    <details className="group/sheet">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3.5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <Icon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+        <span className="shrink-0 font-medium">{title}</span>
+        {figure === null ? null : (
+          <span className="numeric ml-auto min-w-0 truncate text-sm text-muted-foreground">
+            {figure}
+          </span>
+        )}
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 text-muted-foreground transition-transform group-open/sheet:rotate-180 motion-reduce:transition-none",
+            figure === null && "ml-auto",
+          )}
+        />
+      </summary>
+      <div className="flex flex-col gap-6 px-3 pt-1 pb-5 sm:px-4">
+        {children}
+      </div>
+    </details>
   );
 }
 

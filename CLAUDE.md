@@ -2439,6 +2439,15 @@ themselves, their hashes and negotiations do not move. Measured on a local
 replica of Production: 26 passing (19 develop) → 6 (all flips), 39 units change
 best use.
 
+Since `F13-21` the decision view opens `/inmuebles`, «Hoy» and the sheet with a
+verdict (`best-use-verdict.ts`: passes, almost, no, none; each is also a URL
+focus). `VerdictCard` is one card per house: icon, colour and word, «Margen 6 %»
+or «Bajar 10 %», the best use and a zero-based gauge of the asking price against
+the strict maximum; a far-below-band price reads «Revisar precio». Opportunities
+shows only passes and almosts (else the six nearest), and `thesis-today-1.1.0`
+the three nearest when nothing passes, never sent to the sweep. The sheet folds
+price, cases, negotiation, location and history. No migration, no hash moved.
+
 Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
 that is not a property sale —a business sold as a house, a plan with
