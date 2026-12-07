@@ -21,7 +21,8 @@ import type { DealStress } from "./deal-stress";
  *   compara contra comprarla terminada, sin vender, así que siempre deja más
  *   —medido sobre 911 unidades con los dos casos, flip le ganó a vivir en
  *   0—. Vivir sigue siendo el caso de una tesis que lo pide y de la ficha.
- *   Renta y subdividir entran acá cuando existan.
+ *   Renta entra acá cuando exista; subdividir se midió y no se construyó
+ *   (`F13-25`, ADR 0089).
  * - El segundo va al lado; cada negocio que no se calculó dice por qué con
  *   un solo código (el primer hueco del caso o el motivo del estrés).
  *
