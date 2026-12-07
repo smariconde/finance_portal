@@ -57,7 +57,7 @@ export type ListingDeals = {
   readonly finishedQuantiles: FinishedQuantiles | null;
 };
 
-/** El estrés de cada caso (`deal-stress-1.0.0`). */
+/** El estrés de cada caso (`deal-stress-2.0.0`). */
 export function stressesOf(
   deals: ListingDeals,
 ): Readonly<Record<DealKind, DealStress>> {

@@ -10,7 +10,12 @@ import {
   type FlipCase,
   type LiveInCase,
 } from "./deal-cases";
-import { DEFAULT_CLOSING_DISCOUNT } from "./deal-parameters";
+import {
+  BUSINESS_TERMS,
+  DEFAULT_CLOSING_DISCOUNT,
+  FLIP,
+  requiredGrowth,
+} from "./deal-parameters";
 import type { DealKind } from "./deals-summary";
 
 /**
@@ -31,13 +36,20 @@ import type { DealKind } from "./deals-summary";
  * - Si no pasa, se dice en cuántos de los seis cierra y cuánto tiene que
  *   bajar el precio hasta el máximo del estricto.
  *
- * El precio máximo de compra es el que deja el caso en cero: vivir, el que
- * iguala comprarla terminada; flip, el de ganancia cero; desarrollo, el
- * residual del lote. Se calcula al leer y **no** entra en el contexto del
- * caso, así ningún hash congelado de una negociación se mueve. Dólares
- * enteros; estimación en `number`, como los casos.
+ * El precio máximo de compra: vivir, el que iguala comprarla terminada.
+ * Los negocios tienen una base común (`2.0.0`, `F13-27`, owner 2026-12-07,
+ * `business-terms-cordoba-1.0.0`): el precio que deja a lo invertido crecer al
+ * retorno anual exigido durante el plazo del negocio, con la compra y la obra
+ * al principio y la venta al final —flip en `FLIP.months`, desarrollo en
+ * `developMonths`—. `1.0.0` pedía al flip ganancia cero y al desarrollo el
+ * residual del lote con el 20 % del desarrollador, sin plazo: un «pasa» no
+ * quería decir lo mismo en los dos (de 26 que pasaban, 19 eran desarrollos;
+ * con la base común pasan 7). Los casos de la ficha y lo congelado en una
+ * negociación no cambian: esto se calcula al leer y **no** entra en el
+ * contexto del caso, así ningún hash se mueve. Dólares enteros; estimación en
+ * `number`, como los casos.
  */
-export const DEAL_STRESS_VERSION = "deal-stress-1.0.0";
+export const DEAL_STRESS_VERSION = "deal-stress-2.0.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
@@ -108,9 +120,16 @@ export function dealStress(input: {
     >;
     const band = context.newApartmentPerM2!;
     const buildable = Number(envelope.buildableM2);
-    maxPurchase = (value, works) =>
-      developResidual(context, buildable, band[value], works).residual /
-      buyFactor();
+    const growth = requiredGrowth(BUSINESS_TERMS.developMonths);
+    maxPurchase = (value, works) => {
+      const { sales, construction } = developResidual(
+        context,
+        buildable,
+        band[value],
+        works,
+      );
+      return (sales / growth - construction) / buyFactor();
+    };
   } else {
     const finished = input.finished;
     if (finished === null)
@@ -124,7 +143,8 @@ export function dealStress(input: {
               remodel * works) /
             buyFactor()
         : (value, works) =>
-            (finished[value] * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor() -
+            ((finished[value] * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor()) /
+              requiredGrowth(FLIP.months) -
               remodel * works) /
             buyFactor();
   }

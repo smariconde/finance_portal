@@ -88,7 +88,7 @@ function optionText(option: BestUseOption): string {
 }
 
 /**
- * El mejor uso de una unidad de un vistazo (`best-use-1.0.0`): veredicto con
+ * El mejor uso de una unidad de un vistazo (`best-use-1.0.0`, `deal-stress-2.0.0`): veredicto con
  * ícono y color, el negocio y su margen sobre el precio en el escenario
  * estricto; debajo, el segundo o por qué no hay otro.
  */
@@ -126,7 +126,8 @@ export function BestUseVerdict({
         )}
         <span className="sr-only">
           {" "}
-          sobre el precio, con la terminada al p50 y la obra 25 % más cara
+          sobre el precio, con la terminada al p50, la obra 25 % más cara y 15 %
+          anual exigido
         </span>
       </span>
       {detail === "" ? null : (

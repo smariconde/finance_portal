@@ -62,7 +62,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
 const FINISHED = { p25: 140_000, p50: 160_000, p75: 180_000 };
 
 // Compra 1,07; venta 0,9475; reciclaje 100 m² × 700 × 0,75 = 52.500.
-describe("deal-stress-1.0.0", () => {
+describe("deal-stress-2.0.0", () => {
   it("vivir: el p75 con la obra al costo es el máximo del caso; el estricto es p50 y obra +25 %", () => {
     const ctx = context();
     const result = liveInCase(ctx);
@@ -119,7 +119,7 @@ describe("deal-stress-1.0.0", () => {
     });
   });
 
-  it("flip: el p75 al costo es su máximo de ganancia cero", () => {
+  it("flip: la venta neta crece al 15 % anual en sus 6 meses", () => {
     const ctx = context();
     const result = flipCase(ctx);
     if (result.status !== "computed") throw new Error(result.status);
@@ -130,15 +130,18 @@ describe("deal-stress-1.0.0", () => {
       finished: FINISHED,
     });
     if (stress.status !== "computed") throw new Error(stress.status);
+    // 1,15^0,5 = 1,07238; (180.000 × 0,95 × 0,9475 / 1,07238 − 52.500) / 1,07.
     expect(
       stress.scenarios.find((s) => s.value === "p75" && s.worksFactor === 1)
         ?.maxPurchaseUsd,
-    ).toBe(result.maxPurchaseUsd);
-    // (160.000 × 0,95 × 0,9475 − 65.625) / 1,07 = 73.266.
-    expect(stress.strict.maxPurchaseUsd).toBe(73_266);
+    ).toBe(92_137);
+    // Por debajo del máximo de ganancia cero del caso: exige un retorno.
+    expect(result.maxPurchaseUsd).toBe(102_357);
+    // (160.000 × 0,95 × 0,9475 / 1,07238 − 65.625) / 1,07 = 64.182.
+    expect(stress.strict.maxPurchaseUsd).toBe(64_182);
   });
 
-  it("desarrollo: el departamento nuevo al p50 con la obra al costo es su oferta máxima", () => {
+  it("desarrollo: las ventas crecen al 15 % anual en 30 meses, sin el margen del desarrollador", () => {
     const ctx = context();
     const result = developCase(ctx);
     if (result.status !== "computed") throw new Error(JSON.stringify(result));
@@ -149,11 +152,12 @@ describe("deal-stress-1.0.0", () => {
       finished: null,
     });
     if (stress.status !== "computed") throw new Error(stress.status);
-    expect(
-      stress.scenarios.find((s) => s.value === "p50" && s.worksFactor === 1)
-        ?.maxPurchaseUsd,
-    ).toBe(result.maxOfferUsd);
-    expect(stress.strict.maxPurchaseUsd).toBeLessThan(result.maxOfferUsd);
+    // Ventas 600 × 0,8 × 1.600 × 0,95 × 0,9475 = 691.296 / 1,15^2,5;
+    // obra 600 × 700 × 1,4 × 1,15 × 1,25 + demolición 100 × 30.
+    expect(stress.strict.maxPurchaseUsd).toBe(-337_207);
+    // La oferta del caso (residual con el 20 % del desarrollador) no cambia.
+    expect(result.maxOfferUsd).toBe(9_421);
+    expect(stress.passes).toBe(false);
   });
 
   it("sin caso o sin las alturas del valor terminado no hay estrés", () => {

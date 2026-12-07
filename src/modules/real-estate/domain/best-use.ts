@@ -5,11 +5,14 @@ import type { DealStress } from "./deal-stress";
  * El mejor uso de lo que se compra (`best-use-1.0.0`, `F13-20`, pedido del
  * owner del 2026-12-02): entre los negocios que aplican a la unidad según
  * `purchased-object-1.0.0`, el que más deja sobre el precio pedido en el
- * escenario estricto de `deal-stress-1.0.0` (terminada o departamento nuevo
+ * escenario estricto de `deal-stress-2.0.0` (terminada o departamento nuevo
  * al p50, obra +25 %).
  *
  * - **Margen** = `(máximo estricto − precio) / precio`: positivo pasa,
  *   negativo es la baja que pide. Es la misma cifra que ordena una tesis.
+ *   Desde `deal-stress-2.0.0` (`F13-27`) los dos negocios exigen el mismo
+ *   retorno anual durante su propio plazo, así el margen de uno se compara
+ *   con el del otro.
  * - **Negocios**: flip y desarrollo. Vivir **no** compite (owner, 2026-12-03,
  *   con la tabla): comparte el valor terminado y la obra con flip pero se
  *   compara contra comprarla terminada, sin vender, así que siempre deja más

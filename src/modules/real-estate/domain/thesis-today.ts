@@ -10,7 +10,7 @@ import type { ThesisDefinition } from "./real-estate-thesis";
  * unidades en venta que entran en la tesis (tipo, barrio, rango):
  *
  * - **Pasa**: el caso de la tesis cierra en el escenario estricto de
- *   `deal-stress-1.0.0` (terminada al p50, obra +25 %). Una tesis que pide
+ *   `deal-stress-2.0.0` (terminada al p50, obra +25 %). Una tesis que pide
  *   «el mejor uso» (`real-estate-thesis-1.1.0`) mira el negocio que más deja
  *   (`best-use-1.0.0`). Ordena por el margen
  *   que deja sobre el precio pedido, de mayor a menor.

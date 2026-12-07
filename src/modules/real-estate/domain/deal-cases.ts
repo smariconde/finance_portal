@@ -442,7 +442,7 @@ export type DevelopCase =
  * Lo que un desarrollo puede pagar por el lote: ventas netas menos obra
  * (con costos blandos) y demolición, después del margen del desarrollador.
  * `constructionFactor` mueve la obra nueva y sus costos blandos, no la
- * demolición (`deal-stress-1.0.0` la sube 25 %).
+ * demolición (`deal-stress` la sube 25 %).
  */
 export function developResidual(
   context: DealContext,
