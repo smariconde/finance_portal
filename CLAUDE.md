@@ -2448,6 +2448,18 @@ shows only passes and almosts (else the six nearest), and `thesis-today-1.1.0`
 the three nearest when nothing passes, never sent to the sweep. The sheet folds
 price, cases, negotiation, location and history. No migration, no hash moved.
 
+Since `F13-22` (ADR 0089 amendment of 2026-12-07, migration `0074`, owner's
+decisions with the measured table) «Ampliar» is a third business case.
+`deal-expand-1.0.0` keeps the house, sells it as is (asking price or its p50 if
+lower, less the yard it loses) and builds 60 m² units in the yard, ground floor
+plus one: free FOS (the house read as one storey) × up to two floors, within the
+surplus buildable. It needs the whole parcel and exists only if the units leave
+money in the strict scenario (`units_leave_nothing`); without that rule it would
+beat flip almost everywhere just by reselling the house. 18 months is a declared
+assumption (`expansion-cordoba-1.0.0`). It joins `best-use-1.1.0`,
+`deal-stress-2.1.0`, theses and negotiation; no other case's hash moved.
+Measured: 11 houses, 2 pass, 4 almost.
+
 Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
 that is not a property sale —a business sold as a house, a plan with

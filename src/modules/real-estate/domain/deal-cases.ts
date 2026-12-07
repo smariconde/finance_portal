@@ -61,6 +61,8 @@ export type DealGap =
   | "zoning_unknown"
   | "fos_not_published"
   | "fot_and_height_not_published"
+  | "no_yard_surplus"
+  | "units_leave_nothing"
   | "not_applicable";
 
 /** Lo que necesitan los casos de un aviso, ya resuelto al leer. */
@@ -185,13 +187,22 @@ function remodelGaps(context: DealContext): DealGap[] {
   return gaps;
 }
 
-function hashOf(rule: string, context: DealContext): string {
+/**
+ * El hash de las entradas de un caso. `extra` lleva lo que un caso lee fuera
+ * del contexto (`deal-expand`); sin él el hash es el de siempre.
+ */
+export function dealInputHash(
+  rule: string,
+  context: DealContext,
+  extra?: Readonly<Record<string, string>>,
+): string {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { purchasedObject, ...hashed } = context;
   return computeContentHash({
     rule,
     parameters: DEAL_PARAMETERS_VERSION,
     context: hashed,
+    ...(extra === undefined ? {} : { extra }),
   });
 }
 
@@ -265,7 +276,7 @@ export function liveInCase(context: DealContext): LiveInCase {
   return {
     status: "computed",
     version: DEAL_LIVEIN_VERSION,
-    inputHash: hashOf(DEAL_LIVEIN_VERSION, context),
+    inputHash: dealInputHash(DEAL_LIVEIN_VERSION, context),
     purchaseUsd: round(purchaseUsd),
     defaultScope: scope,
     scopeBasis: basis,
@@ -372,7 +383,7 @@ export function flipCase(context: DealContext): FlipCase {
   return {
     status: "computed",
     version: DEAL_FLIP_VERSION,
-    inputHash: hashOf(DEAL_FLIP_VERSION, context),
+    inputHash: dealInputHash(DEAL_FLIP_VERSION, context),
     scope,
     scopeBasis: basis,
     months: FLIP.months,
@@ -520,7 +531,7 @@ export function developCase(context: DealContext): DevelopCase {
   return {
     status: "computed",
     version: DEAL_DEVELOP_VERSION,
-    inputHash: hashOf(DEAL_DEVELOP_VERSION, context),
+    inputHash: dealInputHash(DEAL_DEVELOP_VERSION, context),
     buildableM2: buildable,
     sellableM2: round(buildable * DEVELOPMENT.sellableEfficiency),
     newPerM2P50: band.p50,

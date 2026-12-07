@@ -1,22 +1,24 @@
 import type { DealGap, DevelopCase, FlipCase, LiveInCase } from "./deal-cases";
+import type { ExpandCase } from "./deal-expand";
 import type { PropertyType } from "./listing-capture";
 
 /**
- * Todos los casos del mercado en una vista (`deals-summary-1.0.0`, `F13-08`):
+ * Todos los casos del mercado en una vista (`deals-summary-1.1.0`, `F13-08`):
  * cada caso ordenado por su cifra, para no abrir aviso por aviso.
  *
  * - **Vivir:** la diferencia del alcance sugerido sobre lo que cuesta comprarla
  *   terminada, de la más negativa (remodelar sale menos) a la más positiva.
  * - **Flip:** el margen anual, de mayor a menor; sin margen anual, al final.
  * - **Desarrollo:** la oferta máxima sobre el precio pedido, de mayor a menor.
+ * - **Ampliar** (`1.1.0`, `F13-22`): el precio máximo sobre el pedido, igual.
  *
  * Un aviso que pide menos de la mitad del p25 de su banda suele ser un error
  * de carga y llenaría el principio de cada orden: queda afuera salvo que se
  * pida verlo, y se cuenta. Empates por clave. Ordena; no recomienda.
  */
-export const DEALS_SUMMARY_VERSION = "deals-summary-1.0.0";
+export const DEALS_SUMMARY_VERSION = "deals-summary-1.1.0";
 
-export const DEAL_KINDS = ["livein", "flip", "develop"] as const;
+export const DEAL_KINDS = ["livein", "flip", "develop", "expand"] as const;
 export type DealKind = (typeof DEAL_KINDS)[number];
 
 export type DealRow = {
@@ -28,9 +30,11 @@ export type DealRow = {
   readonly liveIn: LiveInCase;
   readonly flip: FlipCase;
   readonly develop: DevelopCase;
+  readonly expand: ExpandCase;
 };
 
 type Computed<T> = Extract<T, { status: "computed" }>;
+type ComputedDeal = Computed<LiveInCase | FlipCase | DevelopCase | ExpandCase>;
 
 export type RankedDeal<K extends DealKind> = {
   readonly row: DealRow;
@@ -38,7 +42,9 @@ export type RankedDeal<K extends DealKind> = {
     ? Computed<LiveInCase>
     : K extends "flip"
       ? Computed<FlipCase>
-      : Computed<DevelopCase>;
+      : K extends "expand"
+        ? Computed<ExpandCase>
+        : Computed<DevelopCase>;
   /** La cifra que ordena; `null` sólo en un flip sin margen anual. */
   readonly score: number | null;
 };
@@ -60,13 +66,15 @@ function resultOf(row: DealRow, kind: DealKind) {
     ? row.liveIn
     : kind === "flip"
       ? row.flip
-      : row.develop;
+      : kind === "expand"
+        ? row.expand
+        : row.develop;
 }
 
 function scoreOf(
   kind: DealKind,
   row: DealRow,
-  result: Computed<LiveInCase> | Computed<FlipCase> | Computed<DevelopCase>,
+  result: ComputedDeal,
 ): number | null {
   if (kind === "livein") {
     const live = result as Computed<LiveInCase>;
@@ -77,6 +85,10 @@ function scoreOf(
   }
   if (kind === "flip") return (result as Computed<FlipCase>).annualMargin;
   const price = row.priceUsd;
+  if (kind === "expand")
+    return price !== null && price > 0
+      ? (result as Computed<ExpandCase>).maxPurchaseUsd / price
+      : null;
   return price !== null && price > 0
     ? (result as Computed<DevelopCase>).maxOfferUsd / price
     : null;
@@ -85,7 +97,7 @@ function scoreOf(
 function isFavorable(
   kind: DealKind,
   row: DealRow,
-  result: Computed<LiveInCase> | Computed<FlipCase> | Computed<DevelopCase>,
+  result: ComputedDeal,
 ): boolean {
   if (kind === "livein") {
     const live = result as Computed<LiveInCase>;
@@ -94,6 +106,11 @@ function isFavorable(
     );
   }
   if (kind === "flip") return (result as Computed<FlipCase>).profitUsd > 0;
+  if (kind === "expand")
+    return (
+      row.priceUsd !== null &&
+      (result as Computed<ExpandCase>).maxPurchaseUsd >= row.priceUsd
+    );
   return (
     row.priceUsd !== null &&
     (result as Computed<DevelopCase>).maxOfferUsd >= row.priceUsd

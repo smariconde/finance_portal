@@ -15,9 +15,10 @@ import { PROPERTY_TYPES, type PropertyType } from "./listing-capture";
  *
  * Desde `1.1.0` (`F13-20`, migración `0069`) una tesis puede pedir «el mejor
  * uso» (`best_use`) en lugar de un caso: entra la unidad con el negocio que
- * más deja (`best-use-1.0.0`). Una revisión `1.0.0` se lee igual.
+ * más deja (`best-use-1.0.0`). Una revisión `1.0.0` se lee igual. `1.2.0`
+ * (`F13-22`, migración `0074`) suma ampliar.
  */
-export const REAL_ESTATE_THESIS_VERSION = "real-estate-thesis-1.1.0";
+export const REAL_ESTATE_THESIS_VERSION = "real-estate-thesis-1.2.0";
 
 /** Los casos de `F13-08` y el mejor uso de `F13-20`. */
 export const THESIS_DEAL_KINDS = [...DEAL_KINDS, "best_use"] as const;

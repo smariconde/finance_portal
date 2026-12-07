@@ -62,7 +62,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
 const FINISHED = { p25: 140_000, p50: 160_000, p75: 180_000 };
 
 // Compra 1,07; venta 0,9475; reciclaje 100 m² × 700 × 0,75 = 52.500.
-describe("deal-stress-2.0.0", () => {
+describe("deal-stress-2.1.0", () => {
   it("vivir: el p75 con la obra al costo es el máximo del caso; el estricto es p50 y obra +25 %", () => {
     const ctx = context();
     const result = liveInCase(ctx);

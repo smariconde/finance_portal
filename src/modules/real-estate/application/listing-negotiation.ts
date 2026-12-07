@@ -50,7 +50,12 @@ export type CaseOption =
       readonly gaps: readonly DealGap[];
     };
 
-const ORDER: readonly NegotiationCase[] = ["livein", "flip", "develop"];
+const ORDER: readonly NegotiationCase[] = [
+  "livein",
+  "flip",
+  "develop",
+  "expand",
+];
 
 /** La cifra de un caso tal como se congelaría si el owner lo eligiera ahora. */
 export function caseOption(
@@ -76,7 +81,12 @@ export function caseOption(
       },
     };
   }
-  const result = dealCase === "livein" ? deals.liveIn : deals.flip;
+  const result =
+    dealCase === "livein"
+      ? deals.liveIn
+      : dealCase === "expand"
+        ? deals.expand
+        : deals.flip;
   if (result.status !== "computed")
     return { dealCase, status: "unavailable", gaps: result.gaps };
   return {

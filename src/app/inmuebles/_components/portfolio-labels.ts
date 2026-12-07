@@ -98,6 +98,7 @@ export const DEAL_KIND_LABELS: Readonly<Record<DealKind, string>> = {
   livein: "Vivir",
   flip: "Flip",
   develop: "Desarrollo",
+  expand: "Ampliar",
 };
 
 /** Lo que una tesis puede pedir: un caso o el mejor uso (`F13-20`). */

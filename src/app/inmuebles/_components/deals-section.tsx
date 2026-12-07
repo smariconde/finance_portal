@@ -18,11 +18,14 @@ import type {
   LiveInCase,
   ScopeBasis,
 } from "@/modules/real-estate/domain/deal-cases";
+import type { ExpandCase } from "@/modules/real-estate/domain/deal-expand";
 import {
+  BUSINESS_TERMS,
   DEAL_PARAMETERS_VERSION,
   DECLARED_ICC_CORDOBA,
   DEMOLITION,
   DEVELOPMENT,
+  EXPANSION,
   FINISHED_VALUE,
   FLIP,
   REMODEL_SCOPE,
@@ -73,6 +76,9 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   zoning_unknown: "zonificación desconocida",
   fos_not_published: "la zona no publica FOS",
   fot_and_height_not_published: "la zona no publica FOT ni altura",
+  no_yard_surplus: "no entra una unidad de 60 m² en el patio",
+  units_leave_nothing:
+    "con la obra 25 % más cara, las unidades nuevas no dejan nada",
   not_applicable: "no aplica a este tipo",
 };
 
@@ -362,6 +368,66 @@ function Develop({ result }: { readonly result: DevelopCase }) {
   );
 }
 
+function Expand({ result }: { readonly result: ExpandCase }) {
+  return (
+    <section aria-labelledby="deal-expand" className="flex flex-col gap-3">
+      <CaseHeading id="deal-expand" title="Ampliar sin demoler">
+        <p>
+          La casa queda y se vende como está. En el patio entran unidades de{" "}
+          {DEVELOPMENT.typicalUnit.areaM2} m², planta baja y hasta un piso, a lo
+          que pediría un departamento nuevo en el barrio.
+        </p>
+        <p>
+          Precio máximo: el que deja crecer lo invertido al{" "}
+          {plainPercent(BUSINESS_TERMS.requiredAnnualReturn)} anual. Supone la
+          casa en una planta.
+        </p>
+      </CaseHeading>
+      {result.status === "unavailable" ? (
+        <Gaps gaps={result.gaps} />
+      ) : (
+        <>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Precio máximo"
+              value={money(result.maxPurchaseUsd)}
+              detail={`en ${result.months} meses, obra al costo`}
+            />
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Entran"
+              value={`${integer.format(result.plan.units)} ${result.plan.units === 1 ? "unidad" : "unidades"}`}
+              detail={`${integer.format(result.plan.newM2)} m² en ${result.plan.floors === 1 ? "planta baja" : "planta baja y un piso"} · FOS libre ${integer.format(result.plan.freeFootprintM2)} m²`}
+            />
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Dejan las unidades"
+              value={
+                <span className={toneOf(result.unitsContributionUsd)}>
+                  {signedMoney(result.unitsContributionUsd)}
+                </span>
+              }
+              detail={`venta neta ${money(result.netUnitsUsd)} · obra ${money(result.constructionUsd)}`}
+            />
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="La casa, como está"
+              value={money(result.houseUsd)}
+              detail={`neto ${money(result.netHouseUsd)} · ${percent(1 - result.houseFactor)} menos por el patio`}
+            />
+          </div>
+          <Provenance version={result.version} hash={result.inputHash} />
+        </>
+      )}
+    </section>
+  );
+}
+
 function SensitivityTable({
   caption,
   columns,
@@ -507,6 +573,11 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
       value: `${FLIP.months} meses`,
       source: FLIP.source,
     },
+    {
+      name: "Ampliar",
+      value: `hasta ${EXPANSION.maxFloors} plantas · unidades de ${DEVELOPMENT.typicalUnit.areaM2} m² · ${EXPANSION.months} meses`,
+      source: EXPANSION.source,
+    },
   ];
   return (
     <Fold summary="Parámetros y fuentes">
@@ -532,8 +603,8 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
 }
 
 /**
- * Los casos de inversión del aviso (`F13-08`, tanda 1): vivir, flip y
- * desarrollo, calculados al leer con su hash de entradas. Renta y cocheras
+ * Los casos de inversión del aviso (`F13-08`, tanda 1): vivir, flip,
+ * desarrollo y ampliar (`F13-22`), calculados al leer con su hash de entradas. Renta y cocheras
  * esperan avisos de alquiler.
  */
 export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
@@ -556,6 +627,7 @@ export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
         <LiveIn result={deals.liveIn} />
         <Flip result={deals.flip} />
         <Develop result={deals.develop} />
+        <Expand result={deals.expand} />
         <Parameters deals={deals} />
       </div>
     </section>

@@ -6,6 +6,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { ListingRef } from "@/modules/real-estate/application/listing-store";
 import type { NegotiationStore } from "@/modules/real-estate/application/negotiation-store";
 import {
+  type NegotiationCase,
   foldNegotiation,
   isRedundantEntry,
   type NegotiationEntry,
@@ -37,7 +38,7 @@ function entryOf(row: Row): NegotiationEntry {
       ...base,
       kind: "case",
       frozen: {
-        dealCase: row.dealCase as "livein" | "flip" | "develop",
+        dealCase: row.dealCase as NegotiationCase,
         version: row.caseVersion!,
         inputHash: row.caseInputHash!,
         maxPurchaseUsd: row.caseMaxPurchaseUsd!,
