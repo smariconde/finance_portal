@@ -17,6 +17,7 @@ import {
   STRICT_SCENARIO,
 } from "./deal-parameters";
 import { expandMaxPurchase, expandParts, type ExpandCase } from "./deal-expand";
+import { parkingMaxPurchase, type ParkingCase } from "./deal-parking";
 import type { DealKind } from "./deals-summary";
 
 /**
@@ -50,12 +51,13 @@ import type { DealKind } from "./deals-summary";
  * contexto del caso, así ningún hash se mueve. `2.1.0` (`F13-22`)
  * suma ampliar: el precio de las unidades nuevas se mueve entre p25 y p75 y la
  * casa se vende siempre como está; `2.2.0` (`F13-23`) desarrolla los m² del
- * caso, con el tope de unidades de la zona. Dólares enteros; estimación en
+ * caso, con el tope de unidades de la zona; `2.3.0` (`F13-24`) suma cochera,
+ * donde lo que se mueve entre p25 y p75 es el alquiler por plaza. Dólares enteros; estimación en
  * `number`, como los casos.
  */
 export { STRICT_SCENARIO };
 
-export const DEAL_STRESS_VERSION = "deal-stress-2.2.0";
+export const DEAL_STRESS_VERSION = "deal-stress-2.3.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
@@ -102,7 +104,8 @@ export type FinishedQuantiles = {
 export function dealStress(input: {
   readonly kind: DealKind;
   readonly context: DealContext;
-  readonly result: LiveInCase | FlipCase | DevelopCase | ExpandCase;
+  readonly result:
+    LiveInCase | FlipCase | DevelopCase | ExpandCase | ParkingCase;
   /** La banda total de la propia casa; desarrollo usa la del departamento nuevo. */
   readonly finished: FinishedQuantiles | null;
 }): DealStress {
@@ -136,6 +139,10 @@ export function dealStress(input: {
         expandParts(context, expand.plan.newM2, band[value], works)
           .contribution,
       );
+  } else if (kind === "parking") {
+    const parking = result as Extract<ParkingCase, { status: "computed" }>;
+    maxPurchase = (value, works) =>
+      parkingMaxPurchase(parking.netYearUsd[value], parking.capexUsd * works);
   } else {
     const finished = input.finished;
     if (finished === null)

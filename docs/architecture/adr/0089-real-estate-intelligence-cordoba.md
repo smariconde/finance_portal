@@ -1201,3 +1201,40 @@ desde diez vehículos: factibilidad de Tránsito, ninguna nueva sobre vía
 selectiva, ingreso a 15 m de la esquina, boxes de 4,50 × 2,40 m (una parte de
 5,00 × 2,50 m), y techo rígido si cobra por hora o está en el radio céntrico.
 Una mensual fuera de ese radio puede ser descubierta, con 3 m de ingreso.
+
+### Enmienda del 2026-12-07: playa de cocheras (`F13-24`)
+
+Contexto medido sobre la réplica local: hay 34 cocheras en venta y **una** en
+alquiler, así que no hay banda. Sin pedir que haya cocheras cerca, lo que más
+rendía eran terrenos baldíos del borde de la ciudad. Con tres en venta en el
+barrio o los que lo tocan quedan 73 lotes de 250 a 2.500 m², al 15 % anual:
+
+| Alquiler por plaza | Descubierta: pasan | Rinde (mediana) | Con techo: pasan |
+| ------------------ | ------------------ | --------------- | ---------------- |
+| $70.000            | 0                  | 3,3 %           | 0                |
+| $100.000           | 1                  | 4,7 %           | 0                |
+| $130.000           | 4                  | 6,1 %           | 1                |
+
+Decisiones (1 y 2 del owner, con la tabla):
+
+1. **Alquiler declarado de $100.000** por plaza (70 y 130 mil a los lados), como
+   el ICC, hasta que haya 30 avisos propios de alquiler; ahí manda su banda.
+   Reemplaza el `parking_band_unavailable` previsto.
+2. **Descubierta, con techo sólo en el Centro**: es lo que pide la Ord. 12625 a una playa
+   mensual. El «radio céntrico» del Código de Edificación no se leyó: se
+   aproxima con el barrio Centro.
+3. **Sólo donde hay mercado**: tres cocheras en venta en la zona
+   (`no_parking_market`) y diez plazas (`lot_too_small`), el tamaño desde el
+   que rige la ordenanza.
+4. **No se vende**: el precio máximo es el alquiler neto sobre el 15 % anual,
+   menos la obra (`deal-parking-1.0.0`). Plazas, ocupación, gastos y obra son
+   supuestos declarados (`parking-cordoba-1.0.0`).
+
+Entra en el mejor uso (`best-use-1.2.0`), el estrés (`deal-stress-2.3.0`: se
+mueve el alquiler), Casos, las tesis y la negociación (migración `0075`). Ningún
+hash de otro caso se mueve.
+
+Medido con el código: es el mejor uso de 62 lotes; pasa 1, de 88 plazas en un
+barrio con tres cocheras publicadas. El caso supone que todas se alquilan al
+85 %: no mide cuántas absorbe la zona. La cochera como espera de un desarrollo
+no se calculó: rinde mucho menos que lo exigido.

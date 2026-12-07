@@ -1,4 +1,5 @@
 import { expandCase } from "./deal-expand";
+import { parkingCase } from "./deal-parking";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -66,6 +67,11 @@ function row(
     flip: flipCase(context),
     develop: developCase(context),
     expand: expandCase(context),
+    parking: parkingCase(context, {
+      rent: null,
+      peers: 0,
+      roofRequired: false,
+    }),
   };
 }
 

@@ -1,9 +1,10 @@
 import type { DealGap, DevelopCase, FlipCase } from "./deal-cases";
 import type { ExpandCase } from "./deal-expand";
+import type { ParkingCase } from "./deal-parking";
 import type { DealStress } from "./deal-stress";
 
 /**
- * El mejor uso de lo que se compra (`best-use-1.1.0`, `F13-20`, pedido del
+ * El mejor uso de lo que se compra (`best-use-1.2.0`, `F13-20`, pedido del
  * owner del 2026-12-02): entre los negocios que aplican a la unidad según
  * `purchased-object-1.0.0`, el que más deja sobre el precio pedido en el
  * escenario estricto de `deal-stress-2.1.0` (terminada o departamento nuevo
@@ -14,20 +15,21 @@ import type { DealStress } from "./deal-stress";
  *   Desde `deal-stress-2.0.0` (`F13-27`) los dos negocios exigen el mismo
  *   retorno anual durante su propio plazo, así el margen de uno se compara
  *   con el del otro.
- * - **Negocios**: flip, desarrollo y, desde `1.1.0` (`F13-22`), ampliar. Vivir **no** compite (owner, 2026-12-03,
+ * - **Negocios**: flip, desarrollo y, desde `1.1.0` (`F13-22`), ampliar, y
+ *   desde `1.2.0` (`F13-24`) cochera. Vivir **no** compite (owner, 2026-12-03,
  *   con la tabla): comparte el valor terminado y la obra con flip pero se
  *   compara contra comprarla terminada, sin vender, así que siempre deja más
  *   —medido sobre 911 unidades con los dos casos, flip le ganó a vivir en
  *   0—. Vivir sigue siendo el caso de una tesis que lo pide y de la ficha.
- *   Renta, cochera y subdividir entran acá cuando existan.
+ *   Renta y subdividir entran acá cuando existan.
  * - El segundo va al lado; cada negocio que no se calculó dice por qué con
  *   un solo código (el primer hueco del caso o el motivo del estrés).
  *
  * Empates por el orden de `BEST_USE_KINDS`. Ordena; no recomienda.
  */
-export const BEST_USE_VERSION = "best-use-1.1.0";
+export const BEST_USE_VERSION = "best-use-1.2.0";
 
-export const BEST_USE_KINDS = ["flip", "develop", "expand"] as const;
+export const BEST_USE_KINDS = ["flip", "develop", "expand", "parking"] as const;
 export type BestUseKind = (typeof BEST_USE_KINDS)[number];
 
 type ComputedStress = Extract<DealStress, { status: "computed" }>;
@@ -64,6 +66,10 @@ export type BestUseCases = {
     readonly stress: DealStress;
   };
   readonly expand: { readonly result: ExpandCase; readonly stress: DealStress };
+  readonly parking: {
+    readonly result: ParkingCase;
+    readonly stress: DealStress;
+  };
 };
 
 export function bestUse(cases: BestUseCases): BestUse {

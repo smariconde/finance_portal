@@ -9,6 +9,7 @@ import {
   type DealContext,
 } from "./deal-cases";
 import { expandCase } from "./deal-expand";
+import { parkingCase, type ParkingMarket } from "./deal-parking";
 import { dealStress } from "./deal-stress";
 import type { PurchasedObject } from "./purchased-object";
 
@@ -61,15 +62,22 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
   };
 }
 
+const NO_PARKING: ParkingMarket = {
+  rent: null,
+  peers: 0,
+  roofRequired: false,
+};
 const FINISHED = { p25: 140_000, p50: 160_000, p75: 180_000 };
 
 function casesOf(
   ctx: DealContext,
   finished: typeof FINISHED | null = FINISHED,
+  market: ParkingMarket = NO_PARKING,
 ): BestUseCases {
   const flip = flipCase(ctx);
   const develop = developCase(ctx);
   const expand = expandCase(ctx);
+  const parking = parkingCase(ctx, market);
   return {
     flip: {
       result: flip,
@@ -98,10 +106,19 @@ function casesOf(
         finished,
       }),
     },
+    parking: {
+      result: parking,
+      stress: dealStress({
+        kind: "parking",
+        context: ctx,
+        result: parking,
+        finished,
+      }),
+    },
   };
 }
 
-describe("best-use-1.1.0", () => {
+describe("best-use-1.2.0", () => {
   it("elige el negocio de mayor margen sobre el precio y deja el otro segundo", () => {
     const reading = bestUse(casesOf(context()));
     expect(reading.options).toHaveLength(2);
@@ -117,6 +134,7 @@ describe("best-use-1.1.0", () => {
     // Con el departamento nuevo a 1.600 USD/m² ampliar no deja nada.
     expect(reading.discarded).toEqual([
       { kind: "expand", reason: "units_leave_nothing" },
+      { kind: "parking", reason: "no_parking_market" },
     ]);
   });
 
@@ -127,7 +145,9 @@ describe("best-use-1.1.0", () => {
       ),
     );
     expect(reading.options.map((option) => option.kind)).toContain("expand");
-    expect(reading.discarded).toEqual([]);
+    expect(reading.discarded).toEqual([
+      { kind: "parking", reason: "no_parking_market" },
+    ]);
   });
 
   it("el margen es negativo y es la baja que pide cuando no pasa", () => {
@@ -177,6 +197,7 @@ describe("best-use-1.1.0", () => {
     expect(reading.discarded).toEqual([
       { kind: "develop", reason: "horizontal_property_unit" },
       { kind: "expand", reason: "horizontal_property_unit" },
+      { kind: "parking", reason: "horizontal_property_unit" },
     ]);
   });
 
@@ -188,6 +209,7 @@ describe("best-use-1.1.0", () => {
     expect(reading.discarded).toEqual([
       { kind: "flip", reason: "not_applicable" },
       { kind: "expand", reason: "not_applicable" },
+      { kind: "parking", reason: "no_parking_market" },
     ]);
   });
 
@@ -213,6 +235,7 @@ describe("best-use-1.1.0", () => {
       "flip",
       "develop",
       "expand",
+      "parking",
     ]);
   });
 
@@ -224,6 +247,7 @@ describe("best-use-1.1.0", () => {
       flip: base.flip,
       develop: { result: base.develop.result, stress: flip },
       expand: { result: base.expand.result, stress: flip },
+      parking: { result: base.parking.result, stress: flip },
     });
     expect(reading.options.map((option) => option.kind)).toEqual([
       "flip",

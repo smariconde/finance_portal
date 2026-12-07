@@ -1,0 +1,173 @@
+import {
+  buyFactor,
+  dealInputHash,
+  type DealContext,
+  type DealGap,
+} from "./deal-cases";
+import {
+  BUSINESS_TERMS,
+  DEMOLITION,
+  DEVELOPMENT,
+  PARKING,
+} from "./deal-parameters";
+import type { PropertyType } from "./listing-capture";
+
+/**
+ * Playa de cocheras mensuales (`deal-parking-1.0.0`, `F13-24`, owner 2026-12-07
+ * con la tabla medida): se demuele lo que haya y el lote se alquila por plaza.
+ *
+ * - **Plazas**: el terreno ÷ `PARKING.m2PerSpace`, que incluye circulación. Con
+ *   menos de diez no hay caso: es el tamaño desde el que rige la Ord. 12625.
+ * - **Descubierta**, lo más barato que admite la ordenanza para una playa
+ *   mensual; en el barrio Centro, con techo sobre los boxes. Es una
+ *   aproximación: el radio céntrico lo define otra norma que no se leyó.
+ * - **Dónde**: sólo con tres cocheras en venta en el barrio o los que lo tocan
+ *   (`no_parking_market`). Sin eso el caso elegía terrenos baldíos baratos del
+ *   borde de la ciudad, donde nadie alquila una cochera.
+ * - **Alquiler**: el declarado, hasta que haya 30 avisos propios.
+ *
+ * No se vende: rinde para siempre, así que el precio máximo es el que deja el
+ * alquiler neto en el retorno anual exigido sobre todo lo invertido.
+ */
+export const DEAL_PARKING_VERSION = "deal-parking-1.0.0";
+
+const OWN_LOT: ReadonlySet<PropertyType> = new Set(["house", "ph", "land"]);
+
+export const RENT_QUANTILES = ["p25", "p50", "p75"] as const;
+export type RentQuantile = (typeof RENT_QUANTILES)[number];
+
+/** El alquiler mensual de una plaza, en dólares. */
+export type ParkingRent = {
+  readonly basis: "declared" | "listings";
+  /** Avisos detrás de la banda; `null` si es el declarado. */
+  readonly n: number | null;
+  readonly usdPerMonth: Readonly<Record<RentQuantile, number>>;
+};
+
+export type ParkingMarket = {
+  /** `null` sin tipo de cambio. */
+  readonly rent: ParkingRent | null;
+  /** Cocheras en venta en el barrio y los que lo tocan; `null` sin barrio. */
+  readonly peers: number | null;
+  readonly roofRequired: boolean;
+};
+
+export type ParkingCase =
+  | { readonly status: "unavailable"; readonly gaps: readonly DealGap[] }
+  | {
+      readonly status: "computed";
+      readonly version: typeof DEAL_PARKING_VERSION;
+      readonly inputHash: string;
+      readonly spaces: number;
+      readonly roofed: boolean;
+      readonly rent: ParkingRent;
+      readonly peers: number;
+      readonly demolitionUsd: number;
+      /** Demolición, piso, portón y, si corresponde, techo. */
+      readonly capexUsd: number;
+      /** Alquiler neto por año, según lo que pague cada plaza. */
+      readonly netYearUsd: Readonly<Record<RentQuantile, number>>;
+      /** Alquiler neto sobre todo lo invertido, al precio pedido. */
+      readonly yieldOnCost: number;
+      /** Años en recuperar la obra, sin el lote. */
+      readonly paybackYears: number;
+      readonly maxPurchaseUsd: number;
+      /** Rendimiento: ocupación × alquiler. */
+      readonly sensitivity: readonly {
+        readonly occupancy: number;
+        readonly yields: readonly number[];
+      }[];
+    };
+
+/** El precio de compra más alto para un alquiler neto y una obra. */
+export function parkingMaxPurchase(
+  netYearUsd: number,
+  capexUsd: number,
+): number {
+  return (
+    (netYearUsd / BUSINESS_TERMS.requiredAnnualReturn - capexUsd) / buyFactor()
+  );
+}
+
+export function parkingCase(
+  context: DealContext,
+  market: ParkingMarket,
+): ParkingCase {
+  const unavailable = (...gaps: DealGap[]): ParkingCase => ({
+    status: "unavailable",
+    gaps,
+  });
+  if (!OWN_LOT.has(context.propertyType)) return unavailable("no_own_lot");
+  if (context.purchasedObject.kind !== "whole_parcel")
+    return unavailable(
+      context.purchasedObject.kind === "horizontal_property_unit"
+        ? "horizontal_property_unit"
+        : "no_own_lot",
+    );
+  const { envelope } = context;
+  if (envelope === null) return unavailable("no_location");
+  const gaps: DealGap[] = [];
+  if (context.priceUsd === null || !(context.priceUsd > 0))
+    gaps.push("no_price");
+  if (envelope.status === "unavailable") gaps.push(envelope.reason);
+  if (market.peers === null || market.peers < PARKING.minPeers)
+    gaps.push("no_parking_market");
+  if (market.rent === null) gaps.push("fx_unavailable");
+  const landM2 =
+    envelope.status === "computed" ? Number(envelope.landAreaM2) : 0;
+  const spaces = Math.floor(landM2 / PARKING.m2PerSpace);
+  if (envelope.status === "computed") {
+    if (landM2 > DEVELOPMENT.maxLotM2) gaps.push("lot_too_large");
+    else if (spaces < PARKING.minSpaces) gaps.push("lot_too_small");
+  }
+  if (gaps.length > 0) return unavailable(...gaps);
+
+  const rent = market.rent!;
+  const priceUsd = context.priceUsd!;
+  // Como en el desarrollo: sin cubierta publicada, se supone nada que demoler.
+  const demolition =
+    context.propertyType === "land"
+      ? 0
+      : (context.coveredAreaM2 ?? 0) * DEMOLITION.usdPerM2;
+  const capex =
+    demolition +
+    landM2 * PARKING.groundUsdPerM2 +
+    PARKING.gateUsd +
+    (market.roofRequired ? spaces * PARKING.boxM2 * PARKING.roofUsdPerM2 : 0);
+  const netYear = (usdPerMonth: number, occupancy: number) =>
+    spaces * usdPerMonth * 12 * occupancy * (1 - PARKING.expensesPct);
+  const netAt = (quantile: RentQuantile) =>
+    netYear(rent.usdPerMonth[quantile], PARKING.occupancy);
+  const cost = priceUsd * buyFactor() + capex;
+  return {
+    status: "computed",
+    version: DEAL_PARKING_VERSION,
+    inputHash: dealInputHash(DEAL_PARKING_VERSION, context, {
+      parking: PARKING.version,
+      terms: BUSINESS_TERMS.version,
+      rent: RENT_QUANTILES.map((q) => rent.usdPerMonth[q].toFixed(4)).join("/"),
+      peers: String(market.peers),
+      roof: String(market.roofRequired),
+    }),
+    spaces,
+    roofed: market.roofRequired,
+    rent,
+    peers: market.peers!,
+    demolitionUsd: Math.round(demolition),
+    capexUsd: Math.round(capex),
+    netYearUsd: {
+      p25: Math.round(netAt("p25")),
+      p50: Math.round(netAt("p50")),
+      p75: Math.round(netAt("p75")),
+    },
+    yieldOnCost: netAt("p50") / cost,
+    paybackYears: capex / netAt("p50"),
+    maxPurchaseUsd: Math.round(parkingMaxPurchase(netAt("p50"), capex)),
+    sensitivity: PARKING.occupancySteps.map((occupancy) => ({
+      occupancy,
+      yields: RENT_QUANTILES.map(
+        (quantile) => netYear(rent.usdPerMonth[quantile], occupancy) / cost,
+      ),
+    })),
+  };
+}

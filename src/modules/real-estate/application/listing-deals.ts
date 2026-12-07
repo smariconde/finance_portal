@@ -13,7 +13,16 @@ import {
   type FlipCase,
   type LiveInCase,
 } from "../domain/deal-cases";
-import { DECLARED_ICC_CORDOBA, DEVELOPMENT } from "../domain/deal-parameters";
+import {
+  DECLARED_ICC_CORDOBA,
+  DEVELOPMENT,
+  PARKING,
+} from "../domain/deal-parameters";
+import {
+  parkingCase,
+  type ParkingCase,
+  type ParkingRent,
+} from "../domain/deal-parking";
 import {
   expandCase,
   expandPlan,
@@ -60,13 +69,14 @@ export type ListingDeals = {
   readonly flip: FlipCase;
   readonly develop: DevelopCase;
   readonly expand: ExpandCase;
+  readonly parking: ParkingCase;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
   /** Las tres alturas de la banda total de la propia casa, para el estrés. */
   readonly finishedQuantiles: FinishedQuantiles | null;
 };
 
-/** El estrés de cada caso (`deal-stress-2.2.0`). */
+/** El estrés de cada caso (`deal-stress-2.3.0`). */
 export function stressesOf(
   deals: ListingDeals,
 ): Readonly<Record<DealKind, DealStress>> {
@@ -77,7 +87,9 @@ export function stressesOf(
         ? deals.flip
         : kind === "expand"
           ? deals.expand
-          : deals.develop;
+          : kind === "parking"
+            ? deals.parking
+            : deals.develop;
   return Object.fromEntries(
     DEAL_KINDS.map((kind) => [
       kind,
@@ -91,7 +103,7 @@ export function stressesOf(
   ) as Record<DealKind, DealStress>;
 }
 
-/** El mejor uso (`best-use-1.1.0`) con el estrés ya calculado. */
+/** El mejor uso (`best-use-1.2.0`) con el estrés ya calculado. */
 export function bestUseOfDeals(
   deals: ListingDeals,
   stresses: Readonly<Record<DealKind, DealStress>> = stressesOf(deals),
@@ -100,6 +112,7 @@ export function bestUseOfDeals(
     flip: { result: deals.flip, stress: stresses.flip },
     develop: { result: deals.develop, stress: stresses.develop },
     expand: { result: deals.expand, stress: stresses.expand },
+    parking: { result: deals.parking, stress: stresses.parking },
   });
 }
 
@@ -181,15 +194,79 @@ export function lotIncidences(input: {
   return index;
 }
 
-/** Departamentos en venta valuados en un conjunto de barrios, una vez por unidad. */
-function apartmentsIn(
+/** El barrio Centro, donde una playa mensual lleva techo (`deal-parking`). */
+const ROOFED_BARRIO = "centro";
+
+/**
+ * El alquiler mensual de una cochera en dólares: la banda de los avisos
+ * propios cuando hay `PARKING.minRentListings`, y si no el declarado, al
+ * mayorista del día en que se declaró.
+ */
+export function parkingRent(input: {
+  readonly market: ListingMarketReading;
+  readonly rates: readonly UsdArsRate[];
+}): ParkingRent | null {
+  const asked: number[] = [];
+  for (const [unitKey, members] of input.market.units.members) {
+    const price = input.market.histories.get(unitKey)?.currentPrice ?? null;
+    if (price === null) continue;
+    const active = members
+      .map((key) => input.market.listings.get(key)?.revisions.at(-1))
+      .find(
+        (revision) =>
+          revision !== undefined &&
+          revision.status === "active" &&
+          revision.facts.operation === "rent" &&
+          revision.facts.propertyType === "parking" &&
+          revision.facts.priceAmount === price.amount &&
+          revision.facts.priceCurrency === price.currency,
+      );
+    if (active === undefined) continue;
+    const amount = Number(price.amount);
+    if (price.currency === "USD") asked.push(amount);
+    else {
+      const rate = rateOn(input.rates, active.observedAt.slice(0, 10));
+      if (rate !== null) asked.push(amount / rate.arsPerUsd);
+    }
+  }
+  if (asked.length >= PARKING.minRentListings) {
+    const sorted = [...asked].sort((a, b) => a - b);
+    const at = (quantile: number) => {
+      const position = (sorted.length - 1) * quantile;
+      const low = Math.floor(position);
+      const high = Math.ceil(position);
+      return sorted[low] + (sorted[high] - sorted[low]) * (position - low);
+    };
+    return {
+      basis: "listings",
+      n: sorted.length,
+      usdPerMonth: { p25: at(0.25), p50: at(0.5), p75: at(0.75) },
+    };
+  }
+  const rate = rateOn(input.rates, PARKING.rentDeclaredOn);
+  if (rate === null) return null;
+  const { p25, p50, p75 } = PARKING.rentArsPerMonth;
+  return {
+    basis: "declared",
+    n: null,
+    usdPerMonth: {
+      p25: p25 / rate.arsPerUsd,
+      p50: p50 / rate.arsPerUsd,
+      p75: p75 / rate.arsPerUsd,
+    },
+  };
+}
+
+/** Unidades en venta de un tipo, valuadas en un conjunto de barrios. */
+function unitsIn(
   valuation: ListingValuationReading,
+  propertyType: AvmUnit["propertyType"],
   barrios: ReadonlySet<string>,
 ): number {
   let count = 0;
   for (const unit of new Set(valuation.units.values()))
     if (
-      unit.propertyType === "apartment" &&
+      unit.propertyType === propertyType &&
       unit.barrio !== null &&
       barrios.has(unit.barrio)
     )
@@ -201,6 +278,7 @@ export function readListingDeals(input: {
   readonly listingKey: string;
   /** Precalculadas para todo el mercado; sin ellas se calculan acá. */
   readonly incidences?: LotIncidences;
+  readonly parkingRent?: ParkingRent | null;
   /** Los barrios que se tocan, para la incidencia de la zona. */
   readonly neighbors?: BarrioNeighbors;
   readonly market: ListingMarketReading;
@@ -267,13 +345,12 @@ export function readListingDeals(input: {
           longitude: null,
         }).perM2
       : null;
-  const apartmentPeers =
+  const zone =
     barrio === null
       ? null
-      : apartmentsIn(
-          valuation,
-          new Set([barrio, ...(input.neighbors?.get(barrio) ?? [])]),
-        );
+      : new Set([barrio, ...(input.neighbors?.get(barrio) ?? [])]);
+  const apartmentPeers =
+    zone === null ? null : unitsIn(valuation, "apartment", zone);
 
   const envelope =
     location === null
@@ -295,14 +372,11 @@ export function readListingDeals(input: {
         )
         .map(([, entry]) => entry.usdPerM2);
     const own = peersIn(new Set([barrio]));
-    const zone =
-      own.length >= 3
-        ? own
-        : peersIn(new Set([barrio, ...(input.neighbors?.get(barrio) ?? [])]));
-    if (zone.length >= 3)
+    const peers = own.length >= 3 ? own : peersIn(zone!);
+    if (peers.length >= 3)
       barrioIncidence = {
-        medianUsdPerM2: Math.round(median(zone)),
-        n: zone.length,
+        medianUsdPerM2: Math.round(median(peers)),
+        n: peers.length,
         scope: own.length >= 3 ? "barrio" : "zone",
       };
   }
@@ -348,6 +422,14 @@ export function readListingDeals(input: {
     flip: flipCase(context),
     develop: developCase(context),
     expand: expandCase(context, houseFactorOf(context, unit, segment)),
+    parking: parkingCase(context, {
+      rent:
+        input.parkingRent === undefined
+          ? parkingRent({ market, rates: input.rates })
+          : input.parkingRent,
+      peers: zone === null ? null : unitsIn(valuation, "parking", zone),
+      roofRequired: barrio === ROOFED_BARRIO,
+    }),
     farBelowBand:
       unit !== undefined &&
       reading !== undefined &&
@@ -421,7 +503,7 @@ export function unitVisits(
 }
 
 /**
- * Los casos de todo el mercado (`deals-summary-1.1.0`): una fila por unidad
+ * Los casos de todo el mercado (`deals-summary-1.2.0`): una fila por unidad
  * activa en venta, con el aviso que pide el precio vigente. Lo que no está en
  * venta o ya no está activo no es un caso.
  */
@@ -450,6 +532,7 @@ export function readAllDeals(input: {
       flip: deals.flip,
       develop: deals.develop,
       expand: deals.expand,
+      parking: deals.parking,
     });
   return rows;
 }
@@ -463,17 +546,23 @@ function* activeSaleDeals(input: MarketDealsInput): Generator<{
   readonly deals: ListingDeals;
 }> {
   const incidences = lotIncidences(input);
+  const rent = parkingRent(input);
   for (const [unitKey, members] of input.market.units.members) {
     const excluded = input.valuation.excludedUnits.get(unitKey);
     if (excluded === "not_for_sale" || excluded === "not_active") continue;
     const key = input.valuation.units.get(members[0])?.key ?? members[0];
-    const deals = readListingDeals({ ...input, listingKey: key, incidences });
+    const deals = readListingDeals({
+      ...input,
+      listingKey: key,
+      incidences,
+      parkingRent: rent,
+    });
     if (deals !== null) yield { unitKey, key, deals };
   }
 }
 
 /**
- * El mejor uso de cada unidad activa en venta (`best-use-1.1.0`, `F13-20`),
+ * El mejor uso de cada unidad activa en venta (`best-use-1.2.0`, `F13-20`),
  * por la clave de su unidad: lo que ordena Oportunidades.
  */
 export function readBestUses(

@@ -69,6 +69,8 @@ export type DealGap =
   | "housing_not_admitted"
   | "no_yard_surplus"
   | "units_leave_nothing"
+  | "no_parking_market"
+  | "lot_too_small"
   | "not_applicable";
 
 /** Lo que necesitan los casos de un aviso, ya resuelto al leer. */

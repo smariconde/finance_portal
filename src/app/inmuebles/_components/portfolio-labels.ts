@@ -99,6 +99,7 @@ export const DEAL_KIND_LABELS: Readonly<Record<DealKind, string>> = {
   flip: "Flip",
   develop: "Desarrollo",
   expand: "Ampliar",
+  parking: "Cochera",
 };
 
 /** Lo que una tesis puede pedir: un caso o el mejor uso (`F13-20`). */
