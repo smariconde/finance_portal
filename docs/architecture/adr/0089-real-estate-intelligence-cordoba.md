@@ -1114,3 +1114,44 @@ factor de compra`, sin el 20 % del desarrollador, que la exigencia
 Medido con el código sobre la réplica: mejor uso flip 941 y desarrollo 53;
 pasan 6 (todos flips) y casi pasan 6. El desarrollo que la tabla daba por
 pasado queda en casi con la demolición sin descontar.
+
+### Enmienda del 2026-12-07: ampliar sin demoler (`F13-22`)
+
+Contexto medido sobre la misma réplica local: de 611 casas y PH activos en
+venta, 506 tienen parcela entera y envolvente; en 379 el construible que sobra
+alcanza para una unidad de 60 m² y en 220 entra en el patio; con tres o más
+departamentos en venta en la zona quedan 215 y 110. Una unidad nueva cubre su
+obra 25 % más cara y el 15 % anual en 18 meses sólo donde el departamento nuevo
+pide más de unos 1.913 USD/m² (la mediana es 1.584): 15 casas en el patio, 37 si
+también se construye sobre la casa.
+
+| La casa                | Dónde          | Tope | Pasan | Casi |
+| ---------------------- | -------------- | ---- | ----- | ---- |
+| Se remodela y se vende | Patio          | —    | 0     | 0    |
+| Se vende como está     | Patio          | 2    | 2     | 3    |
+| Se vende como está     | Patio          | 4    | 4     | 4    |
+| Se vende como está     | Patio          | —    | 6     | 5    |
+| Se vende como está     | También encima | —    | 17    | 9    |
+
+Decisiones (owner, con la tabla):
+
+1. **La casa se vende como está**, sin obra, a lo que se pagó o a su p50 si es
+   menor; su valor baja por el patio que ocupan las unidades, con el mismo
+   modelo de su tipo.
+2. **Sólo en el patio, planta baja y un piso con escalera**, las unidades que
+   entren en el terreno (`deal-expand-1.0.0`, `expansion-cordoba-1.0.0`): el FOS
+   libre da las unidades por planta, hasta dos plantas o las de la zona, sin
+   pasar el construible que sobra. Los avisos no dicen las plantas de la casa:
+   se la supone de una, que es lo conservador.
+3. **Compite sólo si las unidades dejan plata** en el escenario estricto
+   (`units_leave_nothing`): si no, le ganaría al flip en casi todas sólo por
+   revender la casa a lo que se pagó.
+4. El plazo, 18 meses, es un supuesto declarado del proyecto.
+
+El caso entra en el mejor uso (`best-use-1.1.0`), en el estrés
+(`deal-stress-2.1.0`: las unidades se mueven entre p25 y p75, la casa no), en
+Casos, en las tesis (`real-estate-thesis-1.2.0`) y en la negociación (migración
+`0074`). Ningún hash de los otros casos se mueve.
+
+Medido con el código: 11 casas con el caso, mejor uso en las 11; pasan 2 y casi 4. El resultado depende de lo que pida el departamento nuevo: los seis
+departamentos del Cerro de las Rosas se leen a 3.258 USD/m².

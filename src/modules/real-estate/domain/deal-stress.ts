@@ -15,7 +15,9 @@ import {
   DEFAULT_CLOSING_DISCOUNT,
   FLIP,
   requiredGrowth,
+  STRICT_SCENARIO,
 } from "./deal-parameters";
+import { expandMaxPurchase, expandParts, type ExpandCase } from "./deal-expand";
 import type { DealKind } from "./deals-summary";
 
 /**
@@ -46,24 +48,20 @@ import type { DealKind } from "./deals-summary";
  * quería decir lo mismo en los dos (de 26 que pasaban, 19 eran desarrollos;
  * con la base común pasan 7). Los casos de la ficha y lo congelado en una
  * negociación no cambian: esto se calcula al leer y **no** entra en el
- * contexto del caso, así ningún hash se mueve. Dólares enteros; estimación en
+ * contexto del caso, así ningún hash se mueve. `2.1.0` (`F13-22`)
+ * suma ampliar: el precio de las unidades nuevas se mueve entre p25 y p75 y la
+ * casa se vende siempre como está. Dólares enteros; estimación en
  * `number`, como los casos.
  */
-export const DEAL_STRESS_VERSION = "deal-stress-2.0.0";
+export { STRICT_SCENARIO };
+
+export const DEAL_STRESS_VERSION = "deal-stress-2.1.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
 
 /** La obra al costo o un 25 % más cara. */
 export const STRESS_WORKS_FACTORS = [1, 1.25] as const;
-
-export const STRICT_SCENARIO = {
-  value: "p50",
-  worksFactor: 1.25,
-} as const satisfies {
-  value: StressQuantile;
-  worksFactor: (typeof STRESS_WORKS_FACTORS)[number];
-};
 
 export type StressScenario = {
   readonly value: StressQuantile;
@@ -104,7 +102,7 @@ export type FinishedQuantiles = {
 export function dealStress(input: {
   readonly kind: DealKind;
   readonly context: DealContext;
-  readonly result: LiveInCase | FlipCase | DevelopCase;
+  readonly result: LiveInCase | FlipCase | DevelopCase | ExpandCase;
   /** La banda total de la propia casa; desarrollo usa la del departamento nuevo. */
   readonly finished: FinishedQuantiles | null;
 }): DealStress {
@@ -130,6 +128,17 @@ export function dealStress(input: {
       );
       return (sales / growth - construction) / buyFactor();
     };
+  } else if (kind === "expand") {
+    const expand = result as Extract<ExpandCase, { status: "computed" }>;
+    const houseUsd =
+      Math.min(context.priceUsd, context.finished!.p50) * expand.houseFactor;
+    const band = context.newApartmentPerM2!;
+    maxPurchase = (value, works) =>
+      expandMaxPurchase(
+        houseUsd,
+        expandParts(context, expand.plan.newM2, band[value], works)
+          .contribution,
+      );
   } else {
     const finished = input.finished;
     if (finished === null)

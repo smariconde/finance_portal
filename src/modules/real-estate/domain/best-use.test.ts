@@ -8,6 +8,7 @@ import {
   liveInCase,
   type DealContext,
 } from "./deal-cases";
+import { expandCase } from "./deal-expand";
 import { dealStress } from "./deal-stress";
 import type { PurchasedObject } from "./purchased-object";
 
@@ -68,6 +69,7 @@ function casesOf(
 ): BestUseCases {
   const flip = flipCase(ctx);
   const develop = developCase(ctx);
+  const expand = expandCase(ctx);
   return {
     flip: {
       result: flip,
@@ -87,10 +89,19 @@ function casesOf(
         finished,
       }),
     },
+    expand: {
+      result: expand,
+      stress: dealStress({
+        kind: "expand",
+        context: ctx,
+        result: expand,
+        finished,
+      }),
+    },
   };
 }
 
-describe("best-use-1.0.0", () => {
+describe("best-use-1.1.0", () => {
   it("elige el negocio de mayor margen sobre el precio y deja el otro segundo", () => {
     const reading = bestUse(casesOf(context()));
     expect(reading.options).toHaveLength(2);
@@ -103,6 +114,19 @@ describe("best-use-1.0.0", () => {
         (option.stress.strict.maxPurchaseUsd - 100_000) / 100_000,
         12,
       );
+    // Con el departamento nuevo a 1.600 USD/m² ampliar no deja nada.
+    expect(reading.discarded).toEqual([
+      { kind: "expand", reason: "units_leave_nothing" },
+    ]);
+  });
+
+  it("ampliar compite cuando las unidades dejan plata", () => {
+    const reading = bestUse(
+      casesOf(
+        context({ newApartmentPerM2: { p25: 2_200, p50: 2_600, p75: 3_000 } }),
+      ),
+    );
+    expect(reading.options.map((option) => option.kind)).toContain("expand");
     expect(reading.discarded).toEqual([]);
   });
 
@@ -152,6 +176,7 @@ describe("best-use-1.0.0", () => {
     expect(reading.second).toBeNull();
     expect(reading.discarded).toEqual([
       { kind: "develop", reason: "horizontal_property_unit" },
+      { kind: "expand", reason: "horizontal_property_unit" },
     ]);
   });
 
@@ -162,6 +187,7 @@ describe("best-use-1.0.0", () => {
     expect(reading.best?.kind).toBe("develop");
     expect(reading.discarded).toEqual([
       { kind: "flip", reason: "not_applicable" },
+      { kind: "expand", reason: "not_applicable" },
     ]);
   });
 
@@ -186,6 +212,7 @@ describe("best-use-1.0.0", () => {
     expect(reading.discarded.map((discard) => discard.kind)).toEqual([
       "flip",
       "develop",
+      "expand",
     ]);
   });
 
@@ -196,6 +223,7 @@ describe("best-use-1.0.0", () => {
     const reading = bestUse({
       flip: base.flip,
       develop: { result: base.develop.result, stress: flip },
+      expand: { result: base.expand.result, stress: flip },
     });
     expect(reading.options.map((option) => option.kind)).toEqual([
       "flip",

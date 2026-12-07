@@ -12,6 +12,7 @@ export const CASE_LABELS: Readonly<Record<NegotiationCase, string>> = {
   livein: "Vivir",
   flip: "Flip",
   develop: "Desarrollo",
+  expand: "Ampliar",
 };
 
 export const OUTCOME_LABELS: Readonly<Record<NegotiationOutcome, string>> = {

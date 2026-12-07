@@ -121,7 +121,7 @@ function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
           margin,
           stress: {
             status: "computed" as const,
-            version: "deal-stress-2.0.0" as const,
+            version: "deal-stress-2.1.0" as const,
             kind,
             priceUsd: 100_000,
             scenarios: [],
@@ -138,7 +138,7 @@ function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
           },
         };
   return {
-    version: "best-use-1.0.0",
+    version: "best-use-1.1.0",
     best: option,
     second: null,
     options: option === null ? [] : [option],

@@ -207,3 +207,51 @@ describe("PostgreSQL best-use theses (F13-20, migration 0069)", () => {
     ).rejects.toThrow("rollback-test-complete");
   });
 });
+
+describe("PostgreSQL expand theses and negotiations (F13-22, migration 0074)", () => {
+  it("stores an expand thesis, refuses the rollback while one exists, and reapplies", async () => {
+    const up = readFileSync("drizzle/0074_real_estate_expand_case.sql", "utf8");
+    const rollback = readFileSync(
+      "drizzle/rollback/0074_real_estate_expand_case.down.sql",
+      "utf8",
+    )
+      .replace(/^BEGIN;$/mu, "")
+      .replace(/^COMMIT;$/mu, "");
+    const store = createPostgresThesisStore(database);
+    const created = await store.append(
+      null,
+      { ...FIRST_THESIS_PROPOSAL, name: "Ampliar", dealKind: "expand" },
+      AT,
+    );
+    expect(created.result).toBe("recorded");
+
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(rollback));
+      }),
+    ).rejects.toThrow(/expand cases exist/u);
+
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql`delete from re_theses where deal_kind = 'expand'`,
+        );
+        const definitions = async () =>
+          (
+            await transaction.execute(
+              sql`select pg_get_constraintdef(oid) as definition from pg_constraint
+                where conname in ('re_theses_deal_kind_check', 're_negotiation_kind_check')`,
+            )
+          ).map((row) => String(row.definition).includes("expand"));
+        expect(await definitions()).toEqual([true, true]);
+        await transaction.execute(sql.raw(rollback));
+        expect(await definitions()).toEqual([false, false]);
+        await transaction.execute(
+          sql.raw(up.replaceAll("--> statement-breakpoint", "")),
+        );
+        expect(await definitions()).toEqual([true, true]);
+        throw new Error("undo");
+      }),
+    ).rejects.toThrow("undo");
+  });
+});

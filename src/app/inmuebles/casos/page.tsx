@@ -30,6 +30,7 @@ import { readListingValuation } from "@/modules/real-estate/application/listing-
 import type { DealGap } from "@/modules/real-estate/domain/deal-cases";
 import { DEAL_PARAMETERS_VERSION } from "@/modules/real-estate/domain/deal-parameters";
 import {
+  DEAL_KINDS,
   DEALS_SUMMARY_VERSION,
   summarizeDeals,
   type DealKind,
@@ -49,7 +50,7 @@ import { RealEstateNav } from "../_components/real-estate-nav";
 export const metadata: Metadata = {
   title: "Casos | Inmuebles | Portal Financiero",
   description:
-    "Vivir, flip y desarrollo de todos los avisos de venta, ordenados por su cifra.",
+    "Vivir, flip, desarrollo y ampliar de todos los avisos de venta, ordenados por su cifra.",
 };
 
 /** Ver [ADR 0005](../../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
@@ -63,21 +64,25 @@ const KIND_PARAM: Readonly<Record<string, DealKind>> = {
   vivir: "livein",
   flip: "flip",
   desarrollo: "develop",
+  ampliar: "expand",
 };
 const PARAM_OF: Readonly<Record<DealKind, string>> = {
   livein: "vivir",
   flip: "flip",
   develop: "desarrollo",
+  expand: "ampliar",
 };
 const KIND_LABELS: Readonly<Record<DealKind, string>> = {
   livein: "Vivir",
   flip: "Flip",
   develop: "Desarrollo",
+  expand: "Ampliar",
 };
 const FAVORABLE_LABELS: Readonly<Record<DealKind, string>> = {
   livein: "remodelar sale menos que comprarla terminada",
   flip: "con ganancia",
   develop: "con oferta máxima igual o mayor al precio",
+  expand: "con precio máximo igual o mayor al pedido",
 };
 const SCOPE_LABELS = {
   finishes: "Terminaciones",
@@ -99,6 +104,8 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   zoning_unknown: "zonificación desconocida",
   fos_not_published: "sin FOS publicado",
   fot_and_height_not_published: "sin FOT ni altura",
+  no_yard_surplus: "sin lugar en el patio",
+  units_leave_nothing: "las unidades no dejan",
   not_applicable: "no aplica",
 };
 
@@ -140,8 +147,8 @@ function hrefFor(
 }
 
 /**
- * Todos los casos en una vista (`F13-08`, `deals-summary-1.0.0`): vivir, flip
- * y desarrollo de cada aviso de venta, ordenados por su cifra, para no abrir
+ * Todos los casos en una vista (`F13-08`, `deals-summary-1.1.0`): vivir, flip,
+ * desarrollo y ampliar de cada aviso de venta, ordenados por su cifra, para no abrir
  * aviso por aviso. Sólo lee lo guardado y calcula al leer.
  */
 export default async function DealsPage({
@@ -166,7 +173,7 @@ export default async function DealsPage({
               <p>
                 Vivir: lo que sale remodelar contra comprarla terminada, de la
                 que más ahorra a la que más cuesta. Flip: margen anual.
-                Desarrollo: oferta máxima sobre lo que piden.
+                Desarrollo y ampliar: oferta máxima sobre lo que piden.
               </p>
               <p>
                 Cada casa entra una vez. Los avisos que piden menos de la mitad
@@ -271,7 +278,7 @@ async function Deals({
         <SectionNav
           label="Caso"
           current={kind}
-          items={(["livein", "flip", "develop"] as const).map((key) => ({
+          items={DEAL_KINDS.map((key) => ({
             key,
             label: KIND_LABELS[key],
             href: hrefFor(key, review, false, query),
@@ -539,6 +546,69 @@ function DealsTable({
                 </TableCell>
                 <TableCell className={right}>
                   {signedMoney(flip.profitUsd)}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    );
+  }
+
+  if (summary.kind === "expand") {
+    return (
+      <Table containerLabel={caption}>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Aviso</TableHead>
+            <TableHead scope="col" className="text-right">
+              Sobre lo que pide
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Pide
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Unidades
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Dejan
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Precio máximo
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ row, result, score }) => {
+            const expand = result as Extract<
+              typeof result,
+              { readonly unitsContributionUsd: unknown }
+            >;
+            return (
+              <TableRow key={row.key}>
+                <ListingCell
+                  listingKey={row.key}
+                  address={addressOf(row.key)}
+                  meta={metaOf(row)}
+                  review={row.farBelowBand}
+                />
+                <TableCell className={`${right} font-medium`}>
+                  {score === null ? "—" : times(score)}
+                </TableCell>
+                <TableCell className={right}>
+                  {row.priceUsd === null ? "—" : money(row.priceUsd)}
+                </TableCell>
+                <TableCell className={right}>
+                  {integer.format(expand.plan.units)}
+                  <span className="block text-xs text-muted-foreground">
+                    {integer.format(expand.plan.newM2)} m²
+                  </span>
+                </TableCell>
+                <TableCell className={right}>
+                  {signedMoney(expand.unitsContributionUsd)}
+                </TableCell>
+                <TableCell className={right}>
+                  {money(expand.maxPurchaseUsd)}
                 </TableCell>
               </TableRow>
             );

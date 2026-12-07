@@ -1,3 +1,4 @@
+import { expandCase } from "./deal-expand";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -64,6 +65,7 @@ function row(
     liveIn: liveInCase(context),
     flip: flipCase(context),
     develop: developCase(context),
+    expand: expandCase(context),
   };
 }
 
@@ -76,7 +78,7 @@ const ROWS = [
   row("remax-ar.nofx", { icc: null }),
 ];
 
-describe("deals-summary-1.0.0", () => {
+describe("deals-summary-1.1.0", () => {
   it("vivir ordena de la diferencia más negativa a la más positiva", () => {
     const summary = summarizeDeals({
       kind: "livein",

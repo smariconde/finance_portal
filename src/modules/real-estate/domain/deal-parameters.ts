@@ -223,6 +223,30 @@ export const BUSINESS_TERMS = {
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
+/**
+ * `expansion-cordoba-1.0.0` (`F13-22`, owner 2026-12-07): unidades nuevas en
+ * el patio de una casa que queda en pie.
+ */
+export const EXPANSION = {
+  version: "expansion-cordoba-1.0.0",
+  /** Planta baja y un piso, con escalera. */
+  maxFloors: 2,
+  /** De la compra a vender la casa y las unidades. */
+  months: 18,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Decisión del owner del 2026-12-07: sólo en el patio, planta baja y un piso con escalera, las unidades que entren en el terreno; la casa se vende como está. 18 meses: más que los 6 de remodelar y revender y menos que los 30 de un edificio, sin una fuente que lo fije.",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/**
+ * El escenario estricto de `deal-stress`: el valor al p50 y la obra un 25 %
+ * más cara.
+ */
+export const STRICT_SCENARIO = { value: "p50", worksFactor: 1.25 } as const;
+
 /** Cuánto tiene que crecer lo invertido en `months` al retorno exigido. */
 export function requiredGrowth(months: number): number {
   return (1 + BUSINESS_TERMS.requiredAnnualReturn) ** (months / 12);

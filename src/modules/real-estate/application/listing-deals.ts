@@ -1,5 +1,6 @@
 import {
   predictBand,
+  type AvmSegment,
   type AvmUnit,
   type BarrioNeighbors,
 } from "../domain/avm-comparable";
@@ -13,6 +14,12 @@ import {
   type LiveInCase,
 } from "../domain/deal-cases";
 import { DECLARED_ICC_CORDOBA, DEVELOPMENT } from "../domain/deal-parameters";
+import {
+  expandCase,
+  expandPlan,
+  remainingLandM2,
+  type ExpandCase,
+} from "../domain/deal-expand";
 import {
   dealStress,
   type DealStress,
@@ -51,13 +58,14 @@ export type ListingDeals = {
   readonly liveIn: LiveInCase;
   readonly flip: FlipCase;
   readonly develop: DevelopCase;
+  readonly expand: ExpandCase;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
   /** Las tres alturas de la banda total de la propia casa, para el estrés. */
   readonly finishedQuantiles: FinishedQuantiles | null;
 };
 
-/** El estrés de cada caso (`deal-stress-2.0.0`). */
+/** El estrés de cada caso (`deal-stress-2.1.0`). */
 export function stressesOf(
   deals: ListingDeals,
 ): Readonly<Record<DealKind, DealStress>> {
@@ -66,7 +74,9 @@ export function stressesOf(
       ? deals.liveIn
       : kind === "flip"
         ? deals.flip
-        : deals.develop;
+        : kind === "expand"
+          ? deals.expand
+          : deals.develop;
   return Object.fromEntries(
     DEAL_KINDS.map((kind) => [
       kind,
@@ -80,7 +90,7 @@ export function stressesOf(
   ) as Record<DealKind, DealStress>;
 }
 
-/** El mejor uso (`best-use-1.0.0`) con el estrés ya calculado. */
+/** El mejor uso (`best-use-1.1.0`) con el estrés ya calculado. */
 export function bestUseOfDeals(
   deals: ListingDeals,
   stresses: Readonly<Record<DealKind, DealStress>> = stressesOf(deals),
@@ -88,6 +98,7 @@ export function bestUseOfDeals(
   return bestUse({
     flip: { result: deals.flip, stress: stresses.flip },
     develop: { result: deals.develop, stress: stresses.develop },
+    expand: { result: deals.expand, stress: stresses.expand },
   });
 }
 
@@ -325,6 +336,7 @@ export function readListingDeals(input: {
     liveIn: liveInCase(context),
     flip: flipCase(context),
     develop: developCase(context),
+    expand: expandCase(context, houseFactorOf(context, unit, segment)),
     farBelowBand:
       unit !== undefined &&
       reading !== undefined &&
@@ -339,6 +351,34 @@ export function readListingDeals(input: {
             p75: reading.bandTotal.p75,
           },
   };
+}
+
+/**
+ * Cuánto vale la casa sin el patio que ocupan las unidades nuevas
+ * (`deal-expand-1.0.0`), sobre lo que vale con todo el terreno: el mismo modelo
+ * de su tipo con las dos superficies. Nunca más de uno.
+ */
+function houseFactorOf(
+  context: DealContext,
+  unit: AvmUnit | undefined,
+  segment: AvmSegment | undefined,
+): number {
+  const { envelope } = context;
+  const plan = expandPlan(context);
+  if (
+    plan === null ||
+    unit === undefined ||
+    segment?.status !== "published" ||
+    envelope?.status !== "computed"
+  )
+    return 1;
+  const valueWith = (landAreaM2: number) =>
+    predictBand(segment, { ...unit, landAreaM2 }).total.p50;
+  const whole = valueWith(Number(envelope.landAreaM2));
+  const remaining = remainingLandM2(envelope, plan);
+  return whole > 0 && remaining > 0
+    ? Math.min(1, valueWith(remaining) / whole)
+    : 1;
 }
 
 /**
@@ -370,7 +410,7 @@ export function unitVisits(
 }
 
 /**
- * Los casos de todo el mercado (`deals-summary-1.0.0`): una fila por unidad
+ * Los casos de todo el mercado (`deals-summary-1.1.0`): una fila por unidad
  * activa en venta, con el aviso que pide el precio vigente. Lo que no está en
  * venta o ya no está activo no es un caso.
  */
@@ -398,6 +438,7 @@ export function readAllDeals(input: {
       liveIn: deals.liveIn,
       flip: deals.flip,
       develop: deals.develop,
+      expand: deals.expand,
     });
   return rows;
 }
@@ -421,7 +462,7 @@ function* activeSaleDeals(input: MarketDealsInput): Generator<{
 }
 
 /**
- * El mejor uso de cada unidad activa en venta (`best-use-1.0.0`, `F13-20`),
+ * El mejor uso de cada unidad activa en venta (`best-use-1.1.0`, `F13-20`),
  * por la clave de su unidad: lo que ordena Oportunidades.
  */
 export function readBestUses(

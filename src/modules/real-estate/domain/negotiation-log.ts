@@ -20,7 +20,12 @@ import { z } from "zod";
  */
 export const NEGOTIATION_LOG_VERSION = "negotiation-log-1.0.0";
 
-export const NEGOTIATION_CASES = ["livein", "flip", "develop"] as const;
+export const NEGOTIATION_CASES = [
+  "livein",
+  "flip",
+  "develop",
+  "expand",
+] as const;
 export type NegotiationCase = (typeof NEGOTIATION_CASES)[number];
 
 export const NEGOTIATION_PARTIES = ["owner", "seller"] as const;

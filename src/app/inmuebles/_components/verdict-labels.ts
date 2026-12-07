@@ -1,4 +1,10 @@
-import { Building2, Hammer, House, type LucideIcon } from "lucide-react";
+import {
+  Building2,
+  Hammer,
+  House,
+  HousePlus,
+  type LucideIcon,
+} from "lucide-react";
 
 import type {
   BestUse,
@@ -13,6 +19,7 @@ export const DEAL_KIND_ICONS: Readonly<Record<DealKind, LucideIcon>> = {
   livein: House,
   flip: Hammer,
   develop: Building2,
+  expand: HousePlus,
 };
 
 /** El motivo de un negocio descartado, en pocas palabras. */
@@ -31,6 +38,8 @@ const REASON_LABELS: Readonly<Record<BestUseDiscardReason, string>> = {
   zoning_unknown: "Zona desconocida",
   fos_not_published: "Zona sin FOS",
   fot_and_height_not_published: "Zona sin FOT ni altura",
+  no_yard_surplus: "Sin lugar en el patio",
+  units_leave_nothing: "Ampliar no deja",
   not_applicable: "No aplica",
   case_unavailable: "Sin caso",
   value_quantiles_missing: "Sin banda propia",

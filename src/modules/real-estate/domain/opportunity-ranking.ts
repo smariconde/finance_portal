@@ -52,7 +52,7 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  * esté acotada por los dos lados al mismo día.
  *
  * Desde `1.4.0` (`F13-20`, owner 2026-12-03 con la tabla) el orden es el
- * **margen del mejor uso** (`best-use-1.0.0`): primero las unidades con un
+ * **margen del mejor uso** (`best-use-1.1.0`): primero las unidades con un
  * negocio calculado, de mayor a menor margen sobre el precio; después las que
  * no tienen ninguno, por su percentil como antes. El percentil queda como
  * contexto en la fila. Medido sobre 1.179 unidades de Production: de los 50
