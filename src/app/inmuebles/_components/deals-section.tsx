@@ -76,6 +76,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   zoning_unknown: "zonificación desconocida",
   fos_not_published: "la zona no publica FOS",
   fot_and_height_not_published: "la zona no publica FOT ni altura",
+  housing_not_admitted: "la zona no admite departamentos",
   no_yard_surplus: "no entra una unidad de 60 m² en el patio",
   units_leave_nothing:
     "con la obra 25 % más cara, las unidades nuevas no dejan nada",
@@ -328,7 +329,7 @@ function Develop({ result }: { readonly result: DevelopCase }) {
               size="sm"
               label="Construible"
               value={`${integer.format(result.buildableM2)} m²`}
-              detail={`${integer.format(result.sellableM2)} m² vendibles`}
+              detail={`${integer.format(result.sellableM2)} m² vendibles${result.cappedAtUnits === null ? "" : ` · la zona admite ${result.cappedAtUnits} unidades`}`}
             />
             <StatTile
               variant="inset"

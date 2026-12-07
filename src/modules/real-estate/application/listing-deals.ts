@@ -38,6 +38,7 @@ import {
   type DealKind,
   type DealRow,
 } from "../domain/deals-summary";
+import { unitLimitOf } from "../domain/declared-unit-density";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import { purchasedObjectOf } from "../domain/purchased-object";
@@ -65,7 +66,7 @@ export type ListingDeals = {
   readonly finishedQuantiles: FinishedQuantiles | null;
 };
 
-/** El estrés de cada caso (`deal-stress-2.1.0`). */
+/** El estrés de cada caso (`deal-stress-2.2.0`). */
 export function stressesOf(
   deals: ListingDeals,
 ): Readonly<Record<DealKind, DealStress>> {
@@ -317,6 +318,16 @@ export function readListingDeals(input: {
       propertyType: facts.propertyType,
       location,
     }),
+    ...(location !== null &&
+    location.zoning.confidence !== "unknown" &&
+    envelope?.status === "computed"
+      ? {
+          unitLimit: unitLimitOf(
+            location.zoning.pattern,
+            Number(envelope.landAreaM2),
+          ),
+        }
+      : {}),
     condition: facts.condition,
     priceUsd: unit === undefined ? null : unit.priceUsd,
     coveredAreaM2:

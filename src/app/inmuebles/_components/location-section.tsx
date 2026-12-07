@@ -29,6 +29,11 @@ import {
   TYPICAL_FLOOR_HEIGHT_M,
   type BuildableEnvelope,
 } from "@/modules/real-estate/domain/buildable-envelope";
+import {
+  UNIT_DENSITY_SOURCE,
+  unitLimitOf,
+  type UnitLimit,
+} from "@/modules/real-estate/domain/declared-unit-density";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
 import {
   LISTING_LOCATION_VERSION,
@@ -264,7 +269,16 @@ function LocationBody({
         <ZoningPanel zoning={zoning} />
       </div>
 
-      {envelope === null ? null : <EnvelopePanel envelope={envelope} />}
+      {envelope === null ? null : (
+        <EnvelopePanel
+          envelope={envelope}
+          unitLimit={
+            zoning.confidence !== "unknown" && envelope.status === "computed"
+              ? unitLimitOf(zoning.pattern, Number(envelope.landAreaM2))
+              : null
+          }
+        />
+      )}
 
       <p className="text-xs text-muted-foreground">
         Fuentes: Georef (CC BY 4.0), IDECOR (CC BY-SA 4.0) y Municipalidad de
@@ -411,7 +425,42 @@ function Parameter({
   );
 }
 
-function EnvelopePanel({ envelope }: { readonly envelope: BuildableEnvelope }) {
+/** Cuántas viviendas admite el lote, en una cifra (`unit-density-cordoba-1.0.0`). */
+function UnitLimitFigure({ limit }: { readonly limit: UnitLimit }) {
+  if (limit.status === "capped")
+    return (
+      <Figure label="Viviendas" value={`hasta ${limit.maxUnits}`}>
+        1 cada {limit.m2PerUnit} m²
+        {limit.sewerMayRaise ? ", más con cloaca" : ""}
+      </Figure>
+    );
+  return (
+    <Figure
+      label="Viviendas"
+      value={
+        limit.status === "no_housing"
+          ? "No admite"
+          : limit.status === "uncapped"
+            ? "Sin tope"
+            : "—"
+      }
+    >
+      {limit.status === "no_housing"
+        ? "zona industrial o rural"
+        : limit.status === "not_read"
+          ? "norma sin leer"
+          : null}
+    </Figure>
+  );
+}
+
+function EnvelopePanel({
+  envelope,
+  unitLimit,
+}: {
+  readonly envelope: BuildableEnvelope;
+  readonly unitLimit: UnitLimit | null;
+}) {
   return (
     <div className="rounded-lg border bg-card p-4">
       <h3 className="mb-3 flex flex-wrap items-center gap-1.5 text-sm font-medium">
@@ -426,6 +475,18 @@ function EnvelopePanel({ envelope }: { readonly envelope: BuildableEnvelope }) {
           <p>
             Construible = el menor. Regla{" "}
             <code className="font-mono">{BUILDABLE_ENVELOPE_VERSION}</code>.
+          </p>
+          <p>
+            Viviendas:{" "}
+            <a
+              className="underline underline-offset-4"
+              href={UNIT_DENSITY_SOURCE.url}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {UNIT_DENSITY_SOURCE.name}
+            </a>
+            , mínimo dos por lote.
           </p>
         </InfoTip>
       </h3>
@@ -457,6 +518,7 @@ function EnvelopePanel({ envelope }: { readonly envelope: BuildableEnvelope }) {
                 ? null
                 : `${envelope.floors} plantas${envelope.floorsBasis === "from_height" ? ", desde la altura" : ""}`}
             </Figure>
+            {unitLimit === null ? null : <UnitLimitFigure limit={unitLimit} />}
           </div>
           {envelope.sensitivity.length > 0 ? (
             <Table containerLabel="Sensibilidad al FOT, tabla desplazable">

@@ -15,6 +15,7 @@ import {
 } from "./deal-parameters";
 import type { Condition, PropertyType } from "./listing-capture";
 import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
+import { UNIT_DENSITY_VERSION, type UnitLimit } from "./declared-unit-density";
 import type { PurchasedObject } from "./purchased-object";
 
 /**
@@ -34,6 +35,10 @@ import type { PurchasedObject } from "./purchased-object";
  * (`purchased-object-1.0.0`): una unidad en propiedad horizontal no se demuele
  * sin las otras y se nombra `horizontal_property_unit`.
  *
+ * `deal-develop-1.4.0` (`F13-23`) respeta cuántas viviendas admite la zona
+ * (`unit-density-cordoba-1.0.0`): a lo sumo ese tope en departamentos tipo, y
+ * sin caso donde no se admiten (`housing_not_admitted`).
+ *
  * Cada caso se calcula al leer con los parámetros de
  * `deal-parameters-cordoba-1.0.0` y lleva el hash de sus entradas, así una
  * cifra se puede reproducir. Es una estimación en `number`, como el valor de
@@ -42,7 +47,7 @@ import type { PurchasedObject } from "./purchased-object";
  */
 export const DEAL_LIVEIN_VERSION = "deal-livein-1.0.0";
 export const DEAL_FLIP_VERSION = "deal-flip-1.0.0";
-export const DEAL_DEVELOP_VERSION = "deal-develop-1.3.0";
+export const DEAL_DEVELOP_VERSION = "deal-develop-1.4.0";
 
 export const CLOSING_DISCOUNT_STEPS = [0, 0.05, 0.1] as const;
 
@@ -61,6 +66,7 @@ export type DealGap =
   | "zoning_unknown"
   | "fos_not_published"
   | "fot_and_height_not_published"
+  | "housing_not_admitted"
   | "no_yard_surplus"
   | "units_leave_nothing"
   | "not_applicable";
@@ -75,6 +81,11 @@ export type DealContext = {
    * parcela entera, así ningún hash congelado se mueve por él.
    */
   readonly purchasedObject: PurchasedObject;
+  /**
+   * Cuántas viviendas admite el lote (`unit-density-cordoba-1.0.0`). Tampoco
+   * entra en el hash común: desarrollo y ampliar lo suman al suyo.
+   */
+  readonly unitLimit?: UnitLimit;
   readonly condition: Condition;
   /** Lo que se pide por la unidad, en dólares; `null` sin precio. */
   readonly priceUsd: number | null;
@@ -197,7 +208,7 @@ export function dealInputHash(
   extra?: Readonly<Record<string, string>>,
 ): string {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { purchasedObject, ...hashed } = context;
+  const { purchasedObject, unitLimit, ...hashed } = context;
   return computeContentHash({
     rule,
     parameters: DEAL_PARAMETERS_VERSION,
@@ -422,7 +433,10 @@ export type DevelopCase =
       readonly status: "computed";
       readonly version: typeof DEAL_DEVELOP_VERSION;
       readonly inputHash: string;
+      /** Lo que se construye: la envolvente, o menos si el tope de unidades manda. */
       readonly buildableM2: number;
+      /** El tope de unidades de la zona, sólo cuando recorta la envolvente. */
+      readonly cappedAtUnits: number | null;
       readonly sellableM2: number;
       readonly newPerM2P50: number;
       readonly netSalesUsd: number;
@@ -489,6 +503,37 @@ export function developResidual(
   };
 }
 
+/**
+ * Los m² que se construyen con el tope de unidades de la zona
+ * (`deal-develop-1.4.0`, `F13-23`): a lo sumo ese tope en departamentos tipo,
+ * con su parte de circulación común.
+ */
+function unitCappedM2(context: DealContext, buildableM2: number): number {
+  return context.unitLimit?.status === "capped"
+    ? Math.min(
+        buildableM2,
+        (context.unitLimit.maxUnits * DEVELOPMENT.typicalUnit.areaM2) /
+          DEVELOPMENT.sellableEfficiency,
+      )
+    : buildableM2;
+}
+
+/** El tope de unidades como insumo del hash de desarrollo y ampliar. */
+export function unitLimitInput(
+  context: DealContext,
+): Readonly<Record<string, string>> {
+  const limit = context.unitLimit;
+  return {
+    density: UNIT_DENSITY_VERSION,
+    unitLimit:
+      limit === undefined
+        ? "none"
+        : limit.status === "capped"
+          ? String(limit.maxUnits)
+          : limit.status,
+  };
+}
+
 export function developCase(context: DealContext): DevelopCase {
   if (!OWN_LOT.has(context.propertyType))
     return { status: "unavailable", gaps: ["no_own_lot"] };
@@ -517,6 +562,8 @@ export function developCase(context: DealContext): DevelopCase {
     gaps.push(context.envelope.reason);
   else if (Number(context.envelope.landAreaM2) > DEVELOPMENT.maxLotM2)
     gaps.push("lot_too_large");
+  if (context.unitLimit?.status === "no_housing")
+    gaps.push("housing_not_admitted");
   if (gaps.length > 0) return { status: "unavailable", gaps };
   const envelope = context.envelope as Extract<
     BuildableEnvelope,
@@ -526,13 +573,22 @@ export function developCase(context: DealContext): DevelopCase {
   const residualFor = (buildableM2: number, perM2: number) =>
     developResidual(context, buildableM2, perM2);
   const icc = context.icc!.usdPerM2;
-  const buildable = Number(envelope.buildableM2);
+  const zoningBuildable = Number(envelope.buildableM2);
+  const buildable = unitCappedM2(context, zoningBuildable);
   const base = residualFor(buildable, band.p50);
   return {
     status: "computed",
     version: DEAL_DEVELOP_VERSION,
-    inputHash: dealInputHash(DEAL_DEVELOP_VERSION, context),
+    inputHash: dealInputHash(
+      DEAL_DEVELOP_VERSION,
+      context,
+      unitLimitInput(context),
+    ),
     buildableM2: buildable,
+    cappedAtUnits:
+      buildable < zoningBuildable && context.unitLimit?.status === "capped"
+        ? context.unitLimit.maxUnits
+        : null,
     sellableM2: round(buildable * DEVELOPMENT.sellableEfficiency),
     newPerM2P50: band.p50,
     netSalesUsd: round(base.sales),
@@ -550,17 +606,18 @@ export function developCase(context: DealContext): DevelopCase {
     residualUsd: round(base.residual),
     maxOfferUsd: round(base.residual / buyFactor()),
     incidenceUsdPerM2:
-      buildable > 0 ? round(context.priceUsd! / buildable) : null,
+      zoningBuildable > 0 ? round(context.priceUsd! / zoningBuildable) : null,
     barrioIncidence: context.barrioIncidence,
-    sensitivity: envelope.sensitivity.map((row) => ({
-      fot: row.fot,
-      buildableM2: Number(row.buildableM2),
-      cells: (["p25", "p50", "p75"] as const).map((quantile) => ({
-        quantile,
-        residualUsd: round(
-          residualFor(Number(row.buildableM2), band[quantile]).residual,
-        ),
-      })),
-    })),
+    sensitivity: envelope.sensitivity.map((row) => {
+      const rowM2 = unitCappedM2(context, Number(row.buildableM2));
+      return {
+        fot: row.fot,
+        buildableM2: rowM2,
+        cells: (["p25", "p50", "p75"] as const).map((quantile) => ({
+          quantile,
+          residualUsd: round(residualFor(rowM2, band[quantile]).residual),
+        })),
+      };
+    }),
   };
 }

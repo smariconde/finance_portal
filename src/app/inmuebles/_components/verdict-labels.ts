@@ -38,6 +38,7 @@ const REASON_LABELS: Readonly<Record<BestUseDiscardReason, string>> = {
   zoning_unknown: "Zona desconocida",
   fos_not_published: "Zona sin FOS",
   fot_and_height_not_published: "Zona sin FOT ni altura",
+  housing_not_admitted: "Zona sin vivienda",
   no_yard_surplus: "Sin lugar en el patio",
   units_leave_nothing: "Ampliar no deja",
   not_applicable: "No aplica",
