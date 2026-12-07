@@ -2472,6 +2472,17 @@ regulates only industrial uses, so its layer is not downloaded; parking lots
 follow Ord. 12625 (read in the amendment, for `F13-24`). Measured: it trims 191
 of 308 develop cases; expand almost-passes go from 4 to 2.
 
+Since `F13-24` (ADR 0089 amendment of 2026-12-07, migration `0075`, owner's
+decisions with the measured table) «Cochera» is a fourth business case.
+`deal-parking-1.0.0` demolishes and rents the lot by the space (25 m² each) at a
+declared ARS 100,000 a month (`parking-cordoba-1.0.0`, 70–130 thousand around
+it) until 30 own rental listings make a band; uncovered, roofed only in the
+Centro barrio. It needs the whole parcel, ten spaces (`lot_too_small`) and
+three parking listings for sale in the barrio or its neighbors
+(`no_parking_market`): without that it picked cheap lots on the city's edge. It
+never sells, so the maximum price is net rent over the 15 % return less works.
+Measured: 73 lots, median yield 4.7 %, 1 passes.
+
 Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
 that is not a property sale —a business sold as a house, a plan with

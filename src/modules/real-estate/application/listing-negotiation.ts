@@ -55,6 +55,7 @@ const ORDER: readonly NegotiationCase[] = [
   "flip",
   "develop",
   "expand",
+  "parking",
 ];
 
 /** La cifra de un caso tal como se congelaría si el owner lo eligiera ahora. */
@@ -86,7 +87,9 @@ export function caseOption(
       ? deals.liveIn
       : dealCase === "expand"
         ? deals.expand
-        : deals.flip;
+        : dealCase === "parking"
+          ? deals.parking
+          : deals.flip;
   if (result.status !== "computed")
     return { dealCase, status: "unavailable", gaps: result.gaps };
   return {

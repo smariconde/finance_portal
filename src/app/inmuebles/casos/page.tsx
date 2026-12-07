@@ -50,7 +50,7 @@ import { RealEstateNav } from "../_components/real-estate-nav";
 export const metadata: Metadata = {
   title: "Casos | Inmuebles | Portal Financiero",
   description:
-    "Vivir, flip, desarrollo y ampliar de todos los avisos de venta, ordenados por su cifra.",
+    "Vivir, flip, desarrollo, ampliar y cochera de todos los avisos de venta, ordenados por su cifra.",
 };
 
 /** Ver [ADR 0005](../../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
@@ -65,24 +65,28 @@ const KIND_PARAM: Readonly<Record<string, DealKind>> = {
   flip: "flip",
   desarrollo: "develop",
   ampliar: "expand",
+  cochera: "parking",
 };
 const PARAM_OF: Readonly<Record<DealKind, string>> = {
   livein: "vivir",
   flip: "flip",
   develop: "desarrollo",
   expand: "ampliar",
+  parking: "cochera",
 };
 const KIND_LABELS: Readonly<Record<DealKind, string>> = {
   livein: "Vivir",
   flip: "Flip",
   develop: "Desarrollo",
   expand: "Ampliar",
+  parking: "Cochera",
 };
 const FAVORABLE_LABELS: Readonly<Record<DealKind, string>> = {
   livein: "remodelar sale menos que comprarla terminada",
   flip: "con ganancia",
   develop: "con oferta máxima igual o mayor al precio",
   expand: "con precio máximo igual o mayor al pedido",
+  parking: "con precio máximo igual o mayor al pedido",
 };
 const SCOPE_LABELS = {
   finishes: "Terminaciones",
@@ -107,6 +111,8 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   housing_not_admitted: "la zona no admite departamentos",
   no_yard_surplus: "sin lugar en el patio",
   units_leave_nothing: "las unidades no dejan",
+  no_parking_market: "sin cocheras en venta en la zona",
+  lot_too_small: "lote para menos de 10 plazas",
   not_applicable: "no aplica",
 };
 
@@ -610,6 +616,69 @@ function DealsTable({
                 </TableCell>
                 <TableCell className={right}>
                   {money(expand.maxPurchaseUsd)}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    );
+  }
+
+  if (summary.kind === "parking") {
+    return (
+      <Table containerLabel={caption}>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Aviso</TableHead>
+            <TableHead scope="col" className="text-right">
+              Sobre lo que pide
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Pide
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Plazas
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Rinde
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              Precio máximo
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ row, result, score }) => {
+            const parking = result as Extract<
+              typeof result,
+              { readonly spaces: unknown }
+            >;
+            return (
+              <TableRow key={row.key}>
+                <ListingCell
+                  listingKey={row.key}
+                  address={addressOf(row.key)}
+                  meta={metaOf(row)}
+                  review={row.farBelowBand}
+                />
+                <TableCell className={`${right} font-medium`}>
+                  {score === null ? "—" : times(score)}
+                </TableCell>
+                <TableCell className={right}>
+                  {row.priceUsd === null ? "—" : money(row.priceUsd)}
+                </TableCell>
+                <TableCell className={right}>
+                  {integer.format(parking.spaces)}
+                  <span className="block text-xs text-muted-foreground">
+                    {parking.roofed ? "con techo" : "descubierta"}
+                  </span>
+                </TableCell>
+                <TableCell className={right}>
+                  {percent(parking.yieldOnCost)}
+                </TableCell>
+                <TableCell className={right}>
+                  {money(parking.maxPurchaseUsd)}
                 </TableCell>
               </TableRow>
             );

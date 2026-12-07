@@ -19,6 +19,7 @@ import type {
   ScopeBasis,
 } from "@/modules/real-estate/domain/deal-cases";
 import type { ExpandCase } from "@/modules/real-estate/domain/deal-expand";
+import type { ParkingCase } from "@/modules/real-estate/domain/deal-parking";
 import {
   BUSINESS_TERMS,
   DEAL_PARAMETERS_VERSION,
@@ -28,6 +29,7 @@ import {
   EXPANSION,
   FINISHED_VALUE,
   FLIP,
+  PARKING,
   REMODEL_SCOPE,
   TRANSACTION_COSTS,
   type ParameterSource,
@@ -80,6 +82,8 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   no_yard_surplus: "no entra una unidad de 60 m² en el patio",
   units_leave_nothing:
     "con la obra 25 % más cara, las unidades nuevas no dejan nada",
+  no_parking_market: "sin tres cocheras en venta en el barrio ni la zona",
+  lot_too_small: "no entran 10 plazas",
   not_applicable: "no aplica a este tipo",
 };
 
@@ -429,6 +433,81 @@ function Expand({ result }: { readonly result: ExpandCase }) {
   );
 }
 
+function Parking({ result }: { readonly result: ParkingCase }) {
+  return (
+    <section aria-labelledby="deal-parking" className="flex flex-col gap-3">
+      <CaseHeading id="deal-parking" title="Playa de cocheras">
+        <p>
+          Se demuele y el lote se alquila por plaza, una cada{" "}
+          {PARKING.m2PerSpace} m². Descubierta; en el Centro, con techo.
+        </p>
+        <p>
+          Precio máximo: el que deja el alquiler neto en el{" "}
+          {plainPercent(BUSINESS_TERMS.requiredAnnualReturn)} anual de lo
+          invertido. Falta la factibilidad de Tránsito: ingreso a 15 m de la
+          esquina y fuera de vías selectivas.
+        </p>
+      </CaseHeading>
+      {result.status === "unavailable" ? (
+        <Gaps gaps={result.gaps} />
+      ) : (
+        <>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Precio máximo"
+              value={money(result.maxPurchaseUsd)}
+              detail="obra al costo"
+            />
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Rinde"
+              value={percent(result.yieldOnCost)}
+              detail={`anual · ${money(result.netYearUsd.p50)} netos`}
+            />
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Plazas"
+              value={integer.format(result.spaces)}
+              detail={`a USD ${integer.format(result.rent.usdPerMonth.p50)} por mes, ${result.rent.basis === "declared" ? "declarado" : `${result.rent.n} avisos`}`}
+            />
+            <StatTile
+              variant="inset"
+              size="sm"
+              label="Obra"
+              value={money(result.capexUsd)}
+              detail={`${result.roofed ? "con techo" : "descubierta"} · vuelve en ${oneDecimal.format(result.paybackYears)} años`}
+            />
+          </div>
+          <SensitivityTable
+            caption="Rinde: ocupación por alquiler de la plaza"
+            columns={(["p25", "p50", "p75"] as const).map(
+              (quantile) =>
+                `USD ${integer.format(result.rent.usdPerMonth[quantile])}`,
+            )}
+            rows={result.sensitivity.map((row) => {
+              const base = row.occupancy === PARKING.occupancy;
+              return {
+                label: `Ocupación ${plainPercent(row.occupancy)}`,
+                base,
+                cells: row.yields.map((value, index) => ({
+                  text: percent(value),
+                  tone: "",
+                  base: base && index === 1,
+                })),
+              };
+            })}
+          />
+          <Provenance version={result.version} hash={result.inputHash} />
+        </>
+      )}
+    </section>
+  );
+}
+
 function SensitivityTable({
   caption,
   columns,
@@ -579,6 +658,11 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
       value: `hasta ${EXPANSION.maxFloors} plantas · unidades de ${DEVELOPMENT.typicalUnit.areaM2} m² · ${EXPANSION.months} meses`,
       source: EXPANSION.source,
     },
+    {
+      name: "Cochera",
+      value: `$${integer.format(PARKING.rentArsPerMonth.p50)} por plaza (${PARKING.rentDeclaredOn}) · ${PARKING.m2PerSpace} m² por plaza · ocupación ${plainPercent(PARKING.occupancy)} · gastos ${plainPercent(PARKING.expensesPct)} · piso ${PARKING.groundUsdPerM2} USD/m² · portón ${money(PARKING.gateUsd)} · techo ${PARKING.roofUsdPerM2} USD/m²`,
+      source: PARKING.source,
+    },
   ];
   return (
     <Fold summary="Parámetros y fuentes">
@@ -605,8 +689,8 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
 
 /**
  * Los casos de inversión del aviso (`F13-08`, tanda 1): vivir, flip,
- * desarrollo y ampliar (`F13-22`), calculados al leer con su hash de entradas. Renta y cocheras
- * esperan avisos de alquiler.
+ * desarrollo, ampliar (`F13-22`) y cochera (`F13-24`), calculados al leer con
+ * su hash de entradas. Renta espera avisos de alquiler.
  */
 export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
   return (
@@ -621,7 +705,7 @@ export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
             Cuentas a grandes rasgos en dólares de hoy, con los parámetros a la
             vista. No son una recomendación: la evaluación de la casa es tuya.
           </p>
-          <p>Renta y cocheras llegan cuando haya avisos de alquiler.</p>
+          <p>Renta llega cuando haya avisos de alquiler.</p>
         </InfoTip>
       </h2>
       <div className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
@@ -629,6 +713,7 @@ export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
         <Flip result={deals.flip} />
         <Develop result={deals.develop} />
         <Expand result={deals.expand} />
+        <Parking result={deals.parking} />
         <Parameters deals={deals} />
       </div>
     </section>

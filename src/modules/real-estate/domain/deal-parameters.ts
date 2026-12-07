@@ -242,6 +242,51 @@ export const EXPANSION = {
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
 /**
+ * `parking-cordoba-1.0.0` (`F13-24`, owner 2026-12-07): una playa de cocheras
+ * mensuales sobre el lote. El alquiler se declara a mano, como el ICC, hasta
+ * que haya `minRentListings` avisos propios.
+ */
+export const PARKING = {
+  version: "parking-cordoba-1.0.0",
+  /** Pesos por plaza y por mes: bajo, medio y alto. */
+  rentArsPerMonth: { p25: 70_000, p50: 100_000, p75: 130_000 },
+  rentDeclaredOn: "2026-12-07",
+  minRentListings: 30,
+  /** Con circulación y maniobra; el box mide 12,5 m². */
+  m2PerSpace: 25,
+  boxM2: 12.5,
+  minSpaces: 10,
+  /** Cocheras en venta cerca para suponer que ahí se alquilan. */
+  minPeers: 3,
+  occupancy: 0.85,
+  occupancySteps: [0.7, 0.85, 1],
+  expensesPct: 0.25,
+  /** Piso, cerco e iluminación, sobre todo el lote. */
+  groundUsdPerM2: 15,
+  gateUsd: 3_000,
+  roofUsdPerM2: 70,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Decisión del owner del 2026-12-07: $100.000 por plaza, entre 70 y 130 mil, y descubierta salvo en el Centro. Los avisos que resume una búsqueda van de $70.000 a $140.000 y hay uno solo guardado ($180.000, Centro). Plazas, ocupación, gastos y obra son supuestos sin una fuente de Córdoba que los fije.",
+    consulted: [
+      {
+        label: "Zonaprop, cocheras en alquiler en Córdoba Capital",
+        url: "https://www.zonaprop.com.ar/cocheras-alquiler-cordoba-cb.html",
+      },
+      {
+        label: "Ord. 12625, régimen de estacionamiento",
+        url: "https://static.cordoba.gov.ar/DigestoWeb/pdf/6d7ef0a5-d636-46f7-b926-c076cef202fc/TEX_12625.pdf",
+      },
+      {
+        label: "Fábricas de Galpones, precio de tinglados",
+        url: "https://fabricasdegalpones.com.ar/construir-tinglado-o-galpon-precio-2025/",
+      },
+    ],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/**
  * El escenario estricto de `deal-stress`: el valor al p50 y la obra un 25 %
  * más cara.
  */

@@ -25,6 +25,7 @@ export const NEGOTIATION_CASES = [
   "flip",
   "develop",
   "expand",
+  "parking",
 ] as const;
 export type NegotiationCase = (typeof NEGOTIATION_CASES)[number];
 

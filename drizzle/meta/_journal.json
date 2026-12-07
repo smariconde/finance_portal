@@ -526,6 +526,13 @@
       "when": 1796672268543,
       "tag": "0074_real_estate_expand_case",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796678317826,
+      "tag": "0075_real_estate_parking_case",
+      "breakpoints": true
     }
   ]
 }

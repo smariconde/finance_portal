@@ -137,7 +137,7 @@ describe("negotiation-log-1.0.0", () => {
       negotiationRequestSchema.safeParse({
         kind: "case",
         listing: "remax-ar.abc",
-        dealCase: "parking",
+        dealCase: "subdivide",
       }).success,
     ).toBe(false);
   });

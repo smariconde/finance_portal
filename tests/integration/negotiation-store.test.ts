@@ -189,7 +189,7 @@ describe("PostgreSQL negotiation log (F13-09, migration 0064)", () => {
     ).rejects.toThrow(/re_negotiation_kind_check/u);
     await expect(
       client`insert into re_negotiation (listing_id, sequence, kind, deal_case, case_version, case_input_hash, case_max_purchase_usd, case_asking_usd, recorded_at)
-             values (${id}, 903, 'case', 'parking', 'x', ${"f".repeat(64)}, 1, 1, now())`,
+             values (${id}, 903, 'case', 'split', 'x', ${"f".repeat(64)}, 1, 1, now())`,
     ).rejects.toThrow(/re_negotiation_kind_check/u);
   });
 

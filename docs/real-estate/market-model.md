@@ -400,6 +400,10 @@ se guarda una corrida hasta que el owner elija un caso (`F13-09`).
 
 ### `deal-parking-1.0.0` — cocheras mensuales con tinglado
 
+> Lo implementado en `F13-24` difiere: descubierta salvo en el Centro, alquiler
+> declarado y sin etapa de espera. Manda la
+> [enmienda de la ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md#enmienda-del-2026-12-07-playa-de-cocheras-f13-24).
+
 La idea del owner: una inversión baja sobre el **lote**, no sobre la casa.
 Se demuele parte o toda la construcción, se pone un tinglado y un portón y
 entran autos. Puede ser el destino final o una **etapa de espera** que paga el
