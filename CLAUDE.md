@@ -2483,6 +2483,10 @@ three parking listings for sale in the barrio or its neighbors
 never sells, so the maximum price is net rent over the 15 % return less works.
 Measured: 73 lots, median yield 4.7 %, 1 passes.
 
+`F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
+amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
+and 1 passes. No code.
+
 Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
 that is not a property sale —a business sold as a house, a plan with

@@ -1238,3 +1238,41 @@ Medido con el código: es el mejor uso de 62 lotes; pasa 1, de 88 plazas en un
 barrio con tres cocheras publicadas. El caso supone que todas se alquilan al
 85 %: no mide cuántas absorbe la zona. La cochera como espera de un desarrollo
 no se calculó: rinde mucho menos que lo exigido.
+
+### Enmienda del 2026-12-07: subdividir no se construye (`F13-25`)
+
+Contexto. La [Ord. 8060](https://static.cordoba.gov.ar/DigestoWeb/pdf/20386653-d9ad-4cc1-a995-e9e627c82bed/TEX_8060.pdf)
+fija el frente y la superficie mínimos de cada lote por zona (Arts. 6 y 100) y
+hasta diez lotes sin obras de infraestructura (Dec. 340/96). IDECOR publica esa
+capa (`idecor:CBA_Ordenanza_8060_Modificaciones`, 361 polígonos, 2 MB), y el frente
+se lee en los lados de la parcela que tocan el borde de su manzana.
+
+Medido sobre la réplica local:
+
+| Filtro                                    | Avisos |
+| ----------------------------------------- | ------ |
+| Casas, PH y terrenos activos en venta     | 767    |
+| Al menos el doble de la superficie mínima | 45     |
+| Además, parcela confirmada por superficie | 13     |
+| Además, frente para dos lotes o más       | 4      |
+| Pasan al 15 % anual en 12 meses           | 1      |
+
+El plazo y los gastos (US$ 3.000 más 1.500 por lote, 25 % más caros en el
+estricto) son supuestos. Cada lote se valúa con el modelo de terrenos:
+
+| Aviso                          | Lotes | Margen |
+| ------------------------------ | ----- | ------ |
+| Villa Belgrano, 9.046 m²       | 10    | 5 %    |
+| Bajo Palermo, 1.387 m²         | 2     | −24 %  |
+| Rural de 34.000 m²             | 5     | −41 %  |
+| Camino a San Carlos, 30.000 m² | 2     | −53 %  |
+
+El frente es lo que decide: los lotes de barrio son angostos y largos (9 a 13 m),
+y sin leerlo una casa de General Bustos parecía pasar. El acceso por pasillo
+(Art. 107) no se calculó; la zona 1 no lo admite (Art. 132). El único que pasa
+depende de cuánto más pide por m² un lote chico, que el modelo aprendió de 155
+terrenos.
+
+Decisión (owner, con la tabla): **no se construye**. Una capa, la geometría de
+parcelas y una migración no se justifican por cuatro avisos. Se retoma si el
+mercado capturado crece, desde esta medición.
