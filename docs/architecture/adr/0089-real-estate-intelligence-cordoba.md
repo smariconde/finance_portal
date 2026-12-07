@@ -1070,3 +1070,47 @@ Decisiones (owner):
 5. **Medir antes de una IA** (`F13-28`, condicional): tras una semana de
    barrido, cuántas fichas marca cada frase y cuántas son falsos positivos.
    Nunca más en ráfaga desde otro navegador.
+
+### Enmienda del 2026-12-07: el mejor uso en una base común (`F13-27`)
+
+Revisión del owner (2026-12-03): en `deal-stress-1.0.0` el máximo estricto
+del flip es el precio de ganancia cero en 6 meses, y el del desarrollo es el
+residual del lote con el 20 % del desarrollador aplicado sólo sobre el lote,
+sin plazo. Un «pasa» no quería decir lo mismo en los dos.
+
+Contexto medido el 2026-12-07 sobre una réplica local de las tablas `re_*` y
+del mayorista del BCRA de Production (994 unidades activas en venta con algún
+negocio, 273 con los dos), con un retorno anual exigido igual a los dos
+negocios sobre todo lo invertido —compra y obra al principio, venta al final—:
+
+| Base                                  | Mejor flip / desarrollo | Cambian | Pasan (flip / desarrollo) |
+| ------------------------------------- | ----------------------- | ------- | ------------------------- |
+| `deal-stress-1.0.0`                   | 902 / 92                | —       | 26 (7 / 19)               |
+| 10 % anual, desarrollo en 24 meses    | 929 / 65                | 27      | 15 (6 / 9)                |
+| 15 % anual, desarrollo en 24 meses    | 936 / 58                | 34      | 9 (6 / 3)                 |
+| 15 % anual, desarrollo en 30 meses    | 941 / 53                | 39      | 7 (6 / 1)                 |
+| 20 % anual, desarrollo en 24–36 meses | 942–951 / 43–52         | 40–49   | 6 (6 / 0)                 |
+
+Ordenar por el margen anualizado al precio pedido se descartó: mueve 220
+unidades al desarrollo sólo porque una pérdida repartida en 30 meses anualiza
+más chica que la misma pérdida en 6.
+
+Decisiones (owner, con la tabla):
+
+1. **15 % anual en dólares a los dos negocios, desarrollo en 30 meses** (unos
+   6 de permisos, 18 de obra y 6 de venta), flip en sus 6 meses
+   (`business-terms-cordoba-1.0.0`, supuesto declarado).
+2. **El máximo estricto de un negocio** (`deal-stress-2.0.0`) es el precio que
+   deja a lo invertido crecer a ese retorno en su plazo: flip
+   `(venta neta / 1,15^(6/12) − obra) / factor de compra`; desarrollo
+   `(ventas / 1,15^(30/12) − obra nueva con costos blandos − demolición) /
+factor de compra`, sin el 20 % del desarrollador, que la exigencia
+   reemplaza. Vivir no cambia: no vende.
+3. **Los casos no se mueven**: el máximo de ganancia cero del flip y la oferta
+   residual del desarrollo siguen en la ficha y en lo congelado de una
+   negociación; el estrés se calcula al leer y no entra en ningún hash.
+   `best-use-1.0.0` compara el mismo margen sobre el estricto nuevo.
+
+Medido con el código sobre la réplica: mejor uso flip 941 y desarrollo 53;
+pasan 6 (todos flips) y casi pasan 6. El desarrollo que la tabla daba por
+pasado queda en casi con la demolición sin descontar.

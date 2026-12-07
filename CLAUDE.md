@@ -2429,6 +2429,16 @@ with an icon and the margin written («no cierra» at −100 % or below).
 Measured: flip 847 and develop 100 of 947 units with a case; 10 of the top 50
 by percentile stay in the top 50 by margin.
 
+Since `F13-27` (ADR 0089 amendment of 2026-12-07, no migration, owner's
+decisions with the measured table) the business cases share a basis:
+`deal-stress-2.0.0`'s strict maximum for flip and develop is the price that
+grows what is invested at 15 % a year in dollars over the business's own term
+(`business-terms-cordoba-1.0.0`: flip 6 months, develop 30), purchase and works
+at the start and the sale at the end, without the developer's 20 %. The cases
+themselves, their hashes and negotiations do not move. Measured on a local
+replica of Production: 26 passing (19 develop) → 6 (all flips), 39 units change
+best use.
+
 Since `F13-26` (in progress until a week of sweep measures the phrases, ADR
 0089 amendment of 2026-12-03, migration `0070`, owner's decisions) a listing
 that is not a property sale —a business sold as a house, a plan with

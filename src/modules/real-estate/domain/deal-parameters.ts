@@ -202,3 +202,28 @@ export const FINISHED_VALUE = {
 
 /** El descuento de cierre por defecto, dentro de la sensibilidad 0/5/10 %. */
 export const DEFAULT_CLOSING_DISCOUNT = 0.05;
+
+/**
+ * `business-terms-cordoba-1.0.0` (`F13-27`, owner 2026-12-07 con la tabla
+ * medida): la base común de los negocios. El escenario estricto de
+ * `deal-stress-2.0.0` pide a flip y a desarrollo el mismo retorno anual en
+ * dólares sobre todo lo invertido, durante el plazo de cada uno: remodelar y
+ * revender en `FLIP.months`, desarrollar en `developMonths`.
+ */
+export const BUSINESS_TERMS = {
+  version: "business-terms-cordoba-1.0.0",
+  requiredAnnualReturn: 0.15,
+  /** De la compra del lote a vender lo construido: permisos, obra y venta. */
+  developMonths: 30,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Decisión del owner del 2026-12-07 con la tabla de 994 unidades: 15 % anual en dólares a los dos negocios (con 10 % pasaban 15, con 20 % ningún desarrollo), y 30 meses para desarrollar —unos 6 de permisos, 18 de obra y 6 de venta—. Antes el desarrollo descontaba el 20 % del desarrollador sólo sobre el lote y sin plazo, y el flip exigía ganancia cero.",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/** Cuánto tiene que crecer lo invertido en `months` al retorno exigido. */
+export function requiredGrowth(months: number): number {
+  return (1 + BUSINESS_TERMS.requiredAnnualReturn) ** (months / 12);
+}
