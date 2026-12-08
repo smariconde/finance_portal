@@ -18,7 +18,7 @@ const COVERAGE = "2026-11-01T00:00:00.000Z";
 
 function history(overrides: Partial<UnitHistory> = {}): UnitHistory {
   return {
-    version: "listing-price-history-1.2.0",
+    version: "listing-price-history-1.3.0",
     operation: "sale",
     propertyType: "apartment",
     firstSeenAt: COVERAGE,

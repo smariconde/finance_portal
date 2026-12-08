@@ -275,10 +275,7 @@ function sinceVisitOf(
   const at = Date.parse(baseline);
   const marks: SinceVisitMark[] = [];
   if (Date.parse(history.firstSeenAt) > at && isNew(history)) marks.push("new");
-  if (
-    history.lastPriceCut !== null &&
-    Date.parse(history.lastPriceCut.at) > at
-  )
+  if (history.lastPriceCut !== null && Date.parse(history.lastPriceCut.at) > at)
     marks.push("price_cut");
   return marks;
 }

@@ -2492,6 +2492,13 @@ barrio marked when there is no point. The owner's thesis is the declaration.
 «Hoy» runs the location refresh, and the sweep is asked for the detail of all
 those houses. Measured: 6 houses, 2 opportunities.
 
+Since `F13-29` (ADR 0089 amendment of 2026-12-08, no migration)
+`listing-sweep-1.2.0` gives half of the daily 25 pages to search listings (24
+prices per page; `1.1.0` put every detail older than seven days first and stopped
+rotating, so 83 % of the listings were seen on a single day), and visits the
+detail only of what nobody saw in ten days. `listing-price-history-1.3.0` counts
+a cut from 1 % and keeps the last one whole (`lastPriceCut`).
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

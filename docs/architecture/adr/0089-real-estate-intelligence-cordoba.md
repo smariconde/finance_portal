@@ -1302,3 +1302,29 @@ Decisiones:
 5. **El barrido pide la ficha de todas** las casas de la tesis, y «Hoy» ubica
    los avisos al abrir: una casa recién capturada no tiene barrio hasta
    ubicarla.
+
+### Enmienda del 2026-12-08: enterarse de las bajas (`F13-29`)
+
+El owner pidió una revisión crítica de la fase y que una baja de precio «se deba
+saber bien». Medido sobre la réplica (1.363 avisos hasta el 2026-12-06): 1.126
+se vieron un solo día, 464 no se ven desde el 28 de noviembre y en diez días el
+barrido encontró **una** baja, de un dólar. La causa es el orden del plan:
+`listing-sweep-1.1.0` visitaba toda ficha con más de siete días antes de rotar,
+sin tope, y con diez pedidos del portal y dos primeras páginas alcanza con trece
+fichas viejas para no rotar nunca más.
+
+Decisiones:
+
+1. **Media jornada son listados** (`listing-sweep-1.2.0`). Un listado trae el
+   precio de 24 avisos por el costo de una ficha. Con doce o trece páginas por
+   día la ciudad entera (69) se relee en unos seis, antes de los siete que hacen
+   un «no visto».
+2. **La ficha es para lo que nadie vio.** Un aviso que apareció en un listado
+   tiene su precio al día aunque su ficha sea vieja; el que no apareció en diez
+   días —la rotación ya dio la vuelta— se busca en su ficha, que confirma la
+   baja del portal o el precio. Cuatro lugares por día como mínimo, aunque el
+   portal pida diez.
+3. **Una baja es de al menos 1 %** (`listing-price-history-1.3.0`), y la última
+   se guarda entera para mostrarla: de cuánto a cuánto y cuándo.
+
+El tope de 25 páginas por día no se toca: Remax corta por IP las ráfagas.

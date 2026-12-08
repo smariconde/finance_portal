@@ -7,7 +7,7 @@ import type { FrozenCase } from "./negotiation-log";
 const BAND = { p25: 90_000, p50: 100_000, p75: 115_000 };
 
 const HISTORY: UnitHistory = {
-  version: "listing-price-history-1.2.0",
+  version: "listing-price-history-1.3.0",
   operation: "sale",
   propertyType: "house",
   firstSeenAt: "2026-11-01T12:00:00.000Z",
