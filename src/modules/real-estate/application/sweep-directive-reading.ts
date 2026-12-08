@@ -36,7 +36,10 @@ export function readSweepDirectives(input: {
     source: input.source,
     listings,
     portfolio: input.portfolio,
-    verify: (input.theses ?? []).flatMap((reading) => reading.today.verify),
+    verify: (input.theses ?? []).flatMap(
+      // Una tesis de vivir pide la ficha de todas sus casas (`F13-12`).
+      (reading) => reading.homes?.verify ?? reading.today.verify,
+    ),
     rankedUnits: input.opportunities.ranked.map(
       (item) => input.market.units.members.get(item.unitKey) ?? [item.key],
     ),

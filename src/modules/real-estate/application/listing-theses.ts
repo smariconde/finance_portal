@@ -1,21 +1,16 @@
 import type { BarrioNeighbors } from "../domain/avm-comparable";
+import type { HomeSearch } from "../domain/home-search";
 import type { DealStress } from "../domain/deal-stress";
 import { listingConfidence } from "../domain/listing-confidence";
 import type { LocationReading } from "../domain/listing-location";
-import {
-  foldPortfolio,
-  type PortfolioEntry,
-  type PortfolioStage,
-} from "../domain/listing-portfolio";
+import type { PortfolioEntry } from "../domain/listing-portfolio";
 import {
   thesisBarrios,
   thesisMatches,
   type Thesis,
 } from "../domain/real-estate-thesis";
 import {
-  discardReturn,
   thesisToday,
-  type DiscardMark,
   type ThesisToday,
   type ThesisUnit,
 } from "../domain/thesis-today";
@@ -25,8 +20,10 @@ import {
   readListingDeals,
   stressesOf,
 } from "./listing-deals";
+import { readHomeSearch } from "./listing-homes";
 import type { ListingMarketReading } from "./listing-market";
 import type { ListingValuationReading, UsdArsRate } from "./listing-valuation";
+import { ownerDecision } from "./owner-decision";
 
 /**
  * Las tesis del owner leídas contra el mercado de hoy (`F13-17`): por cada
@@ -39,11 +36,12 @@ export type ThesisReading = {
   /** Los barrios que cubre, con los vecinos si los pide. */
   readonly barrios: readonly string[];
   readonly today: ThesisToday;
+  /**
+   * Todas las casas de una tesis de vivir (`home-search-1.0.0`, `F13-12`);
+   * `null` en las que buscan un negocio.
+   */
+  readonly homes: HomeSearch | null;
 };
-
-const STAGE_PRIORITY: Readonly<
-  Record<Exclude<PortfolioStage, "discarded">, number>
-> = { negotiating: 0, visited: 1, following: 2, purchased: 3 };
 
 export function readThesesToday(input: {
   readonly theses: readonly Thesis[];
@@ -138,55 +136,9 @@ export function readThesesToday(input: {
     thesis,
     barrios: [...scopes[index]].sort(),
     today: thesisToday({ thesis, units: unitsOf[index] }),
+    homes:
+      thesis.dealKind === "livein"
+        ? readHomeSearch({ ...input, thesis, barrios: scopes[index] })
+        : null,
   }));
-}
-
-/**
- * Lo que el owner decidió sobre la casa: la etapa de cualquier aviso de la
- * unidad, y si alguno está descartado, si su precio bajó desde entonces. Una
- * etapa viva (seguir, visitar, negociar, comprada) pesa más que un descarte.
- */
-function ownerDecision(
-  market: ListingMarketReading,
-  members: readonly string[],
-  portfolio: ReadonlyMap<string, readonly PortfolioEntry[]>,
-): {
-  readonly stage: ThesisUnit["stage"];
-  readonly discard: DiscardMark | null;
-} {
-  let stage: ThesisUnit["stage"] = null;
-  let discard: DiscardMark | null = null;
-  for (const member of members) {
-    const entries = portfolio.get(member);
-    if (entries === undefined) continue;
-    const state = foldPortfolio(entries);
-    if (state.stage === null) continue;
-    if (state.stage !== "discarded") {
-      if (stage === null || STAGE_PRIORITY[state.stage] < STAGE_PRIORITY[stage])
-        stage = state.stage;
-      continue;
-    }
-    const listing = market.listings.get(member);
-    if (listing === undefined || state.stageSince === null) continue;
-    const at = state.stageSince;
-    // El precio del descarte: la última revisión observada hasta ese momento.
-    const then = [...listing.revisions]
-      .reverse()
-      .find((revision) => revision.observedAt <= at)?.facts;
-    const now = listing.revisions.at(-1)!.facts;
-    const back = discardReturn({
-      atDiscard:
-        then?.priceAmount != null && then.priceCurrency !== null
-          ? { amount: then.priceAmount, currency: then.priceCurrency }
-          : null,
-      now:
-        now.priceAmount !== null && now.priceCurrency !== null
-          ? { amount: now.priceAmount, currency: now.priceCurrency }
-          : null,
-    });
-    // Basta un aviso que no volvió para que la casa siga descartada.
-    if (discard === null || !back.returned)
-      discard = { reason: state.discardReason, at, ...back };
-  }
-  return { stage, discard: stage === null ? discard : null };
 }

@@ -187,4 +187,37 @@ describe("readThesesToday", () => {
     });
     expect(reading.today.counts.discarded).toBe(0);
   });
+
+  it("una tesis de vivir lista la casa aunque no tenga caso, y otra tesis no", async () => {
+    const { market, locations, valuation } = await setup();
+    const read = (
+      overrides: Partial<Thesis>,
+      at: ReadonlyMap<string, LocationReading> = locations,
+    ) =>
+      readThesesToday({
+        theses: [thesis(overrides)],
+        market,
+        valuation,
+        locations: at,
+        rates: [],
+        now: NOW,
+        neighbors: new Map(),
+        portfolio: new Map(),
+      })[0].homes;
+    const homes = read({})!;
+    expect(homes.rows).toHaveLength(1);
+    expect(homes.rows[0]).toMatchObject({
+      barrio: "juniors",
+      barrioBasis: "official",
+      percentile: null,
+      cost: { status: "unavailable", gaps: ["fx_unavailable"] },
+    });
+    expect(read({ priceMaxUsd: 1 })!.rows).toEqual([]);
+    expect(read({ propertyTypes: ["land"] })!.rows).toEqual([]);
+    expect(read({ dealKind: "flip" })).toBeNull();
+
+    // Sin punto, manda el barrio que declara el aviso, marcado.
+    const declared = read({ barrios: ["sintetico norte"] }, new Map())!;
+    expect(declared.rows.map((row) => row.barrioBasis)).toEqual(["declared"]);
+  });
 });

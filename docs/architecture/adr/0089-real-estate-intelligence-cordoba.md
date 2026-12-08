@@ -1276,3 +1276,29 @@ terrenos.
 Decisión (owner, con la tabla): **no se construye**. Una capa, la geometría de
 parcelas y una migración no se justifican por cuatro avisos. Se retoma si el
 mercado capturado crece, desde esta medición.
+
+### Enmienda del 2026-12-08: la casa para vivir (`F13-12`)
+
+Contexto medido sobre la réplica local (avisos hasta el 2026-12-06): en Juniors,
+General Paz, Rogelio Martínez y Jardín Espinosa —que el owner sumó a su tesis—
+hay 7 casas y PH en venta, 6 dentro de su rango de precio; las 7 con barrio por
+punto y 5 sin la ficha leída. Con `deal-stress` ninguna pasa ni casi pasa, así
+que «Hoy» mostraba las 3 más cercanas con un «No».
+
+Decisiones:
+
+1. **La declaración es la tesis del owner.** `declared-home-search` no se
+   construye: la tesis de `F13-17` ya dice tipos, barrios y rango, y el owner la
+   edita en la página.
+2. **Una tesis de vivir lista todo** (`home-search-1.0.0`). Vivir no es un
+   negocio que pasa o no: cada casa dice compra con gastos más obra en los tres
+   alcances, con las cuentas de `deal-livein-1.0.0` y sin pedir banda. El orden
+   es el percentil; «oportunidad» es pedir menos que el p25. Una casa sin
+   precio, superficie o banda también se lista, con lo que le falta nombrado.
+3. **El barrio es el de la capa municipal**; sin punto vale el que declara el
+   aviso, marcado.
+4. **Las alertas son una ventana de siete días**, no «desde la visita»: la
+   visita es de toda la sección, y abrir Oportunidades las habría consumido.
+5. **El barrido pide la ficha de todas** las casas de la tesis, y «Hoy» ubica
+   los avisos al abrir: una casa recién capturada no tiene barrio hasta
+   ubicarla.
