@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CORDOBA_BASEMAP } from "@/modules/real-estate/domain/cordoba-basemap";
-import type { BandZone } from "@/modules/real-estate/domain/opportunity-ranking";
+import type { Verdict } from "@/modules/real-estate/domain/best-use-verdict";
 
 /** Un punto ya formateado por el servidor: el cliente no conoce reglas. */
 export type MapViewPoint = {
@@ -18,7 +18,7 @@ export type MapViewPoint = {
   readonly latitude: number;
   readonly longitude: number;
   readonly drawn: "exact" | "block";
-  readonly zone: BandZone | null;
+  readonly verdict: Verdict;
   readonly followed: boolean;
   readonly title: string;
   readonly lines: readonly string[];
@@ -29,7 +29,7 @@ type Theme = "light" | "dark";
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
 type Palette = {
-  readonly zones: Readonly<Record<BandZone | "none", string>>;
+  readonly verdicts: Readonly<Record<Verdict, string>>;
   readonly ring: string;
   readonly halo: string;
 };
@@ -65,24 +65,23 @@ function mix(
 }
 
 /**
- * Un solo tono (`chart-1`) por el lugar en la banda: más fuerte cuanto más
- * abajo pide. Es una escala ordinal, no un juicio: ningún color dice
- * «barato». Sin banda, el gris de los textos secundarios.
+ * El color del veredicto, el mismo de las tarjetas: verde lo que pasa, ámbar lo
+ * que se negocia, gris el resto. El tamaño lo repite: el color no es lo único
+ * que lo dice.
  */
 function paletteOf(element: HTMLElement): Palette {
-  const accent = resolveColor("var(--chart-1)", element);
   const ground = resolveColor("var(--background)", element);
   const muted = resolveColor("var(--muted-foreground)", element);
-  const foreground = resolveColor("var(--foreground)", element);
+  const token = (name: string, weight = 1) =>
+    mix(resolveColor(`var(--${name})`, element), ground, weight);
   return {
-    zones: {
-      below_p25: mix(accent, ground, 1),
-      p25_p50: mix(accent, ground, 0.78),
-      p50_p75: mix(accent, ground, 0.58),
-      above_p75: mix(accent, ground, 0.42),
-      none: mix(muted, ground, 0.8),
+    verdicts: {
+      passes: token("positive-fill"),
+      almost: token("warning-fill"),
+      no: mix(muted, ground, 0.7),
+      none: mix(muted, ground, 0.4),
     },
-    ring: mix(foreground, ground, 1),
+    ring: token("foreground"),
     halo: mix(ground, ground, 1),
   };
 }
@@ -132,19 +131,24 @@ async function styleFor(
     (layer) =>
       !("layout" in layer && layer.layout && "icon-image" in layer.layout),
   );
-  const zoneColor = [
+  const verdictColor = [
     "match",
-    ["get", "zone"],
-    "below_p25",
-    palette.zones.below_p25,
-    "p25_p50",
-    palette.zones.p25_p50,
-    "p50_p75",
-    palette.zones.p50_p75,
-    "above_p75",
-    palette.zones.above_p75,
-    palette.zones.none,
+    ["get", "verdict"],
+    "passes",
+    palette.verdicts.passes,
+    "almost",
+    palette.verdicts.almost,
+    "no",
+    palette.verdicts.no,
+    palette.verdicts.none,
   ] as const;
+  const radius = (deciding: number, rest: number) => [
+    "match",
+    ["get", "verdict"],
+    ["passes", "almost"],
+    deciding,
+    rest,
+  ];
   const { attribution } = CORDOBA_BASEMAP;
   return {
     version: 8,
@@ -166,7 +170,8 @@ async function styleFor(
             id: point.key,
             properties: {
               key: point.key,
-              zone: point.zone ?? "none",
+              verdict: point.verdict,
+              rank: VERDICT_RANK[point.verdict],
               drawn: point.drawn,
               followed: point.followed,
             },
@@ -196,28 +201,29 @@ async function styleFor(
         id: "listings",
         type: "circle",
         source: "listings",
+        // Lo que decide, arriba.
+        layout: { "circle-sort-key": ["get", "rank"] },
         paint: {
-          // Debajo del p25 también más grande: el tono solo no alcanza en oscuro.
           "circle-radius": [
             "interpolate",
             ["linear"],
             ["zoom"],
             11,
-            ["case", ["==", ["get", "zone"], "below_p25"], 4.5, 3.5],
+            radius(5, 3),
             16,
-            ["case", ["==", ["get", "zone"], "below_p25"], 9, 7],
+            radius(9, 6),
           ],
           // La cuadra se dibuja hueca: el punto no es la casa.
           "circle-color": [
             "case",
             ["==", ["get", "drawn"], "block"],
             palette.halo,
-            zoneColor,
+            verdictColor,
           ],
           "circle-stroke-color": [
             "case",
             ["==", ["get", "drawn"], "block"],
-            zoneColor,
+            verdictColor,
             palette.halo,
           ],
           "circle-stroke-width": [
@@ -251,6 +257,13 @@ async function styleFor(
     ],
   } as import("maplibre-gl").StyleSpecification;
 }
+
+const VERDICT_RANK: Readonly<Record<Verdict, number>> = {
+  passes: 3,
+  almost: 2,
+  no: 1,
+  none: 0,
+};
 
 type MapState = "loading" | "ready" | "failed";
 
@@ -424,7 +437,7 @@ export function ListingMapView({
         className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm"
       >
         {chosen === null ? (
-          <MapSummary points={points} />
+          <MapLegend />
         ) : (
           <>
             <p className="font-medium">{chosen.title}</p>
@@ -522,95 +535,28 @@ export function ListingMapView({
   );
 }
 
-const ZONE_SUMMARY: readonly (readonly [BandZone | null, string])[] = [
-  ["below_p25", "Debajo del p25"],
-  ["p25_p50", "p25–p50"],
-  ["p50_p75", "p50–p75"],
-  ["above_p75", "Arriba del p75"],
-  [null, "Sin banda"],
+const LEGEND: readonly (readonly [string, string])[] = [
+  ["bg-positive-fill", "Pasa"],
+  ["bg-warning-fill", "A negociar"],
+  ["bg-muted-foreground/70", "No"],
+  ["bg-muted-foreground/40", "Sin negocio"],
+  ["border-2 border-muted-foreground bg-background", "Hueco: sólo la cuadra"],
+  ["border-[1.5px] border-foreground", "Anillo: en tu cartera"],
 ];
 
-/** Sin aviso elegido: cuántos puntos hay por zona y por precisión. */
-function MapSummary({ points }: { readonly points: readonly MapViewPoint[] }) {
-  const exact = points.filter((point) => point.drawn === "exact").length;
-  const followed = points.filter((point) => point.followed).length;
+/** Sin aviso elegido: qué dice cada punto. */
+function MapLegend() {
   return (
-    <>
-      <p className="text-muted-foreground">
-        Elegí un punto o una fila de la tabla.
-      </p>
-      <dl className="numeric grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-        {ZONE_SUMMARY.map(([zone, label]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-right">
-              {integer.format(
-                points.filter((point) => point.zone === zone).length,
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <dl className="numeric grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t pt-3">
-        <dt className="text-muted-foreground">Ubican la casa</dt>
-        <dd className="text-right">{integer.format(exact)}</dd>
-        <dt className="text-muted-foreground">Sólo la cuadra</dt>
-        <dd className="text-right">{integer.format(points.length - exact)}</dd>
-        <dt className="text-muted-foreground">En tu cartera</dt>
-        <dd className="text-right">{integer.format(followed)}</dd>
-      </dl>
-    </>
-  );
-}
-
-/** La leyenda: tono por lugar en la banda, forma por precisión. */
-export function MapLegend() {
-  const swatch = "inline-block size-3 rounded-full";
-  return (
-    <ul
-      aria-label="Leyenda del mapa"
-      className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground"
-    >
-      <li className="flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(swatch, "size-3.5 bg-chart-1")}
-        />
-        Debajo del p25
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden="true" className={cn(swatch, "bg-chart-1/78")} />
-        p25–p50
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden="true" className={cn(swatch, "bg-chart-1/58")} />
-        p50–p75
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden="true" className={cn(swatch, "bg-chart-1/42")} />
-        Arriba del p75
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(swatch, "bg-muted-foreground/80")}
-        />
-        Sin banda
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(swatch, "border-2 border-chart-1 bg-background")}
-        />
-        Hueco: la cuadra, no la casa
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(swatch, "size-4 border-[1.5px] border-foreground")}
-        />
-        Anillo: en tu cartera
-      </li>
+    <ul aria-label="Leyenda del mapa" className="flex flex-col gap-2">
+      {LEGEND.map(([shape, label]) => (
+        <li key={label} className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={cn("inline-block size-3 rounded-full", shape)}
+          />
+          {label}
+        </li>
+      ))}
     </ul>
   );
 }

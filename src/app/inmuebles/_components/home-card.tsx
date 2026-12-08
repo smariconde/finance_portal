@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
-import type { RemodelScope } from "@/modules/real-estate/domain/deal-parameters";
 import type {
   HomeCost,
   HomeCostGap,
@@ -15,6 +14,8 @@ import type {
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 
 import { SCOPE_LABELS } from "./portfolio-labels";
+import { PriceCutBadge } from "./price-cut-badge";
+import { CardPhoto, priceBeforeCut } from "./verdict-card";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (value: number) => `USD ${integer.format(value)}`;
@@ -23,12 +24,6 @@ const day = new Intl.DateTimeFormat("es-AR", {
   month: "numeric",
   timeZone: "America/Argentina/Buenos_Aires",
 });
-
-const SHORT_SCOPE: Readonly<Record<RemodelScope, string>> = {
-  finishes: "Terminaciones",
-  systems: "Instalaciones",
-  full: "A fondo",
-};
 
 const GAP_LABELS: Readonly<Record<HomeCostGap, string>> = {
   no_price: "Sin precio publicado",
@@ -63,8 +58,8 @@ function CostBars({ cost }: { readonly cost: Computed }) {
                 suggested ? "font-semibold" : "text-muted-foreground",
               )}
             >
-              <dt className="truncate" title={SCOPE_LABELS[item.scope]}>
-                {SHORT_SCOPE[item.scope]}
+              <dt className="truncate">
+                {SCOPE_LABELS[item.scope]}
                 {suggested ? (
                   <span className="sr-only"> (sugerida)</span>
                 ) : null}
@@ -141,18 +136,23 @@ const INFO = "numeric border-info-border bg-info-surface text-info";
 export function HomeCard({
   home,
   barrio,
+  photo,
   marks,
   actions,
 }: {
   readonly home: HomeRow;
   readonly barrio: string;
+  /** Sin la propiedad no hay lugar para la foto; `null`, el lugar vacío. */
+  readonly photo?: string | null;
   readonly marks: ReactNode;
   readonly actions: ReactNode;
 }) {
-  const cut = Number(home.history.priceCutTotal ?? 0);
-  const cutText = cut > 0 ? ` −${integer.format(Math.round(cut * 100))} %` : "";
+  const cut = home.history.lastPriceCut;
+  const was =
+    home.priceUsd === null ? null : priceBeforeCut(cut, home.priceUsd);
   return (
     <li className="relative flex min-w-0 flex-col gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 transition-shadow focus-within:ring-ring hover:ring-foreground/30 motion-reduce:transition-none">
+      {photo === undefined ? null : <CardPhoto url={photo} />}
       <div className="flex min-h-5 flex-wrap items-center gap-1.5">
         {home.opportunity ? (
           <Badge
@@ -177,18 +177,9 @@ export function HomeCard({
             Entró · {day.format(new Date(home.enteredAt))}
           </Badge>
         )}
-        {home.droppedAt !== null ? (
-          <Badge variant="outline" className={INFO}>
-            Bajó{cutText} · {day.format(new Date(home.droppedAt))}
-          </Badge>
-        ) : home.history.priceCutCount > 0 ? (
-          <Badge variant="outline" className="numeric">
-            {home.history.priceCutCount === 1
-              ? "1 baja"
-              : `${home.history.priceCutCount} bajas`}
-            {cutText}
-          </Badge>
-        ) : null}
+        {cut === null ? null : (
+          <PriceCutBadge fraction={cut.fraction} at={cut.at} />
+        )}
         <span className="numeric ml-auto text-xs text-muted-foreground">
           {home.percentile === null
             ? "Sin banda"
@@ -197,6 +188,12 @@ export function HomeCard({
       </div>
       <div className="min-w-0">
         <p className="numeric text-xl leading-tight font-semibold tracking-tight">
+          {was === null ? null : (
+            <del className="mr-2 text-base font-normal text-muted-foreground">
+              <span className="sr-only">antes </span>
+              {integer.format(was)}
+            </del>
+          )}
           {home.priceUsd === null ? "Consultar" : money(home.priceUsd)}
         </p>
         <Link

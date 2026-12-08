@@ -43,15 +43,11 @@ describe("breadcrumbsFor", () => {
       { label: "Diario", href: "/diario" },
       { label: "Estadísticas", href: null },
     ]);
-    expect(breadcrumbsFor("/inmuebles/casos")).toEqual([
+    expect(breadcrumbsFor("/inmuebles/hoy")).toEqual([
       { label: "Análisis", href: null },
       { label: "Inmuebles", href: "/inmuebles" },
-      { label: "Casos", href: null },
+      { label: "Hoy", href: null },
     ]);
-    expect(breadcrumbsFor("/inmuebles/hoy").at(-1)).toEqual({
-      label: "Hoy",
-      href: null,
-    });
     expect(breadcrumbsFor("/inmuebles/cartera").at(-1)).toEqual({
       label: "Cartera",
       href: null,

@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { AvmUnit, AvmUnitReading } from "./avm-comparable";
 import type { BestUse, BestUseKind } from "./best-use";
-import type { Staleness, UnitHistory } from "./listing-price-history";
+import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
 import {
   bandZone,
   barrioComparison,
   filterOpportunities,
-  matchesListingScope,
   NO_FILTER,
   rankOpportunities,
+  sortOpportunities,
   type OpportunityCandidate,
 } from "./opportunity-ranking";
 
@@ -82,6 +82,13 @@ function reading(key: string, percentile: number): AvmUnitReading {
   };
 }
 
+const CUT: PriceCut = {
+  from: { amount: "110000", currency: "USD" },
+  to: { amount: "100000", currency: "USD" },
+  fraction: "0.0909",
+  at: "2026-11-29T10:00:00.000Z",
+};
+
 const UNDECIDED: Staleness = {
   stale: null,
   reason: "coverage_too_short",
@@ -113,7 +120,7 @@ function ranked(
 }
 
 /** Un mejor uso con el margen dado sobre un precio de 100.000. */
-function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
+function bestUseOf(margin: number | null, kind: BestUseKind = "flip"): BestUse {
   const option =
     margin === null
       ? null
@@ -148,20 +155,20 @@ function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
   };
 }
 
-describe("opportunity-ranking-1.4.0", () => {
+describe("opportunity-ranking-1.5.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
-        ranked("remax-ar.a", 5, { bestUse: use(null) }),
-        ranked("remax-ar.b", 90, { bestUse: use(-0.3) }),
-        ranked("remax-ar.c", 40, { bestUse: use(0.12, "develop") }),
+        ranked("remax-ar.a", 5, { bestUse: bestUseOf(null) }),
+        ranked("remax-ar.b", 90, { bestUse: bestUseOf(-0.3) }),
+        ranked("remax-ar.c", 40, { bestUse: bestUseOf(0.12, "develop") }),
         ranked("remax-ar.d", 2),
-        ranked("remax-ar.e", 60, { bestUse: use(-0.3) }),
+        ranked("remax-ar.e", 60, { bestUse: bestUseOf(-0.3) }),
       ],
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.4.0");
+    expect(result.version).toBe("opportunity-ranking-1.5.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.
@@ -178,9 +185,9 @@ describe("opportunity-ranking-1.4.0", () => {
   it("cuenta lo que pasa en el estricto dentro del alcance", () => {
     const reading = rankOpportunities({
       candidates: [
-        ranked("remax-ar.a", 5, { bestUse: use(0.05) }),
-        ranked("remax-ar.b", 50, { bestUse: use(0) }),
-        ranked("remax-ar.c", 70, { bestUse: use(-0.01) }),
+        ranked("remax-ar.a", 5, { bestUse: bestUseOf(0.05) }),
+        ranked("remax-ar.b", 50, { bestUse: bestUseOf(0) }),
+        ranked("remax-ar.c", 70, { bestUse: bestUseOf(-0.01) }),
       ],
       now: NOW,
       baseline: null,
@@ -243,9 +250,6 @@ describe("opportunity-ranking-1.0.0", () => {
     const hidden = filterOpportunities(result, NO_FILTER);
     expect(hidden.ranked.map((item) => item.key)).toEqual(["remax-ar.edge"]);
     expect(hidden.hiddenFarBelow).toBe(1);
-    expect(hidden.summary.belowP25).toBe(
-      hidden.ranked.filter((item) => item.zone === "below_p25").length,
-    );
     const shown = filterOpportunities(result, NO_FILTER, {
       includeFarBelow: true,
     });
@@ -301,8 +305,7 @@ describe("opportunity-ranking-1.0.0", () => {
         ranked("remax-ar.a", 5, {
           unit: { priceUsd: 80_000 },
           history: {
-            priceCutCount: 2,
-            priceCutTotal: "0.1",
+            lastPriceCut: CUT,
             relistCount: 1,
             firstSeenAt: "2026-11-28T00:00:00.000Z",
             daysListedAtMost: 3,
@@ -314,35 +317,35 @@ describe("opportunity-ranking-1.0.0", () => {
       baseline: null,
     });
     expect(result.ranked[0].alerts).toEqual([
-      { kind: "price_cut", count: 2, cumulative: "0.1" },
+      { kind: "price_cut", cut: CUT },
       { kind: "stale", daysListed: 29, p75Days: 20 },
-      { kind: "new_below_p25", firstSeenAt: "2026-11-28T00:00:00.000Z" },
+      { kind: "new", firstSeenAt: "2026-11-28T00:00:00.000Z" },
       { kind: "relist", count: 1 },
     ]);
+    expect(result.ranked[0].lastPriceCut).toEqual(CUT);
     expect(result.staleGap).toBeNull();
   });
 
-  it("nuevo debajo del p25 pide las dos cosas y un alta acotada a siete días", () => {
+  it("nuevo pide un alta acotada a siete días, pida lo que pida", () => {
     const result = rankOpportunities({
       candidates: [
-        // Alta de hace dos días pero dentro de la banda.
-        ranked("remax-ar.a", 40, { history: { daysListedAtMost: 2 } }),
-        // Debajo del p25 y visto hace poco, pero sin cota del alta: un aviso
-        // viejo encontrado en una página profunda no es nuevo.
+        ranked("remax-ar.a", 40, { history: { daysListedAtMost: 7 } }),
+        // Visto hace poco pero sin cota del alta: un aviso viejo encontrado
+        // en una página profunda no es nuevo.
         ranked("remax-ar.b", 5, {
           unit: { priceUsd: 80_000 },
           history: { firstSeenAt: "2026-11-28T00:00:00.000Z" },
         }),
-        // Debajo del p25 con el alta acotada a más de siete días.
-        ranked("remax-ar.c", 5, {
-          unit: { priceUsd: 80_000 },
-          history: { daysListedAtMost: 8 },
-        }),
+        ranked("remax-ar.c", 5, { history: { daysListedAtMost: 8 } }),
       ],
       now: NOW,
       baseline: null,
     });
-    expect(result.ranked.flatMap((item) => item.alerts)).toEqual([]);
+    expect(
+      result.ranked
+        .filter((item) => item.alerts.some((alert) => alert.kind === "new"))
+        .map((item) => item.key),
+    ).toEqual(["remax-ar.a"]);
   });
 
   it("sin línea de base no marca nada desde la visita; con ella, lo nuevo y las bajas después", () => {
@@ -467,7 +470,7 @@ describe("opportunity-ranking-1.0.0", () => {
       candidates: [
         ranked("remax-ar.a", 5, {
           unit: { priceUsd: 80_000 },
-          history: { priceCutCount: 1, priceCutTotal: "0.05" },
+          history: { lastPriceCut: CUT },
         }),
         ranked("remax-ar.b", 60, {
           unit: { priceUsd: 150_000, barrio: "centro" },
@@ -487,10 +490,9 @@ describe("opportunity-ranking-1.0.0", () => {
     expect(all.ranked).toHaveLength(2);
     expect(all.unranked).toHaveLength(1);
     expect(all.summary).toEqual({
-      belowP25: 1,
       verdicts: { passes: 0, almost: 0, no: 0, none: 2 },
       sinceVisit: 0,
-      alerts: { price_cut: 1, stale: 0, new_below_p25: 0, relist: 0 },
+      alerts: { price_cut: 1, stale: 0, new: 0, relist: 0 },
     });
 
     const priced = filterOpportunities(reading, {
@@ -515,8 +517,8 @@ describe("opportunity-ranking-1.0.0", () => {
     expect(focused.summary).toEqual(all.summary);
 
     expect(
-      filterOpportunities(reading, { ...NO_FILTER, focus: "below_p25" }).ranked,
-    ).toHaveLength(1);
+      filterOpportunities(reading, { ...NO_FILTER, focus: "all" }).ranked,
+    ).toHaveLength(2);
     expect(
       filterOpportunities(reading, { ...NO_FILTER, propertyType: "house" })
         .ranked,
@@ -524,38 +526,68 @@ describe("opportunity-ranking-1.0.0", () => {
   });
 });
 
-describe("matchesListingScope (lista, mapa y casos)", () => {
-  const scope = {
-    propertyType: "house" as const,
-    barrio: "alberdi",
-    minUsd: 50_000,
-    maxUsd: 120_000,
+describe("un solo negocio y el orden (`F13-31`)", () => {
+  const both = (flip: number, rent: number): BestUse => {
+    const options = [bestUseOf(flip).best!, bestUseOf(rent, "rent").best!].sort(
+      (a, b) => b.margin - a.margin,
+    );
+    return {
+      ...bestUseOf(flip),
+      best: options[0],
+      second: options[1],
+      options,
+      discarded: [],
+    };
   };
-  const row = (priceUsd: number | null, barrio: string | null = "alberdi") => ({
-    propertyType: "house" as const,
-    barrio,
-    priceUsd,
-  });
-
-  it("filtra por tipo, barrio y rango, bordes incluidos", () => {
-    expect(matchesListingScope(row(50_000), scope)).toBe(true);
-    expect(matchesListingScope(row(120_000), scope)).toBe(true);
-    expect(matchesListingScope(row(49_999), scope)).toBe(false);
-    expect(matchesListingScope(row(80_000, "centro"), scope)).toBe(false);
-    expect(
-      matchesListingScope({ ...row(80_000), propertyType: "apartment" }, scope),
-    ).toBe(false);
-  });
-
-  it("sin precio en dólares queda afuera de un rango, nunca vale cero", () => {
-    expect(matchesListingScope(row(null), scope)).toBe(false);
-    expect(
-      matchesListingScope(row(null), {
-        propertyType: null,
-        barrio: null,
-        minUsd: null,
-        maxUsd: null,
+  const reading = rankOpportunities({
+    candidates: [
+      ranked("remax-ar.a", 50, { bestUse: both(0.1, -0.05) }),
+      ranked("remax-ar.b", 50, {
+        unit: { priceUsd: 70_000, usdPerM2: 900 },
+        bestUse: bestUseOf(0.3),
+        history: { lastPriceCut: CUT, daysListed: 5 },
       }),
-    ).toBe(true);
+      ranked("remax-ar.c", 50, { bestUse: bestUseOf(null) }),
+    ],
+    now: NOW,
+    baseline: null,
+  });
+  const keys = (items: readonly { readonly key: string }[]) =>
+    items.map((item) => item.key.slice(-1)).join("");
+
+  it("deja cada casa con ese negocio y cuenta los veredictos con él", () => {
+    const view = filterOpportunities(reading, {
+      ...NO_FILTER,
+      business: "rent",
+    });
+    expect(keys(view.ranked)).toBe("a");
+    expect(view.ranked[0].bestUse?.best).toMatchObject({
+      kind: "rent",
+      margin: -0.05,
+    });
+    expect(view.ranked[0].bestUse?.options).toHaveLength(1);
+    expect(view.summary.verdicts).toEqual({
+      passes: 0,
+      almost: 1,
+      no: 0,
+      none: 0,
+    });
+  });
+
+  it("ordena por cada cifra y deja lo que falta al final", () => {
+    expect(keys(reading.ranked)).toBe("bac");
+    const sorted = (key: Parameters<typeof sortOpportunities>[1]["key"]) =>
+      (["asc", "desc"] as const).map((direction) =>
+        keys(sortOpportunities(reading.ranked, { key, direction })),
+      );
+    // Sin negocio, sin baja: al final en los dos sentidos.
+    expect(sorted("margen")).toEqual(["abc", "bac"]);
+    expect(sorted("cierra")).toEqual(["abc", "bac"]);
+    expect(sorted("baja")).toEqual(["bac", "bac"]);
+    expect(sorted("fecha")).toEqual(["bac", "bac"]);
+    expect(sorted("precio")).toEqual(["bac", "acb"]);
+    expect(sorted("m2")).toEqual(["bac", "acb"]);
+    expect(sorted("parecidos")).toEqual(["bac", "acb"]);
+    expect(sorted("dias")).toEqual(["bac", "acb"]);
   });
 });

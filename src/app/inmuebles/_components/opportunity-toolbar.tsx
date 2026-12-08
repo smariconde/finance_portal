@@ -1,10 +1,13 @@
 import type { Route } from "next";
 import Link from "next/link";
 
+import { Fold } from "@/app/_components/fold";
+import { SectionNav } from "@/app/_components/section-nav";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
+import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
 import {
   VERDICTS,
   type Verdict,
@@ -12,25 +15,101 @@ import {
 import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
+  clearedHref,
+  effectiveSort,
+  fixedParams,
+  hasFilter,
   opportunityHref,
-  type OpportunityPath,
+  sortCode,
+  viewPath,
   type FocusCode,
   type OpportunityQuery,
 } from "@/modules/real-estate/domain/opportunity-query";
-import type {
-  OpportunityReading,
-  OpportunitySummary,
+import {
+  SORT_FIRST_DIRECTION,
+  type OpportunityReading,
+  type OpportunitySortKey,
+  type OpportunitySummary,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
+import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import { VERDICT_STYLE } from "./verdict-card";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
 /**
- * Los veredictos como conteos que filtran (`F13-21`): tocar uno deja sólo
- * esos, tocarlo otra vez lo saca. Son del tipo, barrio y precio elegidos.
+ * Lo que eligen las tres vistas del mercado —tarjetas, tabla y mapa—: el
+ * veredicto, lo que se movió, los filtros y cómo se mira. Todo queda en la
+ * URL, así que cambiar de vista conserva la búsqueda.
  */
-export function VerdictTiles({
+export function OpportunityToolbar({
+  query,
+  summary,
+  reading,
+  hiddenFarBelow,
+  barrios,
+}: {
+  readonly query: OpportunityQuery;
+  readonly summary: OpportunitySummary;
+  readonly reading: OpportunityReading;
+  readonly hiddenFarBelow: number;
+  readonly barrios: readonly { readonly key: string; readonly name: string }[];
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <VerdictTiles summary={summary} query={query} />
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <FocusChips
+          summary={summary}
+          reading={reading}
+          query={query}
+          hiddenFarBelow={hiddenFarBelow}
+        />
+        <div className="sm:ml-auto">
+          <SectionNav
+            label="Vista"
+            current={query.view}
+            items={[
+              {
+                key: "cards",
+                label: "Tarjetas",
+                href: opportunityHref(query, { view: "cards" }),
+              },
+              {
+                key: "table",
+                label: "Tabla",
+                href: opportunityHref(query, { view: "table" }),
+              },
+              {
+                key: "map",
+                label: "Mapa",
+                href: opportunityHref(query, { view: "map" }),
+              },
+            ]}
+          />
+        </div>
+      </div>
+      <Fold
+        key={opportunityHref(query)}
+        summary={query.view === "cards" ? "Filtrar y ordenar" : "Filtrar"}
+        divided={false}
+        defaultOpen={hasFilter(query)}
+      >
+        <OpportunityFilters query={query} barrios={barrios} />
+      </Fold>
+    </div>
+  );
+}
+
+const TILE_LABELS: Readonly<Partial<Record<Verdict, string>>> = {
+  passes: "Pasan",
+};
+
+/**
+ * Los veredictos como conteos que filtran (`F13-21`): tocar uno deja sólo
+ * esos, tocarlo otra vez lo saca. Cuentan lo que dejan los filtros.
+ */
+function VerdictTiles({
   summary,
   query,
 }: {
@@ -76,12 +155,8 @@ export function VerdictTiles({
   );
 }
 
-const TILE_LABELS: Readonly<Partial<Record<Verdict, string>>> = {
-  passes: "Pasan",
-};
-
 /** Lo que se movió, como pastillas que filtran; lo que está en cero no se muestra. */
-export function FocusChips({
+function FocusChips({
   summary,
   reading,
   query,
@@ -98,29 +173,36 @@ export function FocusChips({
     readonly value: number;
   }[] = [
     {
+      focus: "all",
+      label: "Todos",
+      // El mapa ya abre con todos.
+      value:
+        query.view === "map"
+          ? 0
+          : VERDICTS.reduce(
+              (total, verdict) => total + summary.verdicts[verdict],
+              0,
+            ),
+    },
+    { focus: "price_cut", label: "Bajaron", value: summary.alerts.price_cut },
+    { focus: "new", label: "Nuevos", value: summary.alerts.new },
+    {
       focus: "since_visit",
       label: "Desde tu visita",
       value: reading.baseline === null ? 0 : summary.sinceVisit,
     },
-    { focus: "price_cut", label: "Bajaron", value: summary.alerts.price_cut },
-    {
-      focus: "new_below_p25",
-      label: "Nuevos bajo p25",
-      value: summary.alerts.new_below_p25,
-    },
-    { focus: "below_p25", label: "Bajo p25", value: summary.belowP25 },
     {
       focus: "stale",
       label: "Estancados",
       value: reading.staleGap === null ? summary.alerts.stale : 0,
     },
-    { focus: "relist", label: "Republicados", value: summary.alerts.relist },
   ];
   const shape = (active: boolean) =>
     cn(
       buttonVariants({ variant: "outline", size: "sm" }),
       "rounded-full",
-      active && "border-ring bg-accent text-accent-foreground",
+      active &&
+        "border-ring bg-accent text-accent-foreground dark:border-ring dark:bg-accent",
     );
   return (
     <nav aria-label="Focos de la lista">
@@ -135,6 +217,8 @@ export function FocusChips({
                   opportunityHref(query, {
                     focus: active ? null : focus,
                     showAll: false,
+                    // «Bajaron» abre por lo último que bajó.
+                    ...(focus === "price_cut" ? { sort: null } : {}),
                   }) as Route
                 }
                 aria-current={active ? "true" : undefined}
@@ -171,59 +255,62 @@ export function FocusChips({
   );
 }
 
-/**
- * Tipo, barrio y precio, por GET: la vista queda en la URL y se puede volver
- * a ella. Sin JavaScript también funciona.
- */
-function clearHref(
-  path: OpportunityPath,
-  focus: FocusCode | null,
-  keep: Readonly<Record<string, string>>,
-): string {
-  const search = new URLSearchParams(keep);
-  if (focus !== null) search.set("foco", focus);
-  const text = search.toString();
-  return text === "" ? path : `${path}?${text}`;
-}
+/** El orden de las tarjetas; la tabla se ordena desde sus encabezados. */
+const SORT_LABELS: Readonly<Record<OpportunitySortKey, string>> = {
+  margen: "Margen",
+  precio: "Menor precio",
+  m2: "Menor USD/m²",
+  parecidos: "Más abajo de los parecidos",
+  cierra: "Cierra hasta más",
+  baja: "Mayor baja",
+  fecha: "Última baja",
+  dias: "Más días publicado",
+};
 
-export function OpportunityFilters({
+const CARD_SORTS: readonly OpportunitySortKey[] = [
+  "margen",
+  "precio",
+  "m2",
+  "parecidos",
+  "fecha",
+  "baja",
+  "dias",
+];
+
+const FIELD =
+  "flex flex-col gap-1 text-xs font-medium text-muted-foreground min-w-0";
+
+/** Por GET: la vista queda en la URL, se puede volver a ella y anda sin JavaScript. */
+function OpportunityFilters({
   query,
   barrios,
-  path = "/inmuebles",
-  keep = {},
 }: {
   readonly query: OpportunityQuery;
-  /** Parámetros de la vista que el filtro no toca (el caso de `/inmuebles/casos`). */
-  readonly keep?: Readonly<Record<string, string>>;
-  /** La vista que recibe el formulario: la lista o el mapa. */
-  readonly path?: OpportunityPath;
   readonly barrios: readonly { readonly key: string; readonly name: string }[];
 }) {
   const { filter } = query;
-  const active =
-    filter.propertyType !== null ||
-    filter.barrio !== null ||
-    filter.minUsd !== null ||
-    filter.maxUsd !== null;
+  const sort = effectiveSort(query);
+  const current = sortCode(sort);
+  const sorts = CARD_SORTS.map((key) => ({
+    value: sortCode({ key, direction: SORT_FIRST_DIRECTION[key] }),
+    label: SORT_LABELS[key],
+  }));
   return (
     // Los controles no están controlados: sin la clave, una navegación del
     // cliente reusa el formulario y muestra un filtro que la URL ya no tiene.
     // `autoComplete="off"` evita que el navegador restaure uno al volver.
     <form
-      key={`${opportunityHref(query, {}, path)}|${new URLSearchParams(keep).toString()}`}
+      key={opportunityHref(query)}
       autoComplete="off"
       method="get"
-      action={path}
+      action={viewPath(query.view)}
       aria-label="Filtros"
-      className="grid grid-cols-2 items-end gap-2 md:flex md:flex-wrap"
+      className="grid grid-cols-2 items-end gap-2 md:grid-cols-4 lg:flex lg:flex-wrap"
     >
-      {filter.focus !== null ? (
-        <input type="hidden" name="foco" value={filter.focus} />
-      ) : null}
-      {Object.entries(keep).map(([name, value]) => (
+      {fixedParams(query).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground md:w-40">
+      <label className={cn(FIELD, "lg:w-36")}>
         Tipo
         <NativeSelect name="tipo" defaultValue={filter.propertyType ?? ""}>
           <option value="">Todos</option>
@@ -234,7 +321,18 @@ export function OpportunityFilters({
           ))}
         </NativeSelect>
       </label>
-      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground md:w-52">
+      <label className={cn(FIELD, "lg:w-36")}>
+        Negocio
+        <NativeSelect name="negocio" defaultValue={filter.business ?? ""}>
+          <option value="">El mejor</option>
+          {BEST_USE_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {DEAL_KIND_LABELS[kind]}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      <label className={cn(FIELD, "max-md:col-span-2 lg:w-48")}>
         Barrio
         <NativeSelect name="barrio" defaultValue={filter.barrio ?? ""}>
           <option value="">Todos</option>
@@ -245,7 +343,7 @@ export function OpportunityFilters({
           ))}
         </NativeSelect>
       </label>
-      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground md:w-32">
+      <label className={cn(FIELD, "lg:w-28")}>
         Desde (USD)
         <Input
           name="desde"
@@ -255,7 +353,7 @@ export function OpportunityFilters({
           className="numeric"
         />
       </label>
-      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground md:w-32">
+      <label className={cn(FIELD, "lg:w-28")}>
         Hasta (USD)
         <Input
           name="hasta"
@@ -265,13 +363,33 @@ export function OpportunityFilters({
           className="numeric"
         />
       </label>
+      {query.view === "cards" ? (
+        <label className={cn(FIELD, "max-md:col-span-2 lg:w-52")}>
+          Orden
+          <NativeSelect name="orden" defaultValue={current}>
+            {sorts.some((option) => option.value === current) ? null : (
+              <option value={current}>
+                {SORT_LABELS[sort.key]}
+                {sort.direction === SORT_FIRST_DIRECTION[sort.key]
+                  ? ""
+                  : " (al revés)"}
+              </option>
+            )}
+            {sorts.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      ) : null}
       <div className="col-span-2 flex gap-2">
         <button type="submit" className={buttonVariants({ size: "default" })}>
-          Filtrar
+          Aplicar
         </button>
-        {active ? (
+        {hasFilter(query) ? (
           <Link
-            href={clearHref(path, filter.focus, keep) as Route}
+            href={clearedHref(query) as Route}
             className={buttonVariants({ variant: "outline" })}
           >
             Limpiar

@@ -4,10 +4,10 @@ import type {
   AvmUnitReading,
   BarrioNeighbors,
 } from "./avm-comparable";
-import type { BestUse } from "./best-use";
+import type { BestUse, BestUseKind } from "./best-use";
 import { bestUseVerdict, type Verdict } from "./best-use-verdict";
 import type { PropertyType } from "./listing-capture";
-import type { Staleness, UnitHistory } from "./listing-price-history";
+import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
 
 /**
  * Las oportunidades de `/inmuebles` (`opportunity-ranking-1.0.0`, `F13-11`,
@@ -58,13 +58,19 @@ import type { Staleness, UnitHistory } from "./listing-price-history";
  * contexto en la fila. Medido sobre 1.179 unidades de Production: de los 50
  * primeros por percentil, 10 siguen entre los 50 primeros por margen.
  *
+ * Desde `1.5.0` (`F13-31`) cada unidad lleva su **última baja** entera (de
+ * cuánto a cuánto y cuándo), «nuevo» deja de pedir un precio bajo el p25 —el
+ * veredicto ya ordena—, la lista se puede leer con **un solo negocio**
+ * (`business`: cada casa con ése, sin las que no lo tienen) y ordenar por
+ * cualquiera de sus cifras (`OPPORTUNITY_SORT_KEYS`, lo que falta va último).
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.4.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.5.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -109,18 +115,13 @@ export type OpportunityCandidate = {
 export type BandZone = "below_p25" | "p25_p50" | "p50_p75" | "above_p75";
 
 export type OpportunityAlert =
-  | {
-      readonly kind: "price_cut";
-      readonly count: number;
-      /** Fracción positiva, o `null` sin precio en la moneda actual. */
-      readonly cumulative: string | null;
-    }
+  | { readonly kind: "price_cut"; readonly cut: PriceCut }
   | {
       readonly kind: "stale";
       readonly daysListed: number;
       readonly p75Days: number;
     }
-  | { readonly kind: "new_below_p25"; readonly firstSeenAt: string }
+  | { readonly kind: "new"; readonly firstSeenAt: string }
   | { readonly kind: "relist"; readonly count: number };
 
 export type AlertKind = OpportunityAlert["kind"];
@@ -146,11 +147,10 @@ type OpportunityBase = {
   readonly propertyType: PropertyType;
   readonly firstSeenAt: string;
   readonly daysListed: number;
-  /** Vista desde el primer barrido: los días son «al menos». */
   /** Días publicados como mucho, o `null` sin cota del alta. */
   readonly daysListedAtMost: number | null;
-  readonly priceCutCount: number;
-  readonly priceCutTotal: string | null;
+  /** La última baja, o `null` sin bajas. */
+  readonly lastPriceCut: PriceCut | null;
   readonly alerts: readonly OpportunityAlert[];
   readonly sinceVisit: readonly SinceVisitMark[];
   /** `null` cuando no se calculó (la lectura no trajo los casos). */
@@ -282,25 +282,20 @@ function sinceVisitOf(
 
 function baseOf(
   candidate: OpportunityCandidate,
-  zone: BandZone | null,
   input: { readonly now: string; readonly baseline: string | null },
 ): OpportunityBase {
   const { history, staleness } = candidate;
   const alerts: OpportunityAlert[] = [];
-  if (history.priceCutCount > 0)
-    alerts.push({
-      kind: "price_cut",
-      count: history.priceCutCount,
-      cumulative: history.priceCutTotal,
-    });
+  if (history.lastPriceCut !== null)
+    alerts.push({ kind: "price_cut", cut: history.lastPriceCut });
   if (staleness.stale === true)
     alerts.push({
       kind: "stale",
       daysListed: history.daysListed,
       p75Days: staleness.p75Days,
     });
-  if (zone === "below_p25" && isNew(history))
-    alerts.push({ kind: "new_below_p25", firstSeenAt: history.firstSeenAt });
+  if (isNew(history))
+    alerts.push({ kind: "new", firstSeenAt: history.firstSeenAt });
   if (history.relistCount > 0)
     alerts.push({ kind: "relist", count: history.relistCount });
   return {
@@ -310,8 +305,7 @@ function baseOf(
     firstSeenAt: history.firstSeenAt,
     daysListed: history.daysListed,
     daysListedAtMost: history.daysListedAtMost,
-    priceCutCount: history.priceCutCount,
-    priceCutTotal: history.priceCutTotal,
+    lastPriceCut: history.lastPriceCut,
     alerts,
     sinceVisit: sinceVisitOf(history, input.baseline),
     bestUse: candidate.bestUse ?? null,
@@ -353,7 +347,7 @@ export function rankOpportunities(input: {
       const priceUsd = Math.round(unit.priceUsd);
       const zone = bandZone(priceUsd, reading.bandTotal);
       ranked.push({
-        ...baseOf(candidate, zone, input),
+        ...baseOf(candidate, input),
         status: "ranked",
         barrio: unit.barrio,
         priceUsd,
@@ -370,7 +364,7 @@ export function rankOpportunities(input: {
       });
     } else {
       unranked.push({
-        ...baseOf(candidate, null, input),
+        ...baseOf(candidate, input),
         status: "unranked",
         reason:
           valuation.status === "excluded"
@@ -423,8 +417,15 @@ export type OpportunityFilter = {
   /** Dólares; un filtro de precio activo deja afuera lo que no tiene precio. */
   readonly minUsd: number | null;
   readonly maxUsd: number | null;
+  /** Sólo este negocio, con su propio margen; `null`: el mejor de cada casa. */
+  readonly business: BestUseKind | null;
+  /** `all` no filtra: la vista que abre con lo que decide la usa para todo. */
   readonly focus:
-    AlertKind | `best_use_${Verdict}` | "below_p25" | "since_visit" | null;
+    | Exclude<AlertKind, "relist">
+    | `best_use_${Verdict}`
+    | "since_visit"
+    | "all"
+    | null;
 };
 
 export const NO_FILTER: OpportunityFilter = {
@@ -432,15 +433,16 @@ export const NO_FILTER: OpportunityFilter = {
   barrio: null,
   minUsd: null,
   maxUsd: null,
+  business: null,
   focus: null,
 };
 
 /**
- * Tipo, barrio (clave) y rango en dólares: el alcance que comparten la lista,
- * el mapa y los casos (`F13-10`). Un rango de precio deja afuera lo que no
+ * Tipo, barrio (clave) y rango en dólares: el alcance que comparten las
+ * tarjetas, la tabla y el mapa (`F13-10`). Un rango de precio deja afuera lo que no
  * tiene precio en dólares; nunca lo cuenta como cero.
  */
-export function matchesListingScope(
+function matchesListingScope(
   item: {
     readonly propertyType: PropertyType;
     readonly barrio: string | null;
@@ -466,7 +468,7 @@ function matchesFocus(
   item: Opportunity,
   focus: OpportunityFilter["focus"],
 ): boolean {
-  if (focus === null) return true;
+  if (focus === null || focus === "all") return true;
   if (
     focus === "best_use_passes" ||
     focus === "best_use_almost" ||
@@ -474,14 +476,33 @@ function matchesFocus(
     focus === "best_use_none"
   )
     return focus === `best_use_${bestUseVerdict(item.bestUse)}`;
-  if (focus === "below_p25")
-    return item.status === "ranked" && item.zone === "below_p25";
   if (focus === "since_visit") return item.sinceVisit.length > 0;
   return item.alerts.some((alert) => alert.kind === focus);
 }
 
+/** La misma casa leída con un solo negocio, o `null` si no lo tiene. */
+function withBusiness<T extends Opportunity>(
+  item: T,
+  business: BestUseKind | null,
+): T | null {
+  if (business === null) return item;
+  const option = item.bestUse?.options.find((use) => use.kind === business);
+  return item.bestUse === null || option === undefined
+    ? null
+    : {
+        ...item,
+        bestUse: {
+          ...item.bestUse,
+          best: option,
+          second: null,
+          options: [option],
+        },
+      };
+}
+
+const present = <T>(item: T | null): item is T => item !== null;
+
 export type OpportunitySummary = {
-  readonly belowP25: number;
   /** Las ordenadas, por el veredicto de su mejor uso (`F13-21`). */
   readonly verdicts: Readonly<Record<Verdict, number>>;
   readonly sinceVisit: number;
@@ -495,20 +516,22 @@ export function filterOpportunities(
 ): {
   readonly ranked: readonly RankedOpportunity[];
   readonly unranked: readonly UnrankedOpportunity[];
-  /** Conteos dentro del tipo, barrio y precio elegidos, sin el foco. */
+  /** Conteos dentro del tipo, barrio, precio y negocio elegidos, sin el foco. */
   readonly summary: OpportunitySummary;
   /** Precios a revisar dentro del alcance que quedaron fuera. */
   readonly hiddenFarBelow: number;
 } {
-  const inScope = reading.ranked.filter((item) =>
-    matchesListingScope(item, filter),
-  );
+  const inScope = reading.ranked
+    .filter((item) => matchesListingScope(item, filter))
+    .map((item) => withBusiness(item, filter.business))
+    .filter(present);
   const scopedRanked = options.includeFarBelow
     ? inScope
     : inScope.filter((item) => !item.farBelowBand);
-  const scopedUnranked = reading.unranked.filter((item) =>
-    matchesListingScope(item, filter),
-  );
+  const scopedUnranked = reading.unranked
+    .filter((item) => matchesListingScope(item, filter))
+    .map((item) => withBusiness(item, filter.business))
+    .filter(present);
   const all: Opportunity[] = [...scopedRanked, ...scopedUnranked];
   const count = (kind: AlertKind) =>
     all.filter((item) => item.alerts.some((alert) => alert.kind === kind))
@@ -524,16 +547,97 @@ export function filterOpportunities(
     ranked: scopedRanked.filter((item) => matchesFocus(item, filter.focus)),
     unranked: scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
     summary: {
-      belowP25: scopedRanked.filter((item) => item.zone === "below_p25").length,
       verdicts,
       sinceVisit: all.filter((item) => item.sinceVisit.length > 0).length,
       alerts: {
         price_cut: count("price_cut"),
         stale: count("stale"),
-        new_below_p25: count("new_below_p25"),
+        new: count("new"),
         relist: count("relist"),
       },
     },
     hiddenFarBelow: inScope.length - scopedRanked.length,
   };
+}
+
+// ── Orden ───────────────────────────────────────────────────────────────────
+
+/** Las cifras por las que se ordena la lista, como se escriben en la URL. */
+export const OPPORTUNITY_SORT_KEYS = [
+  "margen",
+  "precio",
+  "m2",
+  "parecidos",
+  "cierra",
+  "baja",
+  "fecha",
+  "dias",
+] as const;
+export type OpportunitySortKey = (typeof OPPORTUNITY_SORT_KEYS)[number];
+
+export type OpportunitySort = {
+  readonly key: OpportunitySortKey;
+  readonly direction: "asc" | "desc";
+};
+
+/** Lo que se mira primero de cada cifra: lo que más deja o menos pide. */
+export const SORT_FIRST_DIRECTION: Readonly<
+  Record<OpportunitySortKey, OpportunitySort["direction"]>
+> = {
+  margen: "desc",
+  precio: "asc",
+  m2: "asc",
+  parecidos: "asc",
+  cierra: "desc",
+  baja: "desc",
+  fecha: "desc",
+  dias: "desc",
+};
+
+/** Lo que pide contra el p50 de su banda: `−0,1` es 10 % abajo. */
+export function bandGap(item: RankedOpportunity): number {
+  return item.priceUsd / item.band.p50 - 1;
+}
+
+function sortValue(
+  item: RankedOpportunity,
+  key: OpportunitySortKey,
+): number | null {
+  switch (key) {
+    case "margen":
+      return item.bestUse?.best?.margin ?? null;
+    case "precio":
+      return item.priceUsd;
+    case "m2":
+      return item.usdPerM2;
+    case "parecidos":
+      return bandGap(item);
+    case "cierra":
+      return item.bestUse?.best?.stress.strict.maxPurchaseUsd ?? null;
+    case "baja":
+      return item.lastPriceCut === null
+        ? null
+        : Number(item.lastPriceCut.fraction);
+    case "fecha":
+      return item.lastPriceCut === null
+        ? null
+        : Date.parse(item.lastPriceCut.at);
+    case "dias":
+      return item.daysListed;
+  }
+}
+
+/** Estable: a igual cifra queda el orden que traía. Lo que falta va último. */
+export function sortOpportunities(
+  items: readonly RankedOpportunity[],
+  { key, direction }: OpportunitySort,
+): RankedOpportunity[] {
+  const sign = direction === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const left = sortValue(a, key);
+    const right = sortValue(b, key);
+    if (left === null || right === null)
+      return left === right ? 0 : left === null ? 1 : -1;
+    return (left - right) * sign;
+  });
 }

@@ -129,7 +129,6 @@ export const ROUTES = {
   lessonConcept: "/lecciones/rsi-y-macd",
   realEstate: "/inmuebles",
   realEstateToday: "/inmuebles/hoy",
-  realEstateDeals: "/inmuebles/casos",
   realEstatePortfolio: "/inmuebles/cartera",
   realEstateMap: "/inmuebles/mapa",
   // Un uuid inventado: con la base cerrada nunca llega a buscarlo.

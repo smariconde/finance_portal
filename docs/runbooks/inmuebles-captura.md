@@ -172,6 +172,10 @@ Cuando el cambio toca lo que la captura manda (como `portalSequence` en
 después compilar y recargar: el contrato de Production es estricto y rechaza
 un campo que no conoce.
 
+Lo mismo con `coverPhotoUrl` (`F13-18`, adapter `remax-ng-state-1.3.0`):
+migración `0077` primero. Las fotos aparecen a medida que el barrido vuelve a ver
+cada aviso, unos seis días para toda la ciudad.
+
 Lo mismo con `saleObject` (`F13-26`, adapter `remax-ng-state-1.2.0`):
 migración `0070` en Neon y servidor desplegados antes de recargar la
 extensión. Para ver qué propone la regla después de un barrido:

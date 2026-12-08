@@ -39,7 +39,7 @@ import {
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
-  loadListingMarket,
+  unitPhotoOf,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
 import {
@@ -59,12 +59,7 @@ import {
   readListingNegotiation,
   type ListingNegotiation,
 } from "@/modules/real-estate/application/listing-negotiation";
-import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
-import { loadLandValues } from "@/modules/real-estate/application/land-values";
-import {
-  readListingValuation,
-  type ListingValuationReading,
-} from "@/modules/real-estate/application/listing-valuation";
+import type { ListingValuationReading } from "@/modules/real-estate/application/listing-valuation";
 import type { StoredListingLocation } from "@/modules/real-estate/application/location-store";
 import {
   AMENITY_LABELS,
@@ -90,20 +85,21 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getNegotiationStore } from "@/server/persistence/get-negotiation-store";
-import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
-import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
+import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
 import {
   barrioLabel,
   formatArea,
   formatListingPrice,
 } from "../_components/listing-format";
+import { ListingPhoto } from "../_components/listing-photo";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
 import { DealsSection } from "../_components/deals-section";
 import { NegotiationSection } from "../_components/negotiation-section";
 import { ExclusionControl } from "../_components/exclusion-control";
 import { PortfolioSection } from "../_components/portfolio-section";
+import { PriceCutBadge } from "../_components/price-cut-badge";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
   MarketSignals,
@@ -185,64 +181,25 @@ async function ListingSheet({
   let visitScope: VisitScope | null = null;
   const now = new Date().toISOString();
   try {
-    const [
-      read,
-      locations,
-      rates,
-      neighbors,
-      landValues,
-      entries,
-      portfolioEntries,
-    ] = await Promise.all([
-      loadListingMarket(getListingStore(), now),
-      getLocationStore().listListingLocations(),
-      readUsdArsRates(now),
-      loadBarrioNeighbors(getLocationStore()),
-      loadLandValues(getLocationStore()),
+    const key = listingSlug(source, externalId);
+    const [data, entries] = await Promise.all([
+      loadRealEstate(now),
       getNegotiationStore().readEntries({ source, externalId }),
-      getPortfolioStore().listAll(),
     ]);
-    market = read;
-    valuation = readListingValuation({
-      market,
-      locations,
-      rates,
-      neighbors,
-      landValues,
-    });
-    deals = readListingDeals({
-      listingKey: listingSlug(source, externalId),
-      market,
-      valuation,
-      locations,
-      rates,
-      now,
-      neighbors,
-      landValues,
-      portfolio: portfolioEntries,
-    });
-    portfolio = foldPortfolio(
-      portfolioEntries.get(listingSlug(source, externalId)) ?? [],
-    );
+    ({ market, valuation } = data);
+    deals = readListingDeals({ ...data, listingKey: key });
     // Las visitas de la casa, aunque se hayan anotado en otro aviso de la unidad.
-    const visits = unitVisits(
-      read,
-      listingSlug(source, externalId),
-      portfolioEntries,
-    );
-    portfolio = { ...portfolio, visits };
+    const visits = unitVisits(market, key, data.portfolio);
+    portfolio = { ...foldPortfolio(data.portfolio.get(key) ?? []), visits };
     visitScope = visitRemodelScope(
       visits,
-      read.listings.get(listingSlug(source, externalId))?.revisions.at(-1)
-        ?.facts.condition ?? "unknown",
+      market.listings.get(key)?.revisions.at(-1)?.facts.condition ?? "unknown",
     );
     negotiation = readListingNegotiation({
-      listingKey: listingSlug(source, externalId),
+      ...data,
+      listingKey: key,
       entries: entries ?? [],
-      market,
-      valuation,
       deals,
-      rates,
     });
   } catch (error) {
     console.error(
@@ -284,6 +241,9 @@ async function ListingSheet({
           )
           .join(" · ");
   const portal = PORTAL_LABELS[listing.source];
+  const photo = market === null ? null : unitPhotoOf(market, listingKey);
+  const lastCut = unitHistory?.lastPriceCut ?? null;
+  const scenarios = excluded ? null : (verdict?.stress ?? null);
 
   return (
     <PageContainer>
@@ -324,31 +284,56 @@ async function ListingSheet({
         aria-label="Veredicto"
         className="flex flex-col gap-5 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 md:p-6"
       >
-        {verdict === null || deals === null || excluded ? (
-          <p className="numeric text-3xl font-semibold tracking-tight">
-            {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
-          </p>
-        ) : (
-          <div className="grid gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center">
-            <div className="flex min-w-0 flex-col gap-4">
-              <VerdictHeadline reading={verdict} large />
-              {deals.context.priceUsd === null ? (
-                <p className="numeric font-semibold">
-                  {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
-                </p>
-              ) : (
-                <VerdictGauge
-                  reading={verdict}
-                  priceUsd={Math.round(deals.context.priceUsd)}
-                  band={unitBand}
-                />
-              )}
-            </div>
-            {verdict.stress === null ? null : (
-              <ScenarioTable stress={verdict.stress} />
+        <div
+          className={cn(
+            "grid gap-x-8 gap-y-5 lg:items-center",
+            photo === null
+              ? scenarios !== null && "lg:grid-cols-[minmax(0,1fr)_22rem]"
+              : scenarios === null
+                ? "lg:grid-cols-[16rem_minmax(0,1fr)]"
+                : "lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_22rem]",
+          )}
+        >
+          {photo === null ? null : (
+            <ListingPhoto
+              url={photo}
+              className="aspect-9/5 w-full rounded-lg"
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-4">
+            {verdict === null || deals === null || excluded ? (
+              <p className="numeric text-3xl font-semibold tracking-tight">
+                {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
+              </p>
+            ) : (
+              <>
+                <VerdictHeadline reading={verdict} large />
+                {deals.context.priceUsd === null ? (
+                  <p className="numeric font-semibold">
+                    {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
+                  </p>
+                ) : (
+                  <VerdictGauge
+                    reading={verdict}
+                    priceUsd={Math.round(deals.context.priceUsd)}
+                    band={unitBand}
+                    cut={lastCut}
+                  />
+                )}
+              </>
+            )}
+            {lastCut === null ? null : (
+              <PriceCutBadge fraction={lastCut.fraction} at={lastCut.at} />
             )}
           </div>
-        )}
+          {scenarios === null ? null : (
+            <div
+              className={cn(photo !== null && "lg:col-span-2 xl:col-span-1")}
+            >
+              <ScenarioTable stress={scenarios} />
+            </div>
+          )}
+        </div>
         <Facts facts={facts} />
       </section>
 

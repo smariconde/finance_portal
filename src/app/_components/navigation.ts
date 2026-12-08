@@ -63,7 +63,6 @@ const FIXED_SEGMENTS: Readonly<Record<string, string>> = {
   divergencias: "Divergencias",
   finviz: "Finviz",
   estadisticas: "Estadísticas",
-  casos: "Casos",
   cartera: "Cartera",
   mapa: "Mapa",
   hoy: "Hoy",

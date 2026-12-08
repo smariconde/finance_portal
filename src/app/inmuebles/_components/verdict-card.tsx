@@ -29,7 +29,9 @@ import {
   type DealStress,
 } from "@/modules/real-estate/domain/deal-stress";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
+import type { PriceCut } from "@/modules/real-estate/domain/listing-price-history";
 
+import { ListingPhoto } from "./listing-photo";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import {
   DEAL_KIND_ICONS,
@@ -155,10 +157,13 @@ function KindMark({ kind }: { readonly kind: DealKind }) {
 
 function Figures({
   left,
+  was,
   right,
   rightMark,
 }: {
   readonly left: string;
+  /** Lo que pedía antes de la última baja. */
+  readonly was: number | null;
   readonly right: { readonly label: string; readonly value: string };
   readonly rightMark: string;
 }) {
@@ -172,7 +177,15 @@ function Figures({
           />
           Pide
         </dt>
-        <dd className="numeric font-semibold whitespace-nowrap">{left}</dd>
+        <dd className="numeric font-semibold whitespace-nowrap">
+          {was === null ? null : (
+            <del className="mr-1.5 text-sm font-normal text-muted-foreground">
+              <span className="sr-only">antes </span>
+              {integer.format(was)}
+            </del>
+          )}
+          {left}
+        </dd>
       </div>
       <div className="text-right">
         <dt className="flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
@@ -195,10 +208,12 @@ function Figures({
  * sobra (pasa) o lo que hay que bajar. Las cifras van escritas abajo, así que
  * el dibujo es `aria-hidden`.
  */
-export function PriceGauge({
+function PriceGauge({
   reading,
+  was,
 }: {
   readonly reading: VerdictReading & { readonly stress: ComputedStress };
+  readonly was: number | null;
 }) {
   const { stress, verdict } = reading;
   const max = stress.strict.maxPurchaseUsd;
@@ -233,6 +248,7 @@ export function PriceGauge({
       </div>
       <Figures
         left={money(stress.priceUsd)}
+        was={was}
         right={{
           label: "Cierra hasta",
           value: max > 0 ? money(max) : "—",
@@ -247,9 +263,11 @@ export function PriceGauge({
 function BandGauge({
   priceUsd,
   band,
+  was,
 }: {
   readonly priceUsd: number;
   readonly band: AvmBand;
+  readonly was: number | null;
 }) {
   const top = Math.max(priceUsd, band.p75) * 1.06;
   const at = (value: number) => (value / top) * 100;
@@ -275,6 +293,7 @@ function BandGauge({
       </div>
       <Figures
         left={money(priceUsd)}
+        was={was}
         right={{ label: "Parecidos (p50)", value: money(band.p50) }}
         rightMark="bg-chart-1"
       />
@@ -282,18 +301,39 @@ function BandGauge({
   );
 }
 
+/**
+ * Lo que pedía antes de bajar, para tacharlo al lado: sólo si la baja es en
+ * dólares y sigue siendo lo que pide.
+ */
+export function priceBeforeCut(
+  cut: PriceCut | null | undefined,
+  priceUsd: number,
+): number | null {
+  return cut != null &&
+    cut.to.currency === "USD" &&
+    Math.round(Number(cut.to.amount)) === Math.round(priceUsd)
+    ? Math.round(Number(cut.from.amount))
+    : null;
+}
+
 export function VerdictGauge({
   reading,
   priceUsd,
   band,
+  cut,
 }: {
   readonly reading: VerdictReading;
   readonly priceUsd: number;
   readonly band: AvmBand | null;
+  readonly cut?: PriceCut | null;
 }) {
+  const was = priceBeforeCut(cut, priceUsd);
   if (reading.stress !== null)
-    return <PriceGauge reading={{ ...reading, stress: reading.stress }} />;
-  if (band !== null) return <BandGauge priceUsd={priceUsd} band={band} />;
+    return (
+      <PriceGauge reading={{ ...reading, stress: reading.stress }} was={was} />
+    );
+  if (band !== null)
+    return <BandGauge priceUsd={priceUsd} band={band} was={was} />;
   return <span className="numeric font-semibold">{money(priceUsd)}</span>;
 }
 
@@ -339,6 +379,22 @@ export function VerdictGrid({
 }
 
 /**
+ * La foto al tope de una tarjeta, hasta sus bordes. Sin foto guarda el lugar para
+ * alinear la fila; en una sola columna no hay con qué alinear.
+ */
+export function CardPhoto({ url }: { readonly url: string | null }) {
+  return (
+    <ListingPhoto
+      url={url}
+      className={cn(
+        "-mx-4 -mt-4 aspect-2/1 rounded-t-xl",
+        url === null && "max-sm:hidden",
+      )}
+    />
+  );
+}
+
+/**
  * Un inmueble de un vistazo (`F13-21`): veredicto, mejor uso, margen y el
  * medidor de precio. Toda la tarjeta abre la ficha, donde está lo demás.
  */
@@ -349,6 +405,8 @@ export function VerdictCard({
   reading,
   priceUsd,
   band,
+  cut,
+  photo,
   marks,
   actions,
 }: {
@@ -358,11 +416,15 @@ export function VerdictCard({
   readonly reading: VerdictReading;
   readonly priceUsd: number;
   readonly band: AvmBand | null;
+  readonly cut?: PriceCut | null;
+  /** Sin la propiedad no hay lugar para la foto; `null`, el lugar vacío. */
+  readonly photo?: string | null;
   readonly marks?: ReactNode;
   readonly actions?: ReactNode;
 }) {
   return (
     <li className="relative flex min-w-0 flex-col gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 transition-shadow focus-within:ring-ring hover:ring-foreground/30 motion-reduce:transition-none">
+      {photo === undefined ? null : <CardPhoto url={photo} />}
       <VerdictHeadline reading={reading} />
       <div className="min-w-0">
         <Link
@@ -376,7 +438,12 @@ export function VerdictCard({
         </p>
       </div>
       <div className="mt-auto">
-        <VerdictGauge reading={reading} priceUsd={priceUsd} band={band} />
+        <VerdictGauge
+          reading={reading}
+          priceUsd={priceUsd}
+          band={band}
+          cut={cut}
+        />
       </div>
       {marks}
       {actions === undefined ? null : (

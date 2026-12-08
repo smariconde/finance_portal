@@ -12,15 +12,18 @@ import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   loadBarrioCatalog,
-  loadBarrioNeighbors,
   type BarrioCatalogEntry,
 } from "@/modules/real-estate/application/barrio-neighbors";
-import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import {
-  loadListingMarket,
+  unitPhotoOf,
   unitProposalOf,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
+import {
+  RECENT_CUT_DAYS,
+  readRecentPriceCuts,
+  type RecentPriceCut,
+} from "@/modules/real-estate/application/recent-price-cuts";
 import {
   HOME_ALERT_DAYS,
   HOME_SEARCH_VERSION,
@@ -31,7 +34,6 @@ import {
   readThesesToday,
   type ThesisReading,
 } from "@/modules/real-estate/application/listing-theses";
-import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import {
   readPortfolioView,
   type PortfolioRow,
@@ -44,6 +46,7 @@ import {
   type ConfidenceCheck,
   type ListingConfidence,
 } from "@/modules/real-estate/domain/listing-confidence";
+import type { PriceCut } from "@/modules/real-estate/domain/listing-price-history";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
   FIRST_THESIS_PROPOSAL,
@@ -54,14 +57,13 @@ import {
   type ThesisRow,
 } from "@/modules/real-estate/domain/thesis-today";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
-import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
-import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
+import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
 import { HomeCard } from "../_components/home-card";
-import { barrioLabel } from "../_components/listing-format";
+import { barrioLabel, formatListingPrice } from "../_components/listing-format";
+import { ListingPhoto } from "../_components/listing-photo";
 import { LocationRefresh } from "../_components/location-refresh";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
 import { SaleObjectMark } from "../_components/sale-object-mark";
@@ -70,6 +72,7 @@ import {
   THESIS_DEAL_KIND_LABELS,
   STAGE_LABELS,
 } from "../_components/portfolio-labels";
+import { PriceCutBadge } from "../_components/price-cut-badge";
 import { RealEstateNav } from "../_components/real-estate-nav";
 import { ThesisEditor } from "../_components/thesis-editor";
 import { ThesisRowActions } from "../_components/thesis-row-actions";
@@ -138,8 +141,7 @@ export default async function TodayPage() {
                 compra con gastos más la obra en tres alcances —en negrita la
                 que sugiere el estado—; la raya, comprarla con esa obra ya
                 hecha. <strong>Oportunidad</strong>: pide menos que el p25 de
-                las parecidas. Entró o Bajó: en los últimos {HOME_ALERT_DAYS}{" "}
-                días.
+                las parecidas. Entró: en los últimos {HOME_ALERT_DAYS} días.
               </p>
               <p className="text-xs">
                 {THESIS_TODAY_VERSION} · {DEAL_STRESS_VERSION} ·{" "}
@@ -168,57 +170,24 @@ async function Today() {
   let catalog: readonly BarrioCatalogEntry[];
   let archived: number;
   let market: ListingMarketReading;
+  let cuts: RecentPriceCut[];
   try {
-    const locationStore = getLocationStore();
-    const [
-      loadedMarket,
-      locations,
-      rates,
-      neighbors,
-      landValues,
-      portfolio,
-      theses,
-      barrios,
-    ] = await Promise.all([
-      loadListingMarket(getListingStore(), readAt),
-      locationStore.listListingLocations(),
-      readUsdArsRates(readAt),
-      loadBarrioNeighbors(locationStore),
-      loadLandValues(locationStore),
-      getPortfolioStore().listAll(),
+    const [data, theses, barrios] = await Promise.all([
+      loadRealEstate(readAt),
       getThesisStore().listLatest(),
-      loadBarrioCatalog(locationStore),
+      loadBarrioCatalog(getLocationStore()),
     ]);
-    market = loadedMarket;
-    const valuation = readListingValuation({
-      market,
-      locations,
-      rates,
-      neighbors,
-      landValues,
-    });
-    readings = readThesesToday({
-      theses,
-      market,
-      valuation,
-      locations,
-      rates,
-      now: readAt,
-      neighbors,
-      portfolio,
-      landValues,
-    });
-    changes = readPortfolioView({
-      portfolio,
-      market,
-      valuation,
-      locations,
-    }).rows.filter(
+    market = data.market;
+    readings = readThesesToday({ ...data, theses });
+    changes = readPortfolioView(data).rows.filter(
       (row) =>
         row.alerts.length > 0 &&
         row.stage !== "discarded" &&
         row.stage !== "purchased",
     );
+    // Lo que ya sigue se cuenta arriba, con su etapa.
+    const followed = new Set(changes.map((row) => row.key));
+    cuts = readRecentPriceCuts(data).filter((row) => !followed.has(row.key));
     catalog = barrios;
     archived = theses.filter((thesis) => thesis.archived).length;
   } catch (error) {
@@ -236,6 +205,7 @@ async function Today() {
   return (
     <div className="flex flex-col gap-8">
       {changes.length === 0 ? null : <FollowedChanges rows={changes} />}
+      {cuts.length === 0 ? null : <RecentCuts rows={cuts} market={market} />}
 
       {readings.length === 0 ? (
         <section
@@ -327,6 +297,80 @@ function FollowedChanges({ rows }: { readonly rows: readonly PortfolioRow[] }) {
   );
 }
 
+/** Bajas a la vista antes de «Ver las…». */
+const FIRST_CUTS = 6;
+
+/** Lo que bajó en la semana, en todo el mercado: antes, ahora y cuánto. */
+function RecentCuts({
+  rows,
+  market,
+}: {
+  readonly rows: readonly RecentPriceCut[];
+  readonly market: ListingMarketReading;
+}) {
+  const shown = rows.slice(0, FIRST_CUTS);
+  const photos = shown.some((row) => unitPhotoOf(market, row.key) !== null);
+  return (
+    <section aria-labelledby="bajaron-title" className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="bajaron-title" className="text-base font-semibold">
+          Bajaron{" "}
+          <span className="numeric text-sm font-normal text-muted-foreground">
+            {rows.length} en {RECENT_CUT_DAYS} días
+          </span>
+        </h2>
+        <Link
+          href="/inmuebles?foco=price_cut"
+          className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Ver todas
+        </Link>
+      </div>
+      <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        {shown.map((row, index) => {
+          const facts = market.listings.get(row.key)?.revisions.at(-1)?.facts;
+          return (
+            <li
+              key={row.unitKey}
+              className={cn(
+                "relative flex min-w-0 items-center gap-3 rounded-lg bg-card p-3 text-sm ring-1 ring-foreground/10 focus-within:ring-ring hover:ring-foreground/30",
+                // En el teléfono, las tres primeras: lo demás no queda lejos.
+                index >= 3 && "max-md:hidden",
+              )}
+            >
+              {photos ? (
+                <ListingPhoto
+                  url={unitPhotoOf(market, row.key)}
+                  className="h-14 w-20 rounded-md"
+                />
+              ) : null}
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                <Link
+                  href={`/inmuebles/${row.key}` as Route}
+                  className="max-w-full truncate font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+                >
+                  {facts?.addressDeclared ??
+                    PROPERTY_TYPE_LABELS[row.propertyType]}
+                </Link>
+                <p className="numeric flex flex-wrap items-baseline gap-x-1.5">
+                  <del className="text-muted-foreground">
+                    <span className="sr-only">antes </span>
+                    {integer.format(Number(row.cut.from.amount))}
+                  </del>
+                  <span className="font-semibold">
+                    {formatListingPrice(row.cut.to.amount, row.cut.to.currency)}
+                  </span>
+                </p>
+                <PriceCutBadge fraction={row.cut.fraction} at={row.cut.at} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function ThesisSection({
   reading,
   nameOf,
@@ -344,9 +388,12 @@ function ThesisSection({
     (total, count) => total + (count ?? 0),
     0,
   );
+  const photoOf = (key: string) => unitPhotoOf(market, key);
   const decided = [...today.passes, ...today.almost];
   // Si nada pasa, lo más cerca: el «No» de cada tarjeta dice cuánto le falta.
   const rows = decided.length > 0 ? decided : today.nearest;
+  // Con al menos una foto hay lugar para todas; si no, para ninguna.
+  const photos = (homes?.rows ?? rows).some((row) => photoOf(row.key) !== null);
   const range =
     thesis.priceMinUsd === null && thesis.priceMaxUsd === null
       ? null
@@ -423,6 +470,7 @@ function ThesisSection({
               key={home.unitKey}
               home={home}
               barrio={nameOf.get(home.barrio) ?? home.barrio}
+              photo={photos ? photoOf(home.key) : undefined}
               marks={
                 <RowMarks
                   row={home}
@@ -456,10 +504,13 @@ function ThesisSection({
               })}
               priceUsd={row.priceUsd}
               band={null}
+              cut={cutOf(market, row.unitKey)}
+              photo={photos ? photoOf(row.key) : undefined}
               marks={
                 <RowMarks
                   row={row}
                   proposal={unitProposalOf(market, row.key)}
+                  cut={cutOf(market, row.unitKey)}
                 />
               }
               actions={<ThesisRowActions listing={row.key} stage={row.stage} />}
@@ -477,6 +528,11 @@ function ThesisSection({
       </Fold>
     </section>
   );
+}
+
+/** La última baja de una casa. */
+function cutOf(market: ListingMarketReading, unitKey: string) {
+  return market.histories.get(unitKey)?.lastPriceCut ?? null;
 }
 
 function Count({
@@ -534,13 +590,19 @@ function VerdictCount({
 function RowMarks({
   row,
   proposal,
+  cut = null,
 }: {
   readonly row: Pick<ThesisRow, "key" | "confidence" | "discard">;
   readonly proposal: ExclusionProposal | null;
+  /** La tarjeta de una casa para vivir ya muestra la suya. */
+  readonly cut?: PriceCut | null;
 }) {
   return (
     <div className="relative z-10 flex flex-wrap items-center gap-1.5">
       <ConfidenceMarks confidence={row.confidence} />
+      {cut === null ? null : (
+        <PriceCutBadge fraction={cut.fraction} at={cut.at} />
+      )}
       {row.confidence.missing.includes("detail_seen") ? (
         <Badge variant="outline">Sin ficha</Badge>
       ) : null}

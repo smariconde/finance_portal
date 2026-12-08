@@ -2260,10 +2260,8 @@ apartment of a lot's barrio) with the whole-segment model and the
 out-of-sample residual quantiles. Gaps are named, never zero. The extension
 also sweeps Remax rentals in Capital (136, only 2 parking spaces): rental and
 parking cases are tanda 2.
-`/inmuebles/casos` (sibling route, «Oportunidades · Casos») ranks every active
-sale unit per case with `deals-summary-1.0.0`; lot incidences are computed
-once for the whole market (`lotIncidences`), and far-below-band prices are
-left out, counted, unless shown.
+Lot incidences are computed once for the whole market (`lotIncidences`). Its
+`/inmuebles/casos` page was removed in `F13-31`.
 
 Since `F13-14` (ADR 0089 amendment of 2026-11-30, no migration) the model is
 relative to the zone: `barrio-adjacency-1.0.0` reads which barrios touch
@@ -2510,6 +2508,21 @@ nearby (`no_rent_market`); the stored home rentals are their own segment
 only when half of the segment was read in detail. `deal-stress-3.0.0` is the only
 sensitivity. A price made only of ones is `no_price`. Measured: 81 of 1,218 pass
 (6 before), 90 more within a 15 % cut, none by building.
+
+Since `F13-31` and `F13-18` (ADR 0089 amendment of 2026-12-08, migration `0077`)
+the section is three tabs —Hoy, Oportunidades, Cartera— and **one list with three
+views**: cards or a sortable table at `/inmuebles`, the same filters on
+`/inmuebles/mapa` (`listing-map-1.1.0`, toned by the list's verdict).
+`opportunity-ranking-1.5.0` sorts by eight columns (stable, nulls last both ways,
+`orden=` in the URL) and filters by business. A cut reads whole everywhere
+(`PriceCutBadge`: from, to, percent, day); «Hoy» opens with the last seven days'
+(`readRecentPriceCuts`). `src/server/real-estate/load-real-estate.ts` is the one
+loader of every surface and of the sweep directives, which now follow the list's
+margin. A listing keeps only its cover photo's **URL** (`coverPhotoUrl`, outside
+the facts and the hash; adapter `remax-ng-state-1.3.0`): `ListingPhoto` loads it in
+the browser without a referrer, never through `next/image`, and `img-src` opens
+exactly `LISTING_PHOTO_PREFIXES`. Deploy the server and `0077` before reloading
+the extension.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings

@@ -1,4 +1,5 @@
 import type { ListingCurrency } from "@/modules/real-estate/domain/listing-capture";
+import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
 import { formatAmount } from "@/modules/valuation/domain/display-format";
 
 /** Decimales que trae el valor, hasta dos: un precio redondo no muestra «,00». */
@@ -33,4 +34,23 @@ export function formatArea(value: string | null): string | null {
   return value === null
     ? null
     : `${formatAmount(value, { scale: scaleOf(value) })} m²`;
+}
+
+/** Los barrios que tienen avisos ubicados, por su clave. */
+export function barrioNames(
+  locations: ReadonlyMap<string, LocationReading>,
+): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const { barrio } of locations.values())
+    if (barrio !== null) names.set(barrio.barrioKey, barrioLabel(barrio.name));
+  return names;
+}
+
+/** Los mismos barrios como opciones, por nombre. */
+export function barrioOptions(
+  names: ReadonlyMap<string, string>,
+): readonly { readonly key: string; readonly name: string }[] {
+  return [...names]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
 }
