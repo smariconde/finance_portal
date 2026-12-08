@@ -37,7 +37,7 @@ import type { ListingRevision } from "./listing-revisions";
  * - **No visto desde**: la unidad sigue activa pero ningún aviso se vio en los
  *   últimos siete días. No es una baja.
  *
- * `1.1.0` (`F13-11`) suma `lastPriceCutAt`, el instante de la última baja
+ * `1.1.0` (`F13-11`) suma el instante de la última baja
  * —dentro de una cadena o por republicación más barata—, para marcar lo que
  * bajó desde la visita anterior; el resto sale igual que en `1.0.0`.
  *
@@ -46,8 +46,16 @@ import type { ListingRevision } from "./listing-revisions";
  * cota superior del alta de la unidad (la de su aviso más viejo) y
  * `daysListedAtMost` sale de la inferior, `null` si alguno de sus avisos no
  * tiene. Sin edad, `listedSince` es el primer avistaje, como en `1.1.0`.
+ *
+ * `1.3.0` (`F13-29`): una **baja** es de al menos 1 % (`MIN_PRICE_CUT`) —la
+ * primera que vio el barrido fue de un dólar— y la última queda entera
+ * (`lastPriceCut`: de cuánto a cuánto y cuándo), porque es lo que se muestra.
+ * Un cambio menor sigue siendo un cambio de precio (`lastPriceChangeAt`).
  */
-export const LISTING_PRICE_HISTORY_VERSION = "listing-price-history-1.2.0";
+export const LISTING_PRICE_HISTORY_VERSION = "listing-price-history-1.3.0";
+
+/** La fracción desde la que una rebaja es una baja y no un retoque. */
+export const MIN_PRICE_CUT = "0.01";
 
 export const NOT_SEEN_AFTER_DAYS = 7;
 
@@ -71,6 +79,15 @@ export type UnitMember = {
 export type PricePoint = {
   readonly amount: string;
   readonly currency: ListingCurrency;
+};
+
+/** Una baja: de cuánto a cuánto, en la misma moneda, y cuándo se vio. */
+export type PriceCut = {
+  readonly from: PricePoint;
+  readonly to: PricePoint;
+  /** Fracción positiva: `(from − to) / from`. */
+  readonly fraction: string;
+  readonly at: string;
 };
 
 export type UnitHistory = {
@@ -98,7 +115,7 @@ export type UnitHistory = {
   readonly priceCutTotalGap: "no_price" | null;
   readonly lastPriceChangeAt: string | null;
   /** La última baja, o `null` sin bajas. */
-  readonly lastPriceCutAt: string | null;
+  readonly lastPriceCut: PriceCut | null;
   readonly relistCount: number;
   /** Agencias distintas que la publican hoy o la publicaron. */
   readonly agencies: number;
@@ -115,6 +132,19 @@ function publishedPrice(revision: ListingRevision): PricePoint | null {
 
 const dec = (value: string, path: string): Dec =>
   decimals.parseDecimal(value, path);
+
+/** Lo que bajó de un precio al siguiente, o `null` si no llega a una baja. */
+function cutFraction(from: PricePoint, to: PricePoint): string | null {
+  const before = dec(from.amount, "from");
+  const fraction = decimals.divide(
+    before.minus(dec(to.amount, "to")),
+    before,
+    "cut",
+  );
+  return fraction.lessThan(dec(MIN_PRICE_CUT, "minCut"))
+    ? null
+    : decimals.formatDecimal(fraction, "cut");
+}
 
 function agencyKey(member: UnitMember): string {
   const agency = member.revisions.at(-1)?.facts.agency ?? null;
@@ -167,10 +197,12 @@ export function unitHistory(input: {
   // Bajas dentro de cada cadena, en la misma moneda.
   let priceCutCount = 0;
   let lastPriceChangeAt: string | null = null;
-  let lastPriceCutAt: string | null = null;
-  const noteCut = (at: string) => {
-    if (lastPriceCutAt === null || Date.parse(at) > Date.parse(lastPriceCutAt))
-      lastPriceCutAt = at;
+  const cuts: PriceCut[] = [];
+  const noteCut = (from: PricePoint, to: PricePoint, at: string) => {
+    const fraction = cutFraction(from, to);
+    if (fraction === null) return;
+    priceCutCount += 1;
+    cuts.push({ from, to, fraction, at });
   };
   for (const member of members) {
     let previous: PricePoint | null = null;
@@ -187,10 +219,7 @@ export function unitHistory(input: {
             Date.parse(revision.observedAt) > Date.parse(lastPriceChangeAt)
           )
             lastPriceChangeAt = revision.observedAt;
-          if (change < 0) {
-            priceCutCount += 1;
-            noteCut(revision.observedAt);
-          }
+          if (change < 0) noteCut(previous, price, revision.observedAt);
         }
       }
       previous = price;
@@ -224,9 +253,8 @@ export function unitHistory(input: {
         before.currency === after.currency &&
         dec(after.amount, "relist").lessThan(dec(before.amount, "before"))
       ) {
-        priceCutCount += 1;
         const at = group[index].firstSeenAt;
-        noteCut(at);
+        noteCut(before, after, at);
         if (
           lastPriceChangeAt === null ||
           Date.parse(at) > Date.parse(lastPriceChangeAt)
@@ -235,6 +263,11 @@ export function unitHistory(input: {
       }
     }
   }
+
+  const lastPriceCut =
+    cuts.length === 0
+      ? null
+      : cuts.reduce((a, b) => (Date.parse(b.at) > Date.parse(a.at) ? b : a));
 
   // Precio actual: el más bajo entre los activos; sin activos, el último visto.
   const currentCandidates = (removed ? members : active)
@@ -327,7 +360,7 @@ export function unitHistory(input: {
     priceCutTotal,
     priceCutTotalGap: priceCutTotal === null ? "no_price" : null,
     lastPriceChangeAt,
-    lastPriceCutAt,
+    lastPriceCut,
     relistCount,
     agencies: byAgency.size,
     duplicateSpread,

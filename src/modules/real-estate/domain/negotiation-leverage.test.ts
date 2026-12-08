@@ -24,7 +24,12 @@ const HISTORY: UnitHistory = {
   priceCutTotal: "0.0769",
   priceCutTotalGap: null,
   lastPriceChangeAt: "2026-11-20T12:00:00.000Z",
-  lastPriceCutAt: "2026-11-20T12:00:00.000Z",
+  lastPriceCut: {
+    from: { amount: "130000", currency: "USD" },
+    to: { amount: "120000", currency: "USD" },
+    fraction: "0.0769",
+    at: "2026-11-20T12:00:00.000Z",
+  },
   relistCount: 1,
   agencies: 2,
   duplicateSpread: "0.05",

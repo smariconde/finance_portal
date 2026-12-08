@@ -1,5 +1,5 @@
 import { buenosAiresDate } from "../capture/status";
-import { sweepSearches, STALE_DETAIL_DAYS } from "./plan";
+import { sweepSearches, UNSEEN_DAYS } from "./plan";
 import { sweepStartAt } from "./schedule";
 import type { PortalSweepState } from "./state";
 
@@ -74,13 +74,18 @@ export function sweepSummary(
       : run.visits
           .slice(0, run.next)
           .filter((visit) => visit.reason === "search_first").length;
-  const detailed = state.index
-    .filter((listing) => listing.lastDetailAt !== null)
-    .map((listing) => Date.parse(listing.lastDetailAt!));
-  const oldestDays =
-    detailed.length === 0
-      ? null
-      : Math.floor((Date.parse(now) - Math.min(...detailed)) / 86_400_000);
+  const listPages =
+    run === null
+      ? 0
+      : run.visits.filter(
+          (visit) =>
+            visit.reason === "search_first" ||
+            visit.reason === "search_rotation",
+        ).length;
+  const unseenBefore = Date.parse(now) - UNSEEN_DAYS * 86_400_000;
+  const unseen = state.index.filter(
+    (listing) => Date.parse(listing.lastSeenAt) < unseenBefore,
+  ).length;
 
   return {
     status,
@@ -96,13 +101,13 @@ export function sweepSummary(
       ],
       ["Pedidas por el portal", String(directed)],
       ["Seguidos", String(state.followed.length)],
+      ["Páginas de listado", String(listPages)],
       [
-        "Ficha más vieja",
-        oldestDays === null
-          ? "—"
-          : `${oldestDays} días${oldestDays > STALE_DETAIL_DAYS ? " · por revisar" : ""}`,
+        "Avisos conocidos",
+        unseen === 0
+          ? String(state.index.length)
+          : `${state.index.length} · ${unseen} sin ver hace ${UNSEEN_DAYS} días`,
       ],
-      ["Avisos conocidos", String(state.index.length)],
     ],
   };
 }

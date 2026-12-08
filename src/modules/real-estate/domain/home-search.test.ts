@@ -42,7 +42,7 @@ function home(
     cost: homeCost({ ...COST, priceUsd }),
     history: {
       firstSeenAt: "2026-11-28T00:00:00.000Z",
-      lastPriceCutAt: null,
+      lastPriceCut: null,
       seenSinceCoverageStart: false,
       ...history,
     } as UnitHistory,
@@ -126,7 +126,16 @@ describe("homeSearch", () => {
         home("b", 110_000, 31, {
           history: { firstSeenAt: "2026-12-01T11:59:59.000Z" },
         }),
-        home("c", 110_000, 32, { history: { lastPriceCutAt: edge } }),
+        home("c", 110_000, 32, {
+          history: {
+            lastPriceCut: {
+              from: { amount: "110000", currency: "USD" },
+              to: { amount: "100000", currency: "USD" },
+              fraction: "0.0909",
+              at: edge,
+            },
+          },
+        }),
         home("d", 110_000, 33, {
           history: { firstSeenAt: edge, seenSinceCoverageStart: true },
         }),

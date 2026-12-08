@@ -180,7 +180,7 @@ export function homeSearch(input: {
       enteredAt: history.seenSinceCoverageStart
         ? null
         : recent(history.firstSeenAt, input.now),
-      droppedAt: recent(history.lastPriceCutAt, input.now),
+      droppedAt: recent(history.lastPriceCut?.at ?? null, input.now),
     });
   }
   const group = (row: HomeRow) =>
