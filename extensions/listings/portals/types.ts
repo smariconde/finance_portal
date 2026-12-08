@@ -61,7 +61,8 @@ export type DeclaredField =
   | "externalId"
   | "canonicalUrl"
   | "portalSequence"
-  | "saleObject";
+  | "saleObject"
+  | "coverPhotoUrl";
 
 export type PortalAdapter = {
   readonly sourceId: RealEstatePortal;
@@ -90,8 +91,8 @@ export type PortalAdapter = {
   readonly read: (document: PortalDocument) => PortalReading;
   /**
    * Las fotos chicas de cada aviso de la página, hasta cinco, por su id
-   * externo (`F13-05`). Nunca salen de la extensión: el service worker las
-   * baja de `photoHosts`, calcula su dHash y manda sólo la huella.
+   * externo (`F13-05`). El service worker las baja de `photoHosts`, calcula
+   * su dHash y manda la huella; la imagen nunca sale de la extensión.
    */
   readonly readPhotos: (
     document: PortalDocument,

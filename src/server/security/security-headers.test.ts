@@ -29,7 +29,7 @@ describe("createSecurityHeaders", () => {
     expect(developmentCsp).toContain("'unsafe-eval'");
   });
 
-  it("serves images from the portal only (ADR 0077)", () => {
+  it("serves images from the portal and the listing photo CDN only (ADR 0077, F13-18)", () => {
     const directives = Object.fromEntries(
       (
         createSecurityHeaders().find(
@@ -43,9 +43,13 @@ describe("createSecurityHeaders", () => {
         }),
     );
 
-    expect(directives["img-src"]).toEqual(["'self'", "data:"]);
+    expect(directives["img-src"]).toEqual([
+      "'self'",
+      "data:",
+      "https://d1acdg20u0pmxj.cloudfront.net/listings/",
+    ]);
     for (const name of ["default-src", "script-src", "connect-src"]) {
-      expect(directives[name]?.join(" ")).not.toContain("logo.dev");
+      expect(directives[name]?.join(" ")).not.toContain("https:");
     }
   });
 });

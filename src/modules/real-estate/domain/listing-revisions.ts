@@ -37,6 +37,7 @@ export type ListingFacts = Omit<
   | "capturedAt"
   | "portalSequence"
   | "saleObject"
+  | "coverPhotoUrl"
 >;
 
 export type ListingStatus = "active" | "removed";
@@ -138,10 +139,11 @@ export function factsOf(capture: ListingCapture): ListingFacts {
     capturedAt: _capturedAt,
     portalSequence: _portalSequence,
     saleObject: _saleObject,
+    coverPhotoUrl: _coverPhotoUrl,
     ...facts
   } = capture;
   void [_source, _externalId, _canonicalUrl, _pageKind, _parseBasis];
-  void [_capturedAt, _portalSequence, _saleObject];
+  void [_capturedAt, _portalSequence, _saleObject, _coverPhotoUrl];
   return {
     ...facts,
     amenities: [...facts.amenities].sort(),

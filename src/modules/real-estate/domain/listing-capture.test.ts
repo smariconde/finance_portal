@@ -156,6 +156,44 @@ describe("listing-capture-1.0.0", () => {
     );
   });
 
+  it("takes a cover photo only from the portal's own CDN path (F13-18)", () => {
+    const remax = {
+      ...valid,
+      source: "remax-ar",
+      canonicalUrl: "https://www.remax.com.ar/listings/una-casa",
+    };
+    const photo =
+      "https://d1acdg20u0pmxj.cloudfront.net/listings/a/360x200/b.webp";
+    expect(parseListingCapture({ ...remax, coverPhotoUrl: photo }).ok).toBe(
+      true,
+    );
+    for (const coverPhotoUrl of [
+      "https://evil.example/listings/a.webp",
+      "https://d1acdg20u0pmxj.cloudfront.net/agents/a.webp",
+      "https://d1acdg20u0pmxj.cloudfront.net.evil.example/listings/a.webp",
+    ])
+      expect(issuesOf({ ...remax, coverPhotoUrl })).toEqual([
+        "coverPhotoUrl:photo_outside_portal",
+      ]);
+    for (const coverPhotoUrl of [
+      `${photo}?w=1`,
+      "https://d1acdg20u0pmxj.cloudfront.net/listings/../x.webp",
+      "javascript:alert(1)",
+    ])
+      expect(issuesOf({ ...remax, coverPhotoUrl })[0]).toMatch(
+        /^coverPhotoUrl:/u,
+      );
+    // Un portal sin CDN declarada no puede mandar ninguna.
+    expect(
+      issuesOf({
+        ...valid,
+        source: "zonaprop",
+        canonicalUrl: "https://www.zonaprop.com.ar/propiedades/una-casa.html",
+        coverPhotoUrl: photo,
+      }),
+    ).toEqual(["coverPhotoUrl:photo_outside_portal"]);
+  });
+
   it("accepts a search card with only what it shows", () => {
     expect(
       listingCaptureSchema.safeParse(PRICE_CUTS_TWICE.captures[1]).success,

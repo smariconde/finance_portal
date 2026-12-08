@@ -516,6 +516,20 @@ describe("fotos para el dHash (F13-05)", () => {
         ]),
       ),
     );
+    const reading = remaxAdapter.read(
+      document(
+        "https://www.remax.com.ar/listings/venta-casa-3-dorm-con-patio",
+        ngState([
+          {
+            u: `${API}/listings/findBySlug/venta-casa-3-dorm-con-patio`,
+            data: detail,
+          },
+        ]),
+      ),
+    );
+    if (reading.kind !== "captures") throw new Error(reading.kind);
+    // La primera viaja (`F13-18`).
+    expect(reading.captures[0].coverPhotoUrl).toBe(photos[LISTING][0]);
     expect(photos[LISTING]).toEqual([
       `https://d1acdg20u0pmxj.cloudfront.net/listings/${LISTING}/360x200/00000001-0000-4000-8000-000000000000.webp`,
       `https://d1acdg20u0pmxj.cloudfront.net/listings/${LISTING}/360x200/00000002-0000-4000-8000-000000000000.webp`,

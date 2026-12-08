@@ -130,6 +130,16 @@ const sequenceUp = readFileSync(
   "drizzle/0067_real_estate_portal_sequence.sql",
   "utf8",
 );
+const photoRollbackBody = readFileSync(
+  "drizzle/rollback/0077_real_estate_cover_photo.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+const photoUp = readFileSync(
+  "drizzle/0077_real_estate_cover_photo.sql",
+  "utf8",
+);
 const exclusionRollbackBody = readFileSync(
   "drizzle/rollback/0070_real_estate_listing_exclusions.down.sql",
   "utf8",
@@ -368,6 +378,46 @@ describe("PostgreSQL listing portal sequence (migration 0067)", () => {
     expect(refused?.cause?.constraint_name).toBe(
       "re_listings_portal_sequence_check",
     );
+  });
+});
+
+describe("PostgreSQL listing cover photo (migration 0077)", () => {
+  it("rolls 0077 back and reapplies it; the check refuses anything but a bare https URL", async () => {
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(photoRollbackBody));
+        const [absent] = await transaction.execute(
+          sql`select count(*)::int as n from information_schema.columns where table_name = 're_listings' and column_name = 'cover_photo_url'`,
+        );
+        expect(absent!.n).toBe(0);
+        for (const statement of photoUp.split("--> statement-breakpoint")) {
+          await transaction.execute(sql.raw(statement));
+        }
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+
+    const { listingId } = await insertListing({
+      ...PRICE_CUTS_TWICE.captures[0],
+      externalId: `SYN-PHOTO-${randomUUID().slice(0, 8)}`,
+    });
+    for (const coverPhotoUrl of [
+      "http://cdn.example/a.webp",
+      "https://cdn.example/a.webp?x=1",
+      "javascript:alert(1)",
+    ]) {
+      const refused = await database
+        .update(schema.reListings)
+        .set({ coverPhotoUrl })
+        .where(sql`${schema.reListings.listingId} = ${listingId}`)
+        .then(
+          () => null,
+          (error: unknown) => error as { cause?: { constraint_name?: string } },
+        );
+      expect(refused?.cause?.constraint_name, coverPhotoUrl).toBe(
+        "re_listings_cover_photo_check",
+      );
+    }
   });
 });
 

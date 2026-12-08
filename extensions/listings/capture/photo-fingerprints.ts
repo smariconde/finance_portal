@@ -7,8 +7,8 @@ import {
 /**
  * Las huellas de las fotos de cada captura (`photo-dhash-1.0.0`, `F13-05`).
  * El service worker baja la foto chica de la tarjeta —la que la página ya
- * mostró—, la pasa a gris y manda sólo el dHash: ninguna foto ni URL sale de
- * la extensión.
+ * mostró—, la pasa a gris y manda sólo el dHash: ninguna foto sale de la
+ * extensión.
  *
  * Una caché por aviso guarda qué fotos ya se hashearon: un aviso que se ve
  * todos los días con las mismas fotos no se vuelve a bajar. Una foto que no
