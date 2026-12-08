@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { BestUse } from "../domain/best-use";
 import type { LocationReading } from "../domain/listing-location";
 import type { LocationPrecision } from "../domain/location-precision";
 import type {
@@ -35,15 +36,22 @@ function market(
   } as unknown as ListingMarketReading;
 }
 
-const ranked = (key: string, percentile: number): RankedOpportunity =>
+/** Un mejor uso que pasa, o ninguno. */
+const PASSES = {
+  best: { stress: { passes: true, requiredDrop: 0 } },
+} as unknown as BestUse;
+
+const ranked = (
+  key: string,
+  bestUse: BestUse | null = null,
+): RankedOpportunity =>
   ({
     status: "ranked",
     key,
     propertyType: "house",
     barrio: "Alberdi",
     priceUsd: 100_000,
-    percentile,
-    zone: percentile < 25 ? "below_p25" : "p50_p75",
+    bestUse,
   }) as unknown as RankedOpportunity;
 
 const unranked = (key: string): UnrankedOpportunity =>
@@ -53,12 +61,13 @@ const unranked = (key: string): UnrankedOpportunity =>
     propertyType: "land",
     barrio: null,
     priceUsd: null,
+    bestUse: null,
   }) as unknown as UnrankedOpportunity;
 
-describe("listing-map-1.0.0", () => {
+describe("listing-map-1.1.0", () => {
   it("dibuja una casa con la ubicación más precisa de sus avisos", () => {
     const map = readListingMap({
-      opportunities: [ranked("remax.a", 12)],
+      opportunities: [ranked("remax.a", PASSES)],
       market: market(
         { "remax.a": ["remax.a", "remax.b"] },
         { "remax.a": "Duarte Quirós 1200" },
@@ -86,17 +95,17 @@ describe("listing-map-1.0.0", () => {
         address: "Duarte Quirós 1200",
         barrio: "Alberdi",
         priceUsd: 100_000,
-        zone: "below_p25",
-        percentile: 12,
+        verdict: "passes",
+        bestUse: PASSES,
         stage: "visited",
       },
     ]);
     expect(map.bounds).toEqual([-64.21, -31.41, -64.21, -31.41]);
   });
 
-  it("dibuja una cuadra como cuadra y un aviso sin banda sin zona", () => {
+  it("dibuja una cuadra como cuadra y lleva el veredicto", () => {
     const map = readListingMap({
-      opportunities: [ranked("remax.a", 60), unranked("remax.c")],
+      opportunities: [ranked("remax.a", PASSES), unranked("remax.c")],
       market: market({}, {}),
       locations: new Map([
         [
@@ -111,10 +120,10 @@ describe("listing-map-1.0.0", () => {
       stages: new Map(),
     });
     expect(
-      map.points.map((point) => [point.key, point.drawn, point.zone]),
+      map.points.map((point) => [point.key, point.drawn, point.verdict]),
     ).toEqual([
-      ["remax.a", "block", "p50_p75"],
-      ["remax.c", "block", null],
+      ["remax.a", "block", "passes"],
+      ["remax.c", "block", "none"],
     ]);
     expect(map.points[0].address).toBeNull();
     expect(map.bounds).toEqual([-64.2, -31.4, -64.1, -31.3]);
@@ -122,11 +131,7 @@ describe("listing-map-1.0.0", () => {
 
   it("no inventa puntos: cuenta lo que sólo tiene barrio, nada o no se leyó", () => {
     const map = readListingMap({
-      opportunities: [
-        ranked("remax.a", 10),
-        ranked("remax.b", 10),
-        ranked("remax.c", 10),
-      ],
+      opportunities: [ranked("remax.a"), ranked("remax.b"), ranked("remax.c")],
       market: market({}, {}),
       locations: new Map([
         ["remax.a", reading("neighborhood_only", null)],

@@ -72,6 +72,8 @@ export type MarketListing = StoredListingHistory & {
   readonly photoDhashes: readonly string[];
   /** El número de alta del portal (`F13-16`), o `null` si ninguna tarjeta lo trajo. */
   readonly portalSequence: number | null;
+  /** La URL de su primera foto (`F13-18`), o `null` hasta que una página la trae. */
+  readonly coverPhotoUrl: string | null;
 };
 
 export type StoredMatchDecision = {

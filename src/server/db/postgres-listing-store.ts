@@ -253,6 +253,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
               firstSeenAt: new Date(plan.listing.firstSeenAt),
               lastSeenAt: new Date(plan.listing.lastSeenAt),
               portalSequence: capture.portalSequence ?? null,
+              coverPhotoUrl: capture.coverPhotoUrl ?? null,
             });
             await tx
               .insert(revisions)
@@ -306,6 +307,19 @@ export function createPostgresListingStore(database: Database): ListingStore {
                 isNull(listings.portalSequence),
               ),
             );
+        }
+
+        // La foto vigente es la de la última página que la trajo (`F13-18`).
+        if (
+          plan.kind !== "out_of_order" &&
+          listing !== undefined &&
+          capture.coverPhotoUrl !== undefined &&
+          capture.coverPhotoUrl !== listing.coverPhotoUrl
+        ) {
+          await tx
+            .update(listings)
+            .set({ coverPhotoUrl: capture.coverPhotoUrl })
+            .where(eq(listings.listingId, listing.listingId));
         }
 
         // Lo que la regla propone sobre qué se vende (`F13-26`) va aparte de
@@ -438,6 +452,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
           revisions: chain,
           photoDhashes: hashes.get(row.listingId) ?? [],
           portalSequence: row.portalSequence,
+          coverPhotoUrl: row.coverPhotoUrl,
         });
       }
       const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap(

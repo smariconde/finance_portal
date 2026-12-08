@@ -59,8 +59,11 @@ import type {
  * `1.2.0` (`F13-26`) manda `saleObject`: lo que `sale-object-1.0.0` lee en el
  * título y la descripción —fondo de comercio, plan con cuotas por pagar,
  * cesión—, como propuesta que el owner confirma; nunca el texto.
+ *
+ * `1.3.0` (`F13-18`) manda `coverPhotoUrl`: la primera foto, en la medida de la
+ * tarjeta.
  */
-export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.2.0";
+export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.3.0";
 
 const ORIGIN = "https://www.remax.com.ar";
 const DETAIL_API = "/api/listings/findBySlug/";
@@ -394,6 +397,7 @@ export function mapRemaxListing(
     // descripción y dice también «sin frase», que retira una propuesta; la
     // tarjeta sólo tiene el título y manda la señal únicamente si la hay.
     ...saleObjectOf(pageKind, raw.title ?? null, raw.description ?? null),
+    ...coverPhotoOf(raw.photos ?? []),
     capturedAt,
   };
 
@@ -556,6 +560,32 @@ export function remaxPhotoUrl(rawValue: string): string | null {
   return `https://${PHOTO_HOST}/listings/${match[1]}/360x200/${match[2]}.webp`;
 }
 
+/** Las fotos del aviso en su orden, las que tienen la ruta medida. */
+function photoUrlsOf(photos: readonly unknown[]): readonly string[] {
+  return photos
+    .map((photo, index) => {
+      const item = photoSchema.safeParse(photo);
+      return item.success
+        ? { rawValue: item.data.rawValue, order: item.data.position ?? index }
+        : null;
+    })
+    .filter((item) => item !== null)
+    .sort((a, b) => a.order - b.order)
+    .map((item) =>
+      typeof item.rawValue === "string" ? remaxPhotoUrl(item.rawValue) : null,
+    )
+    .filter((url): url is string => url !== null)
+    .slice(0, MAX_PHOTOS);
+}
+
+/** La primera foto (`F13-18`); sin ninguna legible, el campo no viaja. */
+function coverPhotoOf(photos: readonly unknown[]): {
+  readonly coverPhotoUrl?: string;
+} {
+  const [coverPhotoUrl] = photoUrlsOf(photos);
+  return coverPhotoUrl === undefined ? {} : { coverPhotoUrl };
+}
+
 function readPhotos(
   document: PortalDocument,
 ): Readonly<Record<string, readonly string[]>> {
@@ -590,21 +620,7 @@ function readPhotos(
         ? parsed.data.id
         : parsed.data.entityId;
     if (typeof externalId !== "string" || !wanted.has(externalId)) continue;
-    const ordered = (parsed.data.photos ?? [])
-      .map((photo, index) => {
-        const item = photoSchema.safeParse(photo);
-        return item.success
-          ? { rawValue: item.data.rawValue, order: item.data.position ?? index }
-          : null;
-      })
-      .filter((item) => item !== null)
-      .sort((a, b) => a.order - b.order);
-    const urls = ordered
-      .map((item) =>
-        typeof item.rawValue === "string" ? remaxPhotoUrl(item.rawValue) : null,
-      )
-      .filter((url): url is string => url !== null)
-      .slice(0, MAX_PHOTOS);
+    const urls = photoUrlsOf(parsed.data.photos ?? []);
     if (urls.length > 0) photos[externalId] = urls;
   }
   return photos;
@@ -691,6 +707,10 @@ export const remaxAdapter: PortalAdapter = {
     saleObject: {
       basis: "embedded_state",
       path: "title + description (sale-object-1.0.0; la tarjeta, sólo title)",
+    },
+    coverPhotoUrl: {
+      basis: "embedded_state",
+      path: "photos[0].rawValue → 360x200 .webp",
     },
   },
   pageKindOf,

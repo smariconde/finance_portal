@@ -1,8 +1,7 @@
-import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
-
-import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
+import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import {
@@ -13,68 +12,96 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
+import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
-import type {
-  BandZone,
-  OpportunityAlert,
-  RankedOpportunity,
-  SinceVisitMark,
-  UnrankedOpportunity,
-  UnrankedReason,
+import {
+  effectiveSort,
+  opportunityHref,
+  type OpportunityQuery,
+} from "@/modules/real-estate/domain/opportunity-query";
+import {
+  SORT_FIRST_DIRECTION,
+  bandGap,
+  type OpportunityAlert,
+  type OpportunitySortKey,
+  type RankedOpportunity,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
+import { ListingPhoto } from "./listing-photo";
+import { DEAL_KIND_LABELS } from "./portfolio-labels";
+import { PriceCutBadge, cutDay, cutPercent } from "./price-cut-badge";
 import { SaleObjectMark } from "./sale-object-mark";
-import { VerdictCard, VerdictGrid, readBestUseVerdict } from "./verdict-card";
+import {
+  VERDICT_STYLE,
+  VerdictCard,
+  VerdictGrid,
+  readBestUseVerdict,
+} from "./verdict-card";
+import { DEAL_KIND_ICONS } from "./verdict-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-const money = (value: number) => `USD ${integer.format(value)}`;
-const percent = (fraction: number) =>
-  `${integer.format(Math.round(fraction * 100))} %`;
 
-export const ZONE_LABELS: Readonly<Record<BandZone, string>> = {
-  below_p25: "Debajo del p25",
-  p25_p50: "p25–p50",
-  p50_p75: "p50–p75",
-  above_p75: "Arriba del p75",
+const signedPercent = (fraction: number): string => {
+  const points = Math.round(fraction * 100);
+  return `${points > 0 ? "+" : points < 0 ? "−" : ""}${integer.format(Math.abs(points))} %`;
 };
 
-export const UNRANKED_LABELS: Readonly<Record<UnrankedReason, string>> = {
-  comparable_band_unavailable: "Su tipo no tiene banda",
-  no_price: "Sin precio publicado",
-  no_area: "Sin superficie publicada",
-  fx_unavailable: "Sin tipo de cambio del día",
-  not_for_sale: "No es una venta",
-  not_active: "Dado de baja",
+/** Lo que una fila o tarjeta necesita del mercado además de su lectura. */
+export type ListingLookup = {
+  readonly addressOf: (key: string) => string | null;
+  readonly barrioNameOf: (key: string | null) => string | null;
+  readonly photoOf: (key: string) => string | null;
+  /** Lo que la regla cree que no es una venta (`F13-26`). */
+  readonly proposalOf: (key: string) => ExclusionProposal | null;
 };
 
-const SINCE_VISIT_LABELS: Readonly<Record<SinceVisitMark, string>> = {
-  new: "Nuevo",
-  price_cut: "Bajó",
-};
-
-function alertLabel(alert: OpportunityAlert): string {
-  switch (alert.kind) {
-    case "price_cut":
-      return alert.cumulative !== null && Number(alert.cumulative) > 0
-        ? `${alert.count === 1 ? "1 baja" : `${alert.count} bajas`} · −${percent(Number(alert.cumulative))}`
-        : alert.count === 1
-          ? "1 baja"
-          : `${alert.count} bajas`;
-    case "stale":
-      return `Estancado · ${integer.format(alert.daysListed)} d (p75 ${integer.format(alert.p75Days)})`;
-    case "new_below_p25":
-      return "Nuevo bajo p25";
-    case "relist":
-      return alert.count === 1 ? "Republicado" : `Republicado ×${alert.count}`;
-  }
+function metaOf(
+  item: RankedOpportunity,
+  { barrioNameOf }: ListingLookup,
+): (string | null)[] {
+  return [
+    PROPERTY_TYPE_LABELS[item.propertyType],
+    barrioNameOf(item.barrio),
+    `${integer.format(item.areaM2)} m²`,
+  ];
 }
 
-function daysText(item: {
-  readonly daysListed: number;
-  readonly daysListedAtMost: number | null;
-}): string {
-  const single = item.daysListedAtMost === item.daysListed;
-  return `${daysListedLabel(item)} ${single && item.daysListed === 1 ? "día" : "días"}`;
+/** Con al menos una foto en la vista hay lugar para todas; si no, para ninguna. */
+function showsPhotos(
+  items: readonly RankedOpportunity[],
+  { photoOf }: ListingLookup,
+): boolean {
+  return items.some((item) => photoOf(item.key) !== null);
+}
+
+function AlertBadge({ alert }: { readonly alert: OpportunityAlert }) {
+  switch (alert.kind) {
+    case "price_cut":
+      return <PriceCutBadge fraction={alert.cut.fraction} at={alert.cut.at} />;
+    case "new":
+      return (
+        <Badge
+          variant="outline"
+          className="border-info-border bg-info-surface text-info"
+        >
+          Nuevo
+        </Badge>
+      );
+    case "stale":
+      return (
+        <Badge variant="outline" className="numeric">
+          Estancado · {integer.format(alert.daysListed)} d
+        </Badge>
+      );
+    case "relist":
+      return (
+        <Badge variant="outline" className="numeric">
+          Republicado{alert.count === 1 ? "" : ` ×${alert.count}`}
+        </Badge>
+      );
+  }
 }
 
 function Marks({
@@ -84,12 +111,7 @@ function Marks({
   readonly item: RankedOpportunity;
   readonly proposal: ExclusionProposal | null;
 }) {
-  if (
-    item.alerts.length === 0 &&
-    item.sinceVisit.length === 0 &&
-    proposal === null
-  )
-    return null;
+  if (item.alerts.length === 0 && proposal === null) return null;
   return (
     <ul className="relative z-10 flex flex-wrap gap-1" aria-label="Marcas">
       {proposal === null ? null : (
@@ -97,126 +119,270 @@ function Marks({
           <SaleObjectMark proposal={proposal} listing={item.key} />
         </li>
       )}
-      {item.sinceVisit.map((mark) => (
-        <li key={mark}>
-          <Badge
-            variant="outline"
-            className="border-info-border bg-info-surface text-info"
-          >
-            {SINCE_VISIT_LABELS[mark]}
-          </Badge>
-        </li>
-      ))}
       {item.alerts.map((alert) => (
         <li key={alert.kind}>
-          <Badge variant="outline" className="numeric">
-            {alertLabel(alert)}
-          </Badge>
+          <AlertBadge alert={alert} />
         </li>
       ))}
     </ul>
   );
 }
 
-export function OpportunityList({
+export function OpportunityCards({
   items,
-  addressOf,
-  barrioNameOf,
-  proposalOf,
+  lookup,
 }: {
   readonly items: readonly RankedOpportunity[];
-  readonly addressOf: (key: string) => string | null;
-  readonly barrioNameOf: (key: string | null) => string | null;
-  /** Lo que la regla cree que no es una venta (`F13-26`). */
-  readonly proposalOf: (key: string) => ExclusionProposal | null;
+  readonly lookup: ListingLookup;
 }) {
+  const photos = showsPhotos(items, lookup);
   return (
     <VerdictGrid label="Inmuebles">
       {items.map((item) => (
         <VerdictCard
           key={item.unitKey}
           listing={item.key}
-          address={addressOf(item.key)}
-          meta={[
-            PROPERTY_TYPE_LABELS[item.propertyType],
-            barrioNameOf(item.barrio),
-            `${integer.format(item.areaM2)} m²`,
-          ]}
+          address={lookup.addressOf(item.key)}
+          meta={metaOf(item, lookup)}
           reading={readBestUseVerdict(item.bestUse, item.farBelowBand)}
           priceUsd={item.priceUsd}
           band={item.band}
-          marks={<Marks item={item} proposal={proposalOf(item.key)} />}
+          cut={item.lastPriceCut}
+          photo={photos ? lookup.photoOf(item.key) : undefined}
+          marks={<Marks item={item} proposal={lookup.proposalOf(item.key)} />}
         />
       ))}
     </VerdictGrid>
   );
 }
 
-export function UnrankedTable({
+const COLUMNS: readonly {
+  readonly key: OpportunitySortKey;
+  readonly label: string;
+  /** Lo que dice la columna, cuando su nombre corto no alcanza. */
+  readonly title?: string;
+}[] = [
+  { key: "margen", label: "Margen", title: "Lo que sobra sobre lo que pide" },
+  { key: "precio", label: "Pide" },
+  { key: "cierra", label: "Cierra hasta" },
+  { key: "m2", label: "USD/m²" },
+  {
+    key: "parecidos",
+    label: "Parecidos",
+    title: "Lo que pide contra el p50 de los avisos parecidos",
+  },
+  { key: "baja", label: "Bajó" },
+  { key: "fecha", label: "Cuándo", title: "Cuándo se vio la última baja" },
+  { key: "dias", label: "Días", title: "Días publicado" },
+];
+
+/** La misma lista para comparar: cada columna se ordena desde su nombre. */
+export function OpportunityTable({
   items,
-  addressOf,
-  barrioNameOf,
+  lookup,
+  query,
 }: {
-  readonly items: readonly UnrankedOpportunity[];
-  readonly addressOf: (key: string) => string | null;
-  readonly barrioNameOf: (key: string | null) => string | null;
+  readonly items: readonly RankedOpportunity[];
+  readonly lookup: ListingLookup;
+  readonly query: OpportunityQuery;
 }) {
+  const photos = showsPhotos(items, lookup);
   return (
-    <Table containerLabel="Avisos sin orden, tabla desplazable">
+    <Table
+      containerLabel="Inmuebles, tabla desplazable"
+      className="numeric [&_td]:py-2"
+    >
+      <caption className="sr-only">
+        Inmuebles en dólares. Los nombres de las columnas ordenan la tabla.
+      </caption>
       <TableHeader>
         <TableRow>
-          <TableHead scope="col">Aviso</TableHead>
-          <TableHead scope="col">Por qué</TableHead>
-          <TableHead scope="col" className="text-right">
-            Precio
-          </TableHead>
-          <TableHead scope="col" className="text-right">
-            Días
-          </TableHead>
-          <TableHead scope="col" className="text-right">
-            Bajas
-          </TableHead>
+          <TableHead scope="col">Inmueble</TableHead>
+          <TableHead scope="col">Negocio</TableHead>
+          {COLUMNS.map((column) => (
+            <SortHead key={column.key} column={column} query={query} />
+          ))}
         </TableRow>
       </TableHeader>
       <TableBody>
-        {items.map((item) => {
-          const barrio = barrioNameOf(item.barrio);
-          return (
-            <TableRow key={item.unitKey}>
-              <TableCell className="max-w-72">
-                <Link
-                  href={`/inmuebles/${item.key}` as Route}
-                  className="block truncate font-medium underline-offset-4 hover:underline"
-                >
-                  {addressOf(item.key) ?? "Sin dirección publicada"}
-                </Link>
-                <span className="text-xs text-muted-foreground">
-                  {PROPERTY_TYPE_LABELS[item.propertyType]}
-                  {barrio === null ? "" : ` · ${barrio}`}
-                </span>
-              </TableCell>
-              <TableCell className="whitespace-nowrap">
-                {UNRANKED_LABELS[item.reason]}
-                {item.missingUnits !== null && item.missingUnits > 0 ? (
-                  <span className="numeric text-muted-foreground">
-                    {" "}
-                    · faltan {item.missingUnits}
-                  </span>
-                ) : null}
-              </TableCell>
-              <TableCell className="numeric text-right whitespace-nowrap">
-                {item.priceUsd === null ? "—" : money(item.priceUsd)}
-              </TableCell>
-              <TableCell className="numeric text-right whitespace-nowrap">
-                {daysText(item)}
-              </TableCell>
-              <TableCell className="numeric text-right whitespace-nowrap">
-                {item.priceCutCount}
-              </TableCell>
-            </TableRow>
-          );
-        })}
+        {items.map((item) => (
+          <OpportunityRow
+            key={item.unitKey}
+            item={item}
+            lookup={lookup}
+            photos={photos}
+          />
+        ))}
       </TableBody>
     </Table>
+  );
+}
+
+function SortHead({
+  column: { key, label, title },
+  query,
+}: {
+  readonly column: (typeof COLUMNS)[number];
+  readonly query: OpportunityQuery;
+}) {
+  const sort = effectiveSort(query);
+  const active = sort.key === key;
+  const next = active
+    ? sort.direction === "asc"
+      ? "desc"
+      : "asc"
+    : SORT_FIRST_DIRECTION[key];
+  const Arrow =
+    (active ? sort.direction : next) === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead
+      scope="col"
+      aria-sort={
+        !active
+          ? undefined
+          : sort.direction === "asc"
+            ? "ascending"
+            : "descending"
+      }
+      className="text-right"
+    >
+      <Link
+        href={
+          opportunityHref(query, {
+            sort: { key, direction: next },
+          }) as Route
+        }
+        scroll={false}
+        title={title}
+        className={cn(
+          "group/sort inline-flex items-center gap-1 rounded-sm py-1 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+          active ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        <Arrow
+          aria-hidden="true"
+          className={cn(
+            "size-3.5",
+            !active &&
+              "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60",
+          )}
+        />
+        {label}
+      </Link>
+    </TableHead>
+  );
+}
+
+function OpportunityRow({
+  item,
+  lookup,
+  photos,
+}: {
+  readonly item: RankedOpportunity;
+  readonly lookup: ListingLookup;
+  readonly photos: boolean;
+}) {
+  const reading = readBestUseVerdict(item.bestUse, item.farBelowBand);
+  const { icon: VerdictIcon, label, text } = VERDICT_STYLE[reading.verdict];
+  const best = item.bestUse?.best ?? null;
+  const KindIcon = reading.kind === null ? null : DEAL_KIND_ICONS[reading.kind];
+  const proposal = lookup.proposalOf(item.key);
+  return (
+    <TableRow>
+      <TableCell className="sm:min-w-56">
+        <div className="flex items-center gap-3">
+          {photos ? (
+            <ListingPhoto
+              url={lookup.photoOf(item.key)}
+              className="h-10 w-16 rounded-md max-sm:hidden"
+            />
+          ) : null}
+          <div className="max-w-40 min-w-0 sm:max-w-60">
+            <Link
+              href={`/inmuebles/${item.key}` as Route}
+              className="block truncate font-medium underline-offset-4 hover:underline"
+            >
+              {lookup.addressOf(item.key) ?? "Sin dirección publicada"}
+            </Link>
+            <span className="block truncate text-xs text-muted-foreground">
+              {metaOf(item, lookup)
+                .filter((part) => part !== null)
+                .join(" · ")}
+            </span>
+            {proposal === null ? null : (
+              <SaleObjectMark proposal={proposal} listing={item.key} />
+            )}
+          </div>
+        </div>
+      </TableCell>
+      <TableCell>
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          <VerdictIcon
+            role="img"
+            aria-label={label}
+            className={cn(
+              "size-4 shrink-0",
+              reading.verdict === "passes" || reading.verdict === "almost"
+                ? text
+                : "text-muted-foreground",
+            )}
+          />
+          {KindIcon === null || reading.kind === null ? (
+            <span className="text-muted-foreground">—</span>
+          ) : (
+            <>
+              <KindIcon
+                aria-hidden="true"
+                className="size-3.5 text-muted-foreground"
+              />
+              {DEAL_KIND_LABELS[reading.kind]}
+            </>
+          )}
+        </span>
+      </TableCell>
+      <Figure className={cn("font-semibold", text)}>
+        {best === null
+          ? null
+          : best.margin <= -1
+            ? "No cierra"
+            : signedPercent(best.margin)}
+      </Figure>
+      <Figure>{integer.format(item.priceUsd)}</Figure>
+      <Figure>
+        {best === null || best.stress.strict.maxPurchaseUsd <= 0
+          ? null
+          : integer.format(best.stress.strict.maxPurchaseUsd)}
+      </Figure>
+      <Figure>{integer.format(item.usdPerM2)}</Figure>
+      <Figure>{signedPercent(bandGap(item))}</Figure>
+      <Figure className="font-medium text-info">
+        {item.lastPriceCut === null
+          ? null
+          : `−${cutPercent(item.lastPriceCut.fraction)}`}
+      </Figure>
+      <Figure>
+        {item.lastPriceCut === null ? null : (
+          <time dateTime={item.lastPriceCut.at}>
+            {cutDay(item.lastPriceCut.at)}
+          </time>
+        )}
+      </Figure>
+      <Figure>{daysListedLabel(item)}</Figure>
+    </TableRow>
+  );
+}
+
+/** Una cifra a la derecha; lo que falta es una raya, nunca un cero. */
+function Figure({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <TableCell className={cn("text-right whitespace-nowrap", className)}>
+      {children ?? <span className="font-normal text-muted-foreground">—</span>}
+    </TableCell>
   );
 }

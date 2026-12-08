@@ -44,7 +44,8 @@ Reglas:
   `last_seen_at`».
 - **Una parcela que se subdivide o se fusiona** cierra una versión y abre otra.
 - **Una fila guarda sólo lo que no puede reconstruir** (ADR 0018): ni el texto
-  de la descripción, ni las fotos, ni el contacto.
+  de la descripción, ni las fotos, ni el contacto. De la portada, sólo su URL
+  (`F13-18`).
 
 ## 3. Contrato de captura `listing-capture-1.0.0`
 
@@ -95,8 +96,9 @@ crédito», «escriturado», «boleto», «sucesión», …). Viaja el enum, nun
 texto. Un campo que el portal no publica queda `null`, nunca en cero. Un precio
 en ARS se guarda en ARS.
 
-Lo que **no** entra: texto de la descripción, URLs de fotos, teléfono, correo,
-cookies ni encabezados.
+Lo que **no** entra: texto de la descripción, teléfono, correo, cookies ni
+encabezados. De las fotos viajan las huellas y, desde `F13-18`, la URL de la
+portada (`coverPhotoUrl`, fuera del hash del contenido).
 
 ## 4. Extensión
 

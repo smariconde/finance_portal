@@ -1,3 +1,5 @@
+import type { BestUse } from "../domain/best-use";
+import { bestUseVerdict, type Verdict } from "../domain/best-use-verdict";
 import type { PropertyType } from "../domain/listing-capture";
 import type { LocationReading } from "../domain/listing-location";
 import type { PortfolioStage } from "../domain/listing-portfolio";
@@ -7,14 +9,13 @@ import {
   type LocationPrecision,
 } from "../domain/location-precision";
 import type {
-  BandZone,
   RankedOpportunity,
   UnrankedOpportunity,
 } from "../domain/opportunity-ranking";
 import type { ListingMarketReading } from "./listing-market";
 
 /**
- * Los avisos de la lista como puntos (`listing-map-1.0.0`, `F13-10`).
+ * Los avisos de la lista como puntos (`listing-map-1.1.0`, `F13-10`).
  *
  * Una casa es un punto: de los avisos de su unidad (`listing-units-1.0.0`)
  * se toma la lectura de ubicación más precisa que tenga punto, en el orden
@@ -23,8 +24,11 @@ import type { ListingMarketReading } from "./listing-market";
  * que el portal repite con otra dirección, y se dibuja como tal. Lo que sólo
  * tiene barrio, no tiene ubicación o todavía no se leyó no se dibuja: se
  * cuenta por motivo, nunca se inventa un punto en el centro del barrio.
+ *
+ * Desde `1.1.0` (`F13-31`) un punto lleva el veredicto de su mejor uso, como
+ * en las tarjetas y la tabla, en vez de su lugar en la banda.
  */
-export const LISTING_MAP_VERSION = "listing-map-1.0.0";
+export const LISTING_MAP_VERSION = "listing-map-1.1.0";
 
 export type MapPointPrecision = "exact" | "block";
 
@@ -38,9 +42,8 @@ export type MapPoint = {
   readonly address: string | null;
   readonly barrio: string | null;
   readonly priceUsd: number | null;
-  /** `null`: el aviso no tiene lugar en una banda. */
-  readonly zone: BandZone | null;
-  readonly percentile: number | null;
+  readonly verdict: Verdict;
+  readonly bestUse: BestUse | null;
   /** La etapa en la cartera del owner, o `null` si no la sigue. */
   readonly stage: PortfolioStage | null;
 };
@@ -144,8 +147,8 @@ export function readListingMap(input: {
       address: facts?.addressDeclared ?? null,
       barrio: item.barrio,
       priceUsd: item.priceUsd,
-      zone: item.status === "ranked" ? item.zone : null,
-      percentile: item.status === "ranked" ? item.percentile : null,
+      verdict: bestUseVerdict(item.bestUse),
+      bestUse: item.bestUse,
       stage,
     });
     west = Math.min(west, point.longitude);

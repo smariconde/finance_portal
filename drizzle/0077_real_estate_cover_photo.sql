@@ -1,0 +1,2 @@
+ALTER TABLE "re_listings" ADD COLUMN "cover_photo_url" varchar(256);--> statement-breakpoint
+ALTER TABLE "re_listings" ADD CONSTRAINT "re_listings_cover_photo_check" CHECK ("re_listings"."cover_photo_url" is null or ("re_listings"."cover_photo_url" like 'https://%' and position('?' in "re_listings"."cover_photo_url") = 0 and position('#' in "re_listings"."cover_photo_url") = 0));

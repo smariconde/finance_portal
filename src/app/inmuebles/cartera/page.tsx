@@ -17,10 +17,6 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
-import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
-import { loadLandValues } from "@/modules/real-estate/application/land-values";
-import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
-import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import {
   PORTFOLIO_VIEW_VERSION,
   readPortfolioView,
@@ -32,10 +28,7 @@ import {
 } from "@/modules/real-estate/domain/listing-portfolio";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import { getListingStore } from "@/server/persistence/get-listing-store";
-import { getLocationStore } from "@/server/persistence/get-location-store";
-import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
-import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
+import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
 import { formatListingPrice } from "../_components/listing-format";
 import { PortfolioAlertBadge as AlertBadge } from "../_components/portfolio-alert-badge";
@@ -85,10 +78,9 @@ export default async function PortfolioPage({
       <PageHeader
         id="cartera-title"
         title="Inmuebles"
-        nav={<RealEstateNav current="portfolio" />}
-        lead={
-          <>
-            Los avisos que sigo
+        nav={
+          <div className="flex flex-wrap items-center gap-1">
+            <RealEstateNav current="portfolio" />
             <InfoTip title="Qué marca la cartera">
               <p>
                 Precio movido: contra el que pedía cuando lo empecé a seguir, en
@@ -103,7 +95,7 @@ export default async function PortfolioPage({
                 {PORTFOLIO_VIEW_VERSION} · {LISTING_PORTFOLIO_VERSION}
               </p>
             </InfoTip>
-          </>
+          </div>
         }
       />
       <Suspense
@@ -226,23 +218,7 @@ async function Portfolio({
   const readAt = new Date().toISOString();
   let view;
   try {
-    const [market, locations, rates, neighbors, landValues, portfolio] =
-      await Promise.all([
-        loadListingMarket(getListingStore(), readAt),
-        getLocationStore().listListingLocations(),
-        readUsdArsRates(readAt),
-        loadBarrioNeighbors(getLocationStore()),
-        loadLandValues(getLocationStore()),
-        getPortfolioStore().listAll(),
-      ]);
-    const valuation = readListingValuation({
-      market,
-      locations,
-      rates,
-      neighbors,
-      landValues,
-    });
-    view = readPortfolioView({ portfolio, market, valuation, locations });
+    view = readPortfolioView(await loadRealEstate(readAt));
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(

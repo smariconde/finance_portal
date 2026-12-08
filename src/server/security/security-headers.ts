@@ -1,3 +1,5 @@
+import { LISTING_PHOTO_PREFIXES } from "../../modules/real-estate/domain/listing-capture";
+
 type SecurityHeaderOptions = {
   development?: boolean;
 };
@@ -14,9 +16,9 @@ export function createSecurityHeaders({
     "default-src 'self'",
     `script-src ${scriptSources}`,
     "style-src 'self' 'unsafe-inline'",
-    // Logos de empresas cargados por el navegador (ADR 0062): sólo ese host,
-    // sólo imágenes.
-    "img-src 'self' data:",
+    // Todo lo propio (ADR 0077) y la foto de un aviso, que el navegador carga
+    // desde la CDN de su portal (`F13-18`): sólo esa ruta, sólo imágenes.
+    `img-src 'self' data: ${LISTING_PHOTO_PREFIXES.join(" ")}`,
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",

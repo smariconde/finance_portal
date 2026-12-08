@@ -168,6 +168,29 @@ export function readListingMarket(
   };
 }
 
+/** Los avisos de la casa de un aviso. */
+function membersOf(
+  reading: Pick<ListingMarketReading, "units">,
+  key: string,
+): readonly string[] {
+  const unit = reading.units.unitOf.get(key);
+  return unit === undefined
+    ? [key]
+    : (reading.units.members.get(unit) ?? [key]);
+}
+
+/** La foto de una casa (`F13-18`): la de su aviso o la de otro que la publica. */
+export function unitPhotoOf(
+  reading: Pick<ListingMarketReading, "units" | "listings">,
+  key: string,
+): string | null {
+  for (const member of [key, ...membersOf(reading, key)]) {
+    const url = reading.listings.get(member)?.coverPhotoUrl ?? null;
+    if (url !== null) return url;
+  }
+  return null;
+}
+
 /**
  * La propuesta de «no es una venta» de una casa (`F13-26`): la de cualquiera
  * de sus avisos que la regla marcó y el owner no decidió. `null` sin ninguna.
@@ -176,10 +199,7 @@ export function unitProposalOf(
   reading: Pick<ListingMarketReading, "units" | "exclusions">,
   key: string,
 ): ExclusionProposal | null {
-  const unit = reading.units.unitOf.get(key);
-  const members =
-    unit === undefined ? [key] : (reading.units.members.get(unit) ?? [key]);
-  for (const member of members) {
+  for (const member of membersOf(reading, key)) {
     const state = reading.exclusions.get(member);
     if (state?.status === "proposed") return state.proposal;
   }

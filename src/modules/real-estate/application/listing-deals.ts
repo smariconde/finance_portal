@@ -35,7 +35,6 @@ import {
   type PortfolioEntry,
   type PortfolioState,
 } from "../domain/listing-portfolio";
-import type { DealRow } from "../domain/deals-summary";
 import { unitLimitOf } from "../domain/declared-unit-density";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
@@ -501,12 +500,7 @@ export function unitVisits(
   );
 }
 
-/**
- * Los casos de todo el mercado (`deals-summary-1.2.0`): una fila por unidad
- * activa en venta, con el aviso que pide el precio vigente. Lo que no está en
- * venta o ya no está activo no es un caso.
- */
-export function readAllDeals(input: {
+type MarketDealsInput = {
   readonly market: ListingMarketReading;
   readonly valuation: ListingValuationReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
@@ -515,24 +509,7 @@ export function readAllDeals(input: {
   readonly neighbors?: BarrioNeighbors;
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
   readonly landValues?: ReadonlyMap<string, number>;
-}): DealRow[] {
-  const rows: DealRow[] = [];
-  for (const { key, deals } of activeSaleDeals(input))
-    rows.push({
-      key,
-      propertyType: deals.context.propertyType,
-      barrio: input.locations.get(key)?.barrio?.barrioKey ?? null,
-      priceUsd:
-        deals.context.priceUsd === null
-          ? null
-          : Math.round(deals.context.priceUsd),
-      farBelowBand: deals.farBelowBand,
-      cases: deals.cases,
-    });
-  return rows;
-}
-
-type MarketDealsInput = Parameters<typeof readAllDeals>[0];
+};
 
 /** Una vez por unidad activa en venta, con el aviso que pide el precio vigente. */
 function* activeSaleDeals(input: MarketDealsInput): Generator<{

@@ -1,12 +1,8 @@
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import type { PortfolioAlert } from "@/modules/real-estate/application/portfolio-view";
 
-const signedPercent = (fraction: number) =>
-  `${fraction > 0 ? "+" : fraction < 0 ? "−" : ""}${new Intl.NumberFormat(
-    "es-AR",
-    { maximumFractionDigits: 1 },
-  ).format(Math.abs(fraction) * 100)} %`;
+import { PriceCutBadge, cutPercent } from "./price-cut-badge";
+
 const shortDate = (on: string) =>
   new Intl.DateTimeFormat("es-AR", {
     day: "numeric",
@@ -31,18 +27,14 @@ export function PortfolioAlertBadge({
         </Badge>
       );
     case "price_moved":
-      return (
+      return alert.fraction < 0 ? (
+        <PriceCutBadge fraction={alert.fraction} />
+      ) : (
         <Badge
           variant="outline"
-          className={cn(
-            "numeric",
-            alert.fraction < 0
-              ? "border-positive-border bg-positive-surface text-positive"
-              : "border-warning-border bg-warning-surface text-warning",
-          )}
+          className="numeric border-warning-border bg-warning-surface text-warning"
         >
-          {alert.fraction < 0 ? "Bajó" : "Subió"}{" "}
-          {signedPercent(alert.fraction)}
+          Subió {cutPercent(alert.fraction)}
         </Badge>
       );
     case "relisted":

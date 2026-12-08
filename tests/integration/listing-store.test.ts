@@ -253,6 +253,50 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     expect(revisions).toHaveLength(1);
   });
 
+  it("guarda la foto de la última página que la trajo, fuera de las revisiones (F13-18)", async () => {
+    await cleanup();
+    const store = createPostgresListingStore(database);
+    const memory = createInMemoryListingStore();
+    const [card] = houses;
+    const photo = (name: string) =>
+      `https://d1acdg20u0pmxj.cloudfront.net/listings/x/360x200/${name}.webp`;
+    for (const target of [store, memory]) {
+      const read = async () =>
+        (await target.readMarket()).listings.find(
+          (entry) => entry.externalId === card.externalId,
+        )!;
+      await target.applyCapture(
+        { ...card, coverPhotoUrl: photo("a") },
+        RECORDED_AT,
+      );
+      expect((await read()).coverPhotoUrl).toBe(photo("a"));
+      await target.applyCapture(
+        {
+          ...card,
+          capturedAt: "2026-11-05T15:00:00.000Z",
+          coverPhotoUrl: photo("b"),
+        },
+        RECORDED_AT,
+      );
+      // Una página sin foto legible no borra la que hay; una captura tardía
+      // tampoco la mueve.
+      await target.applyCapture(
+        { ...card, capturedAt: "2026-11-06T15:00:00.000Z" },
+        RECORDED_AT,
+      );
+      await target.applyCapture(
+        {
+          ...card,
+          capturedAt: "2020-01-01T15:00:00.000Z",
+          coverPhotoUrl: photo("c"),
+        },
+        RECORDED_AT,
+      );
+      expect((await read()).coverPhotoUrl).toBe(photo("b"));
+      expect((await read()).revisions).toHaveLength(1);
+    }
+  });
+
   it("guarda propuestas y decisiones de exclusión fuera de las revisiones, como el doble (F13-26)", async () => {
     await cleanup();
     const store = createPostgresListingStore(database);

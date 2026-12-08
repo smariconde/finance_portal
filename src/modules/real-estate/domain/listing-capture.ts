@@ -12,9 +12,9 @@ import { NOT_PROPERTY_REASONS, SALE_OBJECT_PHRASES } from "./sale-object";
  * Los nombres van en camelCase como el resto del código; cada uno es el campo
  * del mismo nombre en snake_case del modelo.
  *
- * Lo que **no** viaja: el texto de la descripción, las URLs de las fotos, el
- * teléfono, el correo, cookies ni encabezados. De la descripción viaja su
- * SimHash; de las fotos, sus dHash; de los rasgos que se leen en el texto
+ * Lo que **no** viaja: el texto de la descripción, las fotos, el teléfono, el
+ * correo, cookies ni encabezados. De la descripción viaja su SimHash; de las
+ * fotos, sus dHash y la URL de la primera (`F13-18`); de los rasgos que se leen en el texto
  * («a reciclar», «apto crédito»), el enum que extrae `listing-features-1.0.0`
  * en el navegador.
  */
@@ -23,14 +23,38 @@ export const LISTING_CAPTURE_VERSION = "listing-capture-1.0.0";
 /**
  * Los portales declarados. El ID es el de la fila del registro de fuentes que
  * cada slice agrega al medir el portal (`F13-02`, `F13-04`); el sufijo de host
- * es lo único que una `canonicalUrl` de ese portal puede nombrar.
+ * es lo único que una `canonicalUrl` de ese portal puede nombrar, y
+ * `photoPrefix`, lo único que puede nombrar la de una foto. De ahí sale también
+ * lo que la CSP deja cargar.
  */
 export const REAL_ESTATE_PORTALS = [
-  { sourceId: "remax-ar", hostSuffix: "remax.com.ar" },
-  { sourceId: "zonaprop", hostSuffix: "zonaprop.com.ar" },
-  { sourceId: "argenprop", hostSuffix: "argenprop.com" },
-  { sourceId: "mercadolibre-inmuebles", hostSuffix: "mercadolibre.com.ar" },
+  {
+    sourceId: "remax-ar",
+    hostSuffix: "remax.com.ar",
+    photoPrefix: "https://d1acdg20u0pmxj.cloudfront.net/listings/",
+  },
+  {
+    sourceId: "zonaprop",
+    hostSuffix: "zonaprop.com.ar",
+    photoPrefix: null,
+  },
+  {
+    sourceId: "argenprop",
+    hostSuffix: "argenprop.com",
+    photoPrefix: null,
+  },
+  {
+    sourceId: "mercadolibre-inmuebles",
+    hostSuffix: "mercadolibre.com.ar",
+    photoPrefix: null,
+  },
 ] as const;
+
+/** De dónde puede cargar el navegador la foto de un aviso. */
+export const LISTING_PHOTO_PREFIXES: readonly string[] =
+  REAL_ESTATE_PORTALS.flatMap((portal) =>
+    portal.photoPrefix === null ? [] : [portal.photoPrefix],
+  );
 
 export type RealEstatePortal = (typeof REAL_ESTATE_PORTALS)[number]["sourceId"];
 
@@ -204,6 +228,16 @@ export const listingCaptureSchema = z
           .refine((phrase) => SALE_OBJECT_PHRASES.includes(phrase)),
       })
       .nullish(),
+    /**
+     * La URL de la primera foto, chica (`F13-18`): la carga el navegador del
+     * owner y acá no se guarda la imagen. Tampoco es un hecho. Ausente: la
+     * página no la trajo, y queda la que hubiera.
+     */
+    coverPhotoUrl: z
+      .string()
+      .max(256)
+      .regex(/^https:\/\/[a-z0-9.-]+\/[A-Za-z0-9/_-]+\.[a-z]+$/u)
+      .optional(),
     capturedAt: z.iso.datetime(),
   })
   .superRefine((capture, context) => {
@@ -234,6 +268,13 @@ export const listingCaptureSchema = z
     const portal = REAL_ESTATE_PORTALS.find(
       (candidate) => candidate.sourceId === capture.source,
     );
+    if (
+      capture.coverPhotoUrl !== undefined &&
+      (portal === undefined ||
+        portal.photoPrefix === null ||
+        !capture.coverPhotoUrl.startsWith(portal.photoPrefix))
+    )
+      issue("coverPhotoUrl", "photo_outside_portal");
     const url = URL.canParse(capture.canonicalUrl)
       ? new URL(capture.canonicalUrl)
       : null;

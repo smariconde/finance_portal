@@ -1388,3 +1388,47 @@ sensibilidad propias de cada caso se van.
 Fuentes leídas: [RE/MAX Premium](https://remax-premium.com.ar/blog/flipping-inmobiliario-en-caba/),
 [Informe Construcción](https://www.informeconstruccion.com/amp/noticias/2026/10/29/9690-flipping-inmobiliario-cuanto-cuesta-reformar-un-departamento-y-que-arreglos-pueden-generar-mayor-ganancia);
 las de cada parámetro están en `deal-parameters.ts`.
+
+### Enmienda del 2026-12-08: una sola lista y la foto (`F13-31`, `F13-18`)
+
+El owner pidió una interfaz «lean, sin tanto texto e intuitiva, nada de cosas
+repetidas», poder ordenar las columnas, que las bajas se sepan bien y una imagen
+por aviso. La sección tenía seis páginas; tres —Oportunidades, Casos y Mapa—
+mostraban las mismas casas con otro recorte, y Casos ordenaba cada negocio por
+una cifra distinta de la que decide la tarjeta: margen anual, oferta máxima o
+diferencia contra comprarla terminada.
+
+Decisiones:
+
+1. **Una lista, tres vistas.** `/inmuebles` es tarjetas o tabla y
+   `/inmuebles/mapa` es la misma lista con los mismos filtros en la URL. Se van
+   `/inmuebles/casos`, `deals-summary-1.0.0` y la tabla de capturas recientes; el
+   caso que se buscaba ahí es el filtro «Negocio». Quedan tres pestañas: Hoy,
+   Oportunidades y Cartera.
+2. **La tabla se ordena por columna** (`opportunity-ranking-1.5.0`): margen,
+   precio, USD/m², contra las parecidas, hasta cuánto cierra, última baja, fecha
+   y días publicado. El orden es estable, viaja en la URL y lo que no tiene el
+   dato va al final en los dos sentidos.
+3. **La baja se lee entera:** de cuánto a cuánto, qué porcentaje y qué día, en la
+   tarjeta, la tabla, la cartera y la ficha. «Hoy» abre con las de los últimos
+   siete días, la más grande primero. Esa ventana es fija: abrir otra página no
+   la consume.
+4. **El mapa usa el veredicto de la lista** (`listing-map-1.1.0`), no la zona de
+   la banda: un punto y su tarjeta no pueden decir cosas distintas.
+5. **El barrido sigue al mejor negocio.** Los avisos que el portal le pide a la
+   extensión salían por percentil, no por el margen que ordena la lista desde
+   `F13-20`; ahora los arma la misma función (`load-real-estate.ts`).
+6. **De la foto se guarda sólo la URL** (migración `0077`, adapter
+   `remax-ng-state-1.3.0`) y la baja el navegador del portal que la publica,
+   sin `Referer`. Guardar una miniatura son unos
+   20 kB por aviso que cruzarían Neon en cada apertura, y lo que limita a Neon
+   es la transferencia
+   ([ADR 0090](0090-database-transfer-budget.md)). Queda fuera de los hechos y
+   del hash: una foto nueva no es una revisión.
+
+La CSP abre en `img-src` exactamente la carpeta de avisos de esa CDN, la misma
+constante que valida la captura: una URL de otro lugar rechaza el aviso. Esto
+enmienda el «URLs de fotos» que no salían de la extensión y el `img-src` cerrado
+de la [ADR 0077](0077-persisted-company-logos.md). El costo aceptado es que la
+CDN ve qué fotos se miran y desde qué IP; si deja de servirlas, la tarjeta
+muestra un ícono y nada más cambia.

@@ -3921,8 +3921,17 @@ export const reListings = pgTable(
      * del aviso, no un hecho que cambie.
      */
     portalSequence: integer("portal_sequence"),
+    /**
+     * La URL de la primera foto (`F13-18`): la imagen la carga el navegador
+     * desde la CDN del portal y nunca pasa por esta base.
+     */
+    coverPhotoUrl: varchar("cover_photo_url", { length: 256 }),
   },
   (table) => [
+    check(
+      "re_listings_cover_photo_check",
+      sql`${table.coverPhotoUrl} is null or (${table.coverPhotoUrl} like 'https://%' and position('?' in ${table.coverPhotoUrl}) = 0 and position('#' in ${table.coverPhotoUrl}) = 0)`,
+    ),
     check(
       "re_listings_portal_sequence_check",
       sql`${table.portalSequence} is null or ${table.portalSequence} > 0`,
