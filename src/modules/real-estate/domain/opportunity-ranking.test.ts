@@ -18,7 +18,7 @@ const COVERAGE = "2026-11-01T00:00:00.000Z";
 
 function history(overrides: Partial<UnitHistory> = {}): UnitHistory {
   return {
-    version: "listing-price-history-1.2.0",
+    version: "listing-price-history-1.3.0",
     operation: "sale",
     propertyType: "apartment",
     firstSeenAt: COVERAGE,
@@ -35,7 +35,7 @@ function history(overrides: Partial<UnitHistory> = {}): UnitHistory {
     priceCutTotal: "0",
     priceCutTotalGap: null,
     lastPriceChangeAt: null,
-    lastPriceCutAt: null,
+    lastPriceCut: null,
     relistCount: 0,
     agencies: 1,
     duplicateSpread: null,
@@ -359,13 +359,23 @@ describe("opportunity-ranking-1.0.0", () => {
       ranked("remax-ar.cut", 50, {
         history: {
           priceCutCount: 1,
-          lastPriceCutAt: "2026-11-29T10:00:00.000Z",
+          lastPriceCut: {
+            from: { amount: "110000", currency: "USD" },
+            to: { amount: "100000", currency: "USD" },
+            fraction: "0.0909",
+            at: "2026-11-29T10:00:00.000Z",
+          },
         },
       }),
       ranked("remax-ar.old", 50, {
         history: {
           priceCutCount: 1,
-          lastPriceCutAt: "2026-11-20T10:00:00.000Z",
+          lastPriceCut: {
+            from: { amount: "110000", currency: "USD" },
+            to: { amount: "100000", currency: "USD" },
+            fraction: "0.0909",
+            at: "2026-11-20T10:00:00.000Z",
+          },
         },
       }),
     ];

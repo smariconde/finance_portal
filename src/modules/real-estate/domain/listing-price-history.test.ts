@@ -57,7 +57,7 @@ function member(revisions: ListingRevision[], key = "remax-ar.a"): UnitMember {
 const NOW = "2026-11-30T12:00:00.000Z";
 const START = "2026-09-01T00:00:00.000Z";
 
-describe("listing-price-history-1.1.0", () => {
+describe("listing-price-history-1.3.0", () => {
   it("un cambio de moneda no es una baja y la acumulada se mide en la moneda actual", () => {
     const history = unitHistory({
       members: [
@@ -80,7 +80,12 @@ describe("listing-price-history-1.1.0", () => {
       coverageStart: START,
     });
     expect(history.priceCutCount).toBe(1);
-    expect(history.lastPriceCutAt).toBe("2026-11-25T00:00:00.000Z");
+    expect(history.lastPriceCut).toMatchObject({
+      from: { amount: "120000", currency: "USD" },
+      to: { amount: "110000", currency: "USD" },
+      at: "2026-11-25T00:00:00.000Z",
+    });
+    expect(Number(history.lastPriceCut?.fraction)).toBeCloseTo(10 / 120, 12);
     expect(history.initialPrice).toEqual({ amount: "120000", currency: "USD" });
     expect(Number(history.priceCutTotal)).toBeCloseTo(1 - 110 / 120, 12);
     expect(history.seenSinceCoverageStart).toBe(false);
@@ -150,7 +155,34 @@ describe("listing-price-history-1.1.0", () => {
     expect(history.priceCutCount).toBe(0);
     expect(history.priceCutTotal).toBe("-0.05");
     expect(history.lastPriceChangeAt).toBe("2026-11-25T00:00:00.000Z");
-    expect(history.lastPriceCutAt).toBeNull();
+    expect(history.lastPriceCut).toBeNull();
+  });
+
+  it("un retoque de menos de 1 % es un cambio, no una baja; 1 % justo sí lo es", () => {
+    const withPrices = (from: string, to: string) =>
+      unitHistory({
+        members: [
+          member([
+            revision(1, "2026-11-01T00:00:00.000Z", {
+              amount: from,
+              currency: "USD",
+            }),
+            revision(2, "2026-11-25T00:00:00.000Z", {
+              amount: to,
+              currency: "USD",
+            }),
+          ]),
+        ],
+        now: NOW,
+        coverageStart: START,
+      });
+    const symbolic = withPrices("90000", "89999");
+    expect(symbolic.priceCutCount).toBe(0);
+    expect(symbolic.lastPriceCut).toBeNull();
+    expect(symbolic.lastPriceChangeAt).toBe("2026-11-25T00:00:00.000Z");
+    const edge = withPrices("100000", "99000");
+    expect(edge.priceCutCount).toBe(1);
+    expect(edge.lastPriceCut?.fraction).toBe("0.01");
   });
 
   it("una casa dada de baja cuenta los días hasta la baja", () => {
@@ -253,7 +285,7 @@ describe("listing-price-history-1.2.0", () => {
       coverageStart: START,
     });
     expect(history).toMatchObject({
-      version: "listing-price-history-1.2.0",
+      version: "listing-price-history-1.3.0",
       firstSeenAt: "2026-11-27T13:00:00.000Z",
       listedSince: "2026-11-25T13:00:00.000Z",
       listedAfter: "2026-11-24T03:00:00.000Z",

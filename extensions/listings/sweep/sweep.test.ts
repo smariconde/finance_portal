@@ -105,15 +105,16 @@ const listing = (
 describe("listing-sweep-1.0.0 · plan", () => {
   it("sigue la prioridad y nunca pasa el tope ni repite una URL", () => {
     const index = [
-      listing(1, 10),
-      listing(2, 30),
-      listing(3, 2),
-      ...Array.from({ length: 40 }, (_, i) => listing(100 + i, null, i)),
+      listing(1, 30, 12),
+      listing(2, 30, 30),
+      // Con ficha vieja pero visto ayer en un listado: no hace falta volver.
+      listing(3, 40, 1),
+      ...Array.from({ length: 40 }, (_, i) => listing(100 + i, null, i % 9)),
     ];
     const visits = planSweep({
       now: NOW,
       cap: 25,
-      followed: [listing(3, 2).url, listing(3, 2).url],
+      followed: [listing(4, 2).url, listing(4, 2).url],
       directed: [],
       searches: [SEARCH],
       pageCounts: {},
@@ -123,22 +124,77 @@ describe("listing-sweep-1.0.0 · plan", () => {
     });
     expect(visits).toHaveLength(MAX_PAGES_PER_PORTAL_PER_DAY);
     expect(new Set(visits.map((visit) => visit.url)).size).toBe(visits.length);
-    expect(
-      visits.slice(0, 4).map((visit) => [visit.reason, visit.url]),
-    ).toEqual([
-      ["followed", listing(3, 2).url],
-      ["search_first", pageOf(SEARCH, 0)],
-      ["stale_detail", listing(2, 30).url],
-      ["stale_detail", listing(1, 10).url],
+    expect(visits.map((visit) => visit.reason)).toEqual([
+      "followed",
+      "search_first",
+      ...Array.from({ length: 12 }, () => "search_rotation"),
+      "unseen",
+      "unseen",
+      ...Array.from({ length: 9 }, () => "undetailed"),
     ]);
-    const rest = visits.slice(4);
-    const deep = rest.filter((visit) => visit.reason === "search_rotation");
-    expect(deep.map((visit) => visit.url)).toEqual(
-      Array.from({ length: 7 }, (_, i) => pageOf(SEARCH, i + 1)),
+    expect(
+      visits
+        .filter((visit) => visit.reason === "unseen")
+        .map((visit) => visit.url),
+    ).toEqual([listing(2, 30).url, listing(1, 30).url]);
+    expect(visits.map((visit) => visit.url)).not.toContain(listing(3, 40).url);
+  });
+
+  it("listing-sweep-1.2.0: media jornada es de listados aunque sobren fichas por ver", () => {
+    const visits = planSweep({
+      now: NOW,
+      cap: 25,
+      followed: [],
+      directed: Array.from({ length: 10 }, (_, i) => listing(500 + i, 1).url),
+      searches: [SEARCH, OTHER_SEARCH],
+      pageCounts: { [SEARCH]: 63, [OTHER_SEARCH]: 6 },
+      searchPageUrl: pageOf,
+      // Como el 2026-12-08: cientos de avisos que nadie volvió a ver.
+      index: Array.from({ length: 400 }, (_, i) => listing(i, 9, 20)),
+      rotation: { search: 0, page: 40 },
+    });
+    const count = (reason: string) =>
+      visits.filter((visit) => visit.reason === reason).length;
+    expect(visits).toHaveLength(25);
+    expect(count("search_first")).toBe(2);
+    expect(count("search_rotation")).toBe(11);
+    // Los pedidos del portal les dejan lugar a los que nadie vio.
+    expect(count("directed")).toBe(8);
+    expect(count("unseen")).toBe(4);
+  });
+
+  it("listing-sweep-1.2.0: lo que no usan las fichas lo toman los listados, y al revés", () => {
+    const base = {
+      now: NOW,
+      cap: 25,
+      followed: [],
+      searchPageUrl: pageOf,
+      rotation: INITIAL_ROTATION,
+    };
+    const onlyLists = planSweep({
+      ...base,
+      directed: [],
+      searches: [SEARCH],
+      pageCounts: { [SEARCH]: 63 },
+      index: [],
+    });
+    expect(onlyLists.every((visit) => visit.reason.startsWith("search_"))).toBe(
+      true,
     );
-    expect(rest.filter((visit) => visit.reason === "undetailed")[0].url).toBe(
-      listing(100, null, 0).url,
-    );
+    expect(onlyLists).toHaveLength(25);
+    // Una ciudad de tres páginas: lo demás se va a fichas.
+    const shortCity = planSweep({
+      ...base,
+      directed: Array.from({ length: 10 }, (_, i) => listing(500 + i, 1).url),
+      searches: [SEARCH],
+      pageCounts: { [SEARCH]: 3 },
+      index: Array.from({ length: 5 }, (_, i) => listing(i, 9, 20)),
+    });
+    expect(
+      shortCity.filter((v) => v.reason.startsWith("search_")),
+    ).toHaveLength(3);
+    expect(shortCity.filter((v) => v.reason === "directed")).toHaveLength(10);
+    expect(shortCity.filter((v) => v.reason === "unseen")).toHaveLength(4);
   });
 
   it("sin fichas pendientes, la rotación ocupa lo que sobra; un tope guardado sólo baja", () => {
@@ -541,10 +597,17 @@ describe("listing-sweep-1.0.0 · resumen del popup", () => {
 
     const due = "2026-12-10T16:00:00.000Z";
     const state = recordVisit(
-      startRun({ ...INITIAL_PORTAL_STATE, index: [listing(1, 9)] }, due, [
-        { url: pageOf(SEARCH, 0), reason: "search_first" },
-        { url: pageOf(SEARCH, 1), reason: "search_rotation" },
-      ]),
+      startRun(
+        {
+          ...INITIAL_PORTAL_STATE,
+          index: [listing(1, 9), listing(2, null, 15)],
+        },
+        due,
+        [
+          { url: pageOf(SEARCH, 0), reason: "search_first" },
+          { url: pageOf(SEARCH, 1), reason: "search_rotation" },
+        ],
+      ),
       { kind: "read", captures: 24 },
       due,
       1,
@@ -556,7 +619,8 @@ describe("listing-sweep-1.0.0 · resumen del popup", () => {
       expect.arrayContaining([
         ["Avisos hoy", "24"],
         ["Búsquedas", "1/1 (por defecto)"],
-        ["Ficha más vieja", "9 días · por revisar"],
+        ["Páginas de listado", "2"],
+        ["Avisos conocidos", "2 · 1 sin ver hace 10 días"],
       ]),
     );
     const blocked = recordVisit(

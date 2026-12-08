@@ -1,35 +1,40 @@
 /**
- * Qué visita el barrido de un portal en un día (`listing-sweep-1.0.0`). Puro:
+ * Qué visita el barrido de un portal en un día (`listing-sweep-1.2.0`). Puro:
  * recibe lo que la extensión sabe y devuelve la lista de páginas en orden,
  * nunca más que el tope.
  *
- * Prioridad (ADR 0089, Decisión 2):
+ * **La mitad del día son listados.** Una página de listado trae el precio de
+ * 24 avisos y una ficha el de uno: es lo único que se entera a tiempo de una
+ * baja de precio. Hasta `1.1.0` toda ficha con más de siete días pasaba antes
+ * que la rotación, y apenas hubo trece el barrido dejó de rotar para siempre:
+ * medido el 2026-12-08, 1.126 de 1.363 avisos se habían visto un solo día
+ * (`F13-29`). Con doce páginas de listado la ciudad entera se relee en unos
+ * seis días.
  *
  * 1. **Seguidos**: las fichas que el owner marcó, todas las veces.
- * 1b. **Pedidos del portal** (`listing-sweep-1.1.0`, `F13-16`): las fichas
- *    que el portal quiere ver —la cartera, los mejores candidatos sin ficha—,
- *    en el orden en que las pide.
- * 2. **Búsquedas, primera página**, ordenadas por «más recientes»: lo nuevo
- *    aparece arriba. Las del adapter siempre, más las que guardó el owner
- *    (`1.0.0` dejaba de barrer las del adapter apenas el owner guardaba una).
- * 3. **Fichas sin revisar hace más de 7 días**, la más vieja primero, para
- *    confirmar que siguen publicadas y a qué precio.
- * 4. **Rotación**: lo que sobra se reparte entre páginas más profundas de las
- *    búsquedas (un tercio, con un cursor que avanza de un día a otro) y fichas
- *    que sólo se vieron en una tarjeta (el resto), que traen lo que la tarjeta
- *    no muestra.
+ * 2. **Pedidos del portal** (`F13-16`): la cartera y los mejores candidatos
+ *    sin ficha, en el orden en que los pide y dejando lugar a lo no visto.
+ * 3. **Búsquedas, primera página**, por «más recientes»: lo nuevo aparece
+ *    arriba. Las del adapter siempre, más las que guardó el owner.
+ * 4. **Rotación** por las páginas profundas, con un cursor que avanza de un
+ *    día a otro hasta la última página de cada búsqueda (`searchPageCounts`).
+ * 5. **No vistos**: avisos que ni un listado ni su ficha mostraron en
+ *    `UNSEEN_DAYS` —la rotación ya dio la vuelta y no estaban—, el más viejo
+ *    primero: la ficha dice si siguen publicados y a qué precio.
+ * 6. **Sin ficha**: lo que sobre del cupo de fichas, por lo visto más
+ *    recientemente.
  *
- * Una URL no se visita dos veces en el mismo día.
- *
- * La rotación llega a la última página de cada búsqueda: el adapter lee
- * cuántas páginas tiene (`searchPageCounts`) y el cursor pasa a la búsqueda
- * siguiente al llegar ahí. `1.0.0` cortaba en la 60 y Remax tenía 63.
+ * Lo que un cupo no usa lo toma el otro, y una URL no se visita dos veces en
+ * el mismo día.
  */
-export const LISTING_SWEEP_VERSION = "listing-sweep-1.1.0";
+export const LISTING_SWEEP_VERSION = "listing-sweep-1.2.0";
 
 /** El tope declarado; uno guardado sólo puede bajarlo. */
 export const MAX_PAGES_PER_PORTAL_PER_DAY = 25;
-export const STALE_DETAIL_DAYS = 7;
+/** Días sin aparecer en ningún lado para ir a buscar un aviso a su ficha. */
+export const UNSEEN_DAYS = 10;
+/** Lugares que los pedidos del portal les dejan a los avisos no vistos. */
+export const UNSEEN_RESERVE = 4;
 /**
  * Tope de páginas de rotación por búsqueda cuando no se sabe cuántas tiene:
  * un resguardo, no la regla. Con la cuenta leída, manda la cuenta.
@@ -40,8 +45,8 @@ export type VisitReason =
   | "followed"
   | "directed"
   | "search_first"
-  | "stale_detail"
   | "search_rotation"
+  | "unseen"
   | "undetailed";
 
 export type RotationCursor = {
@@ -134,66 +139,80 @@ export function planSweep(input: PlanInput): readonly PlannedVisit[] {
   const cap = effectiveCap(input.cap);
   const visits: PlannedVisit[] = [];
   const seen = new Set<string>();
-  const push = (visit: PlannedVisit) => {
-    if (visits.length >= cap || seen.has(visit.url)) return;
+  /** Agrega hasta `upTo` visitas en total; una URL repetida no ocupa lugar. */
+  const push = (visit: PlannedVisit, upTo = cap) => {
+    if (visits.length >= Math.min(cap, upTo) || seen.has(visit.url))
+      return false;
     seen.add(visit.url);
     visits.push(visit);
+    return true;
   };
 
-  for (const url of input.followed) push({ url, reason: "followed" });
-  for (const url of input.directed) push({ url, reason: "directed" });
-  for (const search of input.searches)
-    push({ url: input.searchPageUrl(search, 0), reason: "search_first" });
+  const unseenBefore = Date.parse(input.now) - UNSEEN_DAYS * 86_400_000;
+  const unseen = input.index
+    .filter((listing) => Date.parse(listing.lastSeenAt) < unseenBefore)
+    .sort((a, b) => Date.parse(a.lastSeenAt) - Date.parse(b.lastSeenAt));
+  const detailSlots =
+    input.searches.length === 0 ? cap : cap - Math.ceil(cap / 2);
 
-  const staleBefore = Date.parse(input.now) - STALE_DETAIL_DAYS * 86_400_000;
-  const stale = input.index
+  for (const url of input.followed) push({ url, reason: "followed" });
+  for (const url of input.directed)
+    push(
+      { url, reason: "directed" },
+      detailSlots - Math.min(unseen.length, UNSEEN_RESERVE),
+    );
+  const unseenVisits = unseen
+    .filter((listing) => !seen.has(listing.url))
+    .slice(0, Math.max(0, detailSlots - visits.length));
+  const undetailedVisits = input.index
     .filter(
       (listing) =>
-        listing.lastDetailAt !== null &&
-        Date.parse(listing.lastDetailAt) < staleBefore,
+        listing.lastDetailAt === null &&
+        !seen.has(listing.url) &&
+        !unseenVisits.includes(listing),
     )
-    .sort((a, b) => Date.parse(a.lastDetailAt!) - Date.parse(b.lastDetailAt!));
-  for (const listing of stale)
-    push({ url: listing.url, reason: "stale_detail" });
-
-  const remaining = cap - visits.length;
-  if (remaining <= 0) return visits;
-
-  const undetailed = input.index
-    .filter((listing) => listing.lastDetailAt === null)
     .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));
-  let deepSlots =
-    input.searches.length === 0
-      ? 0
-      : undetailed.length === 0
-        ? remaining
-        : Math.ceil(remaining / 3);
 
+  const listsUpTo =
+    cap -
+    Math.min(
+      Math.max(0, detailSlots - visits.length),
+      unseenVisits.length + undetailedVisits.length,
+    );
+  for (const search of input.searches)
+    push(
+      { url: input.searchPageUrl(search, 0), reason: "search_first" },
+      listsUpTo,
+    );
   let cursor = input.rotation;
   const searchCount = input.searches.length;
-  let guard = 0;
-  while (
-    deepSlots > 0 &&
-    visits.length < cap &&
-    guard < MAX_ROTATION_PAGE * 2
+  for (
+    let guard = 0;
+    searchCount > 0 &&
+    visits.length < listsUpTo &&
+    guard < MAX_ROTATION_PAGE * 2;
+    guard += 1
   ) {
-    guard += 1;
     const search = input.searches[cursor.search % searchCount];
     const after = nextRotation(cursor, input.searches, input.pageCounts);
     // Una búsqueda de una sola página no tiene páginas profundas.
-    if (cursor.page <= lastPageOf(search, input.pageCounts)) {
-      const before = visits.length;
-      push({
-        url: input.searchPageUrl(search, cursor.page),
-        reason: "search_rotation",
-        rotationAfter: after,
-      });
-      if (visits.length > before) deepSlots -= 1;
-    }
+    if (cursor.page <= lastPageOf(search, input.pageCounts))
+      push(
+        {
+          url: input.searchPageUrl(search, cursor.page),
+          reason: "search_rotation",
+          rotationAfter: after,
+        },
+        listsUpTo,
+      );
     cursor = after;
   }
 
-  for (const listing of undetailed)
+  for (const listing of unseenVisits)
+    push({ url: listing.url, reason: "unseen" });
+  for (const listing of undetailedVisits)
     push({ url: listing.url, reason: "undetailed" });
+  // La rotación pudo quedarse sin páginas: el pedido que no entró, ahora sí.
+  for (const url of input.directed) push({ url, reason: "directed" });
   return visits;
 }
