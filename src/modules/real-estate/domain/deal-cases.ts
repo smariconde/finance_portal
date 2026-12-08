@@ -162,7 +162,9 @@ export function defaultScope(condition: Condition): RemodelScope {
 export type ScopeBasis = "published_condition" | "visit_rule" | "owner";
 
 /** El alcance del caso: el de la visita si lo hay, si no el del estado publicado. */
-export function scopeOf(context: DealContext): {
+export function scopeOf(
+  context: Pick<DealContext, "condition" | "visitScope">,
+): {
   readonly scope: RemodelScope;
   readonly basis: ScopeBasis;
 } {

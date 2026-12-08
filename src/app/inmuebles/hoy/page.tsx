@@ -21,6 +21,11 @@ import {
   unitProposalOf,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
+import {
+  HOME_ALERT_DAYS,
+  HOME_SEARCH_VERSION,
+  type HomeSearch,
+} from "@/modules/real-estate/domain/home-search";
 import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
 import {
   readThesesToday,
@@ -55,7 +60,9 @@ import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
 
+import { HomeCard } from "../_components/home-card";
 import { barrioLabel } from "../_components/listing-format";
+import { LocationRefresh } from "../_components/location-refresh";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
 import { SaleObjectMark } from "../_components/sale-object-mark";
 import { PortfolioAlertBadge } from "../_components/portfolio-alert-badge";
@@ -126,14 +133,25 @@ export default async function TodayPage() {
                 sin ficha se le pide al barrido. Los cinco puntos son cuánto se
                 sabe del aviso.
               </p>
+              <p>
+                <strong>Vivir</strong> lista todas las casas: la barra es la
+                compra con gastos más la obra en tres alcances —en negrita la
+                que sugiere el estado—; la raya, comprar una parecida ya
+                terminada (p75). <strong>Oportunidad</strong>: pide menos que el
+                p25 de las parecidas. Entró o Bajó: en los últimos{" "}
+                {HOME_ALERT_DAYS} días.
+              </p>
               <p className="text-xs">
                 {THESIS_TODAY_VERSION} · {DEAL_STRESS_VERSION} ·{" "}
-                {LISTING_CONFIDENCE_VERSION} · {REAL_ESTATE_THESIS_VERSION}
+                {LISTING_CONFIDENCE_VERSION} · {REAL_ESTATE_THESIS_VERSION} ·{" "}
+                {HOME_SEARCH_VERSION}
               </p>
             </InfoTip>
           </div>
         }
       />
+      {/* Una casa recién capturada no tiene barrio hasta ubicarla (`F13-12`). */}
+      <LocationRefresh />
       <Suspense
         fallback={<RouteLoading label="Leyendo las tesis" shape="list" />}
       >
@@ -320,7 +338,7 @@ function ThesisSection({
   readonly catalog: readonly BarrioCatalogEntry[];
   readonly market: ListingMarketReading;
 }) {
-  const { thesis, today } = reading;
+  const { thesis, today, homes } = reading;
   const titleId = `tesis-${thesis.thesisId}`;
   const unavailable = Object.values(today.counts.unavailable).reduce(
     (total, count) => total + (count ?? 0),
@@ -344,9 +362,15 @@ function ThesisSection({
           <h2 id={titleId} className="text-lg font-semibold tracking-tight">
             {thesis.name}
           </h2>
-          <dl className="flex items-center gap-3 text-sm">
-            <VerdictCount verdict="passes" value={today.passes.length} />
-            <VerdictCount verdict="almost" value={today.almost.length} />
+          <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {homes === null ? (
+              <>
+                <VerdictCount verdict="passes" value={today.passes.length} />
+                <VerdictCount verdict="almost" value={today.almost.length} />
+              </>
+            ) : (
+              <HomeCounts homes={homes} />
+            )}
           </dl>
           <InfoTip title="La tesis" className="-ml-2">
             <dl className="flex flex-col gap-1">
@@ -358,15 +382,24 @@ function ThesisSection({
                     : ""
                 }`}
               />
-              <Count
-                label="Casi"
-                value={`hasta −${percent(thesis.almostWithin)}`}
-              />
-              <Count label="Entran" value={today.counts.matching} />
-              <Count label="Piden más baja" value={today.counts.beyond} />
-              <Count label="Sin caso" value={unavailable} />
-              <Count label="Descartadas" value={today.counts.discarded} />
-              <Count label="Sin ficha" value={today.verify.length} />
+              {homes === null ? (
+                <>
+                  <Count
+                    label="Casi"
+                    value={`hasta −${percent(thesis.almostWithin)}`}
+                  />
+                  <Count label="Entran" value={today.counts.matching} />
+                  <Count label="Piden más baja" value={today.counts.beyond} />
+                  <Count label="Sin caso" value={unavailable} />
+                  <Count label="Descartadas" value={today.counts.discarded} />
+                  <Count label="Sin ficha" value={today.verify.length} />
+                </>
+              ) : (
+                <>
+                  <Count label="Descartadas" value={homes.counts.discarded} />
+                  <Count label="Sin ficha" value={homes.verify.length} />
+                </>
+              )}
             </dl>
           </InfoTip>
         </div>
@@ -383,7 +416,26 @@ function ThesisSection({
         </p>
       </div>
 
-      {rows.length === 0 ? (
+      {homes !== null && homes.rows.length > 0 ? (
+        <VerdictGrid label={thesis.name}>
+          {homes.rows.map((home) => (
+            <HomeCard
+              key={home.unitKey}
+              home={home}
+              barrio={nameOf.get(home.barrio) ?? home.barrio}
+              marks={
+                <RowMarks
+                  row={home}
+                  proposal={unitProposalOf(market, home.key)}
+                />
+              }
+              actions={
+                <ThesisRowActions listing={home.key} stage={home.stage} />
+              }
+            />
+          ))}
+        </VerdictGrid>
+      ) : homes !== null || rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nada por ahora.</p>
       ) : (
         <VerdictGrid label={thesis.name}>
@@ -444,6 +496,22 @@ function Count({
   );
 }
 
+function HomeCounts({ homes }: { readonly homes: HomeSearch }) {
+  const { opportunities, entered, dropped } = homes.counts;
+  const items = [
+    { label: "Casas", value: homes.rows.length, tone: "" },
+    { label: "Oportunidades", value: opportunities, tone: "text-positive" },
+    { label: "Entraron", value: entered, tone: "text-info" },
+    { label: "Bajaron", value: dropped, tone: "text-info" },
+  ].filter((item, index) => index === 0 || item.value > 0);
+  return items.map((item) => (
+    <div key={item.label} className="flex items-center gap-1">
+      <dt className={item.tone}>{item.label}</dt>
+      <dd className="numeric font-semibold">{integer.format(item.value)}</dd>
+    </div>
+  ));
+}
+
 function VerdictCount({
   verdict,
   value,
@@ -467,7 +535,7 @@ function RowMarks({
   row,
   proposal,
 }: {
-  readonly row: ThesisRow;
+  readonly row: Pick<ThesisRow, "key" | "confidence" | "discard">;
   readonly proposal: ExclusionProposal | null;
 }) {
   return (

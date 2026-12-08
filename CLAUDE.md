@@ -2483,6 +2483,15 @@ three parking listings for sale in the barrio or its neighbors
 never sells, so the maximum price is net rent over the 15 % return less works.
 Measured: 73 lots, median yield 4.7 %, 1 passes.
 
+Since `F13-12` (ADR 0089 amendment of 2026-12-08, no migration) a thesis with the
+live-in case lists **every** house it covers in «Hoy» (`home-search-1.0.0`), not
+only what passes: purchase with costs plus works in the three scopes, by
+percentile, «Oportunidad» below the p25, entries and cuts of the last seven days
+(a window, so opening another page never consumes them), the listing's declared
+barrio marked when there is no point. The owner's thesis is the declaration.
+«Hoy» runs the location refresh, and the sweep is asked for the detail of all
+those houses. Measured: 6 houses, 2 opportunities.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.
