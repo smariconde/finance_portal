@@ -8,6 +8,7 @@ import {
   type Comparable,
 } from "../domain/avm-comparable";
 import type { PropertyType } from "../domain/listing-capture";
+import type { UnitHistory } from "../domain/listing-price-history";
 import { pointKey, type LocationReading } from "../domain/listing-location";
 import type { ListingMarketReading } from "./listing-market";
 
@@ -22,11 +23,19 @@ import type { ListingMarketReading } from "./listing-market";
  *
  * `1.1.0` (`F13-15`): cada unidad lleva el valor de la tierra alrededor del
  * punto de su lectura de ubicación, el atributo de `avm-comparable-1.2.0`.
+ *
+ * `1.2.0` (`F13-30`): los alquileres de vivienda —departamentos, casas y PH,
+ * juntos porque por separado no llegan a treinta— forman su propio segmento,
+ * con el mismo modelo sobre el alquiler mensual por m² cubierto. Medido: 83
+ * avisos, error mediano 19,4 %, cobertura 49 %. Un precio hecho sólo de unos
+ * (USD 111.111, el que se carga para no publicar ninguno) cuenta como
+ * `no_price`: si entra, abre la lista como el mejor negocio.
  */
-export const LISTING_VALUATION_VERSION = "listing-valuation-1.1.0";
+export const LISTING_VALUATION_VERSION = "listing-valuation-1.2.0";
 
 const FX_MAX_AGE_DAYS = 7;
 const DAY_MS = 86_400_000;
+const PLACEHOLDER_PRICE = /^1{4,}(\.0+)?$/u;
 
 export type UsdArsRate = { readonly on: string; readonly arsPerUsd: number };
 
@@ -41,6 +50,12 @@ export type ListingValuationReading = {
   readonly excluded: Readonly<Record<ExclusionReason, number>>;
   /** El motivo de cada unidad que no entró, por la clave de la unidad. */
   readonly excludedUnits: ReadonlyMap<string, ExclusionReason>;
+  /** Los alquileres de vivienda: `usdPerM2` y `priceUsd` son por mes. */
+  readonly rentals: {
+    readonly units: readonly AvmUnit[];
+    /** `null` sin ningún aviso de alquiler. */
+    readonly segment: AvmSegment | null;
+  };
 };
 
 /** El tipo del día o el último antes, hasta siete días (un sábado usa el viernes). */
@@ -59,7 +74,7 @@ export function rateOn(
     : best;
 }
 
-export function readListingValuation(input: {
+type ValuationInput = {
   readonly market: ListingMarketReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly rates: readonly UsdArsRate[];
@@ -70,7 +85,14 @@ export function readListingValuation(input: {
    * (`land-value-index-1.0.0`), por `pointKey`. Sin él, el atributo falta.
    */
   readonly landValues?: ReadonlyMap<string, number>;
-}): ListingValuationReading {
+};
+
+/** Los tipos de vivienda cuyo alquiler se modela junto. */
+const RENTS: ReadonlySet<PropertyType> = new Set(["apartment", "house", "ph"]);
+
+export function readListingValuation(
+  input: ValuationInput,
+): ListingValuationReading {
   const { market } = input;
   const excluded: Record<ExclusionReason, number> = {
     not_for_sale: 0,
@@ -80,7 +102,9 @@ export function readListingValuation(input: {
     fx_unavailable: 0,
   };
   const byType = new Map<PropertyType, AvmUnit[]>();
-  const windows = new Map<PropertyType, { from: string; to: string }>();
+  const windows = new Map<PropertyType, Window>();
+  const rentals: AvmUnit[] = [];
+  let rentalWindow: Window | undefined;
   const unitOfListing = new Map<string, AvmUnit>();
   const excludedUnits = new Map<string, ExclusionReason>();
   const exclude = (unitKey: string, reason: ExclusionReason) => {
@@ -90,103 +114,31 @@ export function readListingValuation(input: {
 
   for (const [unitKey, members] of market.units.members) {
     const history = market.histories.get(unitKey)!;
-    // El aviso que pide el precio vigente: el activo más barato en su moneda.
-    const active = members
-      .map((key) => ({ key, listing: market.listings.get(key)! }))
-      .filter(({ listing }) => listing.revisions.at(-1)!.status === "active");
-    const first = market.listings.get(members[0])!.revisions.at(-1)!.facts;
-    if (first.operation !== "sale") {
+    const { operation, propertyType } = market.listings
+      .get(members[0])!
+      .revisions.at(-1)!.facts;
+    if (operation !== "sale") {
       exclude(unitKey, "not_for_sale");
+      if (operation !== "rent" || !RENTS.has(propertyType)) continue;
+      const rental = unitOf(members, history, input);
+      if (typeof rental === "string") continue;
+      rentals.push({ ...rental, landAreaM2: null });
+      rentalWindow = widen(rentalWindow, history);
       continue;
     }
-    if (active.length === 0) {
-      exclude(unitKey, "not_active");
+    const unit = unitOf(members, history, input);
+    if (typeof unit === "string") {
+      exclude(unitKey, unit);
       continue;
     }
-    const price = history.currentPrice;
-    if (price === null) {
-      exclude(unitKey, "no_price");
-      continue;
-    }
-    const asking = active.find(({ listing }) => {
-      const facts = listing.revisions.at(-1)!.facts;
-      return (
-        facts.priceAmount === price.amount &&
-        facts.priceCurrency === price.currency
-      );
-    })!;
-    const latest = asking.listing.revisions.at(-1)!;
-    const facts = latest.facts;
-    const basis = SURFACE_BASIS[facts.propertyType];
-    const area = Number(
-      basis === "covered"
-        ? facts.coveredAreaM2
-        : basis === "land"
-          ? facts.landAreaM2
-          : (facts.totalAreaM2 ?? facts.coveredAreaM2),
-    );
-    if (!(area > 0)) {
-      exclude(unitKey, "no_area");
-      continue;
-    }
-    const pricedOn = latest.observedAt.slice(0, 10);
-    let priceUsd = Number(price.amount);
-    if (price.currency === "ARS") {
-      const rate = rateOn(input.rates, pricedOn);
-      if (rate === null) {
-        exclude(unitKey, "fx_unavailable");
-        continue;
-      }
-      priceUsd /= rate.arsPerUsd;
-    }
-    const location = input.locations.get(asking.key);
-    const point = location?.point ?? null;
-    const unit: AvmUnit = {
-      key: asking.key,
-      propertyType: facts.propertyType,
-      usdPerM2: priceUsd / area,
-      priceUsd,
-      areaM2: area,
-      landAreaM2:
-        facts.landAreaM2 === null || basis === "land"
-          ? null
-          : Number(facts.landAreaM2),
-      rooms: facts.rooms,
-      bathrooms: facts.bathrooms,
-      parkingSpaces: facts.parkingSpaces,
-      ageYears: facts.ageYears,
-      floor: facts.floor,
-      amenities: facts.amenities,
-      condition: facts.condition,
-      legalFlags: facts.legalFlags,
-      barrio: location?.barrio?.barrioKey ?? null,
-      landValue:
-        point === null
-          ? null
-          : (input.landValues?.get(pointKey(point)) ?? null),
-      month: pricedOn.slice(0, 7),
-      latitude:
-        point?.latitude ??
-        (facts.latitude === null ? null : Number(facts.latitude)),
-      longitude:
-        point?.longitude ??
-        (facts.longitude === null ? null : Number(facts.longitude)),
-    };
     for (const member of members) unitOfListing.set(member, unit);
-    const list = byType.get(facts.propertyType);
-    if (list === undefined) byType.set(facts.propertyType, [unit]);
+    const list = byType.get(unit.propertyType);
+    if (list === undefined) byType.set(unit.propertyType, [unit]);
     else list.push(unit);
-    const window = windows.get(facts.propertyType);
-    windows.set(facts.propertyType, {
-      from:
-        window === undefined || history.firstSeenAt < window.from
-          ? history.firstSeenAt
-          : window.from,
-      to:
-        window === undefined || history.lastSeenAt > window.to
-          ? history.lastSeenAt
-          : window.to,
-    });
+    windows.set(
+      unit.propertyType,
+      widen(windows.get(unit.propertyType), history),
+    );
   }
 
   const segments = new Map<PropertyType, AvmSegment>();
@@ -207,6 +159,106 @@ export function readListingValuation(input: {
     units: unitOfListing,
     excluded,
     excludedUnits,
+    rentals: {
+      units: rentals,
+      segment:
+        rentalWindow === undefined
+          ? null
+          : readSegment({
+              propertyType: "apartment",
+              units: rentals,
+              window: rentalWindow,
+              neighbors: input.neighbors,
+            }),
+    },
+  };
+}
+
+type Window = { readonly from: string; readonly to: string };
+
+function widen(window: Window | undefined, history: UnitHistory): Window {
+  return {
+    from:
+      window === undefined || history.firstSeenAt < window.from
+        ? history.firstSeenAt
+        : window.from,
+    to:
+      window === undefined || history.lastSeenAt > window.to
+        ? history.lastSeenAt
+        : window.to,
+  };
+}
+
+/** La unidad que entra al modelo, o por qué no entra. */
+function unitOf(
+  members: readonly string[],
+  history: UnitHistory,
+  input: ValuationInput,
+): AvmUnit | Exclude<ExclusionReason, "not_for_sale"> {
+  const { market } = input;
+  // El aviso que pide el precio vigente: el activo más barato en su moneda.
+  const active = members
+    .map((key) => ({ key, listing: market.listings.get(key)! }))
+    .filter(({ listing }) => listing.revisions.at(-1)!.status === "active");
+  if (active.length === 0) return "not_active";
+  const price = history.currentPrice;
+  if (price === null || PLACEHOLDER_PRICE.test(price.amount)) return "no_price";
+  const asking = active.find(({ listing }) => {
+    const facts = listing.revisions.at(-1)!.facts;
+    return (
+      facts.priceAmount === price.amount &&
+      facts.priceCurrency === price.currency
+    );
+  })!;
+  const latest = asking.listing.revisions.at(-1)!;
+  const { facts } = latest;
+  const basis = SURFACE_BASIS[facts.propertyType];
+  const area = Number(
+    basis === "covered"
+      ? facts.coveredAreaM2
+      : basis === "land"
+        ? facts.landAreaM2
+        : (facts.totalAreaM2 ?? facts.coveredAreaM2),
+  );
+  if (!(area > 0)) return "no_area";
+  const pricedOn = latest.observedAt.slice(0, 10);
+  let priceUsd = Number(price.amount);
+  if (price.currency === "ARS") {
+    const rate = rateOn(input.rates, pricedOn);
+    if (rate === null) return "fx_unavailable";
+    priceUsd /= rate.arsPerUsd;
+  }
+  const location = input.locations.get(asking.key);
+  const point = location?.point ?? null;
+  return {
+    key: asking.key,
+    propertyType: facts.propertyType,
+    usdPerM2: priceUsd / area,
+    priceUsd,
+    areaM2: area,
+    landAreaM2:
+      facts.landAreaM2 === null || basis === "land"
+        ? null
+        : Number(facts.landAreaM2),
+    rooms: facts.rooms,
+    bathrooms: facts.bathrooms,
+    parkingSpaces: facts.parkingSpaces,
+    ageYears: facts.ageYears,
+    floor: facts.floor,
+    amenities: facts.amenities,
+    condition: facts.condition,
+    legalFlags: facts.legalFlags,
+    detailSeen: latest.detailSeen,
+    barrio: location?.barrio?.barrioKey ?? null,
+    landValue:
+      point === null ? null : (input.landValues?.get(pointKey(point)) ?? null),
+    month: pricedOn.slice(0, 7),
+    latitude:
+      point?.latitude ??
+      (facts.latitude === null ? null : Number(facts.latitude)),
+    longitude:
+      point?.longitude ??
+      (facts.longitude === null ? null : Number(facts.longitude)),
   };
 }
 

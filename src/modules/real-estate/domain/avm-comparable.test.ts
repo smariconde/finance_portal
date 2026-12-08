@@ -54,6 +54,7 @@ function unit(index: number, overrides: Partial<AvmUnit> = {}): AvmUnit {
     amenities: index % 2 === 0 ? ["balcony"] : [],
     condition: index % 7 === 0 ? "to_renovate" : "unknown",
     legalFlags: [],
+    detailSeen: true,
     barrio,
     landValue: null,
     month: "2026-11",
@@ -69,7 +70,7 @@ const WINDOW = {
   to: "2026-11-30T00:00:00.000Z",
 };
 
-describe("avm-comparable-1.1.0", () => {
+describe("avm-comparable-1.3.0", () => {
   it("resuelve un sistema lineal y nombra uno singular", () => {
     expect(
       solveLinear(
@@ -257,6 +258,48 @@ describe("avm-comparable-1.1.0", () => {
     expect(renovated.perM2.p50).not.toBe(toRenovate.perM2.p50);
   });
 
+  it("lo que sólo dice la ficha entra con la ficha de la mitad del segmento (1.3.0)", () => {
+    const seen = (share: number) =>
+      UNITS.map((item, index) => ({
+        ...item,
+        detailSeen: index < UNITS.length * share,
+      }));
+    const namesOf = (units: readonly AvmUnit[]) =>
+      fitAvm(units).design.specs.map((spec) => spec.name);
+    expect(namesOf(seen(0.49))).not.toContain("condition_to_renovate");
+    expect(namesOf(seen(0.49))).not.toContain("age");
+    expect(namesOf(seen(0.5))).toContain("condition_to_renovate");
+    // Sin la ficha, el estado no mueve el precio de referencia.
+    const model = fitAvm(seen(0.49));
+    expect(predictLog(model, { ...UNITS[0], condition: "good" })).toBe(
+      predictLog(model, { ...UNITS[0], condition: "to_renovate" }),
+    );
+    // Un aviso sin ficha queda en la media, no «falta»: da igual qué publique.
+    const half = fitAvm(seen(0.5));
+    const unseen = { ...UNITS[0], detailSeen: false };
+    expect(predictLog(half, { ...unseen, condition: "good" })).toBe(
+      predictLog(half, { ...unseen, condition: "to_renovate" }),
+    );
+  });
+
+  it("un segmento de varios tipos lleva el tipo como atributo (1.3.0)", () => {
+    const mixed = UNITS.map((item, index) =>
+      index % 3 === 0
+        ? {
+            ...item,
+            propertyType: "house" as const,
+            usdPerM2: item.usdPerM2 * 0.6,
+            priceUsd: item.priceUsd * 0.6,
+          }
+        : item,
+    );
+    const model = fitAvm(mixed);
+    const house = { ...UNITS[1], propertyType: "house" as const };
+    expect(predictLog(model, house)).toBeLessThan(
+      predictLog(model, UNITS[1]) - 0.3,
+    );
+  });
+
   it("niega la banda con menos de 30 unidades y dice cuántas faltan", () => {
     expect(
       readSegment({
@@ -266,7 +309,7 @@ describe("avm-comparable-1.1.0", () => {
       }),
     ).toEqual({
       status: "comparable_band_unavailable",
-      version: "avm-comparable-1.2.0",
+      version: "avm-comparable-1.3.0",
       propertyType: "ph",
       n: 28,
       missing: 2,

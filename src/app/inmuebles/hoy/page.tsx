@@ -83,7 +83,7 @@ import {
 export const metadata: Metadata = {
   title: "Hoy | Inmuebles | Portal Financiero",
   description:
-    "Por tesis, lo que pasa, lo que casi pasa y lo que cambió en lo que sigo.",
+    "Por tesis, lo que pasa, lo que se negocia y lo que cambió en lo que sigo.",
 };
 
 /** Ver [ADR 0005](../../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
@@ -123,23 +123,23 @@ export default async function TodayPage() {
             <RealEstateNav current="today" />
             <InfoTip title="Cómo se lee" wide>
               <p>
-                <strong>Pasa</strong>: el caso cierra con la venta al p50 y la
-                obra 25 % más cara; flip y desarrollo dejan además 15 % anual en
-                dólares. <strong>Casi</strong>: cierra bajando hasta el umbral
-                de la tesis.
+                <strong>Pasa</strong>: cierra a lo que piden, con la obra 25 %
+                más cara: 15 % anual en dólares si se vende, 8 % neto si se
+                alquila. <strong>A negociar</strong>: cierra bajando hasta el
+                umbral de la tesis.
               </p>
               <p>
-                Lo descartado no vuelve salvo que baje. Lo que pasa o casi pasa
+                Lo descartado no vuelve salvo que baje. Lo que pasa o se negocia
                 sin ficha se le pide al barrido. Los cinco puntos son cuánto se
                 sabe del aviso.
               </p>
               <p>
                 <strong>Vivir</strong> lista todas las casas: la barra es la
                 compra con gastos más la obra en tres alcances —en negrita la
-                que sugiere el estado—; la raya, comprar una parecida ya
-                terminada (p75). <strong>Oportunidad</strong>: pide menos que el
-                p25 de las parecidas. Entró o Bajó: en los últimos{" "}
-                {HOME_ALERT_DAYS} días.
+                que sugiere el estado—; la raya, comprarla con esa obra ya
+                hecha. <strong>Oportunidad</strong>: pide menos que el p25 de
+                las parecidas. Entró o Bajó: en los últimos {HOME_ALERT_DAYS}{" "}
+                días.
               </p>
               <p className="text-xs">
                 {THESIS_TODAY_VERSION} · {DEAL_STRESS_VERSION} ·{" "}
@@ -385,7 +385,7 @@ function ThesisSection({
               {homes === null ? (
                 <>
                   <Count
-                    label="Casi"
+                    label="A negociar"
                     value={`hasta −${percent(thesis.almostWithin)}`}
                   />
                   <Count label="Entran" value={today.counts.matching} />

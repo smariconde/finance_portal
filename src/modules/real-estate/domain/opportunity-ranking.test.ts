@@ -61,6 +61,7 @@ function avmUnit(key: string, overrides: Partial<AvmUnit> = {}): AvmUnit {
     amenities: [],
     condition: "unknown",
     legalFlags: [],
+    detailSeen: true,
     barrio: "nueva-cordoba",
     landValue: null,
     month: "2026-11",
@@ -121,7 +122,7 @@ function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
           margin,
           stress: {
             status: "computed" as const,
-            version: "deal-stress-2.3.0" as const,
+            version: "deal-stress-3.0.0" as const,
             kind,
             priceUsd: 100_000,
             scenarios: [],
@@ -138,7 +139,7 @@ function use(margin: number | null, kind: BestUseKind = "flip"): BestUse {
           },
         };
   return {
-    version: "best-use-1.2.0",
+    version: "best-use-1.3.0",
     best: option,
     second: null,
     options: option === null ? [] : [option],

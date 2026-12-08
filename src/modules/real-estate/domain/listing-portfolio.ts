@@ -17,7 +17,7 @@ import type { Condition } from "./listing-capture";
  *   instalaciones, orientación, ruido—, cada rubro `null` si no lo miró, más
  *   un alcance de obra elegido por él (o `null`) y notas en texto plano.
  *
- * El alcance que sugiere la visita (`visit-remodel-scope-1.0.0`) lo usan los
+ * El alcance que sugiere la visita (`visit-remodel-scope-1.1.0`) lo usan los
  * casos de vivir y de remodelar; la regla está abajo.
  *
  * Desde `1.1.0` (`F13-17`) descartar puede llevar un motivo de un conjunto
@@ -26,7 +26,7 @@ import type { Condition } from "./listing-capture";
  * «Hoy» sólo si su precio bajó desde ahí (`thesis-today-1.0.0`).
  */
 export const LISTING_PORTFOLIO_VERSION = "listing-portfolio-1.1.0";
-export const VISIT_REMODEL_SCOPE_VERSION = "visit-remodel-scope-1.0.0";
+export const VISIT_REMODEL_SCOPE_VERSION = "visit-remodel-scope-1.1.0";
 
 export const PORTFOLIO_STAGES = [
   "following",
@@ -272,18 +272,21 @@ const RANK: Record<RemodelScope, number> = {
   full: 2,
 };
 
-/** El alcance que pide el estado publicado; sin estado, reciclaje. */
+/**
+ * El alcance que pide el estado publicado: cocina y baños si se publica «a
+ * reciclar», y si no un lavado de cara. La visita o el owner lo suben.
+ */
 export function publishedConditionScope(condition: Condition): RemodelScope {
-  return condition === "good" || condition === "new" ? "finishes" : "systems";
+  return condition === "to_renovate" ? "systems" : "finishes";
 }
 
 /**
- * `visit-remodel-scope-1.0.0`: el alcance de obra que sugiere la visita más
+ * `visit-remodel-scope-1.1.0`: el alcance de obra que sugiere la visita más
  * reciente.
  *
  * - Estructura comprometida o humedad grave → a fondo (`full`).
  * - Fisuras menores, humedad leve o instalaciones viejas → al menos
- *   reciclaje con instalaciones (`systems`).
+ *   cocina, baños e instalaciones (`systems`).
  * - Los tres rubros que deciden la obra (humedad, estructura, instalaciones)
  *   vistos y sanos → terminaciones (`finishes`).
  *
@@ -291,7 +294,8 @@ export function publishedConditionScope(condition: Condition): RemodelScope {
  * alcance que pide el estado publicado, nunca bajarlo: no haber visto la
  * humedad no prueba que no haya. Orientación y ruido no mueven la obra; se
  * guardan para el owner. Un alcance elegido por el owner pisa la regla.
- * Sin visitas, `null`: los casos usan el estado publicado.
+ * Sin visitas, `null`: los casos usan el estado publicado. `1.1.0` (`F13-30`)
+ * parte de un lavado de cara salvo que el aviso se publique «a reciclar».
  */
 export function visitRemodelScope(
   visits: PortfolioState["visits"],

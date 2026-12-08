@@ -385,7 +385,7 @@ async function ListingSheet({
 
         {deals === null || excluded ? null : (
           <SheetFold icon={Calculator} title="Cuentas" figure={usesFigure}>
-            <DealsSection deals={deals} />
+            <DealsSection deals={deals} best={best?.best?.kind ?? null} />
           </SheetFold>
         )}
 

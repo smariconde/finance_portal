@@ -37,7 +37,8 @@ describe("real-estate-thesis-1.0.0", () => {
       thesisRequestSchema.parse({ ...request, dealKind: "best_use" }).dealKind,
     ).toBe("best_use");
     expect(
-      thesisRequestSchema.safeParse({ ...request, dealKind: "rent" }).success,
+      thesisRequestSchema.safeParse({ ...request, dealKind: "subdivide" })
+        .success,
     ).toBe(false);
   });
 

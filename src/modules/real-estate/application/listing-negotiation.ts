@@ -6,6 +6,7 @@ import {
 } from "../domain/negotiation-leverage";
 import {
   foldNegotiation,
+  NEGOTIATION_CASES,
   type FrozenCase,
   type NegotiationCase,
   type NegotiationEntry,
@@ -50,48 +51,23 @@ export type CaseOption =
       readonly gaps: readonly DealGap[];
     };
 
-const ORDER: readonly NegotiationCase[] = [
-  "livein",
-  "flip",
-  "develop",
-  "expand",
-  "parking",
-];
-
-/** La cifra de un caso tal como se congelaría si el owner lo eligiera ahora. */
+/**
+ * La cifra de un caso tal como se congelaría si el owner lo eligiera ahora: el
+ * precio máximo del escenario estricto (`deal-stress`), el mismo «cierra
+ * hasta» del veredicto.
+ */
 export function caseOption(
   deals: ListingDeals | null,
   dealCase: NegotiationCase,
 ): CaseOption {
   if (deals === null || deals.context.priceUsd === null)
     return { dealCase, status: "unavailable", gaps: ["no_price"] };
-  const askingUsd = Math.round(deals.context.priceUsd);
-  if (dealCase === "develop") {
-    const result = deals.develop;
-    if (result.status !== "computed")
-      return { dealCase, status: "unavailable", gaps: result.gaps };
-    return {
-      dealCase,
-      status: "computed",
-      frozen: {
-        dealCase,
-        version: result.version,
-        inputHash: result.inputHash,
-        maxPurchaseUsd: result.maxOfferUsd,
-        askingUsd,
-      },
-    };
-  }
-  const result =
-    dealCase === "livein"
-      ? deals.liveIn
-      : dealCase === "expand"
-        ? deals.expand
-        : dealCase === "parking"
-          ? deals.parking
-          : deals.flip;
+  const result = deals.cases[dealCase];
   if (result.status !== "computed")
     return { dealCase, status: "unavailable", gaps: result.gaps };
+  const stress = deals.stresses[dealCase];
+  if (stress.status !== "computed")
+    return { dealCase, status: "unavailable", gaps: [] };
   return {
     dealCase,
     status: "computed",
@@ -99,8 +75,8 @@ export function caseOption(
       dealCase,
       version: result.version,
       inputHash: result.inputHash,
-      maxPurchaseUsd: result.maxPurchaseUsd,
-      askingUsd,
+      maxPurchaseUsd: stress.strict.maxPurchaseUsd,
+      askingUsd: Math.round(deals.context.priceUsd),
     },
   };
 }
@@ -132,7 +108,9 @@ export function readListingNegotiation(input: {
       ? segment.units.get(unit.key)
       : undefined;
 
-  const cases = ORDER.map((dealCase) => caseOption(input.deals, dealCase));
+  const cases = NEGOTIATION_CASES.map((dealCase) =>
+    caseOption(input.deals, dealCase),
+  );
   const chosen = state.chosenCase;
   const currentOption =
     chosen === null ? null : cases.find((c) => c.dealCase === chosen.dealCase)!;

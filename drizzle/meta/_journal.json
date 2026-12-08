@@ -533,6 +533,13 @@
       "when": 1796678317826,
       "tag": "0075_real_estate_parking_case",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796754597809,
+      "tag": "0076_real_estate_rent_case",
+      "breakpoints": true
     }
   ]
 }

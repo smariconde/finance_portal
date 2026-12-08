@@ -4,6 +4,7 @@ import {
   DEFAULT_CLOSING_DISCOUNT,
   REMODEL_SCOPE,
   REMODEL_SCOPES,
+  resaleValue,
   type RemodelScope,
 } from "./deal-parameters";
 import type { PropertyType } from "./listing-capture";
@@ -14,13 +15,13 @@ import { OPPORTUNITY_PARAMETERS } from "./opportunity-ranking";
 import type { DiscardMark } from "./thesis-today";
 
 /**
- * La casa para vivir (`home-search-1.0.0`, `F13-12`). Una tesis del owner con
+ * La casa para vivir (`home-search-1.1.0`, `F13-12`). Una tesis del owner con
  * el caso «vivir» declara tipos y barrios, y acá salen **todas** las casas en
  * venta que entran, sean oportunidad o no: vivir no es un negocio que pasa o no
  * pasa. La casa la evalúa el owner; esto dice cuánto sale y qué cambió.
  *
  * - **Cuánto sale**: compra con sus gastos más la obra en los tres alcances de
- *   `remodel-scope-1.0.0`, con las mismas cuentas que `deal-livein-1.0.0`. No
+ *   `remodel-scope-2.0.0`, con las mismas cuentas que `deal-livein-2.0.0`. No
  *   pide banda: sin ella sólo falta la referencia de comprarla terminada.
  * - **Orden**: por percentil en su banda, de menor a mayor; después los precios
  *   a revisar (menos de la mitad del p25) y al final lo que no tiene banda.
@@ -32,7 +33,7 @@ import type { DiscardMark } from "./thesis-today";
  *   aviso, marcado.
  * - **Descartadas**: se cuentan y no se listan, salvo que hayan bajado.
  */
-export const HOME_SEARCH_VERSION = "home-search-1.0.0";
+export const HOME_SEARCH_VERSION = "home-search-1.1.0";
 
 /** Días que una casa nueva o una baja quedan marcadas. */
 export const HOME_ALERT_DAYS = 7;
@@ -55,7 +56,7 @@ export type HomeCost =
       readonly suggested: RemodelScope;
       readonly scopeBasis: ScopeBasis;
       readonly conditionKnown: boolean;
-      /** Comprar una así ya terminada (`finished-value-1.0.0`), o `null` sin banda. */
+      /** Comprar una así con la obra sugerida ya hecha (`resale-value-1.0.0`). */
       readonly finishedUsd: number | null;
     };
 
@@ -66,7 +67,7 @@ export function homeCost(input: {
   readonly suggested: RemodelScope;
   readonly scopeBasis: ScopeBasis;
   readonly conditionKnown: boolean;
-  readonly finishedP75Usd: number | null;
+  readonly band: AvmBand | null;
 }): HomeCost {
   const { priceUsd, coveredAreaM2, iccUsdPerM2 } = input;
   const gaps: HomeCostGap[] = [];
@@ -92,10 +93,12 @@ export function homeCost(input: {
     scopeBasis: input.scopeBasis,
     conditionKnown: input.conditionKnown,
     finishedUsd:
-      input.finishedP75Usd === null
+      input.band === null
         ? null
         : Math.round(
-            input.finishedP75Usd * (1 - DEFAULT_CLOSING_DISCOUNT) * buyFactor(),
+            resaleValue(input.band, "p50", input.suggested) *
+              (1 - DEFAULT_CLOSING_DISCOUNT) *
+              buyFactor(),
           ),
   };
 }

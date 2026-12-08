@@ -9,55 +9,43 @@ import {
   type FlipCase,
   type LiveInCase,
 } from "./deal-cases";
+import { expandMaxPurchase, expandParts, type ExpandCase } from "./deal-expand";
+import type { DealKind } from "./deal-kinds";
 import {
   BUSINESS_TERMS,
   DEFAULT_CLOSING_DISCOUNT,
   FLIP,
   requiredGrowth,
+  resaleValue,
   STRICT_SCENARIO,
 } from "./deal-parameters";
-import { expandMaxPurchase, expandParts, type ExpandCase } from "./deal-expand";
 import { parkingMaxPurchase, type ParkingCase } from "./deal-parking";
-import type { DealKind } from "./deals-summary";
+import { rentMaxPurchase, type RentCase } from "./deal-rent";
 
 /**
- * Si un caso aguanta un mercado peor (`deal-stress-1.0.0`, `F13-17`, owner
- * 2026-12-01). Los casos de `F13-08` venden la casa terminada al p75 de su
- * banda y presupuestan la obra al ICC; una tesis no se puede apoyar en eso
- * solo. Seis escenarios: el valor terminado (o el departamento nuevo, en
- * desarrollo) al p25, p50 o p75, por la obra al costo o un 25 % más cara.
+ * Si un caso aguanta un mercado peor (`deal-stress-3.0.0`, `F13-17`). Seis
+ * escenarios: el valor al p25, p50 o p75, por la obra al costo o un 25 % más
+ * cara. Lo que se mueve entre p25 y p75 es el precio de la casa en vivir y
+ * flip, el del departamento nuevo en desarrollo y ampliar, y el alquiler en
+ * alquilar y cochera.
  *
- * - **Escenario estricto**: p50 y obra +25 %. Un caso **pasa** sólo si cierra
- *   ahí, es decir si el precio pedido no supera el precio máximo de compra de
- *   ese escenario. El owner pidió p25 (2026-12-01); medido el 2026-12-02 sobre
- *   los 1.111 avisos de Production, con la terminada al p25 de su propia banda
- *   la baja mediana necesaria era 112 % (la terminada valía menos que la casa
- *   sin obra: el caso de `F13-08` la vende al p75) y pasaban 4 casas de 514
- *   en toda la ciudad; con p50 y obra +25 % pasan 16 y casi 5. El owner eligió
- *   p50 con la tabla.
- * - Si no pasa, se dice en cuántos de los seis cierra y cuánto tiene que
- *   bajar el precio hasta el máximo del estricto.
+ * - **Escenario estricto**: p50 y obra +25 % (owner, 2026-12-02, con la tabla).
+ *   Un caso **pasa** sólo si ahí el precio pedido no supera el precio máximo
+ *   de compra; si no, se dice cuánto tiene que bajar. Ese máximo es también el
+ *   punto de retirada de una negociación: una sola cifra por caso.
+ * - **Precio máximo**: vivir, el que iguala comprarla con la obra hecha; los
+ *   negocios que venden, el que hace crecer lo invertido al 15 % anual en
+ *   dólares durante su plazo (`2.0.0`, `F13-27`); los que rentan, el que deja
+ *   la renta neta que se les pide sobre lo invertido.
  *
- * El precio máximo de compra: vivir, el que iguala comprarla terminada.
- * Los negocios tienen una base común (`2.0.0`, `F13-27`, owner 2026-12-07,
- * `business-terms-cordoba-1.0.0`): el precio que deja a lo invertido crecer al
- * retorno anual exigido durante el plazo del negocio, con la compra y la obra
- * al principio y la venta al final —flip en `FLIP.months`, desarrollo en
- * `developMonths`—. `1.0.0` pedía al flip ganancia cero y al desarrollo el
- * residual del lote con el 20 % del desarrollador, sin plazo: un «pasa» no
- * quería decir lo mismo en los dos (de 26 que pasaban, 19 eran desarrollos;
- * con la base común pasan 7). Los casos de la ficha y lo congelado en una
- * negociación no cambian: esto se calcula al leer y **no** entra en el
- * contexto del caso, así ningún hash se mueve. `2.1.0` (`F13-22`)
- * suma ampliar: el precio de las unidades nuevas se mueve entre p25 y p75 y la
- * casa se vende siempre como está; `2.2.0` (`F13-23`) desarrolla los m² del
- * caso, con el tope de unidades de la zona; `2.3.0` (`F13-24`) suma cochera,
- * donde lo que se mueve entre p25 y p75 es el alquiler por plaza. Dólares enteros; estimación en
- * `number`, como los casos.
+ * `3.0.0` (`F13-30`) vende la casa al valor que deja su obra
+ * (`resale-value-1.0.0`) en un plazo según el alcance, y suma alquilar: de 947
+ * viviendas pasan 59 flips y unas 35 para alquilar; antes pasaban 2. Se calcula
+ * al leer, en dólares enteros, y no entra en el hash de ningún caso.
  */
 export { STRICT_SCENARIO };
 
-export const DEAL_STRESS_VERSION = "deal-stress-2.3.0";
+export const DEAL_STRESS_VERSION = "deal-stress-3.0.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
@@ -89,80 +77,97 @@ export type DealStress =
       /** La misma baja sobre el precio pedido, como fracción. */
       readonly requiredDrop: number;
     }
-  | {
-      readonly status: "unavailable";
-      readonly reason: "case_unavailable" | "value_quantiles_missing";
-    };
+  | { readonly status: "unavailable"; readonly reason: "case_unavailable" };
 
-/** Las tres alturas del valor terminado, total de la casa. */
-export type FinishedQuantiles = {
-  readonly p25: number;
-  readonly p50: number;
-  readonly p75: number;
+/** Todos los casos de un inmueble, calculados o con sus huecos. */
+export type DealCases = {
+  readonly livein: LiveInCase;
+  readonly flip: FlipCase;
+  readonly rent: RentCase;
+  readonly develop: DevelopCase;
+  readonly expand: ExpandCase;
+  readonly parking: ParkingCase;
 };
+
+type MaxPurchase = (value: StressQuantile, worksFactor: number) => number;
+
+/** El precio máximo de un caso calculado, según el valor y la obra. */
+function maxPurchaseOf(
+  kind: DealKind,
+  context: DealContext,
+  cases: DealCases,
+): MaxPurchase | null {
+  switch (kind) {
+    case "livein":
+    case "flip": {
+      const result = cases[kind];
+      const { band } = context;
+      if (result.status !== "computed" || band === null) return null;
+      const { scope } = scopeOf(context);
+      const remodel = remodelCost(context, scope);
+      const perSale =
+        kind === "livein"
+          ? buyFactor()
+          : sellFactor() / requiredGrowth(FLIP.months[scope]);
+      return (value, works) =>
+        (resaleValue(band, value, scope) *
+          (1 - DEFAULT_CLOSING_DISCOUNT) *
+          perSale -
+          remodel * works) /
+        buyFactor();
+    }
+    case "rent": {
+      const result = cases.rent;
+      if (result.status !== "computed") return null;
+      return (value, works) =>
+        rentMaxPurchase(result.netYearUsd[value], result.worksUsd * works);
+    }
+    case "develop": {
+      const result = cases.develop;
+      const band = context.newApartmentPerM2;
+      if (result.status !== "computed" || band === null) return null;
+      const growth = requiredGrowth(BUSINESS_TERMS.developMonths);
+      return (value, works) => {
+        const { sales, construction } = developResidual(
+          context,
+          result.buildableM2,
+          band[value],
+          works,
+        );
+        return (sales / growth - construction) / buyFactor();
+      };
+    }
+    case "expand": {
+      const result = cases.expand;
+      const band = context.newApartmentPerM2;
+      if (result.status !== "computed" || band === null) return null;
+      return (value, works) =>
+        expandMaxPurchase(
+          Math.min(context.priceUsd!, context.band!.p50) * result.houseFactor,
+          expandParts(context, result.plan.newM2, band[value], works)
+            .contribution,
+        );
+    }
+    case "parking": {
+      const result = cases.parking;
+      if (result.status !== "computed") return null;
+      return (value, works) =>
+        parkingMaxPurchase(result.netYearUsd[value], result.capexUsd * works);
+    }
+  }
+}
 
 export function dealStress(input: {
   readonly kind: DealKind;
   readonly context: DealContext;
-  readonly result:
-    LiveInCase | FlipCase | DevelopCase | ExpandCase | ParkingCase;
-  /** La banda total de la propia casa; desarrollo usa la del departamento nuevo. */
-  readonly finished: FinishedQuantiles | null;
+  readonly cases: DealCases;
 }): DealStress {
-  const { kind, context, result } = input;
-  if (result.status !== "computed" || context.priceUsd === null)
+  const { kind, context } = input;
+  const { priceUsd } = context;
+  const maxPurchase = maxPurchaseOf(kind, context, input.cases);
+  if (maxPurchase === null || priceUsd === null)
     return { status: "unavailable", reason: "case_unavailable" };
 
-  let maxPurchase: (value: StressQuantile, works: number) => number;
-  if (kind === "develop") {
-    const band = context.newApartmentPerM2!;
-    const buildable = (result as Extract<DevelopCase, { status: "computed" }>)
-      .buildableM2;
-    const growth = requiredGrowth(BUSINESS_TERMS.developMonths);
-    maxPurchase = (value, works) => {
-      const { sales, construction } = developResidual(
-        context,
-        buildable,
-        band[value],
-        works,
-      );
-      return (sales / growth - construction) / buyFactor();
-    };
-  } else if (kind === "expand") {
-    const expand = result as Extract<ExpandCase, { status: "computed" }>;
-    const houseUsd =
-      Math.min(context.priceUsd, context.finished!.p50) * expand.houseFactor;
-    const band = context.newApartmentPerM2!;
-    maxPurchase = (value, works) =>
-      expandMaxPurchase(
-        houseUsd,
-        expandParts(context, expand.plan.newM2, band[value], works)
-          .contribution,
-      );
-  } else if (kind === "parking") {
-    const parking = result as Extract<ParkingCase, { status: "computed" }>;
-    maxPurchase = (value, works) =>
-      parkingMaxPurchase(parking.netYearUsd[value], parking.capexUsd * works);
-  } else {
-    const finished = input.finished;
-    if (finished === null)
-      return { status: "unavailable", reason: "value_quantiles_missing" };
-    const { scope } = scopeOf(context);
-    const remodel = remodelCost(context, scope);
-    maxPurchase =
-      kind === "livein"
-        ? (value, works) =>
-            (finished[value] * (1 - DEFAULT_CLOSING_DISCOUNT) * buyFactor() -
-              remodel * works) /
-            buyFactor()
-        : (value, works) =>
-            ((finished[value] * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor()) /
-              requiredGrowth(FLIP.months) -
-              remodel * works) /
-            buyFactor();
-  }
-
-  const priceUsd = context.priceUsd;
   const scenarios: StressScenario[] = [];
   for (const value of STRESS_VALUE_QUANTILES)
     for (const worksFactor of STRESS_WORKS_FACTORS) {

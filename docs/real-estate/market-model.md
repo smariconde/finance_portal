@@ -355,11 +355,11 @@ al leer, nunca se guarda.
 
 Un cambio de ley o de criterio es una versión nueva.
 
-**Costo de obra** (`remodel-scope-1.0.0`): costo por m² del ICC-Córdoba del
-mes, pasado a USD al tipo de cambio oficial del día, por un multiplicador
-por alcance —cosmético, cocina y baño, integral, obra nueva— que se investiga
-en `F13-08`. El owner puede declarar un presupuesto propio que reemplaza al
-calculado.
+**Costo de obra** (`remodel-scope-2.0.0`, `F13-30`): costo por m² del
+ICC-Córdoba del mes, pasado a USD al tipo de cambio oficial del día, por el
+alcance: lavado de cara 0,20×, cocina y baños 0,45×, integral 0,75×, obra nueva
+1,4×. Cada alcance deja una reventa distinta (`resale-value-1.0.0`): 4, 15 o
+25 % sobre el p50 de las parecidas, nunca más que su p75.
 
 **Pesos a dólares:** tipo de cambio oficial mayorista del BCRA (Comunicación
 A 3500, variable 5), guardado por la Fase 9: el del día o el último publicado
@@ -373,7 +373,13 @@ iluminación, porcentaje de gastos operativos, eficiencia vendible, margen del
 desarrollador y multiplicadores de obra. Ninguno tiene un valor fijado antes
 de ese slice; cada uno entra con su fuente y su fecha.
 
-## 11. Los cinco casos
+## 11. Los casos
+
+> Desde `F13-30` mandan `deal-parameters-cordoba-2.0.0` y la
+> [enmienda de la ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md#enmienda-del-2026-12-08-negocios-con-cuentas-realistas-f13-30):
+> vivir, remodelar y vender, alquilar, desarrollar, ampliar y playa, con una sola
+> sensibilidad para todos (`deal-stress-3.0.0`: valor bajo, medio o alto × obra
+> al costo o 25 % más cara). Lo que sigue es cómo se llegó.
 
 Todos: costo en USD, corrida con hash y sensibilidad sobre sus dos variables
 más fuertes. `gastos_pct` es un porcentaje del ingreso que el owner puede
@@ -440,44 +446,42 @@ cochera se sostiene sola como inversión final, y **repago del capex**, que dice
 cuánto tarda en volver lo que se puso encima del lote. Sensibilidad: ocupación
 60/75/90 % × alquiler p25/p50/p75.
 
-### `deal-flip-1.0.0` — remodelar y revender
+### `deal-flip-2.0.0` — remodelar y revender
 
 ```
-costo_total   = precio × (1 + buy_cost_pct + commission_pct) + obra + tenencia_mes × meses
-venta_neta    = p50_terminado × m² × (1 − descuento) × (1 − sell_cost_pct − commission_pct)
+costo_total   = precio × (1 + buy_cost_pct + commission_pct) + obra
+venta_neta    = reventa(alcance) × (1 − descuento) × (1 − sell_cost_pct − commission_pct)
 ganancia      = venta_neta − costo_total
 margen        = ganancia / costo_total
 margen_anual  = (1 + margen)^(12 / meses) − 1
 equilibrio    = costo_total / (m² × (1 − descuento) × (1 − sell_cost_pct − commission_pct))
 ```
 
-`p50_terminado` sale de la banda del producto **terminado** (`condition` =
-`good` o `new`), nunca del aviso a refaccionar. Sensibilidad: obra ±25 % ×
-meses ±50 %.
+`reventa(alcance)` es `resale-value-1.0.0` (§10); dura 6, 8 o 10 meses.
 
-### `deal-livein-1.0.0` — remodelar para vivir
+### `deal-livein-2.0.0` — remodelar para vivir
 
 ```
-costo_propio  = precio × (1 + buy_cost_pct + commission_pct) + obra + alquiler_mes × meses_obra
-alternativa   = p50_terminado × m² × (1 − descuento) × (1 + buy_cost_pct + commission_pct)
+costo_propio  = precio × (1 + buy_cost_pct + commission_pct) + obra
+alternativa   = reventa(alcance) × (1 − descuento) × (1 + buy_cost_pct + commission_pct)
 diferencia    = costo_propio − alternativa          # negativo = ahorra
-meses_equiv   = diferencia / alquiler_mes
 ```
 
-Sin IRR: responde «¿esta casa en Juniors me sale más o menos que una terminada
-en Juniors?», en dólares y en meses de alquiler. Sensibilidad: obra ±25 % ×
-descuento 0/5/10 %.
+Sin IRR: responde «¿esta casa en Juniors me sale más o menos que una con la
+obra hecha en Juniors?», en dólares.
 
-### `deal-rental-1.0.0` — alquilarla
+### `deal-rent-1.0.0` — alquilarla
 
 ```
-alquiler_anual = alquiler_p50 × 12 × (1 − vacancia)      # en USD al oficial del día
-bruto          = alquiler_anual / precio
-neto           = alquiler_anual × (1 − gastos_pct) / (precio × (1 + buy_cost_pct + commission_pct))
+neto_anual    = alquiler_mes × 12 × ocupacion × (1 − gastos_pct)
+renta_neta    = neto_anual / (precio × (1 + buy_cost_pct + commission_pct) + obra)
+precio_maximo = (neto_anual / 8 % − obra) / (1 + buy_cost_pct + commission_pct)
 ```
 
-Es una foto del día: sin indexación ni sendero de tipo de cambio.
-Sensibilidad: alquiler p25/p50/p75 × vacancia 0/8/16 %.
+El alquiler sale del modelo de los alquileres de vivienda guardados, y sólo con
+tres parecidos cerca (`no_rent_market`). Una cochera en venta usa el alquiler de
+la playa y no lleva obra. Es una foto del día: sin indexación ni sendero de tipo
+de cambio.
 
 ### `deal-develop-1.0.0` — demoler y desarrollar
 
@@ -549,7 +553,8 @@ etapa del owner y sus visitas: humedad (`none`/`minor`/`severe`), estructura
 orientación (ocho rumbos), ruido (`low`/`moderate`/`high`), un alcance elegido
 y notas en texto plano de hasta 500 caracteres. Un rubro no mirado es `null`.
 
-`visit-remodel-scope-1.0.0`, sobre la visita más reciente de la casa:
+`visit-remodel-scope-1.1.0`, sobre la visita más reciente de la casa (sin visita,
+«a reciclar» es `systems` y todo lo demás `finishes`):
 
 | Visita                                             | Alcance                |
 | -------------------------------------------------- | ---------------------- |
@@ -594,7 +599,7 @@ del AVM, los comparables, las unidades y todo lo que se lee de ellas.
 | `comparable_band_unavailable` | Menos de 30 avisos del segmento                              |
 | `no_apartment_market`         | Menos de 3 departamentos en venta en el barrio y su zona     |
 | `parking_use_not_allowed`     | El patrón urbanístico no admite cocheras en esa parcela      |
-| `rent_band_unavailable`       | Menos de 30 avisos de alquiler (o de cochera) en la zona     |
+| `no_rent_market`              | Menos de 3 alquileres parecidos en el barrio y su zona       |
 | `remodel_scope_undeclared`    | Sin alcance de obra ni presupuesto propio                    |
 | `surface_missing`             | El aviso no publica superficie                               |
 | `price_on_request`            | «Consultar precio»                                           |

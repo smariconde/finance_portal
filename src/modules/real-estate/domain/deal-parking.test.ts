@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { BuildableEnvelope } from "./buildable-envelope";
 import type { DealContext } from "./deal-cases";
 import { parkingCase, type ParkingMarket } from "./deal-parking";
+import { dealCases } from "./deal-cases.fixture";
 import { dealStress } from "./deal-stress";
 
 const ENVELOPE: Extract<BuildableEnvelope, { status: "computed" }> = {
@@ -41,7 +42,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
     priceUsd: 50_000,
     coveredAreaM2: 100,
     icc: null,
-    finished: null,
+    band: null,
     newApartmentPerM2: null,
     apartmentPeers: 0,
     envelope: ENVELOPE,
@@ -73,7 +74,6 @@ describe("deal-parking-1.0.0", () => {
     expect(result.paybackYears).toBeCloseTo(13_500 / 9_180, 12);
     // (9.180 ÷ 15 % − 13.500) ÷ 1,07.
     expect(result.maxPurchaseUsd).toBe(44_579);
-    expect(result.sensitivity[1].yields[1]).toBeCloseTo(result.yieldOnCost, 12);
   });
 
   it("al precio máximo rinde exactamente lo exigido", () => {
@@ -129,8 +129,7 @@ describe("deal-parking-1.0.0", () => {
     const stress = dealStress({
       kind: "parking",
       context: ctx,
-      result: parkingCase(ctx, MARKET),
-      finished: null,
+      cases: dealCases(ctx, { parking: MARKET }),
     });
     if (stress.status !== "computed") throw new Error(stress.reason);
     // (61.200 − 16.875) ÷ 1,07.

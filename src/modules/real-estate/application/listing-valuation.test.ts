@@ -21,7 +21,7 @@ async function marketOf(captures: readonly unknown[]) {
   return loadListingMarket(store, NOW);
 }
 
-describe("listing-valuation-1.0.0", () => {
+describe("listing-valuation-1.2.0", () => {
   it("toma el tipo del día o el último antes, hasta siete días", () => {
     const rates = [
       { on: "2026-11-20", arsPerUsd: 1500 },
@@ -55,6 +55,53 @@ describe("listing-valuation-1.0.0", () => {
       n: 1,
       missing: 29,
     });
+  });
+
+  it("un alquiler de vivienda va al segmento de alquileres y no a la venta (1.2.0)", async () => {
+    const [house] = SAME_HOUSE_THREE_AGENCIES.captures;
+    const rent = {
+      ...(house as object),
+      operation: "rent",
+      priceAmount: "900",
+    };
+    const reading = readListingValuation({
+      market: await marketOf([rent]),
+      locations: new Map(),
+      rates: [],
+    });
+    expect(reading.units.size).toBe(0);
+    expect(reading.excluded.not_for_sale).toBe(1);
+    expect(reading.rentals.units).toHaveLength(1);
+    expect(reading.rentals.units[0]).toMatchObject({
+      propertyType: "house",
+      priceUsd: 900,
+      areaM2: 180,
+      usdPerM2: 5,
+    });
+    // Un solo aviso no alcanza para un modelo.
+    expect(reading.rentals.segment).toMatchObject({
+      status: "comparable_band_unavailable",
+      n: 1,
+    });
+    const none = readListingValuation({
+      market: await marketOf(SAME_HOUSE_THREE_AGENCIES.captures),
+      locations: new Map(),
+      rates: [],
+    });
+    expect(none.rentals).toEqual({ units: [], segment: null });
+  });
+
+  it("un precio de puros unos es «sin precio», no un negocio (1.2.0)", async () => {
+    const [house] = SAME_HOUSE_THREE_AGENCIES.captures;
+    const read = async (priceAmount: string) =>
+      readListingValuation({
+        market: await marketOf([{ ...(house as object), priceAmount }]),
+        locations: new Map(),
+        rates: [],
+      });
+    expect((await read("111111")).excluded.no_price).toBe(1);
+    expect((await read("111000")).units.size).toBe(1);
+    expect((await read("99999")).units.size).toBe(1);
   });
 
   it("un terreno sin superficie se excluye por nombre; en pesos sin tipo, también", async () => {

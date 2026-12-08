@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DEAL_KINDS, type DealKind } from "./deal-kinds";
+
 /**
  * El registro de una negociación (`F13-09`, ADR 0089 Decisión 9,
  * `docs/real-estate/market-model.md` §12): lo que el owner anota de una
@@ -20,14 +22,8 @@ import { z } from "zod";
  */
 export const NEGOTIATION_LOG_VERSION = "negotiation-log-1.0.0";
 
-export const NEGOTIATION_CASES = [
-  "livein",
-  "flip",
-  "develop",
-  "expand",
-  "parking",
-] as const;
-export type NegotiationCase = (typeof NEGOTIATION_CASES)[number];
+export const NEGOTIATION_CASES = DEAL_KINDS;
+export type NegotiationCase = DealKind;
 
 export const NEGOTIATION_PARTIES = ["owner", "seller"] as const;
 export type NegotiationParty = (typeof NEGOTIATION_PARTIES)[number];

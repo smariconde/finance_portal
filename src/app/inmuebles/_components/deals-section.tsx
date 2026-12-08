@@ -1,25 +1,23 @@
+import { ChevronDown } from "lucide-react";
+
 import { Fold } from "@/app/_components/fold";
-import { InfoTip } from "@/app/_components/info-tip";
 import { StatTile } from "@/app/_components/stat-tile";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { ListingDeals } from "@/modules/real-estate/application/listing-deals";
+import { stressVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 import type {
-  DealGap,
   DevelopCase,
   FlipCase,
   LiveInCase,
   ScopeBasis,
 } from "@/modules/real-estate/domain/deal-cases";
 import type { ExpandCase } from "@/modules/real-estate/domain/deal-expand";
+import {
+  DEAL_KINDS,
+  type DealKind,
+} from "@/modules/real-estate/domain/deal-kinds";
 import type { ParkingCase } from "@/modules/real-estate/domain/deal-parking";
+import type { RentCase } from "@/modules/real-estate/domain/deal-rent";
 import {
   BUSINESS_TERMS,
   DEAL_PARAMETERS_VERSION,
@@ -27,15 +25,18 @@ import {
   DEMOLITION,
   DEVELOPMENT,
   EXPANSION,
-  FINISHED_VALUE,
   FLIP,
   PARKING,
+  RENTAL,
   REMODEL_SCOPE,
+  RESALE_VALUE,
   TRANSACTION_COSTS,
   type ParameterSource,
 } from "@/modules/real-estate/domain/deal-parameters";
 
-import { SCOPE_LABELS } from "./portfolio-labels";
+import { DEAL_KIND_LABELS, SCOPE_LABELS } from "./portfolio-labels";
+import { ScenarioTable, VERDICT_STYLE } from "./verdict-card";
+import { DEAL_KIND_ICONS, gapLabel } from "./verdict-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat("es-AR", {
@@ -55,6 +56,9 @@ const exactPercent = (fraction: number) =>
 const plainPercent = (fraction: number) =>
   `${integer.format(Math.round(fraction * 100))} %`;
 
+const lowerFirst = (text: string) =>
+  text.charAt(0).toLowerCase() + text.slice(1);
+
 /** De dónde sale el alcance que usan vivir y remodelar (`F13-10`). */
 const SCOPE_BASIS_TAG: Readonly<Record<ScopeBasis, string>> = {
   published_condition: "sugerido",
@@ -62,44 +66,9 @@ const SCOPE_BASIS_TAG: Readonly<Record<ScopeBasis, string>> = {
   owner: "elegido",
 };
 
-const GAP_LABELS: Readonly<Record<DealGap, string>> = {
-  no_price: "sin precio publicado",
-  no_covered_area: "sin superficie cubierta",
-  fx_unavailable: "sin tipo de cambio para el ICC",
-  finished_band_unavailable: "su tipo no tiene banda",
-  new_band_unavailable: "sin banda de departamentos o sin barrio",
-  no_apartment_market: "sin departamentos en venta en el barrio ni la zona",
-  horizontal_property_unit:
-    "unidad en propiedad horizontal: no se demuele sola",
-  no_own_lot: "no tiene lote propio",
-  no_location: "sin ubicación leída",
-  lot_too_large: "lote de más de 2.500 m²: un loteo, no un edificio",
-  land_area_missing: "sin superficie de terreno",
-  zoning_unknown: "zonificación desconocida",
-  fos_not_published: "la zona no publica FOS",
-  fot_and_height_not_published: "la zona no publica FOT ni altura",
-  housing_not_admitted: "la zona no admite departamentos",
-  no_yard_surplus: "no entra una unidad de 60 m² en el patio",
-  units_leave_nothing:
-    "con la obra 25 % más cara, las unidades nuevas no dejan nada",
-  no_parking_market: "sin tres cocheras en venta en el barrio ni la zona",
-  lot_too_small: "no entran 10 plazas",
-  not_applicable: "no aplica a este tipo",
-};
-
 /** Verde o rojo sólo con el signo escrito al lado: nunca el color solo. */
-function toneOf(value: number, lowerIsBetter = false): string {
-  const good = lowerIsBetter ? value < 0 : value > 0;
-  const bad = lowerIsBetter ? value > 0 : value < 0;
-  return good ? "text-positive" : bad ? "text-negative" : "";
-}
-
-function Gaps({ gaps }: { readonly gaps: readonly DealGap[] }) {
-  return (
-    <p className="text-sm text-muted-foreground">
-      No se calcula: {gaps.map((gap) => GAP_LABELS[gap]).join(" · ")}.
-    </p>
-  );
+function toneOf(value: number): string {
+  return value > 0 ? "text-positive" : value < 0 ? "text-negative" : "";
 }
 
 function Provenance({
@@ -119,456 +88,191 @@ function Provenance({
   );
 }
 
-function CaseHeading({
-  id,
-  title,
-  children,
-}: {
-  readonly id: string;
-  readonly title: string;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <h3 id={id} className="flex items-center gap-0.5 text-base font-semibold">
-      {title}
-      <InfoTip title={`Cómo se calcula: ${title.toLowerCase()}`}>
-        {children}
-      </InfoTip>
-    </h3>
-  );
-}
+type Computed<T> = Extract<T, { status: "computed" }>;
 
-function LiveIn({ result }: { readonly result: LiveInCase }) {
+function LiveIn({ result }: { readonly result: Computed<LiveInCase> }) {
   return (
-    <section aria-labelledby="deal-livein" className="flex flex-col gap-3">
-      <CaseHeading id="deal-livein" title="Remodelar para vivir">
-        <p>
-          Compra con sus gastos más la obra, contra comprar la misma casa ya
-          terminada. Terminada pide el p75 de su banda.
-        </p>
-        <p>Negativo: remodelar sale menos que comprarla terminada.</p>
-      </CaseHeading>
-      {result.status === "unavailable" ? (
-        <Gaps gaps={result.gaps} />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {result.scopes.map((scope) => (
-              <StatTile
-                key={scope.scope}
-                variant="inset"
-                size="sm"
-                label={
-                  <>
-                    {SCOPE_LABELS[scope.scope]}
-                    {scope.scope === result.defaultScope
-                      ? ` · ${SCOPE_BASIS_TAG[result.scopeBasis]}`
-                      : ""}
-                  </>
-                }
-                value={
-                  <span className={toneOf(scope.differenceUsd, true)}>
-                    {signedMoney(scope.differenceUsd)}
-                  </span>
-                }
-                detail={`obra ${money(scope.remodelUsd)} · comprarla terminada ${money(scope.alternativeUsd)}`}
-              />
-            ))}
-          </div>
-          <p className="numeric text-xs text-muted-foreground">
-            Compra con gastos {money(result.purchaseUsd)} · si terminada pidiera
-            el p50: {signedMoney(result.differenceAtP50Usd)} ·{" "}
-            {result.conditionKnown
-              ? "alcance por el estado publicado"
-              : "estado no publicado: reciclaje por defecto"}{" "}
-            · meses de alquiler equivalentes: sin banda de alquiler todavía
-          </p>
-          <SensitivityTable
-            caption="Diferencia del alcance sugerido: obra por descuento de cierre"
-            columns={result.sensitivity[0].cells.map(
-              (cell) => `Descuento ${plainPercent(cell.discount)}`,
-            )}
-            rows={result.sensitivity.map((row) => ({
-              label: `Obra ${row.remodelFactor === 1 ? "base" : `${row.remodelFactor > 1 ? "+" : "−"}${plainPercent(Math.abs(row.remodelFactor - 1))}`}`,
-              base: row.remodelFactor === 1,
-              cells: row.cells.map((cell) => ({
-                text: signedMoney(cell.differenceUsd),
-                tone: toneOf(cell.differenceUsd, true),
-                base: row.remodelFactor === 1 && cell.discount === 0.05,
-              })),
-            }))}
+    <>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {result.scopes.map((scope) => (
+          <StatTile
+            key={scope.scope}
+            variant="inset"
+            size="sm"
+            label={
+              <>
+                {SCOPE_LABELS[scope.scope]}
+                {scope.scope === result.defaultScope
+                  ? ` · ${SCOPE_BASIS_TAG[result.scopeBasis]}`
+                  : ""}
+              </>
+            }
+            value={money(scope.ownCostUsd)}
+            detail={`obra ${money(scope.remodelUsd)} · ya hecha ${money(scope.alternativeUsd)}`}
           />
-          <Provenance version={result.version} hash={result.inputHash} />
-        </>
-      )}
-    </section>
-  );
-}
-
-function Flip({ result }: { readonly result: FlipCase }) {
-  return (
-    <section aria-labelledby="deal-flip" className="flex flex-col gap-3">
-      <CaseHeading id="deal-flip" title="Remodelar y revender">
-        <p>
-          Venta neta de la casa terminada (p75 de su banda, menos descuento,
-          gastos y comisión) contra compra con gastos más obra. Sin costo de
-          tenencia: sin impuestos ni tasas.
-        </p>
-        <p>Equilibrio: el precio de venta terminado que deja ganancia cero.</p>
-      </CaseHeading>
-      {result.status === "unavailable" ? (
-        <Gaps gaps={result.gaps} />
-      ) : (
-        <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Ganancia"
-              value={
-                <span className={toneOf(result.profitUsd)}>
-                  {signedMoney(result.profitUsd)}
-                </span>
-              }
-              detail={`al p50: ${signedMoney(result.profitAtP50Usd)}`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Margen anual"
-              value={
-                result.annualMargin === null ? (
-                  "—"
-                ) : (
-                  <span className={toneOf(result.annualMargin)}>
-                    {percent(result.annualMargin)}
-                  </span>
-                )
-              }
-              detail={`${percent(result.margin)} en ${result.months} meses`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Equilibrio"
-              value={money(result.breakEvenUsd)}
-              detail={`${integer.format(result.breakEvenUsdPerM2)} USD/m² · terminada ${money(result.finishedUsd)}`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Costo total"
-              value={money(result.totalCostUsd)}
-              detail={`obra ${money(result.remodelUsd)} · ${SCOPE_LABELS[result.scope].toLowerCase()} (${SCOPE_BASIS_TAG[result.scopeBasis]})`}
-            />
-          </div>
-          <SensitivityTable
-            caption="Margen anual: obra por meses"
-            columns={result.sensitivity[0].cells.map(
-              (cell) => `${integer.format(cell.months)} meses`,
-            )}
-            rows={result.sensitivity.map((row) => ({
-              label: `Obra ${row.remodelFactor === 1 ? "base" : `${row.remodelFactor > 1 ? "+" : "−"}${plainPercent(Math.abs(row.remodelFactor - 1))}`}`,
-              base: row.remodelFactor === 1,
-              cells: row.cells.map((cell) => ({
-                text:
-                  cell.annualMargin === null ? "—" : percent(cell.annualMargin),
-                tone:
-                  cell.annualMargin === null ? "" : toneOf(cell.annualMargin),
-                base: row.remodelFactor === 1 && cell.months === FLIP.months,
-              })),
-            }))}
-          />
-          <Provenance version={result.version} hash={result.inputHash} />
-        </>
-      )}
-    </section>
-  );
-}
-
-function Develop({ result }: { readonly result: DevelopCase }) {
-  return (
-    <section aria-labelledby="deal-develop" className="flex flex-col gap-3">
-      <CaseHeading id="deal-develop" title="Demoler y desarrollar">
-        <p>
-          Lo construible por la zonificación, el{" "}
-          {plainPercent(DEVELOPMENT.sellableEfficiency)} vendible, a lo que
-          pediría un departamento de dos ambientes a estrenar en el barrio.
-          Menos obra nueva, {plainPercent(DEVELOPMENT.softCostPct)} de costos
-          blandos y demolición, y el {plainPercent(DEVELOPMENT.developerMargin)}{" "}
-          del desarrollador: lo que queda es lo que el desarrollo puede pagar
-          por el lote.
-        </p>
-        <p>Incidencia: lo que se pide por m² construible.</p>
-      </CaseHeading>
-      {result.status === "unavailable" ? (
-        <Gaps gaps={result.gaps} />
-      ) : (
-        <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Oferta máxima"
-              value={money(result.maxOfferUsd)}
-              detail={`residual ${money(result.residualUsd)}`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Incidencia"
-              value={
-                result.incidenceUsdPerM2 === null
-                  ? "—"
-                  : `${integer.format(result.incidenceUsdPerM2)} USD/m²`
-              }
-              detail={
-                result.barrioIncidence === null
-                  ? "barrio y vecinos sin tres lotes para comparar"
-                  : `mediana ${result.barrioIncidence.scope === "zone" ? "de la zona" : "del barrio"} ${integer.format(result.barrioIncidence.medianUsdPerM2)} (n ${result.barrioIncidence.n})`
-              }
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Construible"
-              value={`${integer.format(result.buildableM2)} m²`}
-              detail={`${integer.format(result.sellableM2)} m² vendibles${result.cappedAtUnits === null ? "" : ` · la zona admite ${result.cappedAtUnits} unidades`}`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Nuevo en el barrio"
-              value={`${integer.format(result.newPerM2P50)} USD/m²`}
-              detail={`ventas netas ${money(result.netSalesUsd)}`}
-            />
-          </div>
-          <p className="numeric text-xs text-muted-foreground">
-            Obra {money(result.constructionUsd)} · costos blandos{" "}
-            {money(result.softCostsUsd)} · demolición{" "}
-            {money(result.demolitionUsd)}
-          </p>
-          {/* Sin FOT publicado (sólo altura) no hay sensibilidad de FOT. */}
-          {result.sensitivity.length === 0 ? null : (
-            <SensitivityTable
-              caption="Residual: FOT por precio nuevo"
-              columns={result.sensitivity[0].cells.map(
-                (cell) => `Nuevo ${cell.quantile}`,
-              )}
-              rows={result.sensitivity.map((row, index) => ({
-                label: `FOT ${row.fot.replace(".", ",")} · ${integer.format(row.buildableM2)} m²`,
-                base: index === 1,
-                cells: row.cells.map((cell) => ({
-                  text: money(cell.residualUsd),
-                  tone: toneOf(cell.residualUsd),
-                  base: index === 1 && cell.quantile === "p50",
-                })),
-              }))}
-            />
-          )}
-          <Provenance version={result.version} hash={result.inputHash} />
-        </>
-      )}
-    </section>
-  );
-}
-
-function Expand({ result }: { readonly result: ExpandCase }) {
-  return (
-    <section aria-labelledby="deal-expand" className="flex flex-col gap-3">
-      <CaseHeading id="deal-expand" title="Ampliar sin demoler">
-        <p>
-          La casa queda y se vende como está. En el patio entran unidades de{" "}
-          {DEVELOPMENT.typicalUnit.areaM2} m², planta baja y hasta un piso, a lo
-          que pediría un departamento nuevo en el barrio.
-        </p>
-        <p>
-          Precio máximo: el que deja crecer lo invertido al{" "}
-          {plainPercent(BUSINESS_TERMS.requiredAnnualReturn)} anual. Supone la
-          casa en una planta.
-        </p>
-      </CaseHeading>
-      {result.status === "unavailable" ? (
-        <Gaps gaps={result.gaps} />
-      ) : (
-        <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Precio máximo"
-              value={money(result.maxPurchaseUsd)}
-              detail={`en ${result.months} meses, obra al costo`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Entran"
-              value={`${integer.format(result.plan.units)} ${result.plan.units === 1 ? "unidad" : "unidades"}`}
-              detail={`${integer.format(result.plan.newM2)} m² en ${result.plan.floors === 1 ? "planta baja" : "planta baja y un piso"} · FOS libre ${integer.format(result.plan.freeFootprintM2)} m²`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Dejan las unidades"
-              value={
-                <span className={toneOf(result.unitsContributionUsd)}>
-                  {signedMoney(result.unitsContributionUsd)}
-                </span>
-              }
-              detail={`venta neta ${money(result.netUnitsUsd)} · obra ${money(result.constructionUsd)}`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="La casa, como está"
-              value={money(result.houseUsd)}
-              detail={`neto ${money(result.netHouseUsd)} · ${percent(1 - result.houseFactor)} menos por el patio`}
-            />
-          </div>
-          <Provenance version={result.version} hash={result.inputHash} />
-        </>
-      )}
-    </section>
-  );
-}
-
-function Parking({ result }: { readonly result: ParkingCase }) {
-  return (
-    <section aria-labelledby="deal-parking" className="flex flex-col gap-3">
-      <CaseHeading id="deal-parking" title="Playa de cocheras">
-        <p>
-          Se demuele y el lote se alquila por plaza, una cada{" "}
-          {PARKING.m2PerSpace} m². Descubierta; en el Centro, con techo.
-        </p>
-        <p>
-          Precio máximo: el que deja el alquiler neto en el{" "}
-          {plainPercent(BUSINESS_TERMS.requiredAnnualReturn)} anual de lo
-          invertido. Falta la factibilidad de Tránsito: ingreso a 15 m de la
-          esquina y fuera de vías selectivas.
-        </p>
-      </CaseHeading>
-      {result.status === "unavailable" ? (
-        <Gaps gaps={result.gaps} />
-      ) : (
-        <>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Precio máximo"
-              value={money(result.maxPurchaseUsd)}
-              detail="obra al costo"
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Rinde"
-              value={percent(result.yieldOnCost)}
-              detail={`anual · ${money(result.netYearUsd.p50)} netos`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Plazas"
-              value={integer.format(result.spaces)}
-              detail={`a USD ${integer.format(result.rent.usdPerMonth.p50)} por mes, ${result.rent.basis === "declared" ? "declarado" : `${result.rent.n} avisos`}`}
-            />
-            <StatTile
-              variant="inset"
-              size="sm"
-              label="Obra"
-              value={money(result.capexUsd)}
-              detail={`${result.roofed ? "con techo" : "descubierta"} · vuelve en ${oneDecimal.format(result.paybackYears)} años`}
-            />
-          </div>
-          <SensitivityTable
-            caption="Rinde: ocupación por alquiler de la plaza"
-            columns={(["p25", "p50", "p75"] as const).map(
-              (quantile) =>
-                `USD ${integer.format(result.rent.usdPerMonth[quantile])}`,
-            )}
-            rows={result.sensitivity.map((row) => {
-              const base = row.occupancy === PARKING.occupancy;
-              return {
-                label: `Ocupación ${plainPercent(row.occupancy)}`,
-                base,
-                cells: row.yields.map((value, index) => ({
-                  text: percent(value),
-                  tone: "",
-                  base: base && index === 1,
-                })),
-              };
-            })}
-          />
-          <Provenance version={result.version} hash={result.inputHash} />
-        </>
-      )}
-    </section>
-  );
-}
-
-function SensitivityTable({
-  caption,
-  columns,
-  rows,
-}: {
-  readonly caption: string;
-  readonly columns: readonly string[];
-  readonly rows: readonly {
-    readonly label: string;
-    readonly base: boolean;
-    readonly cells: readonly {
-      readonly text: string;
-      readonly tone: string;
-      readonly base: boolean;
-    }[];
-  }[];
-}) {
-  return (
-    <Table containerLabel={`${caption}, tabla desplazable`}>
-      <caption className="caption-top pb-1 text-left text-xs text-muted-foreground">
-        {caption}
-      </caption>
-      <TableHeader>
-        <TableRow>
-          <TableHead scope="col">
-            <span className="sr-only">Supuesto</span>
-          </TableHead>
-          {columns.map((column) => (
-            <TableHead key={column} scope="col" className="text-right">
-              {column}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.label}>
-            <TableHead
-              scope="row"
-              className={cn(
-                "font-normal whitespace-nowrap",
-                row.base && "font-medium",
-              )}
-            >
-              {row.label}
-            </TableHead>
-            {row.cells.map((cell, index) => (
-              <TableCell
-                key={index}
-                className={cn(
-                  "numeric text-right whitespace-nowrap",
-                  cell.base && "bg-accent font-semibold",
-                )}
-              >
-                {cell.text}
-              </TableCell>
-            ))}
-          </TableRow>
         ))}
-      </TableBody>
-    </Table>
+      </div>
+    </>
+  );
+}
+
+function Flip({ result }: { readonly result: Computed<FlipCase> }) {
+  return (
+    <>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Ganancia"
+          value={
+            <span className={toneOf(result.profitUsd)}>
+              {signedMoney(result.profitUsd)}
+            </span>
+          }
+          detail={`vendida a ${money(result.resaleUsd)}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Margen anual"
+          value={
+            result.annualMargin === null ? (
+              "—"
+            ) : (
+              <span className={toneOf(result.annualMargin)}>
+                {percent(result.annualMargin)}
+              </span>
+            )
+          }
+          detail={`${percent(result.margin)} en ${result.months} meses`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Equilibrio"
+          value={money(result.breakEvenUsd)}
+          detail={`${integer.format(result.breakEvenUsdPerM2)} USD/m²`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Costo total"
+          value={money(result.totalCostUsd)}
+          detail={`obra ${money(result.remodelUsd)} · ${SCOPE_LABELS[result.scope].toLowerCase()} (${SCOPE_BASIS_TAG[result.scopeBasis]})`}
+        />
+      </div>
+    </>
+  );
+}
+
+function Develop({ result }: { readonly result: Computed<DevelopCase> }) {
+  return (
+    <>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Construible"
+          value={`${integer.format(result.buildableM2)} m²`}
+          detail={`${integer.format(result.sellableM2)} m² vendibles${result.cappedAtUnits === null ? "" : ` · la zona admite ${result.cappedAtUnits} unidades`}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Venta neta"
+          value={money(result.netSalesUsd)}
+          detail={`nuevo a ${integer.format(result.newPerM2P50)} USD/m²`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Obra"
+          value={money(
+            result.constructionUsd + result.softCostsUsd + result.demolitionUsd,
+          )}
+          detail={`blandos ${money(result.softCostsUsd)} · demolición ${money(result.demolitionUsd)}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Incidencia"
+          value={
+            result.incidenceUsdPerM2 === null
+              ? "—"
+              : `${integer.format(result.incidenceUsdPerM2)} USD/m²`
+          }
+          detail={
+            result.barrioIncidence === null
+              ? "sin tres lotes cerca"
+              : `mediana ${result.barrioIncidence.scope === "zone" ? "de la zona" : "del barrio"} ${integer.format(result.barrioIncidence.medianUsdPerM2)} (n ${result.barrioIncidence.n})`
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+function Expand({ result }: { readonly result: Computed<ExpandCase> }) {
+  return (
+    <>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Entran"
+          value={`${integer.format(result.plan.units)} ${result.plan.units === 1 ? "unidad" : "unidades"}`}
+          detail={`${integer.format(result.plan.newM2)} m² en ${result.plan.floors === 1 ? "planta baja" : "planta baja y un piso"} · FOS libre ${integer.format(result.plan.freeFootprintM2)} m²`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Dejan las unidades"
+          value={
+            <span className={toneOf(result.unitsContributionUsd)}>
+              {signedMoney(result.unitsContributionUsd)}
+            </span>
+          }
+          detail={`venta neta ${money(result.netUnitsUsd)} · obra ${money(result.constructionUsd)}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="La casa, como está"
+          value={money(result.houseUsd)}
+          detail={`neto ${money(result.netHouseUsd)} · ${percent(1 - result.houseFactor)} menos por el patio`}
+        />
+      </div>
+    </>
+  );
+}
+
+function Parking({ result }: { readonly result: Computed<ParkingCase> }) {
+  return (
+    <>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Rinde"
+          value={percent(result.yieldOnCost)}
+          detail={`anual · ${money(result.netYearUsd.p50)} netos`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Plazas"
+          value={integer.format(result.spaces)}
+          detail={`a USD ${integer.format(result.rent.usdPerMonth.p50)} por mes, ${result.rent.basis === "declared" ? "declarado" : `${result.rent.n} avisos`}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Obra"
+          value={money(result.capexUsd)}
+          detail={`${result.roofed ? "con techo" : "descubierta"} · vuelve en ${oneDecimal.format(result.paybackYears)} años`}
+        />
+      </div>
+    </>
   );
 }
 
@@ -634,13 +338,13 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
       source: TRANSACTION_COSTS.source,
     },
     {
-      name: "Terminada",
-      value: `${FINISHED_VALUE.quantile} de su banda`,
-      source: FINISHED_VALUE.source,
+      name: "Venta con la obra hecha",
+      value: `+${plainPercent(RESALE_VALUE.lift.finishes)} / +${plainPercent(RESALE_VALUE.lift.systems)} / +${plainPercent(RESALE_VALUE.lift.full)} sobre las parecidas, hasta su p75`,
+      source: RESALE_VALUE.source,
     },
     {
       name: "Desarrollo",
-      value: `vendible ${plainPercent(DEVELOPMENT.sellableEfficiency)} · margen ${plainPercent(DEVELOPMENT.developerMargin)} · blandos ${plainPercent(DEVELOPMENT.softCostPct)}`,
+      value: `vendible ${plainPercent(DEVELOPMENT.sellableEfficiency)} · margen ${plainPercent(DEVELOPMENT.developerMargin)} · blandos ${plainPercent(DEVELOPMENT.softCostPct)} · a estrenar +${plainPercent(DEVELOPMENT.newPremium)}`,
       source: DEVELOPMENT.source,
     },
     {
@@ -650,8 +354,13 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
     },
     {
       name: "Flip",
-      value: `${FLIP.months} meses`,
+      value: `${FLIP.months.finishes} / ${FLIP.months.systems} / ${FLIP.months.full} meses · ${plainPercent(BUSINESS_TERMS.requiredAnnualReturn)} anual`,
       source: FLIP.source,
+    },
+    {
+      name: "Alquilar",
+      value: `renta neta ${plainPercent(RENTAL.requiredNetYield)} · ocupación ${plainPercent(RENTAL.occupancy)} · gastos ${plainPercent(RENTAL.expensesPct)}`,
+      source: RENTAL.source,
     },
     {
       name: "Ampliar",
@@ -659,7 +368,7 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
       source: EXPANSION.source,
     },
     {
-      name: "Cochera",
+      name: "Playa",
       value: `$${integer.format(PARKING.rentArsPerMonth.p50)} por plaza (${PARKING.rentDeclaredOn}) · ${PARKING.m2PerSpace} m² por plaza · ocupación ${plainPercent(PARKING.occupancy)} · gastos ${plainPercent(PARKING.expensesPct)} · piso ${PARKING.groundUsdPerM2} USD/m² · portón ${money(PARKING.gateUsd)} · techo ${PARKING.roofUsdPerM2} USD/m²`,
       source: PARKING.source,
     },
@@ -687,35 +396,184 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
   );
 }
 
-/**
- * Los casos de inversión del aviso (`F13-08`, tanda 1): vivir, flip,
- * desarrollo, ampliar (`F13-22`) y cochera (`F13-24`), calculados al leer con
- * su hash de entradas. Renta espera avisos de alquiler.
- */
-export function DealsSection({ deals }: { readonly deals: ListingDeals }) {
+function Rent({ result }: { readonly result: Computed<RentCase> }) {
+  const { market } = result;
   return (
-    <section aria-labelledby="deals-title" className="flex flex-col gap-4">
-      <h2
-        id="deals-title"
-        className="flex items-center gap-0.5 text-lg font-semibold"
-      >
-        Casos
-        <InfoTip title="Qué son los casos">
-          <p>
-            Cuentas a grandes rasgos en dólares de hoy, con los parámetros a la
-            vista. No son una recomendación: la evaluación de la casa es tuya.
-          </p>
-          <p>Renta llega cuando haya avisos de alquiler.</p>
-        </InfoTip>
-      </h2>
-      <div className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <LiveIn result={deals.liveIn} />
-        <Flip result={deals.flip} />
-        <Develop result={deals.develop} />
-        <Expand result={deals.expand} />
-        <Parking result={deals.parking} />
-        <Parameters deals={deals} />
+    <>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Alquiler por mes"
+          value={money(market.monthlyUsd.p50)}
+          detail={`entre ${integer.format(market.monthlyUsd.p25)} y ${integer.format(market.monthlyUsd.p75)} · ${market.basis === "declared" ? "declarado" : `${market.n} avisos, ${market.peers} cerca`}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Queda por año"
+          value={money(result.netYearUsd.p50)}
+          detail={`ocupación ${plainPercent(result.occupancy)} · gastos ${plainPercent(result.expensesPct)}`}
+        />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Obra"
+          value={money(result.worksUsd)}
+          detail={
+            result.scope === null ? "sin obra" : SCOPE_LABELS[result.scope]
+          }
+        />
       </div>
-    </section>
+    </>
+  );
+}
+
+/** La cifra que resume cada caso y su detalle. */
+function caseView(
+  kind: DealKind,
+  cases: ListingDeals["cases"],
+): { readonly figure: string; readonly detail: React.ReactNode } | null {
+  switch (kind) {
+    case "livein": {
+      const result = cases.livein;
+      if (result.status !== "computed") return null;
+      const suggested = result.scopes.find(
+        (scope) => scope.scope === result.defaultScope,
+      )!;
+      return {
+        figure: `obra ${money(suggested.remodelUsd)}`,
+        detail: <LiveIn result={result} />,
+      };
+    }
+    case "flip":
+      return cases.flip.status !== "computed"
+        ? null
+        : {
+            figure: `${signedMoney(cases.flip.profitUsd)} en ${cases.flip.months} meses`,
+            detail: <Flip result={cases.flip} />,
+          };
+    case "rent":
+      return cases.rent.status !== "computed"
+        ? null
+        : {
+            figure: `${percent(cases.rent.netYield)} neto por año`,
+            detail: <Rent result={cases.rent} />,
+          };
+    case "develop":
+      return cases.develop.status !== "computed"
+        ? null
+        : {
+            figure: `${integer.format(cases.develop.buildableM2)} m² construibles`,
+            detail: <Develop result={cases.develop} />,
+          };
+    case "expand":
+      return cases.expand.status !== "computed"
+        ? null
+        : {
+            figure: `${cases.expand.plan.units} ${cases.expand.plan.units === 1 ? "unidad" : "unidades"} en el patio`,
+            detail: <Expand result={cases.expand} />,
+          };
+    case "parking":
+      return cases.parking.status !== "computed"
+        ? null
+        : {
+            figure: `${cases.parking.spaces} plazas · ${percent(cases.parking.yieldOnCost)} por año`,
+            detail: <Parking result={cases.parking} />,
+          };
+  }
+}
+
+/**
+ * Las cuentas del aviso: una fila por caso calculado, los negocios del que más
+ * margen deja al que menos y vivir al final, con hasta qué precio cierra. El
+ * detalle va plegado; los escenarios del mejor uso ya están en el veredicto.
+ */
+export function DealsSection({
+  deals,
+  best,
+}: {
+  readonly deals: ListingDeals;
+  readonly best: DealKind | null;
+}) {
+  const rows = DEAL_KINDS.flatMap((kind) => {
+    const view = caseView(kind, deals.cases);
+    const stress = deals.stresses[kind];
+    const result = deals.cases[kind];
+    return view === null ||
+      stress.status !== "computed" ||
+      result.status !== "computed"
+      ? []
+      : [{ kind, stress, result, ...view }];
+  }).sort(
+    (a, b) =>
+      Number(a.kind === "livein") - Number(b.kind === "livein") ||
+      b.stress.strict.maxPurchaseUsd - a.stress.strict.maxPurchaseUsd,
+  );
+  const missing = DEAL_KINDS.flatMap((kind) => {
+    const result = deals.cases[kind];
+    return result.status === "unavailable" &&
+      !result.gaps.includes("not_applicable")
+      ? [`${DEAL_KIND_LABELS[kind]}: ${lowerFirst(gapLabel(result.gaps[0]))}`]
+      : [];
+  });
+  return (
+    <div className="flex flex-col gap-3">
+      <ul className="divide-y rounded-lg border">
+        {rows.map(({ kind, stress, result, figure, detail }) => {
+          const Icon = DEAL_KIND_ICONS[kind];
+          const verdict = VERDICT_STYLE[stressVerdict(stress)];
+          const Mark = verdict.icon;
+          const max = stress.strict.maxPurchaseUsd;
+          return (
+            <li key={kind}>
+              <details className="group/deal">
+                <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                  <Icon
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="font-medium">{DEAL_KIND_LABELS[kind]}</span>
+                  <span className="numeric text-muted-foreground">
+                    {figure}
+                  </span>
+                  <span
+                    className={cn(
+                      "numeric ml-auto flex items-center gap-1.5 font-medium whitespace-nowrap",
+                      verdict.text,
+                    )}
+                  >
+                    <Mark aria-label={verdict.label} className="size-4" />
+                    {max > 0 ? `hasta ${money(max)}` : "no cierra"}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform group-open/deal:rotate-180 motion-reduce:transition-none"
+                  />
+                </summary>
+                <div className="flex flex-col gap-3 px-3 pt-1 pb-4">
+                  {detail}
+                  {kind === best ? null : (
+                    <div className="max-w-md">
+                      <ScenarioTable stress={stress} />
+                    </div>
+                  )}
+                  <Provenance
+                    version={result.version}
+                    hash={result.inputHash}
+                  />
+                </div>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+      {missing.length === 0 ? null : (
+        <p className="text-xs text-muted-foreground">
+          Sin cuenta · {missing.join(" · ")}
+        </p>
+      )}
+      <Parameters deals={deals} />
+    </div>
   );
 }

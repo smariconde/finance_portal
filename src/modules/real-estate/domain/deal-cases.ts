@@ -10,6 +10,7 @@ import {
   FLIP,
   REMODEL_SCOPE,
   REMODEL_SCOPES,
+  resaleValue,
   TRANSACTION_COSTS,
   type RemodelScope,
 } from "./deal-parameters";
@@ -39,17 +40,19 @@ import type { PurchasedObject } from "./purchased-object";
  * (`unit-density-cordoba-1.0.0`): a lo sumo ese tope en departamentos tipo, y
  * sin caso donde no se admiten (`housing_not_admitted`).
  *
+ * `deal-livein-2.0.0` y `deal-flip-2.0.0` (`F13-30`) venden —o comparan contra
+ * comprar— la casa al valor que deja su obra (`resale-value-1.0.0`), y el flip
+ * dura según el alcance.
+ *
  * Cada caso se calcula al leer con los parámetros de
- * `deal-parameters-cordoba-1.0.0` y lleva el hash de sus entradas, así una
+ * `deal-parameters-cordoba-2.0.0` y lleva el hash de sus entradas, así una
  * cifra se puede reproducir. Es una estimación en `number`, como el valor de
  * referencia: los dólares salen enteros y los cocientes como fracción. Lo que
  * falta se nombra con su código; nunca se completa con cero.
  */
-export const DEAL_LIVEIN_VERSION = "deal-livein-1.0.0";
-export const DEAL_FLIP_VERSION = "deal-flip-1.0.0";
+export const DEAL_LIVEIN_VERSION = "deal-livein-2.0.0";
+export const DEAL_FLIP_VERSION = "deal-flip-2.0.0";
 export const DEAL_DEVELOP_VERSION = "deal-develop-1.4.0";
-
-export const CLOSING_DISCOUNT_STEPS = [0, 0.05, 0.1] as const;
 
 export type DealGap =
   | "no_price"
@@ -70,6 +73,7 @@ export type DealGap =
   | "no_yard_surplus"
   | "units_leave_nothing"
   | "no_parking_market"
+  | "no_rent_market"
   | "lot_too_small"
   | "not_applicable";
 
@@ -99,15 +103,8 @@ export type DealContext = {
     readonly rateOn: string;
     readonly arsPerUsd: number;
   } | null;
-  /**
-   * La banda de la propia casa (total, en la base del segmento): terminada
-   * pide su p75 (`finished-value-1.0.0`), y el p50 se muestra al lado.
-   */
-  readonly finished: {
-    readonly p50: number;
-    readonly p75: number;
-    readonly areaM2: number;
-  } | null;
+  /** La banda de la propia casa (total, en la base del segmento). */
+  readonly band: (AvmBand & { readonly areaM2: number }) | null;
   /** USD/m² de un departamento tipo a estrenar en el barrio del lote. */
   readonly newApartmentPerM2: AvmBand | null;
   /**
@@ -128,7 +125,7 @@ export type DealContext = {
   } | null;
   /**
    * El alcance que sugiere la última visita del owner
-   * (`visit-remodel-scope-1.0.0`, `F13-10`). Sólo está cuando la visita
+   * (`visit-remodel-scope-1.1.0`, `F13-10`). Sólo está cuando la visita
    * decide algo, así un aviso sin visitas conserva su hash.
    */
   readonly visitScope?: VisitScope;
@@ -139,7 +136,7 @@ type Unavailable = {
   readonly gaps: readonly DealGap[];
 };
 
-const LIVES_IN: ReadonlySet<PropertyType> = new Set([
+export const LIVES_IN: ReadonlySet<PropertyType> = new Set([
   "house",
   "ph",
   "apartment",
@@ -153,7 +150,7 @@ export const buyFactor = () =>
 export const sellFactor = () =>
   1 - TRANSACTION_COSTS.sellCostPct - TRANSACTION_COSTS.commissionPct;
 
-/** El alcance que sugiere el estado publicado; sin estado, reciclaje. */
+/** El alcance que sugiere el estado publicado; sin estado, un lavado de cara. */
 export function defaultScope(condition: Condition): RemodelScope {
   return publishedConditionScope(condition);
 }
@@ -198,7 +195,7 @@ function remodelGaps(context: DealContext): DealGap[] {
   if (context.coveredAreaM2 === null || !(context.coveredAreaM2 > 0))
     gaps.push("no_covered_area");
   if (context.icc === null) gaps.push("fx_unavailable");
-  if (context.finished === null) gaps.push("finished_band_unavailable");
+  if (context.band === null) gaps.push("finished_band_unavailable");
   return gaps;
 }
 
@@ -228,7 +225,7 @@ export type LiveInScopeResult = {
   readonly remodelUsd: number;
   /** Compra con sus gastos más la obra. */
   readonly ownCostUsd: number;
-  /** Comprar la misma casa ya terminada, con sus gastos. */
+  /** Comprar la misma casa con esa obra ya hecha, con sus gastos. */
   readonly alternativeUsd: number;
   /** `ownCost − alternative`: negativo es que remodelar sale menos. */
   readonly differenceUsd: number;
@@ -246,24 +243,6 @@ export type LiveInCase =
       readonly conditionKnown: boolean;
       readonly closingDiscount: number;
       readonly scopes: readonly LiveInScopeResult[];
-      /** La diferencia del alcance sugerido si terminada pidiera el p50. */
-      readonly differenceAtP50Usd: number;
-      /**
-       * El precio de compra más alto con el que el alcance sugerido sale igual
-       * que comprarla terminada (`F13-09`): `(alternativa − obra) / compra`.
-       */
-      readonly maxPurchaseUsd: number;
-      /** Diferencia del alcance sugerido: obra −25/0/+25 % × descuento 0/5/10 %. */
-      readonly sensitivity: readonly {
-        readonly remodelFactor: number;
-        readonly cells: readonly {
-          readonly discount: number;
-          readonly differenceUsd: number;
-        }[];
-      }[];
-      /** Meses de alquiler equivalentes: llegan con la banda de alquiler. */
-      readonly rentMonths: null;
-      readonly rentGap: "rent_band_unavailable";
     };
 
 export function liveInCase(context: DealContext): LiveInCase {
@@ -272,14 +251,15 @@ export function liveInCase(context: DealContext): LiveInCase {
   const gaps = remodelGaps(context);
   if (gaps.length > 0) return { status: "unavailable", gaps };
   const purchaseUsd = context.priceUsd! * buyFactor();
-  const finished = context.finished!;
-  const alternative = (discount: number, value = finished.p75) =>
-    value * (1 - discount) * buyFactor();
+  const alternative = (s: RemodelScope) =>
+    resaleValue(context.band!, "p50", s) *
+    (1 - DEFAULT_CLOSING_DISCOUNT) *
+    buyFactor();
   const { scope, basis } = scopeOf(context);
   const result = (s: RemodelScope): LiveInScopeResult => {
     const remodelUsd = remodelCost(context, s);
     const own = purchaseUsd + remodelUsd;
-    const alt = alternative(DEFAULT_CLOSING_DISCOUNT);
+    const alt = alternative(s);
     return {
       scope: s,
       remodelUsd: round(remodelUsd),
@@ -298,32 +278,6 @@ export function liveInCase(context: DealContext): LiveInCase {
     conditionKnown: context.condition !== "unknown",
     closingDiscount: DEFAULT_CLOSING_DISCOUNT,
     scopes: REMODEL_SCOPES.map(result),
-    differenceAtP50Usd: round(
-      purchaseUsd +
-        remodelCost(context, scope) -
-        alternative(DEFAULT_CLOSING_DISCOUNT, finished.p50),
-    ),
-    maxPurchaseUsd: round(
-      (alternative(DEFAULT_CLOSING_DISCOUNT) - remodelCost(context, scope)) /
-        buyFactor(),
-    ),
-    sensitivity: [
-      1 - REMODEL_SCOPE.sensitivity,
-      1,
-      1 + REMODEL_SCOPE.sensitivity,
-    ].map((remodelFactor) => ({
-      remodelFactor,
-      cells: CLOSING_DISCOUNT_STEPS.map((discount) => ({
-        discount,
-        differenceUsd: round(
-          purchaseUsd +
-            remodelCost(context, scope, remodelFactor) -
-            alternative(discount),
-        ),
-      })),
-    })),
-    rentMonths: null,
-    rentGap: "rent_band_unavailable",
   };
 }
 
@@ -351,19 +305,8 @@ export type FlipCase =
       /** El precio de venta terminado que deja ganancia cero, total y por m². */
       readonly breakEvenUsd: number;
       readonly breakEvenUsdPerM2: number;
-      /** El precio de compra más alto que deja ganancia cero (`F13-09`). */
-      readonly maxPurchaseUsd: number;
-      /** Lo que pide terminada (p75) y la ganancia si pidiera el p50. */
-      readonly finishedUsd: number;
-      readonly profitAtP50Usd: number;
-      /** Margen anual: obra −25/0/+25 % × meses −50/0/+50 %. */
-      readonly sensitivity: readonly {
-        readonly remodelFactor: number;
-        readonly cells: readonly {
-          readonly months: number;
-          readonly annualMargin: number | null;
-        }[];
-      }[];
+      /** A cuánto se vende con la obra hecha, antes de descuento y gastos. */
+      readonly resaleUsd: number;
     };
 
 function annualized(margin: number, months: number): number | null {
@@ -378,30 +321,20 @@ export function flipCase(context: DealContext): FlipCase {
   if (gaps.length > 0) return { status: "unavailable", gaps };
   const { scope, basis } = scopeOf(context);
   const purchase = context.priceUsd! * buyFactor();
-  const finished = context.finished!;
-  const netSaleOf = (value: number) =>
-    value * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor();
-  const netSale = netSaleOf(finished.p75);
-  const marginFor = (remodelFactor: number) => {
-    const total = purchase + remodelCost(context, scope, remodelFactor);
-    return (netSale - total) / total;
-  };
+  const resale = resaleValue(context.band!, "p50", scope);
+  const netSale = resale * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor();
   const remodel = remodelCost(context, scope);
   const total = purchase + remodel;
   const margin = (netSale - total) / total;
   const breakEven = total / ((1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor());
-  const steps = [
-    FLIP.months * (1 - FLIP.monthsSensitivity),
-    FLIP.months,
-    FLIP.months * (1 + FLIP.monthsSensitivity),
-  ];
+  const months = FLIP.months[scope];
   return {
     status: "computed",
     version: DEAL_FLIP_VERSION,
     inputHash: dealInputHash(DEAL_FLIP_VERSION, context),
     scope,
     scopeBasis: basis,
-    months: FLIP.months,
+    months,
     closingDiscount: DEFAULT_CLOSING_DISCOUNT,
     purchaseUsd: round(purchase),
     remodelUsd: round(remodel),
@@ -409,23 +342,10 @@ export function flipCase(context: DealContext): FlipCase {
     netSaleUsd: round(netSale),
     profitUsd: round(netSale - total),
     margin,
-    annualMargin: annualized(margin, FLIP.months),
+    annualMargin: annualized(margin, months),
     breakEvenUsd: round(breakEven),
-    breakEvenUsdPerM2: round(breakEven / finished.areaM2),
-    maxPurchaseUsd: round((netSale - remodel) / buyFactor()),
-    finishedUsd: finished.p75,
-    profitAtP50Usd: round(netSaleOf(finished.p50) - total),
-    sensitivity: [
-      1 - REMODEL_SCOPE.sensitivity,
-      1,
-      1 + REMODEL_SCOPE.sensitivity,
-    ].map((remodelFactor) => ({
-      remodelFactor,
-      cells: steps.map((months) => ({
-        months,
-        annualMargin: annualized(marginFor(remodelFactor), months),
-      })),
-    })),
+    breakEvenUsdPerM2: round(breakEven / context.band!.areaM2),
+    resaleUsd: round(resale),
   };
 }
 
@@ -456,15 +376,6 @@ export type DevelopCase =
       /** Precio pedido sobre m² construible; `null` sin superficie construible. */
       readonly incidenceUsdPerM2: number | null;
       readonly barrioIncidence: DealContext["barrioIncidence"];
-      /** Residual: FOT −0,3/publicado/+0,3 × precio nuevo p25/p50/p75. */
-      readonly sensitivity: readonly {
-        readonly fot: string;
-        readonly buildableM2: number;
-        readonly cells: readonly {
-          readonly quantile: "p25" | "p50" | "p75";
-          readonly residualUsd: number;
-        }[];
-      }[];
     };
 
 /**
@@ -574,12 +485,10 @@ export function developCase(context: DealContext): DevelopCase {
     { status: "computed" }
   >;
   const band = context.newApartmentPerM2!;
-  const residualFor = (buildableM2: number, perM2: number) =>
-    developResidual(context, buildableM2, perM2);
   const icc = context.icc!.usdPerM2;
   const zoningBuildable = Number(envelope.buildableM2);
   const buildable = unitCappedM2(context, zoningBuildable);
-  const base = residualFor(buildable, band.p50);
+  const base = developResidual(context, buildable, band.p50);
   return {
     status: "computed",
     version: DEAL_DEVELOP_VERSION,
@@ -612,16 +521,5 @@ export function developCase(context: DealContext): DevelopCase {
     incidenceUsdPerM2:
       zoningBuildable > 0 ? round(context.priceUsd! / zoningBuildable) : null,
     barrioIncidence: context.barrioIncidence,
-    sensitivity: envelope.sensitivity.map((row) => {
-      const rowM2 = unitCappedM2(context, Number(row.buildableM2));
-      return {
-        fot: row.fot,
-        buildableM2: rowM2,
-        cells: (["p25", "p50", "p75"] as const).map((quantile) => ({
-          quantile,
-          residualUsd: round(residualFor(rowM2, band[quantile]).residual),
-        })),
-      };
-    }),
   };
 }

@@ -20,12 +20,8 @@ import { formatPercent } from "@/modules/valuation/domain/display-format";
 
 import { formatListingPrice } from "./listing-format";
 import { CaseChooser, OfferForm, OutcomeChooser } from "./negotiation-controls";
-import {
-  CASE_LABELS,
-  OUTCOME_LABELS,
-  PARTY_LABELS,
-  money,
-} from "./negotiation-labels";
+import { OUTCOME_LABELS, PARTY_LABELS, money } from "./negotiation-labels";
+import { DEAL_KIND_LABELS } from "./portfolio-labels";
 
 const BINDING_COPY = {
   p50: "la referencia (p50)",
@@ -235,7 +231,7 @@ function RangeBlock({
           label="Retirada"
           value={money(walkAway.usd)}
           detail={`fija ${BINDING_COPY[walkAway.binding]}${
-            chosen === null ? "" : ` · ${CASE_LABELS[chosen.dealCase]}`
+            chosen === null ? "" : ` · ${DEAL_KIND_LABELS[chosen.dealCase]}`
           }`}
         />
         <StatTile

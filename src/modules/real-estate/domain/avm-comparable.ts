@@ -67,8 +67,16 @@ import { metersBetween } from "./listing-dedup";
  * La validación suma el **sesgo por ubicación**: la parte de los avisos que cae
  * debajo del p25 de los otros grupos, por tercil del valor de la tierra. Un
  * tercil a más de 10 puntos del 25 % marca la banda «sesgada por ubicación».
+ *
+ * **`1.3.0` (`F13-30`, medido el 2026-12-08).** Cocheras, antigüedad, piso,
+ * amenities, estado y rasgos legales sólo los dice la ficha, y se leyó la de
+ * uno de cada diez avisos: sobre todo las candidatas, que son las más baratas.
+ * Su indicador «falta» aprendía eso y no la casa. Entran recién con la ficha de
+ * la mitad del segmento, y sin indicador: casas 23,1 → 22,3 % de error, PH
+ * 29,8 → 21,2 %, departamentos 18,7 → 19,1 %. Un segmento de varios tipos —el
+ * alquiler de vivienda— lleva el tipo como atributo.
  */
-export const AVM_COMPARABLE_VERSION = "avm-comparable-1.2.0";
+export const AVM_COMPARABLE_VERSION = "avm-comparable-1.3.0";
 
 export const AVM_PARAMETERS = {
   lambda: 1,
@@ -77,6 +85,8 @@ export const AVM_PARAMETERS = {
   backfitRounds: 3,
   folds: 10,
   minUnits: 30,
+  /** Parte del segmento con la ficha leída para usar lo que sólo dice la ficha. */
+  detailMinShare: 0.5,
   coverageTolerance: 0.1,
   /** Distancia máxima del 25 % debajo del p25 en cada tercil de la tierra. */
   locationBiasTolerance: 0.1,
@@ -139,6 +149,8 @@ export type AvmUnit = {
   readonly amenities: readonly Amenity[];
   readonly condition: Condition;
   readonly legalFlags: readonly LegalFlag[];
+  /** Si se leyó su ficha: la tarjeta no trae los atributos de arriba. */
+  readonly detailSeen: boolean;
   /** Clave del barrio oficial, o `null` sin ubicación. */
   readonly barrio: string | null;
   /**
@@ -200,11 +212,32 @@ export function foldOf(key: string): number {
 
 type RawFeature = (unit: AvmUnit) => number | null;
 
-function featureSpecs(
-  units: readonly AvmUnit[],
-): readonly { name: string; read: RawFeature }[] {
+type FeatureSpec = {
+  readonly name: string;
+  readonly read: RawFeature;
+  /**
+   * Sólo lo dice la ficha: sin ella el aviso queda en la media y sin
+   * indicador «falta», que diría «no se le leyó la ficha» y no algo de la casa.
+   */
+  readonly detailOnly?: true;
+};
+
+const detail = (
+  name: string,
+  read: (unit: AvmUnit) => number | null,
+): FeatureSpec => ({
+  name,
+  read: (unit) => (unit.detailSeen ? read(unit) : null),
+  detailOnly: true,
+});
+
+function featureSpecs(units: readonly AvmUnit[]): readonly FeatureSpec[] {
   const withLand = units.some((unit) => unit.landAreaM2 !== null);
   const months = [...new Set(units.map((unit) => unit.month))].sort();
+  const types = [...new Set(units.map((unit) => unit.propertyType))].sort();
+  const withDetail =
+    units.filter((unit) => unit.detailSeen).length >=
+    units.length * AVM_PARAMETERS.detailMinShare;
   return [
     { name: "log_area", read: (unit) => Math.log(unit.areaM2) },
     ...(withLand && units[0]?.propertyType !== "land"
@@ -225,20 +258,32 @@ function featureSpecs(
     },
     { name: "rooms", read: (unit) => unit.rooms },
     { name: "bathrooms", read: (unit) => unit.bathrooms },
-    { name: "parking", read: (unit) => unit.parkingSpaces },
-    { name: "age", read: (unit) => unit.ageYears },
-    { name: "floor", read: (unit) => unit.floor },
-    ...AMENITIES.map((amenity) => ({
-      name: `amenity_${amenity}`,
-      read: (unit: AvmUnit) => (unit.amenities.includes(amenity) ? 1 : 0),
-    })),
-    ...CONDITIONS.map((condition) => ({
-      name: `condition_${condition}`,
-      read: (unit: AvmUnit) => (unit.condition === condition ? 1 : 0),
-    })),
-    ...LEGAL_FLAGS.map((flag) => ({
-      name: `legal_${flag}`,
-      read: (unit: AvmUnit) => (unit.legalFlags.includes(flag) ? 1 : 0),
+    ...(withDetail
+      ? [
+          detail("parking", (unit) => unit.parkingSpaces),
+          detail("age", (unit) => unit.ageYears),
+          detail("floor", (unit) => unit.floor),
+          ...AMENITIES.map((amenity) =>
+            detail(`amenity_${amenity}`, (unit) =>
+              unit.amenities.includes(amenity) ? 1 : 0,
+            ),
+          ),
+          ...CONDITIONS.map((condition) =>
+            detail(`condition_${condition}`, (unit) =>
+              unit.condition === condition ? 1 : 0,
+            ),
+          ),
+          ...LEGAL_FLAGS.map((flag) =>
+            detail(`legal_${flag}`, (unit) =>
+              unit.legalFlags.includes(flag) ? 1 : 0,
+            ),
+          ),
+        ]
+      : []),
+    // Un segmento de varios tipos (el alquiler de vivienda): el primero es la base.
+    ...types.slice(1).map((type) => ({
+      name: `type_${type}`,
+      read: (unit: AvmUnit) => (unit.propertyType === type ? 1 : 0),
     })),
     // El primer mes es la base: un mes solo no agrega columna.
     ...months.slice(1).map((month) => ({
@@ -249,7 +294,7 @@ function featureSpecs(
 }
 
 type Design = {
-  readonly specs: readonly { name: string; read: RawFeature }[];
+  readonly specs: readonly FeatureSpec[];
   /** Por atributo: media, desvío, y si lleva indicador «falta». */
   readonly scale: readonly { mean: number; sd: number; missing: boolean }[];
 };
@@ -272,7 +317,10 @@ function designOf(units: readonly AvmUnit[]): Design {
     return {
       mean,
       sd: Math.sqrt(variance),
-      missing: values.length > 0 && values.length < units.length,
+      missing:
+        spec.detailOnly !== true &&
+        values.length > 0 &&
+        values.length < units.length,
     };
   });
   return { specs, scale };

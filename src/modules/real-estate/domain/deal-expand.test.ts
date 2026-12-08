@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { BuildableEnvelope } from "./buildable-envelope";
 import { flipCase, type DealContext } from "./deal-cases";
 import { expandCase, expandPlan } from "./deal-expand";
+import { dealCases } from "./deal-cases.fixture";
 import { dealStress } from "./deal-stress";
 
 type Computed = Extract<BuildableEnvelope, { status: "computed" }>;
@@ -40,7 +41,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
       rateOn: "2026-10-30",
       arsPerUsd: 1500,
     },
-    finished: { p50: 120_000, p75: 140_000, areaM2: 150 },
+    band: { p25: 100_000, p50: 120_000, p75: 140_000, areaM2: 150 },
     newApartmentPerM2: { p25: 2_000, p50: 2_500, p75: 3_000 },
     apartmentPeers: 12,
     envelope: ENVELOPE,
@@ -146,7 +147,7 @@ describe("deal-expand-1.1.0", () => {
     [{ coveredAreaM2: null }, ["no_covered_area"]],
     [{ coveredAreaM2: 0 }, ["no_covered_area"]],
     [{ icc: null }, ["fx_unavailable"]],
-    [{ finished: null }, ["finished_band_unavailable"]],
+    [{ band: null }, ["finished_band_unavailable"]],
     [{ apartmentPeers: 2 }, ["no_apartment_market"]],
     [{ newApartmentPerM2: null }, ["new_band_unavailable"]],
     [{ envelope: null }, ["no_location"]],
@@ -193,8 +194,7 @@ describe("deal-expand-1.1.0", () => {
     const stress = dealStress({
       kind: "expand",
       context: ctx,
-      result,
-      finished: null,
+      cases: dealCases(ctx, { houseFactor: 0.95 }),
     });
     if (stress.status !== "computed") throw new Error(stress.status);
     const at = (value: string, works: number) =>

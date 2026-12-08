@@ -21,12 +21,8 @@ import {
   recordNegotiationEntry,
   type NegotiationEntryResult,
 } from "../actions";
-import {
-  CASE_LABELS,
-  OUTCOME_LABELS,
-  money,
-  typedAmount,
-} from "./negotiation-labels";
+import { OUTCOME_LABELS, money, typedAmount } from "./negotiation-labels";
+import { DEAL_KIND_LABELS } from "./portfolio-labels";
 
 const RESULT_COPY: Partial<Record<NegotiationEntryResult, string>> = {
   unchanged: "Sin cambios",
@@ -104,7 +100,7 @@ export function CaseChooser({
               }
               className="h-auto flex-col items-start gap-0 py-1.5"
             >
-              <span>{CASE_LABELS[option.dealCase]}</span>
+              <span>{DEAL_KIND_LABELS[option.dealCase]}</span>
               <span className="numeric text-xs font-normal text-muted-foreground">
                 {option.status === "computed"
                   ? `hasta ${money(option.frozen.maxPurchaseUsd)}`

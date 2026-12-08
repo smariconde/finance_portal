@@ -28,7 +28,7 @@ import {
   STRICT_SCENARIO,
   type DealStress,
 } from "@/modules/real-estate/domain/deal-stress";
-import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
+import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
 
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import {
@@ -66,7 +66,7 @@ export const VERDICT_STYLE: Readonly<
     gap: "bg-positive-fill",
   },
   almost: {
-    label: "Casi",
+    label: "A negociar",
     icon: CircleAlert,
     pill: "border-warning-border bg-warning-surface text-warning",
     text: "text-warning",
@@ -386,6 +386,13 @@ export function VerdictCard({
   );
 }
 
+/** Qué se mueve entre baja y alta, cuando no es el precio de venta. */
+const SCENARIO_AXIS: Readonly<Partial<Record<DealKind, string>>> = {
+  livein: "Valor",
+  rent: "Alquiler",
+  parking: "Alquiler",
+};
+
 const VALUE_LABELS = { p25: "Baja", p50: "Media", p75: "Alta" } as const;
 
 /**
@@ -403,7 +410,7 @@ export function ScenarioTable({ stress }: { readonly stress: ComputedStress }) {
       <thead>
         <tr className="text-xs text-muted-foreground">
           <th scope="col" className="w-20 text-left font-normal">
-            {stress.kind === "livein" ? "Valor" : "Venta"}
+            {SCENARIO_AXIS[stress.kind] ?? "Venta"}
           </th>
           {STRESS_VALUE_QUANTILES.map((value) => (
             <th key={value} scope="col" className="font-normal">
