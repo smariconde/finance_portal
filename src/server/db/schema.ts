@@ -4467,7 +4467,7 @@ export const reNegotiation = pgTable(
         and ${table.caseMaxPurchaseUsd} is null and ${table.caseAskingUsd} is null)
       or (${table.kind} = 'case'
         and ${table.dealCase} is not null
-        and ${table.dealCase} in ('livein', 'flip', 'develop', 'expand', 'parking')
+        and ${table.dealCase} in ('livein', 'flip', 'rent', 'develop', 'expand', 'parking')
         and ${table.caseVersion} is not null
         and ${table.caseInputHash} is not null
         and ${table.caseInputHash} ~ '^[0-9a-f]{64}$'
@@ -4574,7 +4574,7 @@ export const reTheses = pgTable(
     ),
     check(
       "re_theses_deal_kind_check",
-      sql`${table.dealKind} is not null and ${table.dealKind} in ('livein', 'flip', 'develop', 'expand', 'parking', 'best_use')`,
+      sql`${table.dealKind} is not null and ${table.dealKind} in ('livein', 'flip', 'rent', 'develop', 'expand', 'parking', 'best_use')`,
     ),
     check(
       "re_theses_barrios_check",

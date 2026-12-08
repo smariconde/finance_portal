@@ -113,7 +113,7 @@ export function readHomeSearch(input: {
         suggested: scope,
         scopeBasis: basis,
         conditionKnown: facts.condition !== "unknown",
-        finishedP75Usd: reading?.bandTotal.p75 ?? null,
+        band: reading?.bandTotal ?? null,
       }),
       history,
       confidence: listingConfidence({

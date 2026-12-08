@@ -99,9 +99,9 @@ export default async function RealEstatePage({
             <RealEstateNav current="opportunities" />
             <InfoTip title="Cómo se lee" wide>
               <p>
-                <strong>Pasa</strong>: el mejor negocio —flip o desarrollo— deja
-                15 % anual en dólares con la venta al p50 y la obra 25 % más
-                cara. <strong>Casi</strong>: cierra bajando hasta 15 %.
+                <strong>Pasa</strong>: cierra a lo que piden, con la obra 25 %
+                más cara: 15 % anual en dólares si se vende, 8 % neto si se
+                alquila. <strong>A negociar</strong>: cierra bajando hasta 15 %.
               </p>
               <p>
                 La barra mide desde cero: el punto es lo que pide; la raya

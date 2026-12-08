@@ -2499,6 +2499,18 @@ rotating, so 83 % of the listings were seen on a single day), and visits the
 detail only of what nobody saw in ten days. `listing-price-history-1.3.0` counts
 a cut from 1 % and keeps the last one whole (`lastPriceCut`).
 
+Since `F13-30` (ADR 0089 amendment of 2026-12-08, migration `0076`) the cases use
+realistic numbers (`deal-parameters-cordoba-2.0.0`): works in three steps
+(0.20/0.45/0.75 × ICC), each with its own resale (`resale-value-1.0.0`: +4/15/25 %
+over the p50, never above the p75), `finishes` when the condition is not
+published, and flips of 6, 8 or 10 months. `deal-rent-1.0.0` is a fifth business:
+a home or a parking space rented out at 8 % net, only with three similar rentals
+nearby (`no_rent_market`); the stored home rentals are their own segment
+(`listing-valuation-1.2.0`). `avm-comparable-1.3.0` uses detail-only attributes
+only when half of the segment was read in detail. `deal-stress-3.0.0` is the only
+sensitivity. A price made only of ones is `no_price`. Measured: 81 of 1,218 pass
+(6 before), 90 more within a 15 % cut, none by building.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

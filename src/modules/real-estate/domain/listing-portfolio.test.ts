@@ -226,7 +226,7 @@ describe("portfolioRequestSchema", () => {
   });
 });
 
-describe("visit-remodel-scope-1.0.0", () => {
+describe("visit-remodel-scope-1.1.0", () => {
   it("sin visitas no sugiere nada", () => {
     expect(visitRemodelScope([], "good")).toBeNull();
   });

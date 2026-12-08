@@ -1,5 +1,6 @@
 import {
   predictBand,
+  type AvmBand,
   type AvmSegment,
   type AvmUnit,
   type BarrioNeighbors,
@@ -8,31 +9,23 @@ import {
   developCase,
   flipCase,
   liveInCase,
+  LIVES_IN,
   type DealContext,
-  type DevelopCase,
-  type FlipCase,
-  type LiveInCase,
 } from "../domain/deal-cases";
 import {
   DECLARED_ICC_CORDOBA,
   DEVELOPMENT,
   PARKING,
+  RENTAL,
 } from "../domain/deal-parameters";
-import {
-  parkingCase,
-  type ParkingCase,
-  type ParkingRent,
-} from "../domain/deal-parking";
-import {
-  expandCase,
-  expandPlan,
-  remainingLandM2,
-  type ExpandCase,
-} from "../domain/deal-expand";
+import { parkingCase, type ParkingRent } from "../domain/deal-parking";
+import { expandCase, expandPlan, remainingLandM2 } from "../domain/deal-expand";
+import { DEAL_KINDS, type DealKind } from "../domain/deal-kinds";
+import { rentCase, type RentMarket } from "../domain/deal-rent";
 import {
   dealStress,
+  type DealCases,
   type DealStress,
-  type FinishedQuantiles,
 } from "../domain/deal-stress";
 import { bestUse, type BestUse } from "../domain/best-use";
 import { pointKey, type LocationReading } from "../domain/listing-location";
@@ -42,11 +35,7 @@ import {
   type PortfolioEntry,
   type PortfolioState,
 } from "../domain/listing-portfolio";
-import {
-  DEAL_KINDS,
-  type DealKind,
-  type DealRow,
-} from "../domain/deals-summary";
+import type { DealRow } from "../domain/deals-summary";
 import { unitLimitOf } from "../domain/declared-unit-density";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
@@ -59,61 +48,22 @@ import {
 } from "./listing-valuation";
 
 /**
- * Los casos de un aviso (`F13-08`, tanda 1), armados al leer con lo guardado:
- * el valor de referencia, la ubicación, la zonificación y el ICC-Cba
+ * Los casos de un aviso (`F13-08`), armados al leer con lo guardado: el valor
+ * de referencia, los alquileres, la ubicación, la zonificación y el ICC-Cba
  * declarado. No abre red ni escribe.
  */
 export type ListingDeals = {
   readonly context: DealContext;
-  readonly liveIn: LiveInCase;
-  readonly flip: FlipCase;
-  readonly develop: DevelopCase;
-  readonly expand: ExpandCase;
-  readonly parking: ParkingCase;
+  readonly cases: DealCases;
+  /** El estrés de cada caso (`deal-stress-3.0.0`). */
+  readonly stresses: Readonly<Record<DealKind, DealStress>>;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
-  /** Las tres alturas de la banda total de la propia casa, para el estrés. */
-  readonly finishedQuantiles: FinishedQuantiles | null;
 };
 
-/** El estrés de cada caso (`deal-stress-2.3.0`). */
-export function stressesOf(
-  deals: ListingDeals,
-): Readonly<Record<DealKind, DealStress>> {
-  const resultOf = (kind: DealKind) =>
-    kind === "livein"
-      ? deals.liveIn
-      : kind === "flip"
-        ? deals.flip
-        : kind === "expand"
-          ? deals.expand
-          : kind === "parking"
-            ? deals.parking
-            : deals.develop;
-  return Object.fromEntries(
-    DEAL_KINDS.map((kind) => [
-      kind,
-      dealStress({
-        kind,
-        context: deals.context,
-        result: resultOf(kind),
-        finished: deals.finishedQuantiles,
-      }),
-    ]),
-  ) as Record<DealKind, DealStress>;
-}
-
-/** El mejor uso (`best-use-1.2.0`) con el estrés ya calculado. */
-export function bestUseOfDeals(
-  deals: ListingDeals,
-  stresses: Readonly<Record<DealKind, DealStress>> = stressesOf(deals),
-): BestUse {
-  return bestUse({
-    flip: { result: deals.flip, stress: stresses.flip },
-    develop: { result: deals.develop, stress: stresses.develop },
-    expand: { result: deals.expand, stress: stresses.expand },
-    parking: { result: deals.parking, stress: stresses.parking },
-  });
+/** El mejor uso (`best-use-1.3.0`) de un aviso. */
+export function bestUseOfDeals(deals: ListingDeals): BestUse {
+  return bestUse(deals.cases, deals.stresses);
 }
 
 /** El último día del mes, para leer el tipo de cambio con el que se convierte el ICC. */
@@ -300,18 +250,13 @@ export function readListingDeals(input: {
   const location = locations.get(listingKey) ?? null;
 
   const segment = valuation.segments.get(facts.propertyType);
-  // Terminada pide el p75 de su propia banda (`finished-value-1.0.0`).
   const reading =
     unit !== undefined && segment?.status === "published"
       ? segment.units.get(unit.key)
       : undefined;
-  const finished =
+  const band =
     unit !== undefined && reading !== undefined
-      ? {
-          p50: reading.bandTotal.p50,
-          p75: reading.bandTotal.p75,
-          areaM2: unit.areaM2,
-        }
+      ? { ...reading.bandTotal, areaM2: unit.areaM2 }
       : null;
 
   const apartments = valuation.segments.get("apartment");
@@ -319,31 +264,34 @@ export function readListingDeals(input: {
   const typical = DEVELOPMENT.typicalUnit;
   const newApartmentPerM2 =
     apartments?.status === "published" && barrio !== null
-      ? predictBand(apartments, {
-          key: `${listingKey}#new-apartment`,
-          propertyType: "apartment",
-          usdPerM2: 0,
-          priceUsd: 0,
-          areaM2: typical.areaM2,
-          landAreaM2: null,
-          rooms: typical.rooms,
-          bathrooms: typical.bathrooms,
-          parkingSpaces: null,
-          ageYears: 0,
-          floor: null,
-          amenities: [],
-          condition: "new",
-          legalFlags: [],
-          barrio,
-          // El departamento se vende donde está el lote: su tierra es la del lote.
-          landValue:
-            location?.point == null
-              ? null
-              : (input.landValues?.get(pointKey(location.point)) ?? null),
-          month: input.now.slice(0, 7),
-          latitude: null,
-          longitude: null,
-        }).perM2
+      ? newPremium(
+          predictBand(apartments, {
+            key: `${listingKey}#new-apartment`,
+            propertyType: "apartment",
+            usdPerM2: 0,
+            priceUsd: 0,
+            areaM2: typical.areaM2,
+            landAreaM2: null,
+            rooms: typical.rooms,
+            bathrooms: typical.bathrooms,
+            parkingSpaces: null,
+            ageYears: null,
+            floor: null,
+            amenities: [],
+            condition: "unknown",
+            legalFlags: [],
+            detailSeen: false,
+            barrio,
+            // El departamento se vende donde está el lote: su tierra es la del lote.
+            landValue:
+              location?.point == null
+                ? null
+                : (input.landValues?.get(pointKey(location.point)) ?? null),
+            month: input.now.slice(0, 7),
+            latitude: null,
+            longitude: null,
+          }).perM2,
+        )
       : null;
   const zone =
     barrio === null
@@ -407,7 +355,7 @@ export function readListingDeals(input: {
     coveredAreaM2:
       facts.coveredAreaM2 === null ? null : Number(facts.coveredAreaM2),
     icc: iccInUsd(input.rates),
-    finished,
+    band,
     newApartmentPerM2,
     apartmentPeers,
     envelope,
@@ -416,33 +364,84 @@ export function readListingDeals(input: {
     // Sólo cuando la visita decide algo: sin ella el hash no se mueve.
     ...(visitScope === null ? {} : { visitScope }),
   };
-  return {
-    context,
-    liveIn: liveInCase(context),
+  const spaceRent =
+    input.parkingRent === undefined
+      ? parkingRent({ market, rates: input.rates })
+      : input.parkingRent;
+  const parkingPeers =
+    zone === null ? null : unitsIn(valuation, "parking", zone);
+  const cases: DealCases = {
+    livein: liveInCase(context),
     flip: flipCase(context),
+    rent: rentCase(
+      context,
+      facts.propertyType === "parking"
+        ? {
+            monthlyUsd: spaceRent?.usdPerMonth ?? null,
+            basis: spaceRent?.basis ?? "declared",
+            n: spaceRent?.n ?? null,
+            peers: parkingPeers,
+          }
+        : homeRent(valuation, unit, zone),
+    ),
     develop: developCase(context),
     expand: expandCase(context, houseFactorOf(context, unit, segment)),
     parking: parkingCase(context, {
-      rent:
-        input.parkingRent === undefined
-          ? parkingRent({ market, rates: input.rates })
-          : input.parkingRent,
-      peers: zone === null ? null : unitsIn(valuation, "parking", zone),
+      rent: spaceRent,
+      peers: parkingPeers,
       roofRequired: barrio === ROOFED_BARRIO,
     }),
+  };
+  return {
+    context,
+    cases,
+    stresses: Object.fromEntries(
+      DEAL_KINDS.map((kind) => [kind, dealStress({ kind, context, cases })]),
+    ) as Record<DealKind, DealStress>,
     farBelowBand:
       unit !== undefined &&
       reading !== undefined &&
       Math.round(unit.priceUsd) <
         reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
-    finishedQuantiles:
-      reading === undefined
+  };
+}
+
+/** Uno a estrenar pide más que uno medio del barrio (`DEVELOPMENT.newPremium`). */
+function newPremium(band: AvmBand): AvmBand {
+  const factor = 1 + DEVELOPMENT.newPremium;
+  return {
+    p25: Math.round(band.p25 * factor),
+    p50: Math.round(band.p50 * factor),
+    p75: Math.round(band.p75 * factor),
+  };
+}
+
+/** Por cuánto se alquila una vivienda así, según los avisos guardados. */
+function homeRent(
+  valuation: ListingValuationReading,
+  unit: AvmUnit | undefined,
+  zone: ReadonlySet<string> | null,
+): RentMarket {
+  const { segment, units } = valuation.rentals;
+  const published = segment?.status === "published" ? segment : null;
+  const similar = (area: number) =>
+    units.filter(
+      (rental) =>
+        rental.barrio !== null &&
+        zone!.has(rental.barrio) &&
+        rental.areaM2 >= area * RENTAL.peerAreaRange.from &&
+        rental.areaM2 <= area * RENTAL.peerAreaRange.to,
+    ).length;
+  return {
+    monthlyUsd:
+      published === null ||
+      unit === undefined ||
+      !LIVES_IN.has(unit.propertyType)
         ? null
-        : {
-            p25: reading.bandTotal.p25,
-            p50: reading.bandTotal.p50,
-            p75: reading.bandTotal.p75,
-          },
+        : predictBand(published, { ...unit, landAreaM2: null }).total,
+    basis: "listings",
+    n: published?.n ?? null,
+    peers: zone === null || unit === undefined ? null : similar(unit.areaM2),
   };
 }
 
@@ -528,11 +527,7 @@ export function readAllDeals(input: {
           ? null
           : Math.round(deals.context.priceUsd),
       farBelowBand: deals.farBelowBand,
-      liveIn: deals.liveIn,
-      flip: deals.flip,
-      develop: deals.develop,
-      expand: deals.expand,
-      parking: deals.parking,
+      cases: deals.cases,
     });
   return rows;
 }
@@ -562,7 +557,7 @@ function* activeSaleDeals(input: MarketDealsInput): Generator<{
 }
 
 /**
- * El mejor uso de cada unidad activa en venta (`best-use-1.2.0`, `F13-20`),
+ * El mejor uso de cada unidad activa en venta (`best-use-1.3.0`, `F13-20`),
  * por la clave de su unidad: lo que ordena Oportunidades.
  */
 export function readBestUses(

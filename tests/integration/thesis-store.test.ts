@@ -114,7 +114,7 @@ describe("PostgreSQL owner theses (F13-17, migration 0068)", () => {
     ).rejects.toThrow(/re_theses_name_check/u);
     await expect(
       insert(
-        `(gen_random_uuid(), 1, 'x', 'rent', '["juniors"]', false, '["house"]', null, null, 0.15, false, now())`,
+        `(gen_random_uuid(), 1, 'x', 'loteo', '["juniors"]', false, '["house"]', null, null, 0.15, false, now())`,
       ),
     ).rejects.toThrow(/re_theses_deal_kind_check/u);
     await expect(
@@ -208,101 +208,57 @@ describe("PostgreSQL best-use theses (F13-20, migration 0069)", () => {
   });
 });
 
-describe("PostgreSQL expand theses and negotiations (F13-22, migration 0074)", () => {
-  it("stores an expand thesis, refuses the rollback while one exists, and reapplies", async () => {
-    const up = readFileSync("drizzle/0074_real_estate_expand_case.sql", "utf8");
-    const rollback = readFileSync(
-      "drizzle/rollback/0074_real_estate_expand_case.down.sql",
-      "utf8",
-    )
-      .replace(/^BEGIN;$/mu, "")
-      .replace(/^COMMIT;$/mu, "");
-    const store = createPostgresThesisStore(database);
-    const created = await store.append(
-      null,
-      { ...FIRST_THESIS_PROPOSAL, name: "Ampliar", dealKind: "expand" },
-      AT,
-    );
-    expect(created.result).toBe("recorded");
+describe.each([
+  { kind: "expand", migration: "0074_real_estate_expand_case" },
+  { kind: "parking", migration: "0075_real_estate_parking_case" },
+  { kind: "rent", migration: "0076_real_estate_rent_case" },
+] as const)(
+  "PostgreSQL $kind theses and negotiations ($migration)",
+  ({ kind, migration }) => {
+    it("stores the thesis, refuses the rollback while one exists, and reapplies", async () => {
+      const up = readFileSync(`drizzle/${migration}.sql`, "utf8");
+      const rollback = readFileSync(
+        `drizzle/rollback/${migration}.down.sql`,
+        "utf8",
+      )
+        .replace(/^BEGIN;$/mu, "")
+        .replace(/^COMMIT;$/mu, "");
+      const store = createPostgresThesisStore(database);
+      const created = await store.append(
+        null,
+        { ...FIRST_THESIS_PROPOSAL, name: kind, dealKind: kind },
+        AT,
+      );
+      expect(created.result).toBe("recorded");
 
-    await expect(
-      database.transaction(async (transaction) => {
-        await transaction.execute(sql.raw(rollback));
-      }),
-    ).rejects.toThrow(/expand cases exist/u);
+      await expect(
+        database.transaction(async (transaction) => {
+          await transaction.execute(sql.raw(rollback));
+        }),
+      ).rejects.toThrow(new RegExp(`${kind} cases exist`, "u"));
 
-    await expect(
-      database.transaction(async (transaction) => {
-        await transaction.execute(
-          sql`delete from re_theses where deal_kind = 'expand'`,
-        );
-        const definitions = async () =>
-          (
-            await transaction.execute(
-              sql`select pg_get_constraintdef(oid) as definition from pg_constraint
+      await expect(
+        database.transaction(async (transaction) => {
+          await transaction.execute(
+            sql`delete from re_theses where deal_kind = ${kind}`,
+          );
+          const definitions = async () =>
+            (
+              await transaction.execute(
+                sql`select pg_get_constraintdef(oid) as definition from pg_constraint
                 where conname in ('re_theses_deal_kind_check', 're_negotiation_kind_check')`,
-            )
-          ).map((row) => String(row.definition).includes("expand"));
-        expect(await definitions()).toEqual([true, true]);
-        await transaction.execute(sql.raw(rollback));
-        expect(await definitions()).toEqual([false, false]);
-        await transaction.execute(
-          sql.raw(up.replaceAll("--> statement-breakpoint", "")),
-        );
-        expect(await definitions()).toEqual([true, true]);
-        throw new Error("undo");
-      }),
-    ).rejects.toThrow("undo");
-  });
-});
-
-describe("PostgreSQL parking theses and negotiations (F13-24, migration 0075)", () => {
-  it("stores a parking thesis, refuses the rollback while one exists, and reapplies", async () => {
-    const up = readFileSync(
-      "drizzle/0075_real_estate_parking_case.sql",
-      "utf8",
-    );
-    const rollback = readFileSync(
-      "drizzle/rollback/0075_real_estate_parking_case.down.sql",
-      "utf8",
-    )
-      .replace(/^BEGIN;$/mu, "")
-      .replace(/^COMMIT;$/mu, "");
-    const store = createPostgresThesisStore(database);
-    const created = await store.append(
-      null,
-      { ...FIRST_THESIS_PROPOSAL, name: "Cochera", dealKind: "parking" },
-      AT,
-    );
-    expect(created.result).toBe("recorded");
-
-    await expect(
-      database.transaction(async (transaction) => {
-        await transaction.execute(sql.raw(rollback));
-      }),
-    ).rejects.toThrow(/parking cases exist/u);
-
-    await expect(
-      database.transaction(async (transaction) => {
-        await transaction.execute(
-          sql`delete from re_theses where deal_kind = 'parking'`,
-        );
-        const definitions = async () =>
-          (
-            await transaction.execute(
-              sql`select pg_get_constraintdef(oid) as definition from pg_constraint
-                where conname in ('re_theses_deal_kind_check', 're_negotiation_kind_check')`,
-            )
-          ).map((row) => String(row.definition).includes("parking"));
-        expect(await definitions()).toEqual([true, true]);
-        await transaction.execute(sql.raw(rollback));
-        expect(await definitions()).toEqual([false, false]);
-        await transaction.execute(
-          sql.raw(up.replaceAll("--> statement-breakpoint", "")),
-        );
-        expect(await definitions()).toEqual([true, true]);
-        throw new Error("undo");
-      }),
-    ).rejects.toThrow("undo");
-  });
-});
+              )
+            ).map((row) => String(row.definition).includes(`'${kind}'`));
+          expect(await definitions()).toEqual([true, true]);
+          await transaction.execute(sql.raw(rollback));
+          expect(await definitions()).toEqual([false, false]);
+          await transaction.execute(
+            sql.raw(up.replaceAll("--> statement-breakpoint", "")),
+          );
+          expect(await definitions()).toEqual([true, true]);
+          throw new Error("undo");
+        }),
+      ).rejects.toThrow("undo");
+    });
+  },
+);

@@ -4,6 +4,7 @@ import {
   Hammer,
   House,
   HousePlus,
+  KeyRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -11,7 +12,7 @@ import type {
   BestUse,
   BestUseDiscardReason,
 } from "@/modules/real-estate/domain/best-use";
-import type { DealKind } from "@/modules/real-estate/domain/deals-summary";
+import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
@@ -19,6 +20,7 @@ const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 export const DEAL_KIND_ICONS: Readonly<Record<DealKind, LucideIcon>> = {
   livein: House,
   flip: Hammer,
+  rent: KeyRound,
   develop: Building2,
   expand: HousePlus,
   parking: Car,
@@ -44,11 +46,15 @@ const REASON_LABELS: Readonly<Record<BestUseDiscardReason, string>> = {
   no_yard_surplus: "Sin lugar en el patio",
   units_leave_nothing: "Ampliar no deja",
   no_parking_market: "Sin cocheras en la zona",
+  no_rent_market: "Sin alquileres parecidos en la zona",
   lot_too_small: "Lote chico para playa",
   not_applicable: "No aplica",
   case_unavailable: "Sin caso",
-  value_quantiles_missing: "Sin banda propia",
 };
+
+export function gapLabel(reason: BestUseDiscardReason): string {
+  return REASON_LABELS[reason];
+}
 
 /** Por qué no hay negocio: el primer motivo que dice algo del inmueble. */
 export function noBusinessText(use: BestUse | null): string {

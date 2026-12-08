@@ -176,7 +176,7 @@ export function expandCase(
   if (context.coveredAreaM2 === null || !(context.coveredAreaM2 > 0))
     gaps.push("no_covered_area");
   if (context.icc === null) gaps.push("fx_unavailable");
-  if (context.finished === null) gaps.push("finished_band_unavailable");
+  if (context.band === null) gaps.push("finished_band_unavailable");
   if (
     context.apartmentPeers !== null &&
     context.apartmentPeers < DEVELOPMENT.minApartmentPeers
@@ -203,8 +203,7 @@ export function expandCase(
   );
   if (!(strict.contribution > 0)) return unavailable("units_leave_nothing");
 
-  const houseUsd =
-    Math.min(context.priceUsd!, context.finished!.p50) * houseFactor;
+  const houseUsd = Math.min(context.priceUsd!, context.band!.p50) * houseFactor;
   const base = expandParts(context, plan.newM2, band.p50);
   return {
     status: "computed",

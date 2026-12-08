@@ -18,7 +18,6 @@ import {
   bestUseOfDeals,
   lotIncidences,
   readListingDeals,
-  stressesOf,
 } from "./listing-deals";
 import { readHomeSearch } from "./listing-homes";
 import type { ListingMarketReading } from "./listing-market";
@@ -114,8 +113,8 @@ export function readThesesToday(input: {
       }),
       ...ownerDecision(input.market, members, input.portfolio),
     };
-    const stresses = stressesOf(deals);
-    const best = bestUseOfDeals(deals, stresses);
+    const { stresses } = deals;
+    const best = bestUseOfDeals(deals);
     // «El mejor uso» toma el estrés del negocio que más deja (`F13-20`).
     const bestStress: DealStress = best.best?.stress ?? {
       status: "unavailable",

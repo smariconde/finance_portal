@@ -30,11 +30,11 @@ import { readListingValuation } from "@/modules/real-estate/application/listing-
 import type { DealGap } from "@/modules/real-estate/domain/deal-cases";
 import { DEAL_PARAMETERS_VERSION } from "@/modules/real-estate/domain/deal-parameters";
 import {
-  DEAL_KINDS,
   DEALS_SUMMARY_VERSION,
+  SUMMARY_KINDS,
   summarizeDeals,
-  type DealKind,
   type DealSummary,
+  type SummaryKind as DealKind,
 } from "@/modules/real-estate/domain/deals-summary";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
@@ -89,9 +89,9 @@ const FAVORABLE_LABELS: Readonly<Record<DealKind, string>> = {
   parking: "con precio máximo igual o mayor al pedido",
 };
 const SCOPE_LABELS = {
-  finishes: "Terminaciones",
-  systems: "Reciclaje",
-  full: "A fondo",
+  finishes: "Lavado de cara",
+  systems: "Cocina y baños",
+  full: "Integral",
 } as const;
 const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   no_price: "sin precio",
@@ -112,6 +112,7 @@ const GAP_LABELS: Readonly<Record<DealGap, string>> = {
   no_yard_surplus: "sin lugar en el patio",
   units_leave_nothing: "las unidades no dejan",
   no_parking_market: "sin cocheras en venta en la zona",
+  no_rent_market: "sin alquileres en la zona",
   lot_too_small: "lote para menos de 10 plazas",
   not_applicable: "no aplica",
 };
@@ -285,7 +286,7 @@ async function Deals({
         <SectionNav
           label="Caso"
           current={kind}
-          items={DEAL_KINDS.map((key) => ({
+          items={SUMMARY_KINDS.map((key) => ({
             key,
             label: KIND_LABELS[key],
             href: hrefFor(key, review, false, query),

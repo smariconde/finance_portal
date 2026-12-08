@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DEAL_KINDS } from "./deals-summary";
+import { DEAL_KINDS } from "./deal-kinds";
 import { PROPERTY_TYPES, type PropertyType } from "./listing-capture";
 
 /**
@@ -173,4 +173,4 @@ export const FIRST_THESIS_PROPOSAL: ThesisDefinition = {
   archived: false,
 };
 
-export type { DealKind } from "./deals-summary";
+export type { DealKind } from "./deal-kinds";

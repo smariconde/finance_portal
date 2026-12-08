@@ -1,6 +1,8 @@
 import type { DealGap, DevelopCase, FlipCase, LiveInCase } from "./deal-cases";
 import type { ExpandCase } from "./deal-expand";
+import type { DealKind as AnyDealKind } from "./deal-kinds";
 import type { ParkingCase } from "./deal-parking";
+import type { DealCases } from "./deal-stress";
 import type { PropertyType } from "./listing-capture";
 
 /**
@@ -20,14 +22,16 @@ import type { PropertyType } from "./listing-capture";
  */
 export const DEALS_SUMMARY_VERSION = "deals-summary-1.2.0";
 
-export const DEAL_KINDS = [
+/** Los casos que resume esta vista; alquilar se lee en Oportunidades. */
+export const SUMMARY_KINDS = [
   "livein",
   "flip",
   "develop",
   "expand",
   "parking",
-] as const;
-export type DealKind = (typeof DEAL_KINDS)[number];
+] as const satisfies readonly AnyDealKind[];
+export type SummaryKind = (typeof SUMMARY_KINDS)[number];
+type DealKind = SummaryKind;
 
 export type DealRow = {
   readonly key: string;
@@ -35,11 +39,7 @@ export type DealRow = {
   readonly barrio: string | null;
   readonly priceUsd: number | null;
   readonly farBelowBand: boolean;
-  readonly liveIn: LiveInCase;
-  readonly flip: FlipCase;
-  readonly develop: DevelopCase;
-  readonly expand: ExpandCase;
-  readonly parking: ParkingCase;
+  readonly cases: DealCases;
 };
 
 type Computed<T> = Extract<T, { status: "computed" }>;
@@ -73,18 +73,6 @@ export type DealSummary<K extends DealKind> = {
   /** Lo que no se calculó, por motivo; `not_applicable` no se cuenta. */
   readonly gaps: Readonly<Partial<Record<DealGap, number>>>;
 };
-
-function resultOf(row: DealRow, kind: DealKind) {
-  return kind === "livein"
-    ? row.liveIn
-    : kind === "flip"
-      ? row.flip
-      : kind === "expand"
-        ? row.expand
-        : kind === "parking"
-          ? row.parking
-          : row.develop;
-}
 
 function scoreOf(
   kind: DealKind,
@@ -144,7 +132,7 @@ export function summarizeDeals<K extends DealKind>(input: {
   let favorable = 0;
   let hiddenFarBelow = 0;
   for (const row of input.rows) {
-    const result = resultOf(row, kind);
+    const result = row.cases[kind as DealKind];
     if (result.status === "unavailable") {
       for (const gap of result.gaps)
         if (gap !== "not_applicable" && gap !== "no_own_lot")

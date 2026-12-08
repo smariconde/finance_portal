@@ -4,9 +4,15 @@
  * una fuente que lo fije. El owner puede discutir cualquiera: un cambio es una
  * versión nueva, nunca un número que se mueve solo.
  *
+ * `2.0.0` (`F13-30`, 2026-12-08): la obra cuesta lo que publican los
+ * presupuestos de reforma, la venta reconoce lo que esa obra agrega, el plazo
+ * depende del alcance y alquilar entra como negocio. Con `1.0.0` una casa sin
+ * estado publicado pagaba ~520 USD/m² de reciclaje y se vendía al p50 de su
+ * banda, como si no se hubiera hecho nada: de 947 viviendas pasaban 2.
+ *
  * Sin impuestos, tasas ni indexación (owner, ADR 0089). Todo en dólares.
  */
-export const DEAL_PARAMETERS_VERSION = "deal-parameters-cordoba-1.0.0";
+export const DEAL_PARAMETERS_VERSION = "deal-parameters-cordoba-2.0.0";
 
 export type ParameterSource =
   | {
@@ -67,33 +73,35 @@ export const REMODEL_SCOPES = ["finishes", "systems", "full"] as const;
 export type RemodelScope = (typeof REMODEL_SCOPES)[number];
 
 /**
- * `remodel-scope-1.0.0`: el costo de obra por m² cubierto como múltiplo del
- * ICC-Cba en dólares (≈ USD 694/m² en octubre de 2026). No hay una fuente que
- * fije la relación entre reformar y construir; los múltiplos se eligieron
- * contra los rangos publicados en 2026 y quedan como supuestos.
+ * `remodel-scope-2.0.0`: el costo de obra por m² cubierto como múltiplo del
+ * ICC-Cba en dólares (≈ USD 694/m² en octubre de 2026). Los múltiplos salen de
+ * los rangos publicados para reformas y quedan como supuestos.
  */
 export const REMODEL_SCOPE = {
-  version: "remodel-scope-1.0.0",
+  version: "remodel-scope-2.0.0",
   multipliers: {
-    /** Pisos, pintura, aberturas y terminaciones; sin tocar instalaciones. */
-    finishes: 0.45,
-    /** Reciclaje con instalaciones nuevas (eléctrica, sanitaria, gas), cocina y baño. */
-    systems: 0.75,
-    /** A fondo: todo lo anterior más cubiertas, estructura menor y redistribución. */
-    full: 1,
+    /** Lavado de cara: pintura, pisos y arreglos; ≈ 139 USD/m². */
+    finishes: 0.2,
+    /** Cocina y baños nuevos con sus instalaciones; ≈ 312 USD/m². */
+    systems: 0.45,
+    /** Integral: todas las instalaciones, cubiertas y redistribución; ≈ 520 USD/m². */
+    full: 0.75,
   } satisfies Record<RemodelScope, number>,
   /** Obra nueva de calidad media para el desarrollo. */
   newBuildMultiplier: 1.4,
-  /** Sensibilidad de la obra: ±25 %. */
-  sensitivity: 0.25,
   source: {
     kind: "assumption",
     rationale:
-      "El ICC-Cba mide vivienda social; reformas integrales en 2026 van de USD 350 a 1.200/m² en CABA según el nivel, y construir en Córdoba capital de USD 700 a 1.300/m². Los múltiplos dejan la reforma básica cerca de USD 310/m², el reciclaje con instalaciones cerca de 520, a fondo cerca de 690 y la obra nueva cerca de 970.",
+      "Una guía de CABA publica la reforma cosmética a 50–100 USD/m², la media a 100–220 y la integral a 220–400; las cámaras del rubro, a 250–300, 350–400 y 450–550. Se toma un punto entre las dos, por metro cubierto de toda la casa; no hay una fuente de Córdoba.",
     consulted: [
       {
-        label: "IA Espacio, reforma integral en Buenos Aires, precios 2026",
-        url: "https://iaespacio.com/blog/precio-reforma-integral-buenos-aires/",
+        label: "RE/MAX Premium, flipping en CABA, 2026",
+        url: "https://remax-premium.com.ar/blog/flipping-inmobiliario-en-caba/",
+      },
+      {
+        label:
+          "Informe Construcción, cuánto cuesta reformar (CAFI y CIRE), octubre de 2026",
+        url: "https://www.informeconstruccion.com/amp/noticias/2026/10/29/9690-flipping-inmobiliario-cuanto-cuesta-reformar-un-departamento-y-que-arreglos-pueden-generar-mayor-ganancia",
       },
       {
         label: "Hacé Cuentas, costo del m² de construcción en Córdoba",
@@ -102,6 +110,40 @@ export const REMODEL_SCOPE = {
     ],
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/**
+ * `resale-value-1.0.0`: a cuánto se vende la casa con la obra hecha. Parte del
+ * valor de las parecidas (su banda) y suma lo que agrega cada alcance, con el
+ * p75 de la banda como techo. Reemplaza a `finished-value-1.0.0`, que vendía
+ * cualquier obra al p75.
+ */
+export const RESALE_VALUE = {
+  version: "resale-value-1.0.0",
+  lift: { finishes: 0.04, systems: 0.15, full: 0.25 } satisfies Record<
+    RemodelScope,
+    number
+  >,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Una guía estima cuánto suma cada obra al precio —pintura y pisos 3–5 %, cocina 5–10 %, baño 5–10 %, integral 10–30 %— sin decir de dónde sale, y ninguna es de Córdoba. El techo del p75 evita vender más caro que las parecidas.",
+    consulted: [
+      {
+        label: "Roomix, guía de costos para refaccionar, 2026",
+        url: "https://roomix.ai/blog/refaccionar-departamento-guia-costos",
+      },
+    ],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/** Lo que vale una casa en una altura de su banda con la obra hecha. */
+export function resaleValue(
+  band: { readonly p25: number; readonly p50: number; readonly p75: number },
+  quantile: "p25" | "p50" | "p75",
+  scope: RemodelScope,
+): number {
+  return Math.min(band.p75, band[quantile] * (1 + RESALE_VALUE.lift[scope]));
+}
 
 /** Demolición, USD por m² cubierto demolido, con retiro de escombros. */
 export const DEMOLITION = {
@@ -122,7 +164,7 @@ export const DEMOLITION = {
 
 /** El desarrollo: cuánto se vende de lo construido y qué gana el desarrollador. */
 export const DEVELOPMENT = {
-  version: "development-cordoba-1.0.0",
+  version: "development-cordoba-1.1.0",
   /** Superficie vendible sobre construida: ~20 % es circulación y comunes. */
   sellableEfficiency: 0.8,
   /** Margen del desarrollador sobre el costo, como divisor del residual. */
@@ -142,6 +184,12 @@ export const DEVELOPMENT = {
   maxLotM2: 2500,
   /** El departamento tipo que se vende: dos ambientes de 60 m², a estrenar. */
   typicalUnit: { areaM2: 60, rooms: 2, bathrooms: 1 },
+  /**
+   * Lo que pide de más uno a estrenar sobre uno medio del barrio (`F13-30`,
+   * supuesto). El modelo lo leía de 33 avisos con antigüedad y daba 50 %, un
+   * artefacto: los cinco a estrenar guardados piden como el resto.
+   */
+  newPremium: 0.15,
   /**
    * Departamentos en venta en el barrio y los que lo tocan para suponer que
    * ahí se venden departamentos nuevos (`deal-develop-1.2.0`, `F13-15`):
@@ -168,35 +216,48 @@ export const DEVELOPMENT = {
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
-/** Remodelar y revender: cuánto dura la obra y la venta. */
+/** Remodelar y revender: de la compra a la venta, según la obra. */
 export const FLIP = {
-  version: "flip-cordoba-1.0.0",
-  months: 6,
-  /** Sensibilidad de los meses: ±50 %. */
-  monthsSensitivity: 0.5,
+  version: "flip-cordoba-2.0.0",
+  months: { finishes: 6, systems: 8, full: 10 } satisfies Record<
+    RemodelScope,
+    number
+  >,
   source: {
     kind: "assumption",
     rationale:
-      "Seis meses entre compra, obra y venta; la sensibilidad muestra tres y nueve. Sin costo de tenencia: sin impuestos ni tasas (owner).",
+      "Seis meses con un lavado de cara y dos más por cada escalón de obra, sin una fuente que lo fije. Sin costo de tenencia: sin impuestos ni tasas (owner).",
     consulted: [],
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
 /**
- * `finished-value-1.0.0`: lo que pediría la misma casa terminada. El AVM
- * aprendió el estado de 44 avisos y en casas da terminada ÷ a reciclar =
- * 2,57×, un artefacto; hasta tener 30 avisos por estado, una casa recién
- * terminada pide como el cuartil alto de las parecidas: el p75 de su propia
- * banda (owner, 2026-11-30). La cifra al p50 se muestra al lado.
+ * `rental-cordoba-1.0.0` (`F13-30`): comprar para alquilar. El alquiler sale
+ * del modelo de los avisos de alquiler guardados; esto es lo que queda de él y
+ * cuánto se le pide.
  */
-export const FINISHED_VALUE = {
-  version: "finished-value-1.0.0",
-  quantile: "p75",
+export const RENTAL = {
+  version: "rental-cordoba-1.0.0",
+  /** Un mes vacío por año. */
+  occupancy: 0.92,
+  /** Administración y arreglos del dueño, sobre lo cobrado. */
+  expensesPct: 0.15,
+  /** Renta neta anual sobre todo lo invertido. */
+  requiredNetYield: 0.08,
+  /** Avisos de alquiler parecidos en el barrio o los que lo tocan. */
+  minPeers: 3,
+  /** Un parecido mide entre la mitad y el doble. */
+  peerAreaRange: { from: 0.5, to: 2 },
   source: {
     kind: "assumption",
     rationale:
-      "Decisión del owner del 2026-11-30 con la tabla medida: el contrafactual del modelo con estado «bueno» no es confiable con 44 avisos de estado conocido.",
-    consulted: [],
+      "El Colegio de Corredores publica para Córdoba una renta de 5,2 % anual y los avisos guardados dan 5,3 % neta en la mediana. Pedir 8 % neto deja lo que rinde bien por encima del mercado (unas 35 viviendas de 947; con 6 % serían 157). Ocupación y gastos, sin una fuente de Córdoba que los fije.",
+    consulted: [
+      {
+        label: "CPI Córdoba, la renta inmobiliaria ronda el 5,2 % anual",
+        url: "https://cpicordoba.org.ar/alquilar-se-lleva-mas-de-un-tercio-del-salario-y-la-renta-inmobiliaria-ronda-el-52-anual/",
+      },
+    ],
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
@@ -208,7 +269,7 @@ export const DEFAULT_CLOSING_DISCOUNT = 0.05;
  * medida): la base común de los negocios. El escenario estricto de
  * `deal-stress-2.0.0` pide a flip y a desarrollo el mismo retorno anual en
  * dólares sobre todo lo invertido, durante el plazo de cada uno: remodelar y
- * revender en `FLIP.months`, desarrollar en `developMonths`.
+ * revender según su obra (`FLIP.months`), desarrollar en `developMonths`.
  */
 export const BUSINESS_TERMS = {
   version: "business-terms-cordoba-1.0.0",
@@ -259,7 +320,6 @@ export const PARKING = {
   /** Cocheras en venta cerca para suponer que ahí se alquilan. */
   minPeers: 3,
   occupancy: 0.85,
-  occupancySteps: [0.7, 0.85, 1],
   expensesPct: 0.25,
   /** Piso, cerco e iluminación, sobre todo el lote. */
   groundUsdPerM2: 15,

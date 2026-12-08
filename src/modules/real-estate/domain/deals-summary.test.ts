@@ -1,13 +1,7 @@
-import { expandCase } from "./deal-expand";
-import { parkingCase } from "./deal-parking";
 import { describe, expect, it } from "vitest";
 
-import {
-  developCase,
-  flipCase,
-  liveInCase,
-  type DealContext,
-} from "./deal-cases";
+import type { DealContext } from "./deal-cases";
+import { dealCases } from "./deal-cases.fixture";
 import { summarizeDeals, type DealRow } from "./deals-summary";
 import type { PurchasedObject } from "./purchased-object";
 
@@ -30,7 +24,7 @@ const BASE: DealContext = {
     rateOn: "2026-10-30",
     arsPerUsd: 1500,
   },
-  finished: { p50: 160_000, p75: 180_000, areaM2: 200 },
+  band: { p25: 140_000, p50: 160_000, p75: 180_000, areaM2: 200 },
   newApartmentPerM2: { p25: 1_400, p50: 1_600, p75: 1_800 },
   apartmentPeers: 12,
   envelope: {
@@ -63,15 +57,7 @@ function row(
     barrio: "centro",
     priceUsd: context.priceUsd,
     farBelowBand,
-    liveIn: liveInCase(context),
-    flip: flipCase(context),
-    develop: developCase(context),
-    expand: expandCase(context),
-    parking: parkingCase(context, {
-      rent: null,
-      peers: 0,
-      roofRequired: false,
-    }),
+    cases: dealCases(context),
   };
 }
 

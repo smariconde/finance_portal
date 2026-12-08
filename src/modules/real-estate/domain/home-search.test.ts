@@ -15,7 +15,7 @@ const COST = {
   suggested: "systems",
   scopeBasis: "published_condition",
   conditionKnown: false,
-  finishedP75Usd: 200_000,
+  band: { p25: 100_000, p50: 130_000, p75: 160_000 },
 } as const;
 
 function home(
@@ -59,14 +59,14 @@ function home(
 
 describe("homeCost", () => {
   it("suma la compra con gastos y cada alcance de obra, sin pedir banda", () => {
-    // 100.000 × 1,07 = 107.000; obra 100 m² × 700 × 0,45 / 0,75 / 1.
-    expect(homeCost({ ...COST, finishedP75Usd: null })).toMatchObject({
+    // 100.000 × 1,07 = 107.000; obra 100 m² × 700 × 0,20 / 0,45 / 0,75.
+    expect(homeCost({ ...COST, band: null })).toMatchObject({
       status: "computed",
       purchaseUsd: 107_000,
       scopes: [
-        { scope: "finishes", remodelUsd: 31_500, totalUsd: 138_500 },
-        { scope: "systems", remodelUsd: 52_500, totalUsd: 159_500 },
-        { scope: "full", remodelUsd: 70_000, totalUsd: 177_000 },
+        { scope: "finishes", remodelUsd: 14_000, totalUsd: 121_000 },
+        { scope: "systems", remodelUsd: 31_500, totalUsd: 138_500 },
+        { scope: "full", remodelUsd: 52_500, totalUsd: 159_500 },
       ],
       suggested: "systems",
       finishedUsd: null,

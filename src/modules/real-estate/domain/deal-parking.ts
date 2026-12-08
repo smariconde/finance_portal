@@ -72,11 +72,6 @@ export type ParkingCase =
       /** Años en recuperar la obra, sin el lote. */
       readonly paybackYears: number;
       readonly maxPurchaseUsd: number;
-      /** Rendimiento: ocupación × alquiler. */
-      readonly sensitivity: readonly {
-        readonly occupancy: number;
-        readonly yields: readonly number[];
-      }[];
     };
 
 /** El precio de compra más alto para un alquiler neto y una obra. */
@@ -134,10 +129,12 @@ export function parkingCase(
     landM2 * PARKING.groundUsdPerM2 +
     PARKING.gateUsd +
     (market.roofRequired ? spaces * PARKING.boxM2 * PARKING.roofUsdPerM2 : 0);
-  const netYear = (usdPerMonth: number, occupancy: number) =>
-    spaces * usdPerMonth * 12 * occupancy * (1 - PARKING.expensesPct);
   const netAt = (quantile: RentQuantile) =>
-    netYear(rent.usdPerMonth[quantile], PARKING.occupancy);
+    spaces *
+    rent.usdPerMonth[quantile] *
+    12 *
+    PARKING.occupancy *
+    (1 - PARKING.expensesPct);
   const cost = priceUsd * buyFactor() + capex;
   return {
     status: "computed",
@@ -163,11 +160,5 @@ export function parkingCase(
     yieldOnCost: netAt("p50") / cost,
     paybackYears: capex / netAt("p50"),
     maxPurchaseUsd: Math.round(parkingMaxPurchase(netAt("p50"), capex)),
-    sensitivity: PARKING.occupancySteps.map((occupancy) => ({
-      occupancy,
-      yields: RENT_QUANTILES.map(
-        (quantile) => netYear(rent.usdPerMonth[quantile], occupancy) / cost,
-      ),
-    })),
   };
 }

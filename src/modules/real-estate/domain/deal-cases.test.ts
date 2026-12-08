@@ -49,7 +49,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
       rateOn: "2026-10-30",
       arsPerUsd: 1500,
     },
-    finished: { p50: 160_000, p75: 180_000, areaM2: 200 },
+    band: { p25: 140_000, p50: 160_000, p75: 180_000, areaM2: 200 },
     newApartmentPerM2: { p25: 1_400, p50: 1_600, p75: 1_800 },
     apartmentPeers: 12,
     envelope: ENVELOPE,
@@ -60,32 +60,37 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
 }
 
 // Factores de transacción: compra 1 + 3,5 % + 3,5 % = 1,07; venta 1 − 1,75 % − 3,5 % = 0,9475.
-describe("deal-livein-1.0.0", () => {
-  it("compra más obra contra la misma casa terminada, por alcance", () => {
+describe("deal-livein-2.0.0", () => {
+  it("compra más obra contra comprarla con esa obra ya hecha, por alcance", () => {
     const result = liveInCase(context());
     if (result.status !== "computed") throw new Error(result.status);
     expect(result.purchaseUsd).toBe(107_000);
     expect(result.defaultScope).toBe("systems");
-    // Reciclaje: 100 m² × 700 × 0,75 = 52.500; terminada al p75: 180.000 × 0,95 × 1,07 = 182.970.
-    expect(result.scopes.find((s) => s.scope === "systems")).toEqual({
-      scope: "systems",
-      remodelUsd: 52_500,
-      ownCostUsd: 159_500,
-      alternativeUsd: 182_970,
-      differenceUsd: -23_470,
-    });
-    expect(result.scopes.map((s) => s.remodelUsd)).toEqual([
-      31_500, 52_500, 70_000,
+    expect(result.scopes).toEqual([
+      // 100 m² × 700 × 0,20; ya hecha: 160.000 × 1,04 × 0,95 × 1,07 = 169.145,6.
+      {
+        scope: "finishes",
+        remodelUsd: 14_000,
+        ownCostUsd: 121_000,
+        alternativeUsd: 169_146,
+        differenceUsd: -48_146,
+      },
+      // 160.000 × 1,15 pasa el p75: se vende a 180.000 × 0,95 × 1,07 = 182.970.
+      {
+        scope: "systems",
+        remodelUsd: 31_500,
+        ownCostUsd: 138_500,
+        alternativeUsd: 182_970,
+        differenceUsd: -44_470,
+      },
+      {
+        scope: "full",
+        remodelUsd: 52_500,
+        ownCostUsd: 159_500,
+        alternativeUsd: 182_970,
+        differenceUsd: -23_470,
+      },
     ]);
-    expect(result.rentMonths).toBeNull();
-    expect(result.rentGap).toBe("rent_band_unavailable");
-    // Al p50: 159.500 − 160.000 × 0,95 × 1,07 = −3.140.
-    expect(result.differenceAtP50Usd).toBe(-3_140);
-    // Obra +25 %, descuento 0: 107.000 + 65.625 − 192.600 = −19.975.
-    expect(result.sensitivity[2].cells[0]).toEqual({
-      discount: 0,
-      differenceUsd: -19_975,
-    });
     expect(result.inputHash).toMatch(/^[0-9a-f]{64}$/u);
   });
 
@@ -96,7 +101,7 @@ describe("deal-livein-1.0.0", () => {
           priceUsd: null,
           coveredAreaM2: null,
           icc: null,
-          finished: null,
+          band: null,
         }),
       ),
     ).toEqual({
@@ -122,7 +127,7 @@ describe("deal-livein-1.0.0", () => {
     expect(defaultScope("good")).toBe("finishes");
     expect(defaultScope("new")).toBe("finishes");
     expect(defaultScope("to_renovate")).toBe("systems");
-    expect(defaultScope("unknown")).toBe("systems");
+    expect(defaultScope("unknown")).toBe("finishes");
     const result = liveInCase(context({ condition: "unknown" }));
     expect(result.status === "computed" && result.conditionKnown).toBe(false);
   });
@@ -142,37 +147,40 @@ describe("deal-livein-1.0.0", () => {
   });
 });
 
-describe("deal-flip-1.0.0", () => {
-  it("ganancia, margen anual y equilibrio", () => {
+describe("deal-flip-2.0.0", () => {
+  it("ganancia, margen anual y equilibrio con el plazo de su obra", () => {
     const result = flipCase(context());
     if (result.status !== "computed") throw new Error(result.status);
-    // Terminada al p75: 180.000 × 0,95 × 0,9475 = 162.022,5; costo 159.500.
-    expect(result.finishedUsd).toBe(180_000);
+    // 180.000 (el techo) × 0,95 × 0,9475 = 162.022,5; costo 107.000 + 31.500.
+    expect(result.resaleUsd).toBe(180_000);
     expect(result.netSaleUsd).toBe(162_023);
-    expect(result.totalCostUsd).toBe(159_500);
-    expect(result.profitUsd).toBe(2_523);
-    expect(result.margin).toBeCloseTo(2_522.5 / 159_500, 12);
+    expect(result.totalCostUsd).toBe(138_500);
+    expect(result.profitUsd).toBe(23_523);
+    expect(result.months).toBe(8);
+    expect(result.margin).toBeCloseTo(23_522.5 / 138_500, 12);
     expect(result.annualMargin).toBeCloseTo(
-      (1 + 2_522.5 / 159_500) ** 2 - 1,
+      (1 + 23_522.5 / 138_500) ** 1.5 - 1,
       12,
     );
-    // Al p50 pierde: 160.000 × 0,95 × 0,9475 − 159.500 = −15.480.
-    expect(result.profitAtP50Usd).toBe(-15_480);
-    // Equilibrio 159.500 / (0,95 × 0,9475) = 177.198, por 200 m² = 886.
-    expect(result.breakEvenUsd).toBe(177_198);
-    expect(result.breakEvenUsdPerM2).toBe(886);
-    expect(
-      result.sensitivity.map((row) => row.cells.map((cell) => cell.months)),
-    ).toEqual([
-      [3, 6, 9],
-      [3, 6, 9],
-      [3, 6, 9],
-    ]);
+    // Equilibrio 138.500 / (0,95 × 0,9475) = 153.868, por 200 m² = 769.
+    expect(result.breakEvenUsd).toBe(153_868);
+    expect(result.breakEvenUsdPerM2).toBe(769);
+  });
+
+  it("sin estado publicado es un lavado de cara: menos obra, menos plazo, menos precio", () => {
+    const result = flipCase(context({ condition: "unknown" }));
+    if (result.status !== "computed") throw new Error(result.status);
+    expect(result).toMatchObject({
+      scope: "finishes",
+      remodelUsd: 14_000,
+      resaleUsd: 166_400,
+      months: 6,
+    });
   });
 
   it("un margen de −100 % o menos no se anualiza", () => {
     const result = flipCase(
-      context({ finished: { p50: 0, p75: 0, areaM2: 200 } }),
+      context({ band: { p25: 0, p50: 0, p75: 0, areaM2: 200 } }),
     );
     if (result.status !== "computed") throw new Error(result.status);
     expect(result.margin).toBe(-1);
@@ -195,12 +203,6 @@ describe("deal-develop-1.0.0", () => {
     expect(result.maxOfferUsd).toBe(9_421);
     expect(result.incidenceUsdPerM2).toBe(167);
     expect(result.sellableM2).toBe(480);
-    expect(result.sensitivity.map((row) => row.fot)).toEqual([
-      "1.7",
-      "2",
-      "2.3",
-    ]);
-    expect(result.sensitivity[1].cells[1].residualUsd).toBe(10_080);
   });
 
   it("un terreno no demuele y el residual negativo queda negativo", () => {
@@ -268,9 +270,6 @@ describe("deal-develop-1.0.0", () => {
       // La incidencia sigue sobre la envolvente, como la mediana del barrio.
       incidenceUsdPerM2: free.incidenceUsdPerM2,
     });
-    expect(three.sensitivity.map((row) => row.buildableM2)).toEqual([
-      225, 225, 225,
-    ]);
     expect(twenty).toMatchObject({ buildableM2: 600, cappedAtUnits: null });
     expect(
       developCase(context({ unitLimit: { status: "no_housing" } })),
@@ -327,25 +326,9 @@ describe("deal-develop-1.0.0", () => {
   });
 });
 
-describe("precio de compra máximo de cada caso (F13-09)", () => {
-  it("vivir: el precio con el que comprar y remodelar sale igual que terminada", () => {
-    const result = liveInCase(context());
-    if (result.status !== "computed") throw new Error(result.status);
-    // (182.970 − 52.500) / 1,07 = 121.934,58.
-    expect(result.maxPurchaseUsd).toBe(121_935);
-  });
-
-  it("flip: el precio que deja ganancia cero", () => {
-    const result = flipCase(context());
-    if (result.status !== "computed") throw new Error(result.status);
-    // Venta neta 180.000 × 0,95 × 0,9475 = 162.022,5; (162.022,5 − 52.500) / 1,07.
-    expect(result.maxPurchaseUsd).toBe(102_357);
-  });
-});
-
-describe("alcance desde la visita (`visit-remodel-scope-1.0.0`)", () => {
+describe("alcance desde la visita (`visit-remodel-scope-1.1.0`)", () => {
   const visitScope = {
-    version: "visit-remodel-scope-1.0.0",
+    version: "visit-remodel-scope-1.1.0",
     scope: "full",
     basis: "visit_rule",
     visitedOn: "2026-11-30",
@@ -360,7 +343,7 @@ describe("alcance desde la visita (`visit-remodel-scope-1.0.0`)", () => {
     expect(live.defaultScope).toBe("full");
     expect(live.scopeBasis).toBe("visit_rule");
     expect(flip.scope).toBe("full");
-    expect(flip.remodelUsd).toBe(70_000);
+    expect(flip.remodelUsd).toBe(52_500);
   });
 
   it("sin visita el hash no se mueve y la base es el estado publicado", () => {

@@ -1328,3 +1328,63 @@ Decisiones:
    se guarda entera para mostrarla: de cuánto a cuánto y cuándo.
 
 El tope de 25 páginas por día no se toca: Remax corta por IP las ráfagas.
+
+### Enmienda del 2026-12-08: negocios con cuentas realistas (`F13-30`)
+
+El owner pidió variables «realistas y no muy exageradas en costo», sin
+desarrollar ni construir caro y sin cerrarse posibilidades: «capaz negociando, o
+no gastando tanto, el negocio funciona». La revisión encontró cuatro supuestos
+que se contradecían:
+
+- **obra cara.** 0,45/0,75/1 × ICC son 312/520/694 USD/m²; lo publicado para
+  2026 va de 50 a 400 (una guía de CABA) y de 250 a 550 (las cámaras del rubro);
+- **una sola reventa.** Toda casa remodelada se vendía al p75, se gastara poco o
+  mucho; y en el escenario estricto, al p50, como si la obra no valiera nada;
+- **sin estado publicado, cocina y baños.** Dos tercios de los avisos se ven
+  sólo en el listado y pagaban una obra que nadie midió;
+- **nadie alquila.** Los cinco casos vendían o construían, y el barrido ya
+  juntaba alquileres.
+
+Decisiones, medidas sobre la réplica local (1.218 unidades en venta):
+
+1. **Escalera de obras** (`remodel-scope-2.0.0`): 0,20/0,45/0,75 × ICC —139, 312
+   y 520 USD por m² cubierto—, un punto entre las dos fuentes. Sin estado
+   publicado es un lavado de cara; «a reciclar» es cocina y baños, y la integral
+   la decide una visita (`visit-remodel-scope-1.1.0`). El flip dura 6, 8 o 10
+   meses según la obra.
+2. **La reventa es la que deja la obra** (`resale-value-1.0.0`): 4, 15 o 25 %
+   sobre lo que piden las parecidas, sin pasar nunca su p75. Vivir se compara con
+   comprar esa misma casa con la obra hecha.
+3. **Alquilar es un caso** (`deal-rent-1.0.0`): casa, PH, departamento o cochera.
+   Los 83 alquileres de vivienda guardados forman un segmento propio
+   (`listing-valuation-1.2.0`; error mediano 19,4 %, cobertura 49 %). Pide tres
+   alquileres parecidos cerca (`no_rent_market`): sin eso el modelo extrapolaba y
+   ganaban las casas enormes. Exige 8 % neto: el Colegio de Corredores publica
+   5,2 % para Córdoba y los avisos dan 5,3 % en la mediana, así que deja lo que
+   rinde bien por encima del mercado. La playa conserva el 15 % del owner.
+4. **El modelo no confunde «no leído» con «no tiene»** (`avm-comparable-1.3.0`):
+   los atributos que sólo trae la ficha entran si al menos la mitad del segmento
+   la tiene leída. Antes, un aviso sin ficha valía distinto por no tenerla.
+5. **Un precio de puros unos es «sin precio».** USD 111.111, el que se carga para
+   no publicar ninguno, abría la lista como el mejor negocio.
+
+| Pasan / a negociar (hasta 15 %) | Antes | Ahora   |
+| ------------------------------- | ----- | ------- |
+| Todas                           | 6     | 81 / 90 |
+| Remodelar y vender              | 6     | 53      |
+| Alquilar                        | —     | 27      |
+| Playa                           | 0     | 1       |
+| Desarrollar o ampliar           | 0     | 0       |
+
+Que 81 pasen no son 81 negocios: los precios son pedidos, la obra no se vio y el
+error mediano ronda el 20 %. Es la lista de por dónde empezar a mirar.
+
+Consecuencias: `deal-parameters-cordoba-2.0.0` mueve el hash de todos los casos,
+así que una negociación con caso congelado muestra su cifra al lado de la de
+hoy. La migración `0076` sólo agrega `rent` a dos checks. La ficha muestra una
+fila por cuenta y una sola forma de leer los escenarios: las cuatro tablas de
+sensibilidad propias de cada caso se van.
+
+Fuentes leídas: [RE/MAX Premium](https://remax-premium.com.ar/blog/flipping-inmobiliario-en-caba/),
+[Informe Construcción](https://www.informeconstruccion.com/amp/noticias/2026/10/29/9690-flipping-inmobiliario-cuanto-cuesta-reformar-un-departamento-y-que-arreglos-pueden-generar-mayor-ganancia);
+las de cada parámetro están en `deal-parameters.ts`.

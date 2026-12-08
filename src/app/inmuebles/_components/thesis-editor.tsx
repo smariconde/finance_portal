@@ -285,7 +285,7 @@ export function ThesisEditor({
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-almost`} className="text-xs font-medium">
-            Casi pasa hasta, % de baja
+            A negociar hasta, % de baja
           </label>
           <Input
             id={`${id}-almost`}

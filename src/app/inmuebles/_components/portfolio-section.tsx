@@ -82,7 +82,7 @@ function ScopeLine({ scope }: { readonly scope: VisitScope | null }) {
 /**
  * La cartera y las visitas de un aviso (`F13-10`): la etapa en la que está
  * el owner (`listing-portfolio-1.0.0`), lo que vio en cada visita y el
- * alcance de obra que eso pide a los casos (`visit-remodel-scope-1.0.0`).
+ * alcance de obra que eso pide a los casos (`visit-remodel-scope-1.1.0`).
  */
 export function PortfolioSection({
   listing,

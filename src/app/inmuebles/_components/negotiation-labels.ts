@@ -1,5 +1,4 @@
 import type {
-  NegotiationCase,
   NegotiationOutcome,
   NegotiationParty,
 } from "@/modules/real-estate/domain/negotiation-log";
@@ -7,14 +6,6 @@ import type {
 const usd = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
 export const money = (value: number) => `USD ${usd.format(value)}`;
-
-export const CASE_LABELS: Readonly<Record<NegotiationCase, string>> = {
-  livein: "Vivir",
-  flip: "Flip",
-  develop: "Desarrollo",
-  expand: "Ampliar",
-  parking: "Cochera",
-};
 
 export const OUTCOME_LABELS: Readonly<Record<NegotiationOutcome, string>> = {
   open: "Abierta",

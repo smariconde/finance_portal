@@ -1,16 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { bestUse, type BestUseCases } from "./best-use";
+import { bestUse } from "./best-use";
 import type { BuildableEnvelope } from "./buildable-envelope";
-import {
-  developCase,
-  flipCase,
-  liveInCase,
-  type DealContext,
-} from "./deal-cases";
-import { expandCase } from "./deal-expand";
-import { parkingCase, type ParkingMarket } from "./deal-parking";
-import { dealStress } from "./deal-stress";
+import type { DealContext } from "./deal-cases";
+import { dealCases, dealStresses, TEST_NO_RENT } from "./deal-cases.fixture";
 import type { PurchasedObject } from "./purchased-object";
 
 const WHOLE_PARCEL: PurchasedObject = {
@@ -52,7 +45,7 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
       rateOn: "2026-10-30",
       arsPerUsd: 1500,
     },
-    finished: { p50: 160_000, p75: 180_000, areaM2: 200 },
+    band: { p25: 140_000, p50: 160_000, p75: 180_000, areaM2: 200 },
     newApartmentPerM2: { p25: 1_400, p50: 1_600, p75: 1_800 },
     apartmentPeers: 12,
     envelope: ENVELOPE,
@@ -62,65 +55,15 @@ function context(overrides: Partial<DealContext> = {}): DealContext {
   };
 }
 
-const NO_PARKING: ParkingMarket = {
-  rent: null,
-  peers: 0,
-  roofRequired: false,
-};
-const FINISHED = { p25: 140_000, p50: 160_000, p75: 180_000 };
-
-function casesOf(
-  ctx: DealContext,
-  finished: typeof FINISHED | null = FINISHED,
-  market: ParkingMarket = NO_PARKING,
-): BestUseCases {
-  const flip = flipCase(ctx);
-  const develop = developCase(ctx);
-  const expand = expandCase(ctx);
-  const parking = parkingCase(ctx, market);
-  return {
-    flip: {
-      result: flip,
-      stress: dealStress({
-        kind: "flip",
-        context: ctx,
-        result: flip,
-        finished,
-      }),
-    },
-    develop: {
-      result: develop,
-      stress: dealStress({
-        kind: "develop",
-        context: ctx,
-        result: develop,
-        finished,
-      }),
-    },
-    expand: {
-      result: expand,
-      stress: dealStress({
-        kind: "expand",
-        context: ctx,
-        result: expand,
-        finished,
-      }),
-    },
-    parking: {
-      result: parking,
-      stress: dealStress({
-        kind: "parking",
-        context: ctx,
-        result: parking,
-        finished,
-      }),
-    },
-  };
+/** Sin alquileres en la zona salvo que el test los pida. */
+function read(ctx: DealContext, rent = TEST_NO_RENT) {
+  const cases = dealCases(ctx, { rent });
+  return bestUse(cases, dealStresses(ctx, cases));
 }
 
-describe("best-use-1.2.0", () => {
+describe("best-use-1.3.0", () => {
   it("elige el negocio de mayor margen sobre el precio y deja el otro segundo", () => {
-    const reading = bestUse(casesOf(context()));
+    const reading = read(context());
     expect(reading.options).toHaveLength(2);
     const [first, second] = reading.options;
     expect(reading.best).toBe(first);
@@ -133,25 +76,25 @@ describe("best-use-1.2.0", () => {
       );
     // Con el departamento nuevo a 1.600 USD/m² ampliar no deja nada.
     expect(reading.discarded).toEqual([
+      { kind: "rent", reason: "no_rent_market" },
       { kind: "expand", reason: "units_leave_nothing" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
   });
 
   it("ampliar compite cuando las unidades dejan plata", () => {
-    const reading = bestUse(
-      casesOf(
-        context({ newApartmentPerM2: { p25: 2_200, p50: 2_600, p75: 3_000 } }),
-      ),
+    const reading = read(
+      context({ newApartmentPerM2: { p25: 2_200, p50: 2_600, p75: 3_000 } }),
     );
     expect(reading.options.map((option) => option.kind)).toContain("expand");
     expect(reading.discarded).toEqual([
+      { kind: "rent", reason: "no_rent_market" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
   });
 
   it("el margen es negativo y es la baja que pide cuando no pasa", () => {
-    const reading = bestUse(casesOf(context({ priceUsd: 1_000_000 })));
+    const reading = read(context({ priceUsd: 1_000_000 }));
     const best = reading.best!;
     expect(best.stress.passes).toBe(false);
     expect(best.margin).toBeLessThan(0);
@@ -160,14 +103,8 @@ describe("best-use-1.2.0", () => {
 
   it("vivir no compite: no está entre los negocios aunque deje más", () => {
     const ctx = context();
-    const live = liveInCase(ctx);
-    const liveStress = dealStress({
-      kind: "livein",
-      context: ctx,
-      result: live,
-      finished: FINISHED,
-    });
-    const reading = bestUse(casesOf(ctx));
+    const liveStress = dealStresses(ctx, dealCases(ctx)).livein;
+    const reading = read(ctx);
     if (liveStress.status !== "computed") throw new Error("livein");
     const flip = reading.options.find((option) => option.kind === "flip")!;
     // Vivir siempre deja más que flip: por eso queda afuera.
@@ -180,21 +117,20 @@ describe("best-use-1.2.0", () => {
   });
 
   it("una unidad en PH no se desarrolla: el desarrollo se descarta con su motivo", () => {
-    const reading = bestUse(
-      casesOf(
-        context({
-          propertyType: "ph",
-          purchasedObject: {
-            kind: "horizontal_property_unit",
-            basis: "listing_type",
-            parcel: null,
-          },
-        }),
-      ),
+    const reading = read(
+      context({
+        propertyType: "ph",
+        purchasedObject: {
+          kind: "horizontal_property_unit",
+          basis: "listing_type",
+          parcel: null,
+        },
+      }),
     );
     expect(reading.best?.kind).toBe("flip");
     expect(reading.second).toBeNull();
     expect(reading.discarded).toEqual([
+      { kind: "rent", reason: "no_rent_market" },
       { kind: "develop", reason: "horizontal_property_unit" },
       { kind: "expand", reason: "horizontal_property_unit" },
       { kind: "parking", reason: "horizontal_property_unit" },
@@ -202,37 +138,39 @@ describe("best-use-1.2.0", () => {
   });
 
   it("un terreno sólo se desarrolla: flip no aplica", () => {
-    const reading = bestUse(
-      casesOf(context({ propertyType: "land", condition: "unknown" }), null),
+    const reading = read(
+      context({ propertyType: "land", condition: "unknown" }),
     );
     expect(reading.best?.kind).toBe("develop");
     expect(reading.discarded).toEqual([
       { kind: "flip", reason: "not_applicable" },
+      { kind: "rent", reason: "not_applicable" },
       { kind: "expand", reason: "not_applicable" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
   });
 
-  it("sin la banda de la propia casa flip se descarta por el estrés", () => {
-    const reading = bestUse(casesOf(context(), null));
-    expect(reading.discarded).toContainEqual({
+  it("sin la banda de la propia casa no hay flip, pero sí se puede alquilar", () => {
+    const ctx = context({ band: null, envelope: null });
+    expect(read(ctx).discarded).toContainEqual({
       kind: "flip",
-      reason: "value_quantiles_missing",
+      reason: "finished_band_unavailable",
     });
-    expect(reading.best?.kind).toBe("develop");
+    expect(read(ctx).best).toBeNull();
+    const cases = dealCases(ctx);
+    expect(bestUse(cases, dealStresses(ctx, cases)).best?.kind).toBe("rent");
   });
 
   it("sin ningún negocio calculado no hay mejor uso, y cada uno dice por qué", () => {
-    const reading = bestUse(
-      casesOf(
-        context({ priceUsd: null, propertyType: "retail", envelope: null }),
-      ),
+    const reading = read(
+      context({ priceUsd: null, propertyType: "retail", envelope: null }),
     );
     expect(reading.best).toBeNull();
     expect(reading.second).toBeNull();
     expect(reading.options).toEqual([]);
     expect(reading.discarded.map((discard) => discard.kind)).toEqual([
       "flip",
+      "rent",
       "develop",
       "expand",
       "parking",
@@ -240,14 +178,12 @@ describe("best-use-1.2.0", () => {
   });
 
   it("a igual margen gana el orden declarado", () => {
-    const base = casesOf(context());
-    const flip = base.flip.stress;
-    if (flip.status !== "computed") throw new Error("flip");
-    const reading = bestUse({
-      flip: base.flip,
-      develop: { result: base.develop.result, stress: flip },
-      expand: { result: base.expand.result, stress: flip },
-      parking: { result: base.parking.result, stress: flip },
+    const ctx = context();
+    const cases = dealCases(ctx, { rent: TEST_NO_RENT });
+    const stresses = dealStresses(ctx, cases);
+    const reading = bestUse(cases, {
+      ...stresses,
+      develop: stresses.flip,
     });
     expect(reading.options.map((option) => option.kind)).toEqual([
       "flip",
