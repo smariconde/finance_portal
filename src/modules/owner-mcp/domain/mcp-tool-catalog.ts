@@ -21,11 +21,20 @@ import { valuationTickerSchema } from "@/modules/valuation/domain/valuation-job"
  * `requires_review`— y los controles de revisión fallados con el caso donde
  * fallaron (`base`, `bear`, `bull`). `failedChecks` del detalle suma bear y
  * bull con su `origins`; `status` sigue siendo el guardado.
+ *
+ * `2.0.0` (`F14-02`, [ADR 0091](../../../../docs/architecture/adr/0091-owner-assistant-mcp-engine.md)):
+ * el motor —`get_overview`, `get_guide`, `search`, `query_data` y
+ * `get_record`— sobre un catálogo de datasets (`companies`, `properties`). Las
+ * cuatro herramientas de `1.2.0` siguen hasta `F14-03`. El tope baja a 40.000
+ * caracteres, debajo del corte de Claude Code.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-1.2.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
-/** Tope de cada respuesta. Una lectura más grande se acota, nunca se trunca. */
-export const MCP_RESPONSE_BYTE_LIMIT = 256 * 1024;
+/**
+ * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
+ * resultado de más de 50.000. Una lectura más grande se acota, nunca se trunca.
+ */
+export const MCP_RESPONSE_CHAR_LIMIT = 40_000;
 
 /** De dónde sale cada sección de una respuesta, para `ownerAssistant`. */
 export const VALUATION_RUN_SOURCES = [
@@ -81,6 +90,36 @@ export const getTradeInputSchema = z.strictObject({
 
 export const MCP_TOOLS = [
   {
+    name: "get_overview",
+    title: "Panorama del portal",
+    description:
+      "Empezá acá: qué áreas tiene el portal, cuántas filas y de cuándo, qué quedó por revisar y qué datasets y guías hay.",
+  },
+  {
+    name: "get_guide",
+    title: "Guía",
+    description:
+      "Cómo se calcula algo, cómo se lee, con qué cruzarlo, sus trampas y qué no puede decir; los campos de cada dataset y los números de los negocios de inmuebles. Sin topic, la lista de temas.",
+  },
+  {
+    name: "search",
+    title: "Buscar",
+    description:
+      "Encontrar una empresa (ticker o nombre), una casa (código o barrio) o un tema de guía por texto, y obtener su referencia para get_record.",
+  },
+  {
+    name: "query_data",
+    title: "Consultar un dataset",
+    description:
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor. Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+  },
+  {
+    name: "get_record",
+    title: "Abrir una referencia",
+    description:
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes).",
+  },
+  {
     name: "list_valuations",
     title: "Empresas valuadas",
     description:
@@ -114,12 +153,12 @@ export function isMcpToolName(value: unknown): value is McpToolName {
 
 /** Una respuesta que excede el tope se rechaza con su tamaño, nunca se corta. */
 export class McpResponseTooLargeError extends Error {
-  readonly bytes: number;
+  readonly characters: number;
 
-  constructor(bytes: number) {
-    super(`The response weighs ${bytes} bytes, above the MCP limit.`);
+  constructor(characters: number) {
+    super(`The response has ${characters} characters, above the MCP limit.`);
     this.name = "McpResponseTooLargeError";
-    this.bytes = bytes;
+    this.characters = characters;
   }
 }
 
@@ -129,11 +168,10 @@ export function boundedJson(value: unknown): {
   readonly bytes: number;
 } {
   const text = JSON.stringify(value);
-  const bytes = Buffer.byteLength(text, "utf8");
 
-  if (bytes > MCP_RESPONSE_BYTE_LIMIT) {
-    throw new McpResponseTooLargeError(bytes);
+  if (text.length > MCP_RESPONSE_CHAR_LIMIT) {
+    throw new McpResponseTooLargeError(text.length);
   }
 
-  return { text, bytes };
+  return { text, bytes: Buffer.byteLength(text, "utf8") };
 }

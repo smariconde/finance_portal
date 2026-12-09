@@ -169,6 +169,8 @@ export async function syntheticProperties(now: string) {
   return {
     ...data,
     valuation,
+    /** Los números del portal, sin cambios del owner. */
+    parameters: dealParameters(NO_SETTINGS),
     /** La lista de oportunidades con esos números, como Configuración la prueba. */
     opportunities: (settings: DealSettings = NO_SETTINGS): OpportunityReading =>
       readListingOpportunities({

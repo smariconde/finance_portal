@@ -43,6 +43,8 @@ export type OwnerMcpRequestDependencies = {
   readonly now: () => number;
   readonly clock: () => string;
   readonly log: (entry: ToolCallLog | RequestLog) => void;
+  /** Bytes leídos de la base por el proceso (`transfer-meter`), si se miden. */
+  readonly databaseBytesRead?: () => number;
 };
 
 export type RequestLog = {
@@ -177,6 +179,7 @@ export async function handleOwnerMcpRequest(
         requestId: dependencies.requestId,
         now: dependencies.now,
         log: dependencies.log,
+        databaseBytesRead: dependencies.databaseBytesRead,
       }),
     {
       legacy: "stateless",

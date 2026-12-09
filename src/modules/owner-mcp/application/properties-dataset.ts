@@ -1,0 +1,530 @@
+import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
+import type { ListingMarketReading } from "@/modules/real-estate/application/listing-market";
+import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
+import {
+  bestUseVerdict,
+  stressVerdict,
+  VERDICTS,
+} from "@/modules/real-estate/domain/best-use-verdict";
+import type { DealParameters } from "@/modules/real-estate/domain/deal-settings";
+import {
+  CONDITIONS,
+  PROPERTY_TYPES,
+} from "@/modules/real-estate/domain/listing-capture";
+import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
+import type {
+  Opportunity,
+  OpportunityReading,
+} from "@/modules/real-estate/domain/opportunity-ranking";
+
+import type { DatasetSpec, FieldSpec, Row } from "../domain/dataset-catalog";
+import { gate } from "../domain/owner-assistant-rights";
+import { propertyRef } from "../domain/record-ref";
+
+/**
+ * El dataset `properties` (`owner-mcp-datasets-1.0.0`): una fila por casa en
+ * venta —una unidad, aunque varios avisos la publiquen—, con su banda de
+ * valor, su mejor negocio y su renta, exactamente como la lista de
+ * `/inmuebles` (`loadRealEstate` y `opportunitiesOf`, sin visita previa).
+ */
+export type PropertiesReading = {
+  readonly now: string;
+  readonly opportunities: OpportunityReading;
+  readonly market: Pick<ListingMarketReading, "listings">;
+  readonly locations: ReadonlyMap<string, LocationReading>;
+  readonly parameters: DealParameters;
+};
+
+/** De dónde sale cada cosa: el aviso, el barrio, el tipo de cambio. */
+const LISTING = ["remax-ar"];
+const BARRIO = ["cordoba-gobierno-abierto"];
+const MODEL = ["remax-ar", "bcra-monetarias-v4"];
+export const PROPERTY_SOURCES = [
+  "remax-ar",
+  "cordoba-gobierno-abierto",
+  "bcra-monetarias-v4",
+  "idecor-geoserver",
+] as const;
+
+const field = (
+  spec: Omit<FieldSpec, "filterable" | "groupable" | "summable"> &
+    Partial<Pick<FieldSpec, "filterable" | "groupable" | "summable">>,
+): FieldSpec => ({
+  filterable: true,
+  groupable: false,
+  summable: false,
+  ...spec,
+});
+
+const BUSINESSES = BEST_USE_KINDS;
+
+export const PROPERTIES_DATASET: DatasetSpec = {
+  name: "properties",
+  rowIs: "una casa en venta (una unidad, aunque la publiquen varios avisos)",
+  description:
+    "Inmuebles en venta de Córdoba Capital capturados por el owner: precio, banda de valor de comparables, mejor negocio (flip, desarrollar, ampliar, cochera) y renta. Los mismos números que /inmuebles.",
+  guide: "dataset:properties",
+  defaultFields: [
+    "ref",
+    "code",
+    "propertyType",
+    "barrioName",
+    "priceUsd",
+    "percentile",
+    "verdict",
+    "bestUse",
+    "bestMarginPct",
+  ],
+  requiredFilters: [],
+  defaultOrder: { field: "bestMarginPct", direction: "desc" },
+  fields: [
+    field({
+      name: "ref",
+      type: "ref",
+      description: "Referencia para get_record: property:<portal>.<código>.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+    }),
+    field({
+      name: "code",
+      type: "text",
+      description: "Código del aviso en el portal.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+    }),
+    field({
+      name: "propertyType",
+      type: "enum",
+      values: PROPERTY_TYPES,
+      description: "Tipo publicado.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    field({
+      name: "barrio",
+      type: "text",
+      description: "Clave del barrio municipal en que cae su mejor punto.",
+      unit: null,
+      kind: "computed",
+      sources: BARRIO,
+      groupable: true,
+    }),
+    field({
+      name: "barrioName",
+      type: "text",
+      description: "Nombre del barrio municipal.",
+      unit: null,
+      kind: "reported",
+      sources: BARRIO,
+      groupable: true,
+    }),
+    field({
+      name: "ranked",
+      type: "boolean",
+      description: "Tiene banda de valor; si no, unrankedReason dice por qué.",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "unrankedReason",
+      type: "text",
+      description:
+        "Por qué no tiene banda (no_price, fx_unavailable, comparable_band_unavailable…).",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "priceUsd",
+      type: "integer",
+      description:
+        "Precio pedido más bajo de la unidad, en dólares (pesos al mayorista BCRA del día).",
+      unit: "USD",
+      kind: "reported",
+      sources: MODEL,
+    }),
+    field({
+      name: "areaM2",
+      type: "decimal",
+      decimals: 0,
+      description:
+        "Superficie con que se compara: cubierta en casas y departamentos, terreno en lotes.",
+      unit: "m²",
+      kind: "reported",
+      sources: LISTING,
+    }),
+    field({
+      name: "usdPerM2",
+      type: "integer",
+      description: "Precio por metro de esa superficie.",
+      unit: "USD/m²",
+      kind: "computed",
+      sources: MODEL,
+    }),
+    field({
+      name: "bandP25",
+      type: "integer",
+      description:
+        "Banda de valor de comparables: p25 del precio esperado para su superficie.",
+      unit: "USD",
+      kind: "estimate",
+      sources: MODEL,
+    }),
+    field({
+      name: "bandP50",
+      type: "integer",
+      description: "Banda de valor: mediana.",
+      unit: "USD",
+      kind: "estimate",
+      sources: MODEL,
+    }),
+    field({
+      name: "bandP75",
+      type: "integer",
+      description: "Banda de valor: p75.",
+      unit: "USD",
+      kind: "estimate",
+      sources: MODEL,
+    }),
+    field({
+      name: "percentile",
+      type: "decimal",
+      decimals: 1,
+      description:
+        "Dónde cae el precio pedido en su banda, 0–100: más bajo es más barato que sus comparables.",
+      unit: "percentil",
+      kind: "estimate",
+      sources: MODEL,
+    }),
+    field({
+      name: "zone",
+      type: "enum",
+      values: ["below_p25", "p25_p50", "p50_p75", "above_p75"],
+      description: "Zona de la banda.",
+      unit: null,
+      kind: "estimate",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "farBelowBand",
+      type: "boolean",
+      description:
+        "Pide menos de la mitad del p25: revisar el precio, no una oportunidad.",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "verdict",
+      type: "enum",
+      values: VERDICTS,
+      description:
+        "Veredicto del mejor negocio: passes (cierra en el escenario estricto), almost (cierra bajando hasta almostWithin), no, none (ningún negocio).",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "bestUse",
+      type: "enum",
+      values: BUSINESSES,
+      description: "Negocio de mayor margen: flip, develop, expand o parking.",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "bestMarginPct",
+      type: "decimal",
+      decimals: 1,
+      description:
+        "(máximo estricto − precio) / precio del mejor negocio; positivo pasa.",
+      unit: "%",
+      kind: "computed",
+      sources: MODEL,
+    }),
+    field({
+      name: "requiredDropPct",
+      type: "decimal",
+      decimals: 1,
+      description:
+        "Cuánto tiene que bajar el precio para que el mejor negocio cierre; 0 si pasa.",
+      unit: "%",
+      kind: "computed",
+      sources: MODEL,
+    }),
+    field({
+      name: "maxPurchaseUsd",
+      type: "integer",
+      description:
+        "Precio máximo al que el mejor negocio cierra en el escenario estricto.",
+      unit: "USD",
+      kind: "computed",
+      sources: MODEL,
+    }),
+    field({
+      name: "rentYieldPct",
+      type: "decimal",
+      decimals: 2,
+      description:
+        "Renta neta por año al precio pedido, si hay mercado de alquiler parecido.",
+      unit: "%",
+      kind: "computed",
+      sources: MODEL,
+    }),
+    field({
+      name: "rentVerdict",
+      type: "enum",
+      values: VERDICTS,
+      description: "Veredicto de alquilar contra la renta pedida (rentYield).",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "daysListed",
+      type: "integer",
+      description: "Días publicada, como cota inferior.",
+      unit: "días",
+      kind: "computed",
+      sources: LISTING,
+    }),
+    field({
+      name: "firstSeenAt",
+      type: "date",
+      description: "Primer día en que el barrido la vio.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+    }),
+    field({
+      name: "lastPriceCutAt",
+      type: "date",
+      description: "Día en que se vio la última baja de precio.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+    }),
+    field({
+      name: "lastPriceCutPct",
+      type: "decimal",
+      decimals: 1,
+      description: "Tamaño de esa baja.",
+      unit: "%",
+      kind: "computed",
+      sources: LISTING,
+    }),
+    field({
+      name: "barrioGapPct",
+      type: "decimal",
+      decimals: 1,
+      description:
+        "USD/m² contra la mediana de las demás del barrio (o zona) y su tipo.",
+      unit: "%",
+      kind: "computed",
+      sources: [...MODEL, ...BARRIO],
+    }),
+    field({
+      name: "rooms",
+      type: "integer",
+      description: "Ambientes publicados.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    field({
+      name: "bedrooms",
+      type: "integer",
+      description: "Dormitorios publicados.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    field({
+      name: "landAreaM2",
+      type: "decimal",
+      decimals: 0,
+      description: "Terreno publicado.",
+      unit: "m²",
+      kind: "reported",
+      sources: LISTING,
+    }),
+    field({
+      name: "condition",
+      type: "enum",
+      values: CONDITIONS,
+      description: "Estado publicado; unknown si el aviso no lo dice.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+  ],
+};
+
+const percent = (fraction: number | null | undefined) =>
+  fraction === null || fraction === undefined || !Number.isFinite(fraction)
+    ? null
+    : fraction * 100;
+const decimal = (value: string | null | undefined) => {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+function factsOf(reading: PropertiesReading, key: string) {
+  return reading.market.listings.get(key)?.revisions.at(-1)?.facts ?? null;
+}
+
+function rowOf(reading: PropertiesReading, item: Opportunity): Row {
+  const facts = factsOf(reading, item.key);
+  const location = reading.locations.get(item.key);
+  const best = item.bestUse?.best ?? null;
+  const rent = item.bestUse?.rent ?? null;
+  const ranked = item.status === "ranked" ? item : null;
+  const cut = item.lastPriceCut;
+
+  return {
+    ref: propertyRef(item.key),
+    code: item.key.slice(item.key.indexOf(".") + 1),
+    propertyType: item.propertyType,
+    barrio: item.barrio,
+    barrioName: location?.barrio?.name ?? null,
+    ranked: ranked !== null,
+    unrankedReason: item.status === "unranked" ? item.reason : null,
+    priceUsd: item.priceUsd,
+    areaM2: ranked?.areaM2 ?? null,
+    usdPerM2: ranked === null ? null : Math.round(ranked.usdPerM2),
+    bandP25: ranked?.band.p25 ?? null,
+    bandP50: ranked?.band.p50 ?? null,
+    bandP75: ranked?.band.p75 ?? null,
+    percentile: ranked?.percentile ?? null,
+    zone: ranked?.zone ?? null,
+    farBelowBand: ranked?.farBelowBand ?? null,
+    verdict: item.bestUse === null ? null : bestUseVerdict(item.bestUse),
+    bestUse: best === null || best.kind === "rent" ? null : best.kind,
+    bestMarginPct: percent(best?.margin),
+    requiredDropPct: percent(best?.stress.requiredDrop),
+    maxPurchaseUsd:
+      best === null ? null : Math.round(best.stress.strict.maxPurchaseUsd),
+    rentYieldPct: percent(rent?.stress.rentYield),
+    rentVerdict: rent === null ? null : stressVerdict(rent.stress),
+    daysListed: item.daysListed,
+    firstSeenAt: item.firstSeenAt.slice(0, 10),
+    lastPriceCutAt: cut?.at.slice(0, 10) ?? null,
+    lastPriceCutPct: percent(decimal(cut?.fraction)),
+    barrioGapPct:
+      ranked?.barrioComparison.status === "compared"
+        ? percent(ranked.barrioComparison.gap)
+        : null,
+    rooms: facts?.rooms ?? null,
+    bedrooms: facts?.bedrooms ?? null,
+    landAreaM2: decimal(facts?.landAreaM2),
+    condition: facts?.condition ?? null,
+  };
+}
+
+export function propertyRows(reading: PropertiesReading): Row[] {
+  return [
+    ...reading.opportunities.ranked,
+    ...reading.opportunities.unranked,
+  ].map((item) => rowOf(reading, item));
+}
+
+/** Lo que cambia cómo leer una casa, en códigos que la guía explica. */
+function propertyWarnings(item: Opportunity): string[] {
+  const warnings: string[] = [];
+  if (item.status === "unranked") warnings.push(`no_band:${item.reason}`);
+  if (item.status === "ranked" && item.farBelowBand)
+    warnings.push("far_below_band");
+  if (item.bestUse === null || item.bestUse.best === null)
+    warnings.push("no_business");
+  if (item.daysListedAtMost === null) warnings.push("days_listed_lower_bound");
+  return warnings;
+}
+
+export function findProperty(
+  reading: PropertiesReading,
+  key: string,
+): Opportunity | null {
+  return (
+    [...reading.opportunities.ranked, ...reading.opportunities.unranked].find(
+      (item) => item.key === key,
+    ) ?? null
+  );
+}
+
+/** `get_record` de una casa en la vista pedida. */
+export function propertyRecord(
+  reading: PropertiesReading,
+  item: Opportunity,
+  view: "summary" | "full" | "evidence",
+  registry: readonly SourceRegistryEntry[],
+) {
+  const row = rowOf(reading, item);
+  const base = {
+    ref: row.ref,
+    view,
+    asOf: reading.now,
+    warnings: propertyWarnings(item),
+  };
+  const data = gate([...PROPERTY_SOURCES], registry, () => {
+    if (view === "summary") {
+      const keys = PROPERTIES_DATASET.defaultFields.concat([
+        "rentYieldPct",
+        "requiredDropPct",
+        "lastPriceCutAt",
+        "lastPriceCutPct",
+      ]);
+      return {
+        fields: Object.fromEntries(keys.map((key) => [key, row[key]])),
+      };
+    }
+    const options = (item.bestUse?.options ?? []).map((option) => ({
+      kind: option.kind,
+      verdict: stressVerdict(option.stress),
+      marginPct: percent(option.margin),
+      maxPurchaseUsd: Math.round(option.stress.strict.maxPurchaseUsd),
+      requiredDropPct: percent(option.stress.requiredDrop),
+      scenariosClosing: `${option.stress.closing} de ${option.stress.scenarios.length}`,
+    }));
+    const full = {
+      fields: row,
+      businesses: options,
+      discarded: item.bestUse?.discarded ?? [],
+      rent:
+        item.bestUse?.rent === null || item.bestUse?.rent === undefined
+          ? null
+          : {
+              rentYieldPct: percent(item.bestUse.rent.stress.rentYield),
+              requiredYieldPct: percent(reading.parameters.rentYield),
+              verdict: stressVerdict(item.bestUse.rent.stress),
+            },
+      alerts: item.alerts,
+    };
+    if (view === "full") return full;
+    return {
+      ...full,
+      versions: {
+        opportunityRanking: reading.opportunities.version,
+        bestUse: item.bestUse?.version ?? null,
+      },
+      parameters: reading.parameters,
+    };
+  });
+  return { ...base, data };
+}

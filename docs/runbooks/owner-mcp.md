@@ -1,16 +1,41 @@
 # MCP del owner
 
 Ruta `POST /mcp` de sólo lectura para el asistente de IA del owner
-([ADR 0078](../architecture/adr/0078-owner-read-only-mcp.md), `F11-17`).
-Lee lo que el portal ya guardó —valuaciones y diario— y nada más: no abre la
-red, no escribe, no encola jobs y no lee la cuenta en vivo de Schwab.
+([ADR 0078](../architecture/adr/0078-owner-read-only-mcp.md), `F11-17`; motor
+de la [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md),
+`F14-02`). Lee lo que el portal ya guardó —valuaciones, inmuebles y diario— y
+nada más: no abre la red, no escribe, no encola jobs y no lee la cuenta en vivo
+de Schwab.
 
 Si el asistente le saca provecho se mide con los [evals del MCP](owner-mcp-evals.md)
 (`F14-01`).
 
 ## Qué expone
 
-Catálogo `portal-mcp-tools-1.2.0`:
+Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
+
+| Herramienta    | Para qué                                                                                    | Entrada                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `get_overview` | Áreas, filas, fecha, qué quedó por revisar, datasets y guías                                | nada                                                                                 |
+| `get_guide`    | Cómo se calcula y se lee algo, sus trampas y qué no puede decir; los campos de cada dataset | `topic` (sin él, la lista)                                                           |
+| `search`       | De un ticker, nombre, código de aviso, barrio o tema a su referencia                        | `text`, `kinds`, `limit` ≤ 20                                                        |
+| `query_data`   | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
+| `get_record`   | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
+
+Los datasets (`owner-mcp-datasets-1.0.0`) son `companies` —la última valuación
+de cada empresa, lo de `/valuacion`— y `properties` —cada casa en venta con su
+banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa—. Cada campo
+declara tipo, unidad, decimales, clase (`reported`, `computed`, `estimate`,
+`assumption`), fuentes y si se filtra, agrupa o suma. Un dato que falta es
+`null` y los resúmenes dicen cuántos usaron y cuántos faltaban; un campo,
+operador, valor o resumen fuera del catálogo se rechaza con `valid` y `fix`.
+Un campo cuya fuente no admite `ownerAssistant` sale en `withheld` y no se puede
+pedir. Las filas viajan como listas en el orden de `columns`.
+
+Las instrucciones del servidor (`OWNER_MCP_INSTRUCTIONS`) dicen qué es el
+portal y por dónde empezar, sin fechas ni datos.
+
+Siguen las cuatro de `1.2.0`, que se retiran en `F14-03`:
 
 | Herramienta       | Lee                                                                | Entrada                                 |
 | ----------------- | ------------------------------------------------------------------ | --------------------------------------- |
@@ -21,9 +46,10 @@ Catálogo `portal-mcp-tools-1.2.0`:
 
 Cada respuesta lleva `catalogVersion`, `rightsPolicy` (`owner-assistant-1.0.0`)
 y sus fuentes. Montos en texto decimal. Una sección cuya fuente no admite
-`ownerAssistant` sale como `{ "withheld": [...] }` con el motivo. Una respuesta
-de más de 256 KB se rechaza con `response_too_large` y su tamaño: se acota con
-`limit`, `from` o `to`, nunca se corta.
+`ownerAssistant` sale como `{ "withheld": [...] }` con el motivo. Desde `2.0.0`
+una respuesta de más de 40.000 caracteres —debajo del corte de 50.000 de Claude
+Code— se rechaza con `response_too_large` y su tamaño: se acota con menos
+campos, `limit`, `from` o `to`, nunca se corta.
 
 Desde `1.1.0` (`F6-45`), una corrida de `get_valuation` trae `failure`: `null`
 si se calculó, o el código, el mensaje del motor —que nombra las reglas que
@@ -140,7 +166,9 @@ Contra Production, con los dos archivos de entorno (el último gana):
 
 Una línea JSON por pedido (`event: "mcp_request"`, estado, resultado,
 duración) y otra por herramienta (`tool`, `catalogVersion`, `outcome`,
-`durationMs`, `bytes`), ambas con el `requestId` que viaja en `X-Request-Id`.
+`durationMs`, `bytes` de la respuesta y `dbBytes`, lo que el proceso leyó de la
+base durante la llamada, ADR 0090), ambas con el `requestId` que viaja en
+`X-Request-Id`. Un rechazo del motor es `outcome: "rejected"` con su código.
 Nunca los argumentos ni la respuesta (`TM-16`). Un error de lectura devuelve
 `read_failed` con el `requestId`, sin host, SQL ni pila (`TM-02`).
 

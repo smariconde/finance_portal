@@ -11,6 +11,9 @@ import {
   tradeRefOf,
 } from "@/modules/trading/domain/trade-annotation";
 
+import { SYNTHETIC_NOW } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
+import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
+
 import { handleOwnerMcpRequest } from "./handle-owner-mcp-request";
 import type { OwnerMcpReaders } from "./owner-mcp-server";
 
@@ -90,6 +93,7 @@ describe("salidas del MCP", () => {
     expect(reading.state).toBe("run");
     const { trades, summary } = journal();
     const ref = tradeRefOf(tradeKeyOf(trades[0]!));
+    const houses = await syntheticProperties(SYNTHETIC_NOW);
 
     const readers: OwnerMcpReaders = {
       listValuations: async () => ({
@@ -139,6 +143,13 @@ describe("salidas del MCP", () => {
               },
               unread: [],
             },
+      readProperties: async () => ({
+        now: houses.now,
+        opportunities: houses.opportunities(),
+        market: houses.market,
+        locations: houses.locations,
+        parameters: houses.parameters,
+      }),
     };
     const digest = parseMcpAccessToken(TOKEN);
     if (!digest.ok) throw new Error("fixture token must parse");
@@ -149,6 +160,14 @@ describe("salidas del MCP", () => {
       ["get_valuation", { ticker: "AAPL" }],
       ["list_trades", {}],
       ["get_trade", { ref }],
+      ["get_overview", {}],
+      ["get_guide", { topic: "property:parameters" }],
+      ["get_guide", { topic: "dataset:companies" }],
+      ["search", { text: "sintetico" }],
+      ["query_data", { dataset: "properties", limit: 200 }],
+      ["get_record", { ref: "company:AAPL", view: "evidence" }],
+      ["get_record", { ref: "company:AAPL", view: "full" }],
+      ["get_record", { ref: "property:remax-ar.SYN-H001", view: "evidence" }],
     ] as const) {
       const response = await handleOwnerMcpRequest(request(name, args), {
         health: getConfigHealth(process.env),
@@ -170,7 +189,7 @@ describe("salidas del MCP", () => {
     }
 
     const all = bodies.join("\n");
-    expect(all).toContain("SYN");
+    expect(all).toContain("SYN-H001");
     expect(all).toContain("6789");
     for (const [name, value] of Object.entries(SENTINELS)) {
       expect(all, name).not.toContain(value);

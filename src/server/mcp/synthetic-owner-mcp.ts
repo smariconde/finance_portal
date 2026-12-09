@@ -44,6 +44,13 @@ export function createSyntheticOwnerMcp(
         getValuation: portal.companies.get,
         readJournal: async () => portal.journal.journal,
         readTrade: async (ref) => portal.journal.trade(ref),
+        readProperties: async () => ({
+          now: portal.properties.now,
+          opportunities: portal.properties.opportunities(),
+          market: portal.properties.market,
+          locations: portal.properties.locations,
+          parameters: portal.properties.parameters,
+        }),
       }),
       registry: DEMO_SOURCE_REGISTRY,
       requestId: randomUUID(),

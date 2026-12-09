@@ -33,6 +33,9 @@ const READERS: OwnerMcpReaders = {
   getValuation: async (ticker) => ({ state: "not_requested", ticker }),
   readJournal: null,
   readTrade: null,
+  readProperties: async () => {
+    throw new Error("not read in these tests");
+  },
 };
 
 function dependencies(
@@ -226,7 +229,17 @@ describe("handleOwnerMcpRequest", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(
       body.result.tools.map((tool: { name: string }) => tool.name).sort(),
-    ).toEqual(["get_trade", "get_valuation", "list_trades", "list_valuations"]);
+    ).toEqual([
+      "get_guide",
+      "get_overview",
+      "get_record",
+      "get_trade",
+      "get_valuation",
+      "list_trades",
+      "list_valuations",
+      "query_data",
+      "search",
+    ]);
     for (const tool of body.result.tools) {
       expect(tool.annotations).toMatchObject({
         readOnlyHint: true,
@@ -247,7 +260,7 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-1.2.0",
+      catalogVersion: "portal-mcp-tools-2.0.0",
       ticker: "AAPL",
       state: "not_requested",
     });

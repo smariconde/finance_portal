@@ -5,14 +5,19 @@ import {
   getTradeInputSchema,
   getValuationInputSchema,
   listTradesInputSchema,
-  MCP_RESPONSE_BYTE_LIMIT,
+  MCP_RESPONSE_CHAR_LIMIT,
   MCP_TOOLS,
   McpResponseTooLargeError,
 } from "./mcp-tool-catalog";
 
-describe("portal-mcp-tools-1.1.0", () => {
-  it("trae valuaciones y diario, nada que escriba", () => {
+describe("portal-mcp-tools-2.0.0", () => {
+  it("el motor y las cuatro de 1.2.0, nada que escriba", () => {
     expect(MCP_TOOLS.map((tool) => tool.name)).toEqual([
+      "get_overview",
+      "get_guide",
+      "search",
+      "query_data",
+      "get_record",
       "list_valuations",
       "get_valuation",
       "list_trades",
@@ -42,7 +47,12 @@ describe("portal-mcp-tools-1.1.0", () => {
 
   it("una respuesta sobre el tope se rechaza con su tamaño, nunca se corta", () => {
     expect(boundedJson({ a: "x" })).toEqual({ text: '{"a":"x"}', bytes: 9 });
-    const large = { text: "x".repeat(MCP_RESPONSE_BYTE_LIMIT) };
+    // 40.000 caracteres aunque cada uno pese más de un byte.
+    const fits = "ñ".repeat(MCP_RESPONSE_CHAR_LIMIT - 12);
+    expect(boundedJson({ text: fits }).bytes).toBeGreaterThan(
+      MCP_RESPONSE_CHAR_LIMIT,
+    );
+    const large = { text: "x".repeat(MCP_RESPONSE_CHAR_LIMIT) };
 
     expect(() => boundedJson(large)).toThrow(McpResponseTooLargeError);
   });

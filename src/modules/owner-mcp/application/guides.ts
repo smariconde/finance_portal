@@ -1,0 +1,282 @@
+import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
+import {
+  SETTING_FIELDS,
+  UNIT_SUFFIX,
+} from "@/modules/real-estate/domain/deal-setting-fields";
+import {
+  DEAL_PARAMETER_KEYS,
+  DEAL_PARAMETER_SPECS,
+  DEAL_SETTINGS_VERSION,
+  type DealParameters,
+} from "@/modules/real-estate/domain/deal-settings";
+import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
+import { OPPORTUNITY_RANKING_VERSION } from "@/modules/real-estate/domain/opportunity-ranking";
+
+import { COST_OF_CAPITAL_CURRENCY_VERSION } from "@/modules/valuation/domain/cost-of-capital";
+import { DERIVED_ASSUMPTIONS_V3_VERSION } from "@/modules/valuation/domain/derived-assumptions";
+import { ENGINE_VERSION } from "@/modules/valuation/domain/valuation-input";
+
+import {
+  DATA_KINDS,
+  OWNER_MCP_DATASETS_VERSION,
+  type DatasetSpec,
+} from "../domain/dataset-catalog";
+import {
+  FILTER_OPERATORS,
+  OWNER_MCP_QUERY_VERSION,
+  QUERY_LIMITS,
+  SUMMARY_FUNCTIONS,
+} from "../domain/query-data";
+
+/**
+ * Las guías de `get_guide` (`owner-mcp-guides-1.0.0`, ADR 0091, sección 4):
+ * qué pregunta responde algo, cómo se calcula con su versión, cómo se lee, con
+ * qué cruzarlo, sus trampas y qué no puede decir. Salen de lo que el repo ya
+ * declara —el catálogo, los parámetros, las versiones—; ninguna lleva datos
+ * del owner.
+ */
+export const OWNER_MCP_GUIDES_VERSION = "owner-mcp-guides-1.0.0";
+
+export type Guide = {
+  readonly topic: string;
+  readonly title: string;
+  /** Qué pregunta responde. */
+  readonly answers: string;
+  readonly howComputed: readonly string[];
+  readonly versions: readonly string[];
+  readonly howToRead: readonly string[];
+  readonly crossWith: readonly string[];
+  readonly traps: readonly string[];
+  readonly cannotSay: readonly string[];
+};
+
+const PORTAL: Guide = {
+  topic: "portal",
+  title: "Cómo usar el portal",
+  answers:
+    "Qué hay, de dónde sale y por dónde empezar a responder una pregunta del owner.",
+  howComputed: [
+    "Todo lo que el MCP devuelve sale de lo guardado en el portal, leído con las mismas funciones que las páginas. Nunca abre la red ni recalcula una corrida.",
+    "Cada campo dice su clase: reported (lo publicó la fuente), computed (lo calculó el portal), estimate (sale de un modelo) o assumption (supuesto del portal o del owner).",
+  ],
+  versions: [OWNER_MCP_DATASETS_VERSION, OWNER_MCP_QUERY_VERSION],
+  howToRead: [
+    "Empezá por get_overview. Para encontrar algo por nombre usá search; para filtrar, ordenar o resumir, query_data; para abrir una referencia, get_record.",
+    "Las referencias son company:<ticker> y property:<portal>.<código>.",
+    "Un dato que falta es null, nunca cero. Los resúmenes dicen cuántos valores usaron y cuántos faltaban.",
+    "Lo retenido por derechos sale como withheld con su motivo: no lo reemplaces por otra fuente.",
+  ],
+  crossWith: ["dataset:companies", "dataset:properties", "query"],
+  traps: [
+    "Hacé las cuentas con query_data (sum, mean, median…), no a mano sobre una lista.",
+    "Un valor por acción o una banda son estimaciones de un modelo, no precios.",
+  ],
+  cannotSay: [
+    "Qué va a pasar con un precio.",
+    "Datos que el portal no guarda: si no está, decilo.",
+  ],
+};
+
+const QUERY: Guide = {
+  topic: "query",
+  title: "Cómo consultar con query_data",
+  answers: "Cómo filtrar, agrupar, resumir y paginar un dataset.",
+  howComputed: [
+    `Un pedido cerrado: un dataset, hasta ${QUERY_LIMITS.fields} campos, ${QUERY_LIMITS.filters} filtros, ${QUERY_LIMITS.groupBy} agrupaciones, ${QUERY_LIMITS.summaries} resúmenes, un orden y hasta ${QUERY_LIMITS.rows} filas (${QUERY_LIMITS.defaultRows} por defecto).`,
+    `Operadores: ${FILTER_OPERATORS.join(", ")}. Resúmenes: ${SUMMARY_FUNCTIONS.join(", ")} (p25 y p75 con interpolación lineal).`,
+    "Se evalúa en memoria sobre las filas de la página; el texto se compara sin mayúsculas ni acentos.",
+  ],
+  versions: [OWNER_MCP_QUERY_VERSION],
+  howToRead: [
+    "rows viene como listas en el orden de columns, que trae unidad y clase de cada campo.",
+    "Los decimales salen en texto con los decimales declarados.",
+    "Con groupBy, cada fila es un grupo con count y los resúmenes; ordená por count o por un resumen como sum(campo).",
+    "nextCursor pide la página siguiente con el mismo pedido.",
+  ],
+  crossWith: ["portal"],
+  traps: [
+    "Un filtro nunca deja pasar un null, salvo is_null.",
+    "sum sólo en campos sumables y de una moneda; mezclar monedas da null con mixed_currency.",
+    "Un cursor de datos que cambiaron se rechaza: volvé a empezar.",
+  ],
+  cannotSay: [
+    "Cruces libres entre datasets: usá la referencia ref para abrir el otro.",
+  ],
+};
+
+const FCFF: Guide = {
+  topic: "method:fcff",
+  title: "Valuación por flujo de caja (FCFF)",
+  answers:
+    "Cuánto vale una acción según los flujos de caja que la empresa puede generar, y qué supuestos lo explican.",
+  howComputed: [
+    "DCF de dos etapas: diez años de crecimiento de ventas, margen EBIT, tasa impositiva y reinversión, y un valor terminal con crecimiento, margen y ROIC terminal.",
+    "Se descuenta con el WACC del costo de capital fechado (tasa libre de riesgo, beta de la industria de Damodaran relevada, prima de riesgo y costo de deuda por rating sintético).",
+    "Del valor operativo se pasa al patrimonio con deuda, caja, arrendamientos, minoritarios y opciones de empleados; se divide por las acciones de la portada del 10-K.",
+    "Supuestos: crecimiento desde la tendencia de ventas (y el consenso de analistas en años 1–2 cuando lo hay), margen y sales-to-capital del año base, convergencia al terminal.",
+  ],
+  versions: [
+    ENGINE_VERSION,
+    DERIVED_ASSUMPTIONS_V3_VERSION,
+    COST_OF_CAPITAL_CURRENCY_VERSION,
+  ],
+  howToRead: [
+    "valuePerShare es el caso base; bear y bull son conjuntos coherentes de supuestos, no un ±%.",
+    "priceToValue > 1: el precio pide más que el valor base. La zona dice dónde cae el cierre en bear–base–bull.",
+    "impliedByPrice dice qué crecimiento, margen, ROIC o tasa justificaría el precio, moviendo uno a la vez.",
+    "get_record con view full trae los supuestos por año y el costo de capital; evidence trae versiones y hashes.",
+  ],
+  crossWith: ["dataset:companies"],
+  traps: [
+    "rejected no tiene valor: failure dice qué regla lo frenó.",
+    "requires_review o experimental: el número existe pero pide criterio.",
+    "El cierre es el del asOf de la corrida, no el de hoy.",
+    "Cíclicas, crecimiento y financieras usan otros métodos (normalized_fcff, fcff_three_stage, excess_return).",
+  ],
+  cannotSay: [
+    "El valor con otros supuestos sin simular: no lo aproximes a mano.",
+    "Si la acción va a subir o bajar.",
+  ],
+};
+
+const BUSINESSES: Guide = {
+  topic: "property:businesses",
+  title: "Mejor negocio de una casa",
+  answers:
+    "Qué negocio cierra con una casa en venta —flip, desarrollar, ampliar, cochera— o alquilarla, y a qué precio.",
+  howComputed: [
+    "Cada negocio calcula el precio máximo que hace crecer lo invertido al retorno anual pedido (annualReturn) en su plazo; la renta, el que deja la renta neta pedida (rentYield).",
+    "Se calculan seis escenarios (valor terminado p25/p50/p75 × obra al costo o más cara); decide el estricto: p50 con la obra más cara (worksOverrun).",
+    "El mejor uso es el negocio de mayor margen (máximo estricto − precio) / precio. Alquilar se lee aparte, en la lista de Renta.",
+    "Valor de referencia: un modelo de comparables (ridge sobre log USD/m² con barrio, vecinos y valor de la tierra) con banda predictiva fuera de muestra.",
+  ],
+  versions: [
+    BEST_USE_VERSION,
+    OPPORTUNITY_RANKING_VERSION,
+    DEAL_STRESS_VERSION,
+  ],
+  howToRead: [
+    "verdict: passes cierra en el estricto; almost cierra bajando hasta almostWithin; no pide más; none no tiene negocio.",
+    "discarded dice por qué un negocio no se calculó (horizontal_property_unit, no_apartment_market, lot_too_large, zoning_unknown…).",
+    "percentile bajo: pide poco contra sus comparables. farBelowBand: revisar el precio, no una oportunidad.",
+  ],
+  crossWith: ["dataset:properties", "property:parameters"],
+  traps: [
+    "Bajar un número (obra, retorno) siempre fabrica negocios: un cambio tiene que apoyarse en algo.",
+    "El estado de obra se supone el más barato cuando el aviso no lo publica.",
+    "La banda es de comparables publicados, no de ventas cerradas.",
+  ],
+  cannotSay: [
+    "Si la casa está en buen estado sin visita.",
+    "Impuestos ni indexación.",
+  ],
+};
+
+function parametersGuide(parameters: DealParameters | null): Guide & {
+  readonly parameters: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly value: string;
+    readonly default: string;
+    readonly range: string;
+    readonly help: string;
+  }[];
+} {
+  const shown = (key: (typeof DEAL_PARAMETER_KEYS)[number], value: number) => {
+    const { unit } = SETTING_FIELDS[key];
+    const number =
+      unit === "percent" ? Number((value * 100).toFixed(4)) : value;
+    return `${number} ${UNIT_SUFFIX[unit]}`;
+  };
+  return {
+    topic: "property:parameters",
+    title: "Los números de los negocios",
+    answers:
+      "Qué retorno, renta, obra, plazos y gastos usa el portal para decidir si un negocio cierra.",
+    howComputed: [
+      "Son los de /configuracion/inmuebles: los del portal salvo lo que el owner cambió. Rigen al leer.",
+    ],
+    versions: [DEAL_SETTINGS_VERSION],
+    howToRead: [
+      "value es lo que rige hoy; default, el del portal.",
+      "Los por ciento son anuales salvo que digan otra cosa.",
+    ],
+    crossWith: ["property:businesses"],
+    traps: [
+      "Cambiar un número no es evidencia: hay que decir en qué se apoya.",
+    ],
+    cannotSay: [
+      "El modelo de valor, la ordenanza ni los mínimos de comparables: no son editables.",
+    ],
+    parameters: DEAL_PARAMETER_KEYS.map((key) => {
+      const spec = DEAL_PARAMETER_SPECS[key];
+      return {
+        key,
+        label: SETTING_FIELDS[key].label,
+        value: shown(key, parameters?.[key] ?? spec.default),
+        default: shown(key, spec.default),
+        range: `${shown(key, spec.min)} – ${shown(key, spec.max)}`,
+        help: SETTING_FIELDS[key].help,
+      };
+    }),
+  };
+}
+
+function datasetGuide(dataset: DatasetSpec) {
+  return {
+    topic: dataset.guide,
+    title: `Dataset ${dataset.name}`,
+    answers: dataset.description,
+    rowIs: dataset.rowIs,
+    requiredFilters: dataset.requiredFilters,
+    defaultFields: dataset.defaultFields,
+    dataKinds: DATA_KINDS,
+    fields: dataset.fields.map((field) => ({
+      name: field.name,
+      type: field.type,
+      unit: field.unit,
+      ...(field.decimals === undefined ? {} : { decimals: field.decimals }),
+      kind: field.kind,
+      filterable: field.filterable,
+      groupable: field.groupable,
+      summable: field.summable,
+      ...(field.values === undefined ? {} : { values: field.values }),
+      description: field.description,
+      sources: field.sources,
+    })),
+  };
+}
+
+export type GuideContext = {
+  readonly datasets: readonly DatasetSpec[];
+  /** Los números de hoy, si se pudieron leer. */
+  readonly parameters: DealParameters | null;
+};
+
+const STATIC_GUIDES = [PORTAL, QUERY, FCFF, BUSINESSES] as const;
+
+export function guideTopics(datasets: readonly DatasetSpec[]): string[] {
+  return [
+    ...STATIC_GUIDES.map((guide) => guide.topic),
+    "property:parameters",
+    ...datasets.map((dataset) => dataset.guide),
+  ];
+}
+
+/** La guía de un tema, o `null` si el tema no existe. */
+export function guideOf(topic: string, context: GuideContext) {
+  const fixed = STATIC_GUIDES.find((guide) => guide.topic === topic);
+  if (fixed !== undefined) return fixed;
+  if (topic === "property:parameters")
+    return parametersGuide(context.parameters);
+  const dataset = context.datasets.find((item) => item.guide === topic);
+  return dataset === undefined ? null : datasetGuide(dataset);
+}
+
+/** Lo que search encuentra entre las guías: tema, título y qué responde. */
+export function guideIndex(datasets: readonly DatasetSpec[]) {
+  return guideTopics(datasets).map((topic) => {
+    const guide = guideOf(topic, { datasets, parameters: null })!;
+    return { topic, title: guide.title, answers: guide.answers };
+  });
+}

@@ -17,7 +17,13 @@ import {
   readValuationResultForRequest,
   readValuedCompaniesForRequest,
 } from "@/server/jobs/valuation-job";
+import type { PropertiesReading } from "@/modules/owner-mcp/application/properties-dataset";
+import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
+import {
+  loadRealEstate,
+  opportunitiesOf,
+} from "@/server/real-estate/load-real-estate";
 import { readTradeEntry } from "@/server/trading/trade-entry";
 import { readJournal } from "@/server/trading/transactions";
 
@@ -47,6 +53,21 @@ export function mcpAllowedHostnames(environment: Environment): string[] {
 }
 
 /**
+ * Las casas en venta como las lee `/inmuebles`, sin visita previa: el MCP no
+ * marca «nuevo desde tu visita».
+ */
+async function readProperties(): Promise<PropertiesReading> {
+  const data = await loadRealEstate(new Date().toISOString());
+  return {
+    now: data.now,
+    opportunities: opportunitiesOf(data, null),
+    market: data.market,
+    locations: data.locations,
+    parameters: data.parameters,
+  };
+}
+
+/**
  * Las lecturas de las páginas. El diario y un trade sólo con la base de
  * trading: sin ella, sus herramientas lo dicen y el resto sirve igual.
  */
@@ -56,6 +77,7 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
   return {
     listValuations: readValuedCompaniesForRequest,
     getValuation: readValuationResultForRequest,
+    readProperties,
     readJournal: trading
       ? async () => {
           const reading = await readJournal();
@@ -126,6 +148,7 @@ export function serveOwnerMcp(
     now: () => performance.now(),
     clock: () => new Date().toISOString(),
     log: logLine,
+    databaseBytesRead: runtimeDatabaseBytesRead,
   };
 
   return handleOwnerMcpRequest(request, dependencies);
