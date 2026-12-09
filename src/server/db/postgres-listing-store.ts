@@ -19,6 +19,11 @@ import {
   type ExclusionEntry,
   type LatestExclusionEntries,
 } from "@/modules/real-estate/domain/listing-exclusion";
+import {
+  planOwnerStatus,
+  planPortalRemoval,
+} from "@/modules/real-estate/domain/listing-removal";
+import type { RemovalOutcome } from "@/modules/real-estate/domain/listing-removal-contract";
 import type { NotPropertyReason } from "@/modules/real-estate/domain/sale-object";
 import {
   LISTING_CAPTURE_VERSION,
@@ -36,6 +41,7 @@ import { PHOTO_DHASH_VERSION } from "@/modules/real-estate/domain/photo-dhash";
 import * as schema from "./schema";
 
 type Database = PostgresJsDatabase<typeof schema>;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type ListingRow = typeof schema.reListings.$inferSelect;
 type RevisionRow = typeof schema.reListingRevisions.$inferSelect;
 
@@ -211,33 +217,98 @@ export function createPostgresListingStore(database: Database): ListingStore {
     return row?.listingId ?? null;
   }
 
+  /** El aviso con su última revisión, bajo el lock de su clave. */
+  async function lockedListing(
+    tx: Transaction,
+    ref: ListingRef,
+  ): Promise<{
+    readonly listing: ListingRow | undefined;
+    readonly existing: StoredListing | null;
+  }> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(${LISTING_LOCK_NAMESPACE}::int4, hashtext(${`${ref.source}:${ref.externalId}`}::text))`,
+    );
+    const [listing] = await tx
+      .select()
+      .from(listings)
+      .where(
+        and(
+          eq(listings.sourceId, ref.source),
+          eq(listings.externalId, ref.externalId),
+        ),
+      )
+      .limit(1);
+    if (listing === undefined) return { listing, existing: null };
+    const [latest] = await tx
+      .select()
+      .from(revisions)
+      .where(eq(revisions.listingId, listing.listingId))
+      .orderBy(desc(revisions.revision))
+      .limit(1);
+    if (latest === undefined) throw new Error("listing_without_revision");
+    return {
+      listing,
+      existing: { ...listingOf(listing), latest: revisionOf(latest) },
+    };
+  }
+
   return {
+    async applyRemoval(removal, recordedAt) {
+      // La ficha caída sólo dice su dirección: se buscan los avisos con esa
+      // URL y cada uno se relee bajo su lock.
+      const candidates = await database
+        .select({ externalId: listings.externalId })
+        .from(listings)
+        .where(
+          and(
+            eq(listings.sourceId, removal.source),
+            eq(listings.canonicalUrl, removal.canonicalUrl),
+          ),
+        );
+      let outcome: RemovalOutcome = "unknown_listing";
+      for (const { externalId } of candidates) {
+        const applied = await database.transaction(async (tx) => {
+          const { listing, existing } = await lockedListing(tx, {
+            source: removal.source,
+            externalId,
+          });
+          if (
+            listing === undefined ||
+            existing === null ||
+            existing.canonicalUrl !== removal.canonicalUrl
+          )
+            return "unknown_listing" as const;
+          const plan = planPortalRemoval(existing, removal);
+          if (plan.outcome === "removed")
+            await tx
+              .insert(revisions)
+              .values(
+                revisionRow(listing.listingId, plan.revision, recordedAt),
+              );
+          return plan.outcome;
+        });
+        if (outcome !== "removed") outcome = applied;
+      }
+      return outcome;
+    },
+
+    async recordOwnerStatus({ listing: ref, status, decidedAt }) {
+      return database.transaction(async (tx) => {
+        const { listing, existing } = await lockedListing(tx, ref);
+        if (listing === undefined || existing === null)
+          return "unknown_listing";
+        const revision = planOwnerStatus(existing, status, decidedAt);
+        if (revision === null) return "unchanged";
+        await tx
+          .insert(revisions)
+          .values(revisionRow(listing.listingId, revision, decidedAt));
+        return "recorded";
+      });
+    },
+
     async applyCapture(capture, recordedAt) {
       return database.transaction(async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(${LISTING_LOCK_NAMESPACE}::int4, hashtext(${`${capture.source}:${capture.externalId}`}::text))`,
-        );
-        const [listing] = await tx
-          .select()
-          .from(listings)
-          .where(
-            and(
-              eq(listings.sourceId, capture.source),
-              eq(listings.externalId, capture.externalId),
-            ),
-          )
-          .limit(1);
-        let existing: StoredListing | null = null;
-        if (listing !== undefined) {
-          const [latest] = await tx
-            .select()
-            .from(revisions)
-            .where(eq(revisions.listingId, listing.listingId))
-            .orderBy(desc(revisions.revision))
-            .limit(1);
-          if (latest === undefined) throw new Error("listing_without_revision");
-          existing = { ...listingOf(listing), latest: revisionOf(latest) };
-        }
+        const { listing, existing } = await lockedListing(tx, capture);
 
         const plan = planListingCapture({ existing, capture });
         let fingerprintListingId: string | null = listing?.listingId ?? null;

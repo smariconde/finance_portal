@@ -43,10 +43,19 @@ export type ListingFacts = Omit<
 export type ListingStatus = "active" | "removed";
 
 /**
- * La única evidencia de una baja (`F13-05`): la ficha visitada dice
- * «finalizado» o responde `404`. No aparecer en un barrido no es una baja.
+ * La evidencia de una baja (`F13-05`, `F13-33`): la ficha visitada dice
+ * «finalizado», responde `404` o el portal contesta que esa propiedad no
+ * existe (`portal_not_found`, lo que hace Remax), o el owner entró y no estaba
+ * (`owner_declared`). No aparecer en un barrido no es una baja.
  */
-export type RemovalEvidence = "portal_finished" | "http_404";
+export const REMOVAL_EVIDENCES = [
+  "portal_finished",
+  "http_404",
+  "portal_not_found",
+  "owner_declared",
+] as const;
+
+export type RemovalEvidence = (typeof REMOVAL_EVIDENCES)[number];
 
 export type ListingRevision = {
   /** Empieza en 1. */
@@ -112,7 +121,8 @@ export class ListingRevisionError extends Error {
     readonly code:
       | "capture_for_another_listing"
       | "removal_before_latest_revision"
-      | "already_removed",
+      | "already_removed"
+      | "not_removed",
   ) {
     super(code);
     this.name = "ListingRevisionError";
@@ -281,8 +291,10 @@ export function planListingCapture(input: {
 }
 
 /**
- * La baja de un aviso, sólo con evidencia de la ficha visitada. Los hechos
- * quedan como estaban: lo que se dio de baja es lo último que se vio.
+ * La baja de un aviso, sólo con evidencia. Los hechos quedan como estaban: lo
+ * que se dio de baja es lo último que se vio. Un avistaje posterior a la
+ * evidencia gana aunque no haya dejado revisión: la cola de la extensión puede
+ * llegar tarde.
  */
 export function planListingRemoval(input: {
   readonly existing: StoredListing;
@@ -294,7 +306,11 @@ export function planListingRemoval(input: {
   const latest = input.existing.latest;
   if (latest.status === "removed")
     throw new ListingRevisionError("already_removed");
-  if (Date.parse(input.observedAt) <= Date.parse(latest.observedAt))
+  const observed = Date.parse(input.observedAt);
+  if (
+    observed <= Date.parse(latest.observedAt) ||
+    observed <= Date.parse(input.existing.lastSeenAt)
+  )
     throw new ListingRevisionError("removal_before_latest_revision");
   return {
     ...latest,
@@ -304,6 +320,28 @@ export function planListingRemoval(input: {
     parseBasis: input.parseBasis,
     status: "removed",
     removalEvidence: input.evidence,
+  };
+}
+
+/**
+ * El owner dice que el aviso sigue publicado (`F13-33`): deshace una baja con
+ * otra revisión, sin tocar los hechos ni el último avistaje.
+ */
+export function planListingRestore(
+  existing: StoredListing,
+  observedAt: string,
+): ListingRevision {
+  const latest = existing.latest;
+  if (latest.status !== "removed")
+    throw new ListingRevisionError("not_removed");
+  if (Date.parse(observedAt) <= Date.parse(latest.observedAt))
+    throw new ListingRevisionError("removal_before_latest_revision");
+  return {
+    ...latest,
+    revision: latest.revision + 1,
+    observedAt,
+    status: "active",
+    removalEvidence: null,
   };
 }
 

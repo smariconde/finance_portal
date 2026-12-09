@@ -1,5 +1,5 @@
 /**
- * Qué visita el barrido de un portal en un día (`listing-sweep-1.2.0`). Puro:
+ * Qué visita el barrido de un portal en un día (`listing-sweep-1.3.0`). Puro:
  * recibe lo que la extensión sabe y devuelve la lista de páginas en orden,
  * nunca más que el tope.
  *
@@ -24,10 +24,15 @@
  * 6. **Sin ficha**: lo que sobre del cupo de fichas, por lo visto más
  *    recientemente.
  *
+ * Una ficha que no se pudo leer espera otros `UNSEEN_DAYS` (`1.3.0`, `F13-33`):
+ * si no, los avisos caídos, que son siempre los más viejos, ocuparían el cupo
+ * de no vistos todos los días. Los que el portal dio por inexistentes salen del
+ * índice y vuelven solos si un listado los muestra.
+ *
  * Lo que un cupo no usa lo toma el otro, y una URL no se visita dos veces en
  * el mismo día.
  */
-export const LISTING_SWEEP_VERSION = "listing-sweep-1.2.0";
+export const LISTING_SWEEP_VERSION = "listing-sweep-1.3.0";
 
 /** El tope declarado; uno guardado sólo puede bajarlo. */
 export const MAX_PAGES_PER_PORTAL_PER_DAY = 25;
@@ -71,6 +76,8 @@ export type IndexedListing = {
   /** Última vez que se leyó su ficha; `null` si sólo se vio en tarjetas. */
   readonly lastDetailAt: string | null;
   readonly lastSeenAt: string;
+  /** Cuándo se entró a su ficha y no se pudo leer, si fue lo último que pasó. */
+  readonly unreadAt?: string;
 };
 
 export type PlanInput = {
@@ -149,7 +156,12 @@ export function planSweep(input: PlanInput): readonly PlannedVisit[] {
   };
 
   const unseenBefore = Date.parse(input.now) - UNSEEN_DAYS * 86_400_000;
-  const unseen = input.index
+  const readable = input.index.filter(
+    (listing) =>
+      listing.unreadAt === undefined ||
+      Date.parse(listing.unreadAt) < unseenBefore,
+  );
+  const unseen = readable
     .filter((listing) => Date.parse(listing.lastSeenAt) < unseenBefore)
     .sort((a, b) => Date.parse(a.lastSeenAt) - Date.parse(b.lastSeenAt));
   const detailSlots =
@@ -164,7 +176,7 @@ export function planSweep(input: PlanInput): readonly PlannedVisit[] {
   const unseenVisits = unseen
     .filter((listing) => !seen.has(listing.url))
     .slice(0, Math.max(0, detailSlots - visits.length));
-  const undetailedVisits = input.index
+  const undetailedVisits = readable
     .filter(
       (listing) =>
         listing.lastDetailAt === null &&

@@ -18,6 +18,7 @@ import {
   changesBetween,
   type ListingChange,
   type ListingRevision,
+  type ListingStatus,
 } from "./listing-revisions";
 
 /**
@@ -96,6 +97,12 @@ export const CHANGE_LABELS: Readonly<Record<ListingChange, string>> = {
   content: "Datos",
 };
 
+/** Qué pasó cuando lo que cambió es el estado (`F13-33`). */
+export const STATUS_CHANGE_LABELS: Readonly<Record<ListingStatus, string>> = {
+  removed: "Dado de baja",
+  active: "Publicado otra vez",
+};
+
 /** Dónde se ve el aviso en el portal: el segmento de `/inmuebles/[aviso]`. */
 export function listingSlug(
   source: RealEstatePortal,
@@ -128,6 +135,7 @@ export type PriceHistoryEntry = {
   readonly changeGap: "first" | "on_request" | "currency_changed" | null;
   /** Qué cambió en esta revisión; vacío en la primera. */
   readonly changes: readonly ListingChange[];
+  readonly status: ListingStatus;
 };
 
 const decimals = createDecimalOperations(
@@ -177,6 +185,7 @@ export function priceHistory(
       change,
       changeGap,
       changes: previous === null ? [] : changesBetween(previous, revision),
+      status: revision.status,
     });
   });
 

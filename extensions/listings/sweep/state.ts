@@ -282,6 +282,25 @@ export function indexCaptures(
     .slice(0, MAX_INDEXED_LISTINGS);
 }
 
+/** Saca del índice un aviso que el portal dio por inexistente (`F13-33`). */
+export function forgetListing(
+  index: readonly IndexedListing[],
+  url: string,
+): readonly IndexedListing[] {
+  return index.filter((listing) => listing.url !== url);
+}
+
+/** Anota que se entró a la ficha y no se pudo leer; verlo otra vez lo borra. */
+export function markUnread(
+  index: readonly IndexedListing[],
+  url: string,
+  now: string,
+): readonly IndexedListing[] {
+  return index.map((listing) =>
+    listing.url === url ? { ...listing, unreadAt: now } : listing,
+  );
+}
+
 /** Las búsquedas que se recuerdan: un tope, para que el storage no crezca. */
 const KEPT_PAGE_COUNTS = 50;
 

@@ -100,6 +100,7 @@ async function render() {
               `${counters.pages} páginas · ${counters.captures} avisos`,
             ] as const,
             ["  desafíos", String(counters.challenges)] as const,
+            ["  dados de baja", String(counters.removals ?? 0)] as const,
             [
               "  rechazos",
               String(

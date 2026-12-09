@@ -1476,3 +1476,41 @@ y números dentro de su rango— y resuelven el modo en el pedido; la previa no
 escribe. Guardar con otra pestaña abierta se rechaza por revisión
 (`conflict`), no se pisa. Una revisión con un valor fuera de rango hoy se lee sin
 ese valor. El costo es una fila más por apertura.
+
+### Enmienda del 2026-12-08: un aviso que ya no está (`F13-33`)
+
+El owner abrió una publicación y la página estaba caída: ¿se excluye? No:
+excluir dice «esto no es una venta» y «Ya no está» dice «era una venta y
+terminó». El dominio tenía `removed` desde `F13-01` y nada lo escribía, así que
+un aviso caído seguía en la lista para siempre; el ejemplo del owner figuraba como
+«Pasa», con 24 % de margen.
+
+Medido en Remax: un aviso caído **no responde `404`**. El documento es `200`, su
+`ng-state` trae la respuesta de `findBySlug` sin datos, con código `500` y «No se
+encuentra propiedad con slug …», y después la página salta a la portada sin
+recargar. Tampoco trae el identificador: sólo se conoce la dirección.
+
+Decisiones:
+
+1. **El owner lo dice con un botón** (`recordListingStatus`, evidencia
+   `owner_declared`), sin motivo que llenar, y lo deshace con «Sigue publicado».
+2. **El barrido lo lee solo.** `remax-ng-state-1.4.0` da de baja únicamente con
+   esa respuesta para la ficha que se pidió (`portal_not_found`); una página que
+   no se entiende no es una baja. Como no hay identificador, la baja viaja por la
+   URL canónica (`listing-removal-request-1.0.0`), por `POST /api/inmuebles/captura`
+   y con sus mismos controles.
+3. **Una baja es una revisión, nunca un borrado** (`listing-removal-1.0.0`). El
+   aviso sale de la lista, el mapa y los comparables y conserva su historia. Verlo
+   publicado otra vez lo reactiva, y una baja anterior a la última vez que se lo
+   vio no cuenta (`out_of_order`).
+4. **El barrido no insiste** (`listing-sweep-1.3.0`): lo dado de baja sale de su
+   índice y una ficha que no se pudo leer no se vuelve a pedir por diez días.
+5. **No verlo sigue sin ser una baja.** 459 de 1.371 avisos llevan diez días sin
+   verse, y sin visitarlos no se sabe cuáles terminaron y cuáles esperan su turno en
+   la rotación.
+
+Consecuencias: la migración `0079` sólo amplía un check, y su rollback se niega
+mientras haya bajas con las evidencias nuevas. La extensión vieja sigue andando
+con el servidor nuevo; la nueva necesita al servidor desplegado antes. Si Remax
+cambia el slug de un aviso, el viejo se lee como baja hasta que una página de
+búsqueda lo muestre, unos seis días.

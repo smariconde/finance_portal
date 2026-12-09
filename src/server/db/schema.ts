@@ -4017,7 +4017,7 @@ export const reListingRevisions = pgTable(
     ),
     check(
       "re_listing_revisions_status_check",
-      sql`(${table.status} = 'active' and ${table.removalEvidence} is null) or (${table.status} = 'removed' and ${table.removalEvidence} is not null and ${table.removalEvidence} in ('portal_finished', 'http_404'))`,
+      sql`(${table.status} = 'active' and ${table.removalEvidence} is null) or (${table.status} = 'removed' and ${table.removalEvidence} is not null and ${table.removalEvidence} in ('portal_finished', 'http_404', 'portal_not_found', 'owner_declared'))`,
     ),
     check(
       "re_listing_revisions_price_check",

@@ -106,7 +106,10 @@ describe("portals/registry", () => {
     expect(
       adapterFor("https://www.remax.com.ar/listings/buy?page=1")?.sourceId,
     ).toBe("remax-ar");
-    expect(adapterFor("https://www.remax.com.ar/")).toBeNull();
+    // La portada es de Remax pero no es una página de avisos (`F13-33`).
+    const home = new URL("https://www.remax.com.ar/");
+    expect(adapterFor(home.href)?.pageKindOf(home)).toBeNull();
+    expect(adapterFor("https://www.remax.com.ar/emprendimientos")).toBeNull();
     expect(adapterFor("http://www.remax.com.ar/listings/buy")).toBeNull();
     expect(adapterFor("https://evil.example/listings/buy")).toBeNull();
     expect(adapterFor("no es una url")).toBeNull();

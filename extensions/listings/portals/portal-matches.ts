@@ -5,7 +5,12 @@
  * exactamente estos.
  */
 export const PORTAL_MATCHES = {
-  "remax-ar": ["https://www.remax.com.ar/listings/*"],
+  // La portada también: Remax lleva ahí una ficha que ya no existe, y el
+  // documento todavía dice cuál era (`F13-33`).
+  "remax-ar": [
+    "https://www.remax.com.ar/listings/*",
+    "https://www.remax.com.ar/",
+  ],
 } as const;
 
 /**

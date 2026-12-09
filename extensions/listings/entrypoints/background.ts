@@ -2,6 +2,7 @@ import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 
 import type { RealEstatePortal } from "../../../src/modules/real-estate/domain/listing-capture";
+import type { PortalRemoval } from "../../../src/modules/real-estate/domain/listing-removal-contract";
 import type { SweepCommandMessage, WorkerMessage } from "../capture/messages";
 import {
   EMPTY_QUEUE,
@@ -25,13 +26,21 @@ import {
   type PhotoCache,
   withPhotoFingerprints,
 } from "../capture/photo-fingerprints";
+import {
+  enqueueRemoval,
+  nextRemovals,
+  sendRemovals,
+  settleRemovals,
+} from "../capture/removals";
 import { PORTAL_ADAPTERS } from "../portals/registry";
 import { applySweepCommand } from "../sweep/commands";
 import { fetchDirectedVisits } from "../sweep/directed";
 import { sweepTick } from "../sweep/runner";
 import {
   INITIAL_PORTAL_STATE,
+  forgetListing,
   indexCaptures,
+  markUnread,
   recordSearchPages,
   type PortalSweepState,
   type VisitOutcome,
@@ -59,6 +68,12 @@ const STOPPING_FAILURES: ReadonlySet<SendFailure> = new Set([
   "budget_exhausted",
   "unauthorized",
   "not_served",
+]);
+
+/** No dicen nada de la página: la pestaña se cerró o no llegó a navegar. */
+const NAVIGATION_FAILURES: ReadonlySet<string> = new Set([
+  "window_closed",
+  "navigation_failed",
 ]);
 
 export default defineBackground(() => {
@@ -131,6 +146,11 @@ async function readQueue(): Promise<QueueState> {
   return (queue as QueueState | undefined) ?? EMPTY_QUEUE;
 }
 
+async function readRemovals(): Promise<readonly PortalRemoval[]> {
+  const { removals } = await browser.storage.local.get("removals");
+  return (removals as readonly PortalRemoval[] | undefined) ?? [];
+}
+
 async function readStatus(): Promise<CaptureStatus> {
   const { status } = await browser.storage.local.get("status");
   return (status as CaptureStatus | undefined) ?? EMPTY_STATUS;
@@ -153,6 +173,20 @@ async function recordPage(
   const now = new Date().toISOString();
   const reading = message.reading;
   if (reading.kind === "not_a_listing_page") return;
+  if (reading.kind === "removed") {
+    const { removal } = reading;
+    await browser.storage.local.set({
+      removals: enqueueRemoval(await readRemovals(), removal),
+    });
+    await updateStatus((status) =>
+      countPage(status, message.source, now, { kind: "removed" }),
+    );
+    await updateSweepState(message.source, (state) => ({
+      ...state,
+      index: forgetListing(state.index, removal.canonicalUrl),
+    }));
+    return;
+  }
   if (reading.kind === "rejected") {
     await updateStatus((status) =>
       countPage(status, message.source, now, {
@@ -206,7 +240,7 @@ async function flush(): Promise<void> {
   for (let round = 0; round < MAX_BATCHES_PER_FLUSH; round += 1) {
     const queue = await readQueue();
     const batch = nextBatch(queue);
-    if (batch.length === 0) return;
+    if (batch.length === 0) break;
     const result = await sendBatch(
       (input, init) => fetch(input, init),
       settings,
@@ -225,6 +259,27 @@ async function flush(): Promise<void> {
         : countFailure(status, "batch_rejected", now),
     );
   }
+  // Las bajas después: un aviso visto y caído el mismo día llega en orden.
+  const removals = nextRemovals(await readRemovals());
+  if (removals.length === 0) return;
+  const result = await sendRemovals(
+    (input, init) => fetch(input, init),
+    settings,
+    removals,
+  );
+  const now = new Date().toISOString();
+  if (result.kind === "failed") {
+    await updateStatus((status) => countFailure(status, result.failure, now));
+    return;
+  }
+  await browser.storage.local.set({
+    removals: settleRemovals(await readRemovals(), removals),
+  });
+  await updateStatus((status) =>
+    result.kind === "settled"
+      ? countOutcomes(status, {}, now)
+      : countFailure(status, "batch_rejected", now),
+  );
 }
 
 // ── Barrido ────────────────────────────────────────────────────────────────
@@ -304,7 +359,7 @@ function outcomeOf(
     return { kind: "read", captures: reading.captures.length };
   return {
     kind: "unread",
-    reason: reading.kind === "rejected" ? reading.reason : "not_a_listing_page",
+    reason: reading.kind === "rejected" ? reading.reason : reading.kind,
   };
 }
 
@@ -418,7 +473,18 @@ async function sweepPortal(portal: RealEstatePortal, force = false) {
             history: next.history,
           }));
         },
-        visit,
+        visit: async (url) => {
+          const outcome = await visit(url);
+          if (
+            outcome.kind === "unread" &&
+            !NAVIGATION_FAILURES.has(outcome.reason)
+          )
+            await updateSweepState(portal, (state) => ({
+              ...state,
+              index: markUnread(state.index, url, new Date().toISOString()),
+            }));
+          return outcome;
+        },
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         wakeAt: async (instant) => {
           await browser.alarms.create(SWEEP_WAKE_ALARM, {

@@ -150,6 +150,16 @@ const exclusionUp = readFileSync(
   "drizzle/0070_real_estate_listing_exclusions.sql",
   "utf8",
 );
+const removalRollbackBody = readFileSync(
+  "drizzle/rollback/0079_real_estate_listing_removals.down.sql",
+  "utf8",
+)
+  .replace(/^BEGIN;$/mu, "")
+  .replace(/^COMMIT;$/mu, "");
+const removalUp = readFileSync(
+  "drizzle/0079_real_estate_listing_removals.sql",
+  "utf8",
+);
 /** El rollback trae su propia transacción; adentro del test manda la del test. */
 const rollbackBody = rollback
   .replace(/^BEGIN;$/mu, "")
@@ -455,5 +465,37 @@ describe("PostgreSQL listing exclusions (migration 0070)", () => {
         await transaction.execute(sql.raw(exclusionRollbackBody));
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe("PostgreSQL listing removals (migration 0079)", () => {
+  it("rolls 0079 back and reapplies it, and refuses while a declared removal exists (F13-33)", async () => {
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(removalRollbackBody));
+        for (const statement of removalUp.split("--> statement-breakpoint")) {
+          await transaction.execute(sql.raw(statement));
+        }
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+
+    const { listingId } = await insertListing({
+      ...PRICE_CUTS_TWICE.captures[0],
+      externalId: `SYN-GONE-${randomUUID().slice(0, 8)}`,
+    });
+    const refused = await database
+      .transaction(async (transaction) => {
+        await transaction
+          .update(schema.reListingRevisions)
+          .set({ status: "removed", removalEvidence: "owner_declared" })
+          .where(sql`${schema.reListingRevisions.listingId} = ${listingId}`);
+        await transaction.execute(sql.raw(removalRollbackBody));
+      })
+      .then(
+        () => null,
+        (error: unknown) => error as { cause?: { message?: string } },
+      );
+    expect(refused?.cause?.message).toContain("listing removals exist");
   });
 });

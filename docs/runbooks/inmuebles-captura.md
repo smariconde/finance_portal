@@ -94,15 +94,27 @@ Lo guardado se ve en `/inmuebles`.
 Un **desafío** (Cloudflare, captcha) no se resuelve: se cierra la pestaña. El
 popup lo cuenta; dos días seguidos es motivo para dejar el portal.
 
+## Un aviso que ya no está
+
+En la ficha del portal, **Ya no está**: el aviso sale de la lista, el mapa y los
+comparables y conserva su historia. **Sigue publicado** lo deshace. No es
+**Excluir**, que es para lo que nunca fue la venta de una propiedad.
+
+El barrido lo hace solo cuando Remax contesta «No se encuentra propiedad con
+slug …»; el popup lo cuenta en **dados de baja**. Si el aviso reaparece en una
+búsqueda, vuelve solo.
+
 ## Barrido programado
 
-`listing-sweep-1.1.0`: una vez por día, entre las 08:30 y las 11:30 de Buenos
+`listing-sweep-1.3.0`: una vez por día, entre las 08:30 y las 11:30 de Buenos
 Aires, la extensión abre una pestaña en segundo plano (sin foco) y recorre hasta 25 páginas por
 portal a paso humano. Orden: los seguidos, las fichas que pide el portal
 (`GET /api/inmuebles/barrido`: la cartera activa y los mejores candidatos sin
 ficha, hasta 10), la primera página de cada búsqueda —las del adapter, venta
-y alquiler en Capital, **siempre**, más las guardadas—, fichas sin revisar
-hace una semana y la rotación, que llega a la última página de cada búsqueda.
+y alquiler en Capital, **siempre**, más las guardadas—, fichas de lo que nadie vio
+en diez días y la rotación, que llega a la última página de cada búsqueda. La mitad
+de las páginas va a búsquedas. Una ficha que no se pudo leer no se repite por diez
+días.
 Si el portal no responde los pedidos, barre igual sin ellos. Necesita Brave abierto con el perfil Inmuebles; si a esa
 hora estaba cerrado, corre al abrirlo ese mismo día.
 
@@ -175,6 +187,9 @@ un campo que no conoce.
 Lo mismo con `coverPhotoUrl` (`F13-18`, adapter `remax-ng-state-1.3.0`):
 migración `0077` primero. Las fotos aparecen a medida que el barrido vuelve a ver
 cada aviso, unos seis días para toda la ciudad.
+
+Lo mismo con las bajas (`F13-33`, adapter `remax-ng-state-1.4.0`): migración
+`0079` y servidor primero.
 
 Lo mismo con `saleObject` (`F13-26`, adapter `remax-ng-state-1.2.0`):
 migración `0070` en Neon y servidor desplegados antes de recargar la

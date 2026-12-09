@@ -104,6 +104,68 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     expect(mine?.latest).toEqual(reference!.revisions.at(-1));
   });
 
+  it("da de baja y reactiva como el doble (F13-33)", async () => {
+    const stores = [
+      createPostgresListingStore(database),
+      createInMemoryListingStore(),
+    ];
+    const { canonicalUrl } = captures.at(-1)!;
+    const at = (minutes: number) =>
+      new Date(
+        Date.parse(captures.at(-1)!.capturedAt) + minutes * 60_000,
+      ).toISOString();
+    const removal = {
+      source,
+      canonicalUrl,
+      evidence: "portal_not_found" as const,
+      observedAt: at(10),
+    };
+    const listing = { source, externalId };
+    const results = [];
+    for (const store of stores) {
+      for (const capture of captures)
+        await store.applyCapture(capture, RECORDED_AT);
+      const outcomes = [
+        await store.applyRemoval(removal, at(10)),
+        await store.applyRemoval(removal, at(10)),
+        await store.applyRemoval(
+          { ...removal, canonicalUrl: `${canonicalUrl}-otro` },
+          at(10),
+        ),
+        await store.recordOwnerStatus({
+          listing,
+          status: "active",
+          decidedAt: at(20),
+        }),
+        await store.recordOwnerStatus({
+          listing,
+          status: "removed",
+          decidedAt: at(30),
+        }),
+        await store.recordOwnerStatus({
+          listing,
+          status: "removed",
+          decidedAt: at(31),
+        }),
+      ];
+      expect(outcomes).toEqual([
+        "removed",
+        "already_removed",
+        "unknown_listing",
+        "recorded",
+        "recorded",
+        "unchanged",
+      ]);
+      results.push(await store.readListing(source, externalId));
+    }
+    expect(results[0]).toEqual(results[1]);
+    expect(results[0]?.revisions.at(-1)).toMatchObject({
+      status: "removed",
+      removalEvidence: "owner_declared",
+    });
+    await cleanup();
+  });
+
   it("dos envíos simultáneos del mismo aviso nuevo dejan una sola revisión 1", async () => {
     await cleanup();
     const store = createPostgresListingStore(database);
