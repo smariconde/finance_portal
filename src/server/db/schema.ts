@@ -4608,3 +4608,25 @@ export const reTheses = pgTable(
     ),
   ],
 );
+
+/**
+ * Los números con que el owner calcula los negocios de inmuebles (`F13-32`,
+ * `deal-settings-1.0.0`): revisiones append-only, cada una sólo con lo que
+ * cambió sobre los valores del portal.
+ */
+export const reDealSettings = pgTable(
+  "re_deal_settings",
+  {
+    revision: integer("revision").primaryKey(),
+    ruleVersion: varchar("rule_version", { length: 32 }).notNull(),
+    settings: jsonb("settings").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    check("re_deal_settings_revision_check", sql`${table.revision} > 0`),
+    check(
+      "re_deal_settings_settings_check",
+      sql`${table.settings} is not null and jsonb_typeof(${table.settings}) = 'object'`,
+    ),
+  ],
+);

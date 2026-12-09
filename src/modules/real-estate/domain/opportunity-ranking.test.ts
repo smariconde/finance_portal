@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AvmUnit, AvmUnitReading } from "./avm-comparable";
-import type { BestUse, BestUseKind } from "./best-use";
+import type { BestUse, BestUseOption } from "./best-use";
 import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
 import {
   bandZone,
@@ -120,7 +120,10 @@ function ranked(
 }
 
 /** Un mejor uso con el margen dado sobre un precio de 100.000. */
-function bestUseOf(margin: number | null, kind: BestUseKind = "flip"): BestUse {
+function bestUseOf(
+  margin: number | null,
+  kind: BestUseOption["kind"] = "flip",
+): BestUse {
   const option =
     margin === null
       ? null
@@ -129,7 +132,7 @@ function bestUseOf(margin: number | null, kind: BestUseKind = "flip"): BestUse {
           margin,
           stress: {
             status: "computed" as const,
-            version: "deal-stress-3.0.0" as const,
+            version: "deal-stress-3.1.0" as const,
             kind,
             priceUsd: 100_000,
             scenarios: [],
@@ -139,23 +142,28 @@ function bestUseOf(margin: number | null, kind: BestUseKind = "flip"): BestUse {
               worksFactor: 1.25,
               maxPurchaseUsd: 100_000 * (1 + margin),
               closes: margin >= 0,
+              strict: true,
             },
             passes: margin >= 0,
             requiredDropUsd: Math.max(0, -margin * 100_000),
             requiredDrop: Math.max(0, -margin),
+            almostWithin: 0.15,
+            // Con 5 % pasa justo: lo que sobra o falta se lo lleva la renta.
+            rentYield: kind === "rent" ? 0.05 * (1 + margin) : null,
           },
         };
   return {
-    version: "best-use-1.3.0",
+    version: "best-use-2.0.0",
     best: option,
     second: null,
     options: option === null ? [] : [option],
     discarded:
       option === null ? [{ kind: "flip", reason: "not_applicable" }] : [],
+    rent: null,
   };
 }
 
-describe("opportunity-ranking-1.5.0", () => {
+describe("opportunity-ranking-1.6.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
@@ -168,7 +176,7 @@ describe("opportunity-ranking-1.5.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.5.0");
+    expect(result.version).toBe("opportunity-ranking-1.6.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.
@@ -527,10 +535,11 @@ describe("opportunity-ranking-1.0.0", () => {
 });
 
 describe("un solo negocio y el orden (`F13-31`)", () => {
-  const both = (flip: number, rent: number): BestUse => {
-    const options = [bestUseOf(flip).best!, bestUseOf(rent, "rent").best!].sort(
-      (a, b) => b.margin - a.margin,
-    );
+  const both = (flip: number, develop: number): BestUse => {
+    const options = [
+      bestUseOf(flip).best!,
+      bestUseOf(develop, "develop").best!,
+    ].sort((a, b) => b.margin - a.margin);
     return {
       ...bestUseOf(flip),
       best: options[0],
@@ -558,11 +567,11 @@ describe("un solo negocio y el orden (`F13-31`)", () => {
   it("deja cada casa con ese negocio y cuenta los veredictos con él", () => {
     const view = filterOpportunities(reading, {
       ...NO_FILTER,
-      business: "rent",
+      business: "develop",
     });
     expect(keys(view.ranked)).toBe("a");
     expect(view.ranked[0].bestUse?.best).toMatchObject({
-      kind: "rent",
+      kind: "develop",
       margin: -0.05,
     });
     expect(view.ranked[0].bestUse?.options).toHaveLength(1);
@@ -589,5 +598,70 @@ describe("un solo negocio y el orden (`F13-31`)", () => {
     expect(sorted("m2")).toEqual(["bac", "acb"]);
     expect(sorted("parecidos")).toEqual(["bac", "acb"]);
     expect(sorted("dias")).toEqual(["bac", "acb"]);
+  });
+});
+
+describe("negocios y renta (`F13-32`)", () => {
+  const use = (business: number | null, rent: number | null): BestUse => ({
+    ...bestUseOf(business),
+    rent: rent === null ? null : bestUseOf(rent, "rent").best,
+  });
+  const reading = rankOpportunities({
+    candidates: [
+      ranked("remax-ar.a", 50, { bestUse: use(0.1, -0.1) }),
+      ranked("remax-ar.b", 50, { bestUse: use(null, 0.6) }),
+      ranked("remax-ar.c", 50, { bestUse: use(0.05, 0.2) }),
+      ranked("remax-ar.d", 50, { bestUse: use(-0.4, null) }),
+    ],
+    now: NOW,
+    baseline: null,
+  });
+  const keys = (items: readonly { readonly key: string }[]) =>
+    items.map((item) => item.key.slice(-1)).join("");
+
+  it("una renta alta no mueve la lista de negocios", () => {
+    expect(keys(reading.ranked)).toBe("acdb");
+    expect(filterOpportunities(reading, NO_FILTER).summary.verdicts).toEqual({
+      passes: 2,
+      almost: 0,
+      no: 1,
+      none: 1,
+    });
+  });
+
+  it("Renta lista lo que se puede alquilar, con su propio veredicto y por lo que rinde", () => {
+    const view = filterOpportunities(reading, {
+      ...NO_FILTER,
+      reading: "rent",
+    });
+    expect(view.summary.verdicts).toEqual({
+      passes: 2,
+      almost: 1,
+      no: 0,
+      none: 0,
+    });
+    expect(
+      keys(sortOpportunities(view.ranked, { key: "renta", direction: "desc" })),
+    ).toBe("bca");
+    expect(
+      view.ranked.every((item) => item.bestUse?.best?.kind === "rent"),
+    ).toBe(true);
+    expect(
+      keys(
+        filterOpportunities(reading, {
+          ...NO_FILTER,
+          reading: "rent",
+          focus: "best_use_almost",
+        }).ranked,
+      ),
+    ).toBe("a");
+  });
+
+  it("en Negocios también se ordena por renta, con lo que no la tiene al final", () => {
+    expect(
+      keys(
+        sortOpportunities(reading.ranked, { key: "renta", direction: "asc" }),
+      ),
+    ).toBe("acbd");
   });
 });

@@ -20,6 +20,7 @@ import { bestUseVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import {
   effectiveSort,
+  leadingSort,
   opportunityHref,
   parseOpportunityQuery,
 } from "@/modules/real-estate/domain/opportunity-query";
@@ -51,7 +52,7 @@ import { VisitRecorder } from "./_components/visit-recorder";
 export const metadata: Metadata = {
   title: "Inmuebles | Portal Financiero",
   description:
-    "Avisos de venta ordenados por el margen de su mejor uso, con su lugar en la banda y sus alertas.",
+    "Avisos de venta ordenados por lo que dejan como negocio o alquilados, con su lugar en la banda y sus alertas.",
 };
 
 /** Ver [ADR 0005](../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
@@ -66,7 +67,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
  * `/inmuebles` es el mercado en una lista (`F13-31`): abre con lo que decide
- * —las casas donde algún negocio pasa o se negocia, por su margen— y se mira
+ * —las casas que pasan o se negocian, como negocio o alquiladas— y se mira
  * en tarjetas, en una tabla que se ordena por cualquier cifra o en el mapa.
  * Sólo lee lo guardado; la ubicación se pone al día al abrir (`F13-06`).
  */
@@ -92,9 +93,14 @@ export default async function RealEstatePage({
             <RealEstateNav current="opportunities" />
             <InfoTip title="Cómo se lee" wide>
               <p>
-                <strong>Pasa</strong>: cierra a lo que piden, con la obra 25 %
-                más cara: 15 % anual en dólares si se vende, 8 % neto si se
-                alquila. <strong>A negociar</strong>: cierra bajando hasta 15 %.
+                <strong>Negocios</strong>: comprar, hacer algo y vender.{" "}
+                <strong>Renta</strong>: comprar para alquilar. A cada uno se le
+                pide lo suyo.
+              </p>
+              <p>
+                <strong>Pasa</strong>: deja lo que le pedís a lo que piden, aun
+                con la obra más cara. <strong>A negociar</strong>: lo deja si
+                baja.
               </p>
               <p>
                 La barra mide desde cero: el punto es lo que pide; la raya
@@ -178,7 +184,7 @@ async function Opportunities({
   const items = sortOpportunities(
     nearest
       ? sortOpportunities(view.ranked, {
-          key: "margen",
+          key: leadingSort(query.filter.reading),
           direction: "desc",
         }).slice(0, NEAREST_ITEMS)
       : decided,
@@ -209,7 +215,7 @@ async function Opportunities({
           id="ranked-title"
           className={nearest ? "text-base font-semibold" : "sr-only"}
         >
-          {nearest ? "Nada pasa: lo más cerca" : "Inmuebles"}
+          {nearest ? "Nada pasa: lo más cerca" : "Lista"}
         </h2>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -218,7 +224,7 @@ async function Opportunities({
         ) : query.view === "table" ? (
           <OpportunityTable items={shown} lookup={lookup} query={query} />
         ) : (
-          <OpportunityCards items={shown} lookup={lookup} />
+          <OpportunityCards items={shown} lookup={lookup} query={query} />
         )}
         {shown.length < items.length ? (
           <Link

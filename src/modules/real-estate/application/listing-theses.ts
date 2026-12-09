@@ -1,5 +1,6 @@
 import type { BarrioNeighbors } from "../domain/avm-comparable";
 import type { HomeSearch } from "../domain/home-search";
+import type { DealParameters } from "../domain/deal-settings";
 import type { DealStress } from "../domain/deal-stress";
 import { listingConfidence } from "../domain/listing-confidence";
 import type { LocationReading } from "../domain/listing-location";
@@ -51,6 +52,7 @@ export function readThesesToday(input: {
   readonly now: string;
   readonly neighbors: BarrioNeighbors;
   readonly portfolio: ReadonlyMap<string, readonly PortfolioEntry[]>;
+  readonly parameters: DealParameters;
   readonly landValues?: ReadonlyMap<string, number>;
 }): ThesisReading[] {
   const active = input.theses.filter((thesis) => !thesis.archived);

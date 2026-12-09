@@ -9,6 +9,7 @@ import {
   type DealContext,
 } from "./deal-cases";
 import type { PurchasedObject } from "./purchased-object";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 
 const WHOLE_PARCEL: PurchasedObject = {
   kind: "whole_parcel",
@@ -38,6 +39,7 @@ const ENVELOPE: BuildableEnvelope = {
 function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
     propertyType: "house",
     purchasedObject: WHOLE_PARCEL,
     condition: "to_renovate",

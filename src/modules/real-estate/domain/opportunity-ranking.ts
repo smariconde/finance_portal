@@ -64,13 +64,18 @@ import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
  * (`business`: cada casa con ése, sin las que no lo tienen) y ordenar por
  * cualquiera de sus cifras (`OPPORTUNITY_SORT_KEYS`, lo que falta va último).
  *
+ * Desde `1.6.0` (`F13-32`) la lista se lee de dos maneras (`reading`):
+ * **negocios**, por su margen, o **renta**, con las casas que se pueden alquilar
+ * por lo que rinden al año. Alquilar ya no compite con los negocios
+ * (`best-use-2.0.0`).
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.5.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.6.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -411,7 +416,12 @@ export function rankOpportunities(input: {
 
 // ── Filtros ─────────────────────────────────────────────────────────────────
 
+/** Las dos maneras de leer la lista. */
+export const OPPORTUNITY_READINGS = ["business", "rent"] as const;
+export type OpportunityReadingKind = (typeof OPPORTUNITY_READINGS)[number];
+
 export type OpportunityFilter = {
+  readonly reading: OpportunityReadingKind;
   readonly propertyType: PropertyType | null;
   readonly barrio: string | null;
   /** Dólares; un filtro de precio activo deja afuera lo que no tiene precio. */
@@ -429,6 +439,7 @@ export type OpportunityFilter = {
 };
 
 export const NO_FILTER: OpportunityFilter = {
+  reading: "business",
   propertyType: null,
   barrio: null,
   minUsd: null,
@@ -480,14 +491,20 @@ function matchesFocus(
   return item.alerts.some((alert) => alert.kind === focus);
 }
 
-/** La misma casa leída con un solo negocio, o `null` si no lo tiene. */
-function withBusiness<T extends Opportunity>(
+/**
+ * La misma casa leída con lo que se pide —su renta o un solo negocio—, o `null`
+ * si no lo tiene.
+ */
+function asRead<T extends Opportunity>(
   item: T,
-  business: BestUseKind | null,
+  { reading, business }: OpportunityFilter,
 ): T | null {
-  if (business === null) return item;
-  const option = item.bestUse?.options.find((use) => use.kind === business);
-  return item.bestUse === null || option === undefined
+  if (reading === "business" && business === null) return item;
+  const option =
+    reading === "rent"
+      ? (item.bestUse?.rent ?? null)
+      : (item.bestUse?.options.find((use) => use.kind === business) ?? null);
+  return item.bestUse === null || option === null
     ? null
     : {
         ...item,
@@ -516,21 +533,21 @@ export function filterOpportunities(
 ): {
   readonly ranked: readonly RankedOpportunity[];
   readonly unranked: readonly UnrankedOpportunity[];
-  /** Conteos dentro del tipo, barrio, precio y negocio elegidos, sin el foco. */
+  /** Conteos dentro de lo elegido, sin el foco. */
   readonly summary: OpportunitySummary;
   /** Precios a revisar dentro del alcance que quedaron fuera. */
   readonly hiddenFarBelow: number;
 } {
   const inScope = reading.ranked
     .filter((item) => matchesListingScope(item, filter))
-    .map((item) => withBusiness(item, filter.business))
+    .map((item) => asRead(item, filter))
     .filter(present);
   const scopedRanked = options.includeFarBelow
     ? inScope
     : inScope.filter((item) => !item.farBelowBand);
   const scopedUnranked = reading.unranked
     .filter((item) => matchesListingScope(item, filter))
-    .map((item) => withBusiness(item, filter.business))
+    .map((item) => asRead(item, filter))
     .filter(present);
   const all: Opportunity[] = [...scopedRanked, ...scopedUnranked];
   const count = (kind: AlertKind) =>
@@ -565,6 +582,7 @@ export function filterOpportunities(
 /** Las cifras por las que se ordena la lista, como se escriben en la URL. */
 export const OPPORTUNITY_SORT_KEYS = [
   "margen",
+  "renta",
   "precio",
   "m2",
   "parecidos",
@@ -585,6 +603,7 @@ export const SORT_FIRST_DIRECTION: Readonly<
   Record<OpportunitySortKey, OpportunitySort["direction"]>
 > = {
   margen: "desc",
+  renta: "desc",
   precio: "asc",
   m2: "asc",
   parecidos: "asc",
@@ -599,6 +618,11 @@ export function bandGap(item: RankedOpportunity): number {
   return item.priceUsd / item.band.p50 - 1;
 }
 
+/** Lo que rinde alquilada por año, en el escenario que decide. */
+export function rentYieldOfItem(item: Opportunity): number | null {
+  return item.bestUse?.rent?.stress.rentYield ?? null;
+}
+
 function sortValue(
   item: RankedOpportunity,
   key: OpportunitySortKey,
@@ -606,6 +630,8 @@ function sortValue(
   switch (key) {
     case "margen":
       return item.bestUse?.best?.margin ?? null;
+    case "renta":
+      return rentYieldOfItem(item);
     case "precio":
       return item.priceUsd;
     case "m2":

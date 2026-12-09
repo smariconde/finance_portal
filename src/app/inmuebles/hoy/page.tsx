@@ -126,10 +126,9 @@ export default async function TodayPage() {
             <RealEstateNav current="today" />
             <InfoTip title="Cómo se lee" wide>
               <p>
-                <strong>Pasa</strong>: cierra a lo que piden, con la obra 25 %
-                más cara: 15 % anual en dólares si se vende, 8 % neto si se
-                alquila. <strong>A negociar</strong>: cierra bajando hasta el
-                umbral de la tesis.
+                <strong>Pasa</strong>: deja lo que le pedís a lo que piden, aun
+                con la obra más cara. <strong>A negociar</strong>: lo deja
+                bajando hasta el umbral de la tesis.
               </p>
               <p>
                 Lo descartado no vuelve salvo que baje. Lo que pasa o se negocia

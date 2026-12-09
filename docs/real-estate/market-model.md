@@ -380,8 +380,11 @@ de ese slice; cada uno entra con su fuente y su fecha.
 > Desde `F13-30` mandan `deal-parameters-cordoba-2.0.0` y la
 > [enmienda de la ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md#enmienda-del-2026-12-08-negocios-con-cuentas-realistas-f13-30):
 > vivir, remodelar y vender, alquilar, desarrollar, ampliar y playa, con una sola
-> sensibilidad para todos (`deal-stress-3.0.0`: valor bajo, medio o alto × obra
-> al costo o 25 % más cara). Lo que sigue es cómo se llegó.
+> sensibilidad para todos (valor bajo, medio o alto × obra al costo o 25 % más
+> cara). Desde `F13-32` alquilar se lee aparte de los negocios y el owner cambia
+> estos números en `/configuracion/inmuebles`
+> ([enmienda](../architecture/adr/0089-real-estate-intelligence-cordoba.md#enmienda-del-2026-12-08-negocios-y-renta-con-los-números-del-owner-f13-32)).
+> Lo que sigue es cómo se llegó.
 
 Todos: costo en USD, corrida con hash y sensibilidad sobre sus dos variables
 más fuertes. `gastos_pct` es un porcentaje del ingreso que el owner puede

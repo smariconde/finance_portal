@@ -6,15 +6,9 @@ import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import type { LocationRefreshStatus } from "@/modules/real-estate/application/listing-location-refresh";
-import {
-  loadBarrioCatalog,
-  loadBarrioNeighbors,
-} from "@/modules/real-estate/application/barrio-neighbors";
-import { loadLandValues } from "@/modules/real-estate/application/land-values";
+import { loadBarrioCatalog } from "@/modules/real-estate/application/barrio-neighbors";
 import { readListingDeals } from "@/modules/real-estate/application/listing-deals";
-import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { caseOption } from "@/modules/real-estate/application/listing-negotiation";
-import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
 import {
   portfolioRequestSchema,
   type PortfolioEntryInput,
@@ -39,7 +33,7 @@ import {
   ensureLocationRefreshForRequest,
   startLocationRefreshWorker,
 } from "@/server/jobs/listing-location-refresh";
-import { readUsdArsRates } from "@/server/real-estate/usd-ars-rates";
+import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
 const refreshRequestSchema = z.object({ retryFailures: z.boolean() }).strict();
 
@@ -253,32 +247,14 @@ export async function recordNegotiationEntry(
   try {
     let entry: NegotiationEntryInput;
     if (request.data.kind === "case") {
-      const at = now.toISOString();
-      const [market, locations, rates, neighbors, landValues] =
-        await Promise.all([
-          loadListingMarket(getListingStore(), at),
-          getLocationStore().listListingLocations(),
-          readUsdArsRates(at),
-          loadBarrioNeighbors(getLocationStore()),
-          loadLandValues(getLocationStore()),
-        ]);
-      if (!market.listings.has(request.data.listing)) return "unknown_listing";
-      const valuation = readListingValuation({
-        market,
-        locations,
-        rates,
-        neighbors,
-        landValues,
-      });
+      // Lo mismo que lee la ficha, visitas y parámetros incluidos: la cifra que
+      // se congela es la que el owner está viendo.
+      const data = await loadRealEstate(now.toISOString());
+      if (!data.market.listings.has(request.data.listing))
+        return "unknown_listing";
       const deals = readListingDeals({
+        ...data,
         listingKey: request.data.listing,
-        market,
-        valuation,
-        locations,
-        rates,
-        now: at,
-        neighbors,
-        landValues,
       });
       const option = caseOption(deals, request.data.dealCase);
       if (option.status !== "computed") return "case_unavailable";

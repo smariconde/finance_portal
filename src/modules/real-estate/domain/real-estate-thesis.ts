@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { DEAL_KINDS } from "./deal-kinds";
+import { VERDICT_TERMS } from "./deal-parameters";
 import { PROPERTY_TYPES, type PropertyType } from "./listing-capture";
 
 /**
@@ -28,7 +29,7 @@ export type ThesisDealKind = (typeof THESIS_DEAL_KINDS)[number];
 export const THESIS_NAME_MAX_LENGTH = 60;
 export const THESIS_MAX_BARRIOS = 30;
 /** El umbral por defecto de «casi pasa»: hasta un 15 % de baja. */
-export const DEFAULT_ALMOST_WITHIN = 0.15;
+export const DEFAULT_ALMOST_WITHIN: number = VERDICT_TERMS.almostWithin;
 
 export type ThesisDefinition = {
   readonly name: string;

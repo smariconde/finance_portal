@@ -109,6 +109,14 @@ export function breadcrumbsFor(pathname: string): readonly Crumb[] {
   for (const item of [CALENDAR_ITEM, SETTINGS_ITEM]) {
     if (path === item.href) return [{ label: item.label, href: null }];
   }
+  // Los parámetros de una sección (`/configuracion/inmuebles`) se llaman como ella.
+  for (const { href, label } of NAV_SECTIONS.flatMap(({ items }) => items)) {
+    if (path === `${SETTINGS_ITEM.href}${href}`)
+      return [
+        { label: SETTINGS_ITEM.label, href: SETTINGS_ITEM.href },
+        { label, href: null },
+      ];
+  }
 
   for (const section of NAV_SECTIONS) {
     const item = section.items.find((candidate) =>

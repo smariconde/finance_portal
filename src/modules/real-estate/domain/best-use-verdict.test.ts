@@ -3,9 +3,15 @@ import { describe, expect, it } from "vitest";
 import type { BestUse } from "./best-use";
 import { bestUseVerdict, priceGauge } from "./best-use-verdict";
 
-function use(passes: boolean, requiredDrop: number): BestUse {
+function use(
+  passes: boolean,
+  requiredDrop: number,
+  almostWithin = 0.15,
+): BestUse {
   return {
-    best: { stress: { status: "computed", passes, requiredDrop } },
+    best: {
+      stress: { status: "computed", passes, requiredDrop, almostWithin },
+    },
   } as unknown as BestUse;
 }
 
@@ -15,6 +21,9 @@ describe("bestUseVerdict", () => {
     expect(bestUseVerdict(use(false, 0.15))).toBe("almost");
     expect(bestUseVerdict(use(false, 0.151))).toBe("no");
     expect(bestUseVerdict(use(false, 0.151), 0.2)).toBe("almost");
+    // Sin el umbral de una tesis manda el del owner.
+    expect(bestUseVerdict(use(false, 0.151, 0.2))).toBe("almost");
+    expect(bestUseVerdict(use(false, 0.15, 0.1))).toBe("no");
     expect(bestUseVerdict({ best: null } as unknown as BestUse)).toBe("none");
     expect(bestUseVerdict(null)).toBe("none");
   });

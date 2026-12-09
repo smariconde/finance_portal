@@ -8,7 +8,7 @@ function stress(strictMax: number, price: number): DealStress {
   const drop = Math.max(0, price - strictMax);
   return {
     status: "computed",
-    version: "deal-stress-3.0.0",
+    version: "deal-stress-3.1.0",
     kind: "livein",
     priceUsd: price,
     scenarios: [],
@@ -18,10 +18,13 @@ function stress(strictMax: number, price: number): DealStress {
       worksFactor: 1.25,
       maxPurchaseUsd: strictMax,
       closes: price <= strictMax,
+      strict: true,
     },
     passes: price <= strictMax,
     requiredDropUsd: drop,
     requiredDrop: drop / price,
+    almostWithin: 0.15,
+    rentYield: null,
   };
 }
 
@@ -43,11 +46,12 @@ function unit(
     daysListedAtMost: null,
     stress: stress(strictMax, 100_000),
     bestUse: {
-      version: "best-use-1.3.0",
+      version: "best-use-2.0.0",
       best: null,
       second: null,
       options: [],
       discarded: [],
+      rent: null,
     },
     confidence: {
       version: "listing-confidence-1.0.0",

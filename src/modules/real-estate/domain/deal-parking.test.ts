@@ -5,6 +5,7 @@ import type { DealContext } from "./deal-cases";
 import { parkingCase, type ParkingMarket } from "./deal-parking";
 import { dealCases } from "./deal-cases.fixture";
 import { dealStress } from "./deal-stress";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 
 const ENVELOPE: Extract<BuildableEnvelope, { status: "computed" }> = {
   status: "computed",
@@ -32,6 +33,7 @@ const MARKET: ParkingMarket = {
 function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
     propertyType: "house",
     purchasedObject: {
       kind: "whole_parcel",

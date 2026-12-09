@@ -28,6 +28,7 @@ describe("parseOpportunityQuery", () => {
     expect(query).toEqual({
       view: "cards",
       filter: {
+        reading: "business",
         propertyType: "house",
         business: "flip",
         barrio: "general-paz",
@@ -87,6 +88,37 @@ describe("parseOpportunityQuery", () => {
     ).toEqual({ key: "m2", direction: "asc" });
   });
 
+  it("Renta manda por lo que rinde y cambiar de lectura suelta lo de la otra", () => {
+    const business = parseOpportunityQuery(
+      {
+        tipo: "apartment",
+        negocio: "flip",
+        foco: "best_use_none",
+        orden: "margen-desc",
+        ver: "todos",
+        hasta: "90000",
+      },
+      BARRIOS,
+    );
+    const href = opportunityHref(business, { reading: "rent" });
+    expect(href).toBe("/inmuebles?lectura=renta&tipo=apartment&hasta=90000");
+    const rent = parseOpportunityQuery(
+      { lectura: "renta", tipo: "apartment", hasta: "90000", negocio: "flip" },
+      BARRIOS,
+    );
+    expect(rent.filter).toMatchObject({ reading: "rent", business: null });
+    expect(effectiveSort(rent)).toEqual({ key: "renta", direction: "desc" });
+    expect(opportunityHref(rent, { view: "map" })).toBe(
+      "/inmuebles/mapa?lectura=renta&tipo=apartment&hasta=90000",
+    );
+    // El formulario y «Limpiar» se quedan en Renta.
+    expect(fixedParams(rent)).toEqual([["lectura", "renta"]]);
+    expect(clearedHref(rent)).toBe("/inmuebles?lectura=renta");
+    expect(opportunityHref(rent, { reading: "business" })).toBe(
+      "/inmuebles?tipo=apartment&hasta=90000",
+    );
+  });
+
   it("incluye los precios a revisar sólo con revisar=1 y lo conserva en los enlaces", () => {
     expect(parseOpportunityQuery({}, BARRIOS).review).toBe(false);
     expect(parseOpportunityQuery({ revisar: "si" }, BARRIOS).review).toBe(
@@ -120,6 +152,7 @@ describe("parseOpportunityQuery", () => {
     expect(query.view).toBe("cards");
     expect(query.sort).toBeNull();
     expect(query.filter).toEqual({
+      reading: "business",
       propertyType: null,
       business: null,
       barrio: null,

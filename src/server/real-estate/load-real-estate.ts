@@ -6,8 +6,13 @@ import { readBestUses } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
+import {
+  dealParameters,
+  NO_SETTINGS,
+} from "@/modules/real-estate/domain/deal-settings";
 import type { OpportunityReading } from "@/modules/real-estate/domain/opportunity-ranking";
 import { visitBaseline } from "@/modules/surface-visits/domain/surface-visit";
+import { getDealSettingsStore } from "@/server/persistence/get-deal-settings-store";
 import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
@@ -17,11 +22,11 @@ import { readUsdArsRates } from "./usd-ars-rates";
 
 /**
  * Lo guardado que lee toda superficie de inmuebles —las casas, dónde están, su
- * valor de referencia y la cartera—, en un solo corte. Sólo lee.
+ * valor de referencia, la cartera y los parámetros del owner—, en un solo corte. Sólo lee.
  */
 export async function loadRealEstate(now: string) {
   const locationStore = getLocationStore();
-  const [market, locations, rates, neighbors, landValues, portfolio] =
+  const [market, locations, rates, neighbors, landValues, portfolio, settings] =
     await Promise.all([
       loadListingMarket(getListingStore(), now),
       locationStore.listListingLocations(),
@@ -29,6 +34,7 @@ export async function loadRealEstate(now: string) {
       loadBarrioNeighbors(locationStore),
       loadLandValues(locationStore),
       getPortfolioStore().listAll(),
+      getDealSettingsStore().readLatest(),
     ]);
   const valuation = readListingValuation({
     market,
@@ -45,13 +51,14 @@ export async function loadRealEstate(now: string) {
     neighbors,
     landValues,
     portfolio,
+    parameters: dealParameters(settings?.settings ?? NO_SETTINGS),
     valuation,
   };
 }
 
 export type RealEstate = Awaited<ReturnType<typeof loadRealEstate>>;
 
-/** Las casas en venta con su mejor uso: lo que leen la lista, el mapa y el barrido. */
+/** Las casas en venta con su mejor negocio y su renta: lo que leen la lista, el mapa y el barrido. */
 export function opportunitiesOf(
   data: RealEstate,
   baseline: string | null,

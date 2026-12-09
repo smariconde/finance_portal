@@ -10,6 +10,10 @@
  * estado publicado pagaba ~520 USD/m² de reciclaje y se vendía al p50 de su
  * banda, como si no se hubiera hecho nada: de 947 viviendas pasaban 2.
  *
+ * Desde `F13-32` son los **valores del portal**: el owner los cambia en
+ * Configuración y una cuenta lee siempre los suyos (`deal-settings-1.0.0`),
+ * nunca esta tabla.
+ *
  * Sin impuestos, tasas ni indexación (owner, ADR 0089). Todo en dólares.
  */
 export const DEAL_PARAMETERS_VERSION = "deal-parameters-cordoba-2.0.0";
@@ -136,15 +140,6 @@ export const RESALE_VALUE = {
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
-/** Lo que vale una casa en una altura de su banda con la obra hecha. */
-export function resaleValue(
-  band: { readonly p25: number; readonly p50: number; readonly p75: number },
-  quantile: "p25" | "p50" | "p75",
-  scope: RemodelScope,
-): number {
-  return Math.min(band.p75, band[quantile] * (1 + RESALE_VALUE.lift[scope]));
-}
-
 /** Demolición, USD por m² cubierto demolido, con retiro de escombros. */
 export const DEMOLITION = {
   version: "demolition-cordoba-1.0.0",
@@ -232,18 +227,20 @@ export const FLIP = {
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
 /**
- * `rental-cordoba-1.0.0` (`F13-30`): comprar para alquilar. El alquiler sale
+ * `rental-cordoba-1.1.0` (`F13-30`): comprar para alquilar. El alquiler sale
  * del modelo de los avisos de alquiler guardados; esto es lo que queda de él y
- * cuánto se le pide.
+ * cuánto se le pide. `1.1.0` (`F13-32`, owner) pide lo que se espera de un
+ * departamento alquilado, 5 % en vez de 8 %: alquilar dejó de competir con los
+ * negocios y ya no los tapa.
  */
 export const RENTAL = {
-  version: "rental-cordoba-1.0.0",
+  version: "rental-cordoba-1.1.0",
   /** Un mes vacío por año. */
   occupancy: 0.92,
   /** Administración y arreglos del dueño, sobre lo cobrado. */
   expensesPct: 0.15,
   /** Renta neta anual sobre todo lo invertido. */
-  requiredNetYield: 0.08,
+  requiredNetYield: 0.05,
   /** Avisos de alquiler parecidos en el barrio o los que lo tocan. */
   minPeers: 3,
   /** Un parecido mide entre la mitad y el doble. */
@@ -251,7 +248,7 @@ export const RENTAL = {
   source: {
     kind: "assumption",
     rationale:
-      "El Colegio de Corredores publica para Córdoba una renta de 5,2 % anual y los avisos guardados dan 5,3 % neta en la mediana. Pedir 8 % neto deja lo que rinde bien por encima del mercado (unas 35 viviendas de 947; con 6 % serían 157). Ocupación y gastos, sin una fuente de Córdoba que los fije.",
+      "5 % neto es lo que el owner espera de alquilar un departamento (2026-12-08). El Colegio de Corredores publica para Córdoba una renta de 5,2 % anual y los avisos guardados dan 5,3 % neta en la mediana. Ocupación y gastos, sin una fuente de Córdoba que los fije.",
     consulted: [
       {
         label: "CPI Córdoba, la renta inmobiliaria ronda el 5,2 % anual",
@@ -261,8 +258,16 @@ export const RENTAL = {
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
-/** El descuento de cierre por defecto, dentro de la sensibilidad 0/5/10 %. */
-export const DEFAULT_CLOSING_DISCOUNT = 0.05;
+/** Lo que baja un precio pedido al cerrar, dentro de la sensibilidad 0/5/10 %. */
+export const CLOSING_DISCOUNT = {
+  fraction: 0.05,
+  source: {
+    kind: "assumption",
+    rationale:
+      "El punto medio de 0, 5 y 10 %: los avisos dicen lo que se pide, no a cuánto se cerró, y no hay una fuente de Córdoba que lo mida.",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
 /**
  * `business-terms-cordoba-1.0.0` (`F13-27`, owner 2026-12-07 con la tabla
@@ -317,6 +322,8 @@ export const PARKING = {
   m2PerSpace: 25,
   boxM2: 12.5,
   minSpaces: 10,
+  /** Renta anual sobre todo lo invertido: la de los demás negocios. */
+  requiredYield: 0.15,
   /** Cocheras en venta cerca para suponer que ahí se alquilan. */
   minPeers: 3,
   occupancy: 0.85,
@@ -346,13 +353,17 @@ export const PARKING = {
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
-/**
- * El escenario estricto de `deal-stress`: el valor al p50 y la obra un 25 %
- * más cara.
- */
-export const STRICT_SCENARIO = { value: "p50", worksFactor: 1.25 } as const;
-
-/** Cuánto tiene que crecer lo invertido en `months` al retorno exigido. */
-export function requiredGrowth(months: number): number {
-  return (1 + BUSINESS_TERMS.requiredAnnualReturn) ** (months / 12);
-}
+/** Cuándo un caso pasa o se negocia. */
+export const VERDICT_TERMS = {
+  version: "verdict-terms-1.0.0",
+  /** Cuánto más cara sale la obra en el escenario que decide. */
+  worksOverrun: 0.25,
+  /** La baja que el owner está dispuesto a pedir: hasta ahí se negocia. */
+  almostWithin: 0.15,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Decisiones del owner del 2026-12-02 con la tabla medida: un caso pasa si cierra con la obra 25 % más cara, y se negocia si cierra bajando hasta 15 %.",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;

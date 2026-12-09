@@ -87,3 +87,23 @@ test("un aviso de un portal que no existe es la ruta inexistente", async ({
     page.getByRole("heading", { level: 1, name: "Esa ruta no existe" }),
   ).toBeVisible();
 });
+
+test("los números de inmuebles dicen que la base no respondió, dentro de Configuración", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.realEstateSettings);
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Configuración" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Secciones de configuración" })
+      .getByRole("link", { name: "Inmuebles" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    withinMain(page).getByText(
+      "Números no disponibles: la base personal no respondió.",
+    ),
+  ).toBeVisible();
+});

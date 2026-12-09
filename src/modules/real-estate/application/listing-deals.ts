@@ -12,12 +12,8 @@ import {
   LIVES_IN,
   type DealContext,
 } from "../domain/deal-cases";
-import {
-  DECLARED_ICC_CORDOBA,
-  DEVELOPMENT,
-  PARKING,
-  RENTAL,
-} from "../domain/deal-parameters";
+import { DEVELOPMENT, PARKING, RENTAL } from "../domain/deal-parameters";
+import type { DealParameters } from "../domain/deal-settings";
 import { parkingCase, type ParkingRent } from "../domain/deal-parking";
 import { expandCase, expandPlan, remainingLandM2 } from "../domain/deal-expand";
 import { DEAL_KINDS, type DealKind } from "../domain/deal-kinds";
@@ -48,21 +44,25 @@ import {
 
 /**
  * Los casos de un aviso (`F13-08`), armados al leer con lo guardado: el valor
- * de referencia, los alquileres, la ubicación, la zonificación y el ICC-Cba
- * declarado. No abre red ni escribe.
+ * de referencia, los alquileres, la ubicación, la zonificación y los parámetros
+ * del owner (`deal-settings-1.0.0`). No abre red ni escribe.
  */
 export type ListingDeals = {
   readonly context: DealContext;
   readonly cases: DealCases;
-  /** El estrés de cada caso (`deal-stress-3.0.0`). */
+  /** El estrés de cada caso (`deal-stress-3.1.0`). */
   readonly stresses: Readonly<Record<DealKind, DealStress>>;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
 };
 
-/** El mejor uso (`best-use-1.3.0`) de un aviso. */
+/** El mejor uso (`best-use-2.0.0`) de un aviso. */
 export function bestUseOfDeals(deals: ListingDeals): BestUse {
-  return bestUse(deals.cases, deals.stresses);
+  return bestUse(
+    deals.cases,
+    deals.stresses,
+    deals.context.parameters.businesses,
+  );
 }
 
 /** El último día del mes, para leer el tipo de cambio con el que se convierte el ICC. */
@@ -71,13 +71,16 @@ function monthEnd(month: string): string {
   return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
 }
 
-/** El ICC-Cba declarado en dólares al mayorista del cierre de su mes. */
-export function iccInUsd(rates: readonly UsdArsRate[]): DealContext["icc"] {
-  const rate = rateOn(rates, monthEnd(DECLARED_ICC_CORDOBA.month));
+/** El ICC-Cba en dólares al mayorista del cierre de su mes. */
+export function iccInUsd(
+  rates: readonly UsdArsRate[],
+  { iccMonth, iccArsPerM2 }: DealParameters,
+): DealContext["icc"] {
+  const rate = rateOn(rates, monthEnd(iccMonth));
   if (rate === null) return null;
   return {
-    month: DECLARED_ICC_CORDOBA.month,
-    usdPerM2: Number(DECLARED_ICC_CORDOBA.arsPerM2) / rate.arsPerUsd,
+    month: iccMonth,
+    usdPerM2: iccArsPerM2 / rate.arsPerUsd,
     rateOn: rate.on,
     arsPerUsd: rate.arsPerUsd,
   };
@@ -149,11 +152,12 @@ const ROOFED_BARRIO = "centro";
 /**
  * El alquiler mensual de una cochera en dólares: la banda de los avisos
  * propios cuando hay `PARKING.minRentListings`, y si no el declarado, al
- * mayorista del día en que se declaró.
+ * mayorista del día en que se declaró, con el mismo ±30 % que midió `F13-24`.
  */
 export function parkingRent(input: {
   readonly market: ListingMarketReading;
   readonly rates: readonly UsdArsRate[];
+  readonly parameters: DealParameters;
 }): ParkingRent | null {
   const asked: number[] = [];
   for (const [unitKey, members] of input.market.units.members) {
@@ -192,16 +196,18 @@ export function parkingRent(input: {
       usdPerMonth: { p25: at(0.25), p50: at(0.5), p75: at(0.75) },
     };
   }
-  const rate = rateOn(input.rates, PARKING.rentDeclaredOn);
+  const { parkingRentArs, parkingRentOn } = input.parameters;
+  const rate = rateOn(input.rates, parkingRentOn);
   if (rate === null) return null;
-  const { p25, p50, p75 } = PARKING.rentArsPerMonth;
+  const declared = PARKING.rentArsPerMonth;
+  const at = (ars: number) => (parkingRentArs * ars) / declared.p50;
   return {
     basis: "declared",
     n: null,
     usdPerMonth: {
-      p25: p25 / rate.arsPerUsd,
-      p50: p50 / rate.arsPerUsd,
-      p75: p75 / rate.arsPerUsd,
+      p25: at(declared.p25) / rate.arsPerUsd,
+      p50: at(declared.p50) / rate.arsPerUsd,
+      p75: at(declared.p75) / rate.arsPerUsd,
     },
   };
 }
@@ -234,6 +240,8 @@ export function readListingDeals(input: {
   readonly valuation: ListingValuationReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly rates: readonly UsdArsRate[];
+  /** Con qué números se calcula. */
+  readonly parameters: DealParameters;
   readonly now: string;
   /** La cartera del owner por aviso (`F13-10`): sus visitas mueven el alcance. */
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
@@ -290,6 +298,7 @@ export function readListingDeals(input: {
             latitude: null,
             longitude: null,
           }).perM2,
+          input.parameters,
         )
       : null;
   const zone =
@@ -334,6 +343,7 @@ export function readListingDeals(input: {
   );
   const context: DealContext = {
     listingKey,
+    parameters: input.parameters,
     propertyType: facts.propertyType,
     purchasedObject: purchasedObjectOf({
       propertyType: facts.propertyType,
@@ -353,7 +363,7 @@ export function readListingDeals(input: {
     priceUsd: unit === undefined ? null : unit.priceUsd,
     coveredAreaM2:
       facts.coveredAreaM2 === null ? null : Number(facts.coveredAreaM2),
-    icc: iccInUsd(input.rates),
+    icc: iccInUsd(input.rates, input.parameters),
     band,
     newApartmentPerM2,
     apartmentPeers,
@@ -364,9 +374,7 @@ export function readListingDeals(input: {
     ...(visitScope === null ? {} : { visitScope }),
   };
   const spaceRent =
-    input.parkingRent === undefined
-      ? parkingRent({ market, rates: input.rates })
-      : input.parkingRent;
+    input.parkingRent === undefined ? parkingRent(input) : input.parkingRent;
   const parkingPeers =
     zone === null ? null : unitsIn(valuation, "parking", zone);
   const cases: DealCases = {
@@ -405,9 +413,9 @@ export function readListingDeals(input: {
   };
 }
 
-/** Uno a estrenar pide más que uno medio del barrio (`DEVELOPMENT.newPremium`). */
-function newPremium(band: AvmBand): AvmBand {
-  const factor = 1 + DEVELOPMENT.newPremium;
+/** Uno a estrenar pide más que uno medio del barrio. */
+function newPremium(band: AvmBand, p: DealParameters): AvmBand {
+  const factor = 1 + p.newPremium;
   return {
     p25: Math.round(band.p25 * factor),
     p50: Math.round(band.p50 * factor),
@@ -505,6 +513,7 @@ type MarketDealsInput = {
   readonly valuation: ListingValuationReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly rates: readonly UsdArsRate[];
+  readonly parameters: DealParameters;
   readonly now: string;
   readonly neighbors?: BarrioNeighbors;
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
@@ -534,7 +543,7 @@ function* activeSaleDeals(input: MarketDealsInput): Generator<{
 }
 
 /**
- * El mejor uso de cada unidad activa en venta (`best-use-1.3.0`, `F13-20`),
+ * El mejor uso de cada unidad activa en venta (`best-use-2.0.0`, `F13-20`),
  * por la clave de su unidad: lo que ordena Oportunidades.
  */
 export function readBestUses(

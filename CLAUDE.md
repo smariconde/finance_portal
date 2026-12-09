@@ -2524,6 +2524,19 @@ the browser without a referrer, never through `next/image`, and `img-src` opens
 exactly `LISTING_PHOTO_PREFIXES`. Deploy the server and `0077` before reloading
 the extension.
 
+Since `F13-32` (ADR 0089 amendment of 2026-12-08, migration `0078`) renting no
+longer competes with the businesses, which it buried: `best-use-2.0.0` ranks
+flip, develop, expand and parking and carries `rent` apart, and `/inmuebles`
+reads as «Negocios» (by margin) or «Renta» (by net yield, 5 % by default,
+`rental-cordoba-1.1.0`). `/configuracion/inmuebles` edits the numbers
+(`deal-settings-1.0.0`: append-only revisions in `re_deal_settings` holding
+**only what the owner changed**, the rest from `deal-parameters`) and previews
+how many units would pass before saving. Parameters travel explicitly to every
+case —never read a constant of `deal-parameters` inside one— and an override
+enters the hash of the cases in its `hashedIn` only, so without overrides no hash
+moves. The value model, the ordinance and the minimum comparables are not
+editable.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

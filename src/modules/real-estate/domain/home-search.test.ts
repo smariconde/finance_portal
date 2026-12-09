@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AvmBand } from "./avm-comparable";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 import { homeCost, homeSearch, type HomeCandidate } from "./home-search";
 import type { UnitHistory } from "./listing-price-history";
 
@@ -9,6 +10,7 @@ const NOW = "2026-12-08T12:00:00.000Z";
 const BAND = { p25: 100_000, p50: 130_000, p75: 160_000 } as AvmBand;
 
 const COST = {
+  parameters: DEFAULT_DEAL_PARAMETERS,
   priceUsd: 100_000,
   coveredAreaM2: 100,
   iccUsdPerM2: 700,

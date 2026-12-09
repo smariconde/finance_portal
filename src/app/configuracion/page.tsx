@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/table";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 
+import { SettingsNav } from "./_components/settings-nav";
+
 export const metadata: Metadata = {
   title: "Configuración | Portal Financiero",
   description: "Estado seguro de configuración y capacidades del portal.",
@@ -73,6 +75,7 @@ export default async function ConfigurationPage() {
       <PageHeader
         id="config-title"
         title="Configuración"
+        nav={<SettingsNav current="system" />}
         lead="Diagnóstico seguro de runtime y capacidades. Es la única superficie que sigue disponible con el runtime trabado, para poder ver qué falta declarar. Sólo muestra nombres de configuración, nunca valores."
       />
 

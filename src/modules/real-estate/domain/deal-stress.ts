@@ -1,9 +1,7 @@
 import {
-  buyFactor,
   developResidual,
   remodelCost,
   scopeOf,
-  sellFactor,
   type DealContext,
   type DevelopCase,
   type FlipCase,
@@ -11,19 +9,20 @@ import {
 } from "./deal-cases";
 import { expandMaxPurchase, expandParts, type ExpandCase } from "./deal-expand";
 import type { DealKind } from "./deal-kinds";
+import { parkingMaxPurchase, type ParkingCase } from "./deal-parking";
+import { rentMaxPurchase, rentYieldOf, type RentCase } from "./deal-rent";
 import {
-  BUSINESS_TERMS,
-  DEFAULT_CLOSING_DISCOUNT,
-  FLIP,
+  buyFactor,
+  flipMonths,
   requiredGrowth,
   resaleValue,
-  STRICT_SCENARIO,
-} from "./deal-parameters";
-import { parkingMaxPurchase, type ParkingCase } from "./deal-parking";
-import { rentMaxPurchase, type RentCase } from "./deal-rent";
+  sellFactor,
+  STRICT_VALUE,
+  strictWorksFactor,
+} from "./deal-settings";
 
 /**
- * Si un caso aguanta un mercado peor (`deal-stress-3.0.0`, `F13-17`). Seis
+ * Si un caso aguanta un mercado peor (`deal-stress-3.1.0`, `F13-17`). Seis
  * escenarios: el valor al p25, p50 o p75, por la obra al costo o un 25 % más
  * cara. Lo que se mueve entre p25 y p75 es el precio de la casa en vivir y
  * flip, el del departamento nuevo en desarrollo y ampliar, y el alquiler en
@@ -42,22 +41,23 @@ import { rentMaxPurchase, type RentCase } from "./deal-rent";
  * (`resale-value-1.0.0`) en un plazo según el alcance, y suma alquilar: de 947
  * viviendas pasan 59 flips y unas 35 para alquilar; antes pasaban 2. Se calcula
  * al leer, en dólares enteros, y no entra en el hash de ningún caso.
+ *
+ * `3.1.0` (`F13-32`) lee con los parámetros del owner el retorno, la renta, el
+ * colchón de la obra y la baja que está dispuesto a pedir, y dice la renta neta
+ * de alquilar en el escenario que decide.
  */
-export { STRICT_SCENARIO };
-
-export const DEAL_STRESS_VERSION = "deal-stress-3.0.0";
+export const DEAL_STRESS_VERSION = "deal-stress-3.1.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
-
-/** La obra al costo o un 25 % más cara. */
-export const STRESS_WORKS_FACTORS = [1, 1.25] as const;
 
 export type StressScenario = {
   readonly value: StressQuantile;
   readonly worksFactor: number;
   readonly maxPurchaseUsd: number;
   readonly closes: boolean;
+  /** El que decide si el caso pasa. */
+  readonly strict: boolean;
 };
 
 export type DealStress =
@@ -67,7 +67,7 @@ export type DealStress =
       readonly kind: DealKind;
       readonly priceUsd: number;
       readonly scenarios: readonly StressScenario[];
-      /** Cuántos de los seis cierran. */
+      /** Cuántos cierran. */
       readonly closing: number;
       readonly strict: StressScenario;
       /** Si cierra en el estricto. */
@@ -76,6 +76,10 @@ export type DealStress =
       readonly requiredDropUsd: number;
       /** La misma baja sobre el precio pedido, como fracción. */
       readonly requiredDrop: number;
+      /** La baja que el owner está dispuesto a pedir. */
+      readonly almostWithin: number;
+      /** Alquilar: la renta neta por año en el escenario estricto, al precio pedido. */
+      readonly rentYield: number | null;
     }
   | { readonly status: "unavailable"; readonly reason: "case_unavailable" };
 
@@ -97,6 +101,7 @@ function maxPurchaseOf(
   context: DealContext,
   cases: DealCases,
 ): MaxPurchase | null {
+  const p = context.parameters;
   switch (kind) {
     case "livein":
     case "flip": {
@@ -107,26 +112,26 @@ function maxPurchaseOf(
       const remodel = remodelCost(context, scope);
       const perSale =
         kind === "livein"
-          ? buyFactor()
-          : sellFactor() / requiredGrowth(FLIP.months[scope]);
+          ? buyFactor(p)
+          : sellFactor(p) / requiredGrowth(flipMonths(scope, p), p);
       return (value, works) =>
-        (resaleValue(band, value, scope) *
-          (1 - DEFAULT_CLOSING_DISCOUNT) *
+        (resaleValue(band, value, scope, p) *
+          (1 - p.closingDiscount) *
           perSale -
           remodel * works) /
-        buyFactor();
+        buyFactor(p);
     }
     case "rent": {
       const result = cases.rent;
       if (result.status !== "computed") return null;
       return (value, works) =>
-        rentMaxPurchase(result.netYearUsd[value], result.worksUsd * works);
+        rentMaxPurchase(result.netYearUsd[value], result.worksUsd * works, p);
     }
     case "develop": {
       const result = cases.develop;
       const band = context.newApartmentPerM2;
       if (result.status !== "computed" || band === null) return null;
-      const growth = requiredGrowth(BUSINESS_TERMS.developMonths);
+      const growth = requiredGrowth(p.developMonths, p);
       return (value, works) => {
         const { sales, construction } = developResidual(
           context,
@@ -134,7 +139,7 @@ function maxPurchaseOf(
           band[value],
           works,
         );
-        return (sales / growth - construction) / buyFactor();
+        return (sales / growth - construction) / buyFactor(p);
       };
     }
     case "expand": {
@@ -146,13 +151,18 @@ function maxPurchaseOf(
           Math.min(context.priceUsd!, context.band!.p50) * result.houseFactor,
           expandParts(context, result.plan.newM2, band[value], works)
             .contribution,
+          p,
         );
     }
     case "parking": {
       const result = cases.parking;
       if (result.status !== "computed") return null;
       return (value, works) =>
-        parkingMaxPurchase(result.netYearUsd[value], result.capexUsd * works);
+        parkingMaxPurchase(
+          result.netYearUsd[value],
+          result.capexUsd * works,
+          p,
+        );
     }
   }
 }
@@ -168,23 +178,25 @@ export function dealStress(input: {
   if (maxPurchase === null || priceUsd === null)
     return { status: "unavailable", reason: "case_unavailable" };
 
+  const p = context.parameters;
+  const strictWorks = strictWorksFactor(p);
+  // Sin colchón la obra sale lo que sale: un solo renglón.
+  const worksFactors = strictWorks === 1 ? [1] : [1, strictWorks];
   const scenarios: StressScenario[] = [];
   for (const value of STRESS_VALUE_QUANTILES)
-    for (const worksFactor of STRESS_WORKS_FACTORS) {
+    for (const worksFactor of worksFactors) {
       const max = Math.round(maxPurchase(value, worksFactor));
       scenarios.push({
         value,
         worksFactor,
         maxPurchaseUsd: max,
         closes: priceUsd <= max,
+        strict: value === STRICT_VALUE && worksFactor === strictWorks,
       });
     }
-  const strict = scenarios.find(
-    (scenario) =>
-      scenario.value === STRICT_SCENARIO.value &&
-      scenario.worksFactor === STRICT_SCENARIO.worksFactor,
-  )!;
+  const strict = scenarios.find((scenario) => scenario.strict)!;
   const requiredDropUsd = Math.max(0, priceUsd - strict.maxPurchaseUsd);
+  const { rent } = input.cases;
   return {
     status: "computed",
     version: DEAL_STRESS_VERSION,
@@ -196,5 +208,15 @@ export function dealStress(input: {
     passes: strict.closes,
     requiredDropUsd,
     requiredDrop: priceUsd > 0 ? requiredDropUsd / priceUsd : 0,
+    almostWithin: p.almostWithin,
+    rentYield:
+      kind === "rent" && rent.status === "computed"
+        ? rentYieldOf(
+            rent.netYearUsd[STRICT_VALUE],
+            priceUsd,
+            rent.worksUsd * strictWorks,
+            p,
+          )
+        : null,
   };
 }

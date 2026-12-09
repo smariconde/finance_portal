@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { DealContext } from "./deal-cases";
 import { TEST_NO_RENT, TEST_RENT } from "./deal-cases.fixture";
 import { rentCase } from "./deal-rent";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 
 function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
     propertyType: "apartment",
     purchasedObject: {
       kind: "horizontal_property_unit",

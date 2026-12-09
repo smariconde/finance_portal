@@ -1,22 +1,13 @@
-import {
-  buyFactor,
-  dealInputHash,
-  type DealContext,
-  type DealGap,
-} from "./deal-cases";
-import {
-  BUSINESS_TERMS,
-  DEMOLITION,
-  DEVELOPMENT,
-  PARKING,
-} from "./deal-parameters";
+import { dealInputHash, type DealContext, type DealGap } from "./deal-cases";
+import { BUSINESS_TERMS, DEVELOPMENT, PARKING } from "./deal-parameters";
+import { buyFactor, type DealParameters } from "./deal-settings";
 import type { PropertyType } from "./listing-capture";
 
 /**
  * Playa de cocheras mensuales (`deal-parking-1.0.0`, `F13-24`, owner 2026-12-07
  * con la tabla medida): se demuele lo que haya y el lote se alquila por plaza.
  *
- * - **Plazas**: el terreno ÷ `PARKING.m2PerSpace`, que incluye circulación. Con
+ * - **Plazas**: el terreno ÷ `parkingSpaceM2`, que incluye circulación. Con
  *   menos de diez no hay caso: es el tamaño desde el que rige la Ord. 12625.
  * - **Descubierta**, lo más barato que admite la ordenanza para una playa
  *   mensual; en el barrio Centro, con techo sobre los boxes. Es una
@@ -27,7 +18,8 @@ import type { PropertyType } from "./listing-capture";
  * - **Alquiler**: el declarado, hasta que haya 30 avisos propios.
  *
  * No se vende: rinde para siempre, así que el precio máximo es el que deja el
- * alquiler neto en el retorno anual exigido sobre todo lo invertido.
+ * alquiler neto en la renta que pide el owner (`parkingYield`) sobre todo lo
+ * invertido.
  */
 export const DEAL_PARKING_VERSION = "deal-parking-1.0.0";
 
@@ -78,10 +70,9 @@ export type ParkingCase =
 export function parkingMaxPurchase(
   netYearUsd: number,
   capexUsd: number,
+  p: DealParameters,
 ): number {
-  return (
-    (netYearUsd / BUSINESS_TERMS.requiredAnnualReturn - capexUsd) / buyFactor()
-  );
+  return (netYearUsd / p.parkingYield - capexUsd) / buyFactor(p);
 }
 
 export function parkingCase(
@@ -108,9 +99,10 @@ export function parkingCase(
   if (market.peers === null || market.peers < PARKING.minPeers)
     gaps.push("no_parking_market");
   if (market.rent === null) gaps.push("fx_unavailable");
+  const p = context.parameters;
   const landM2 =
     envelope.status === "computed" ? Number(envelope.landAreaM2) : 0;
-  const spaces = Math.floor(landM2 / PARKING.m2PerSpace);
+  const spaces = Math.floor(landM2 / p.parkingSpaceM2);
   if (envelope.status === "computed") {
     if (landM2 > DEVELOPMENT.maxLotM2) gaps.push("lot_too_large");
     else if (spaces < PARKING.minSpaces) gaps.push("lot_too_small");
@@ -123,23 +115,23 @@ export function parkingCase(
   const demolition =
     context.propertyType === "land"
       ? 0
-      : (context.coveredAreaM2 ?? 0) * DEMOLITION.usdPerM2;
+      : (context.coveredAreaM2 ?? 0) * p.demolition;
   const capex =
     demolition +
-    landM2 * PARKING.groundUsdPerM2 +
-    PARKING.gateUsd +
-    (market.roofRequired ? spaces * PARKING.boxM2 * PARKING.roofUsdPerM2 : 0);
+    landM2 * p.parkingGround +
+    p.parkingGate +
+    (market.roofRequired ? spaces * PARKING.boxM2 * p.parkingRoof : 0);
   const netAt = (quantile: RentQuantile) =>
     spaces *
     rent.usdPerMonth[quantile] *
     12 *
-    PARKING.occupancy *
-    (1 - PARKING.expensesPct);
-  const cost = priceUsd * buyFactor() + capex;
+    p.parkingOccupancy *
+    (1 - p.parkingExpenses);
+  const cost = priceUsd * buyFactor(p) + capex;
   return {
     status: "computed",
     version: DEAL_PARKING_VERSION,
-    inputHash: dealInputHash(DEAL_PARKING_VERSION, context, {
+    inputHash: dealInputHash("parking", DEAL_PARKING_VERSION, context, {
       parking: PARKING.version,
       terms: BUSINESS_TERMS.version,
       rent: RENT_QUANTILES.map((q) => rent.usdPerMonth[q].toFixed(4)).join("/"),
@@ -159,6 +151,6 @@ export function parkingCase(
     },
     yieldOnCost: netAt("p50") / cost,
     paybackYears: capex / netAt("p50"),
-    maxPurchaseUsd: Math.round(parkingMaxPurchase(netAt("p50"), capex)),
+    maxPurchaseUsd: Math.round(parkingMaxPurchase(netAt("p50"), capex, p)),
   };
 }

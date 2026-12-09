@@ -1,6 +1,5 @@
 import type { BestUse } from "./best-use";
 import type { DealStress } from "./deal-stress";
-import { DEFAULT_ALMOST_WITHIN } from "./real-estate-thesis";
 
 /**
  * El veredicto de una unidad (`F13-21`): lo primero que se lee. **Pasa** si el
@@ -13,7 +12,8 @@ export type Verdict = (typeof VERDICTS)[number];
 
 export function stressVerdict(
   stress: Extract<DealStress, { status: "computed" }>,
-  almostWithin: number = DEFAULT_ALMOST_WITHIN,
+  /** La baja que acepta una tesis; sin ella, la del owner. */
+  almostWithin: number = stress.almostWithin,
 ): Exclude<Verdict, "none"> {
   if (stress.passes) return "passes";
   return stress.requiredDrop <= almostWithin ? "almost" : "no";
