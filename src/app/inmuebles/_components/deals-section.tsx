@@ -1,4 +1,6 @@
 import { ChevronDown } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
 
 import { Fold } from "@/app/_components/fold";
 import { StatTile } from "@/app/_components/stat-tile";
@@ -19,19 +21,9 @@ import {
 import type { ParkingCase } from "@/modules/real-estate/domain/deal-parking";
 import type { RentCase } from "@/modules/real-estate/domain/deal-rent";
 import {
-  BUSINESS_TERMS,
   DEAL_PARAMETERS_VERSION,
-  DECLARED_ICC_CORDOBA,
-  DEMOLITION,
   DEVELOPMENT,
   EXPANSION,
-  FLIP,
-  PARKING,
-  RENTAL,
-  REMODEL_SCOPE,
-  RESALE_VALUE,
-  TRANSACTION_COSTS,
-  type ParameterSource,
 } from "@/modules/real-estate/domain/deal-parameters";
 
 import { DEAL_KIND_LABELS, SCOPE_LABELS } from "./portfolio-labels";
@@ -276,120 +268,68 @@ function Parking({ result }: { readonly result: Computed<ParkingCase> }) {
   );
 }
 
-function SourceLine({ source }: { readonly source: ParameterSource }) {
-  if (source.kind === "published")
-    return (
-      <>
-        <a
-          href={source.url}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="underline underline-offset-4"
-        >
-          {source.label}
-        </a>{" "}
-        (leído el {source.accessedOn})
-      </>
-    );
-  return (
-    <>
-      Supuesto: {source.rationale}
-      {source.consulted.map((item) => (
-        <span key={item.url}>
-          {" "}
-          ·{" "}
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="underline underline-offset-4"
-          >
-            {item.label}
-          </a>
-        </span>
-      ))}
-    </>
-  );
-}
-
+/** Con qué números salió la cuenta; se cambian en Configuración. */
 function Parameters({ deals }: { readonly deals: ListingDeals }) {
-  const { icc } = deals.context;
-  const rows: readonly {
-    readonly name: string;
-    readonly value: string;
-    readonly source: ParameterSource;
-  }[] = [
-    {
-      name: "ICC-Córdoba",
-      value:
-        icc === null
-          ? `$${integer.format(Number(DECLARED_ICC_CORDOBA.arsPerM2))}/m² (${DECLARED_ICC_CORDOBA.month}), sin tipo de cambio`
-          : `$${integer.format(Number(DECLARED_ICC_CORDOBA.arsPerM2))}/m² (${icc.month}) ≈ ${integer.format(icc.usdPerM2)} USD/m² al mayorista del ${icc.rateOn}`,
-      source: DECLARED_ICC_CORDOBA.source,
-    },
-    {
-      name: "Obra por alcance",
-      value: `${factor(REMODEL_SCOPE.multipliers.finishes)} / ${factor(REMODEL_SCOPE.multipliers.systems)} / ${factor(REMODEL_SCOPE.multipliers.full)} ICC; obra nueva ${factor(REMODEL_SCOPE.newBuildMultiplier)}`,
-      source: REMODEL_SCOPE.source,
-    },
-    {
-      name: "Compra · venta · comisión",
-      value: `${exactPercent(TRANSACTION_COSTS.buyCostPct)} · ${exactPercent(TRANSACTION_COSTS.sellCostPct)} · ${exactPercent(TRANSACTION_COSTS.commissionPct)} por lado`,
-      source: TRANSACTION_COSTS.source,
-    },
-    {
-      name: "Venta con la obra hecha",
-      value: `+${plainPercent(RESALE_VALUE.lift.finishes)} / +${plainPercent(RESALE_VALUE.lift.systems)} / +${plainPercent(RESALE_VALUE.lift.full)} sobre las parecidas, hasta su p75`,
-      source: RESALE_VALUE.source,
-    },
-    {
-      name: "Desarrollo",
-      value: `vendible ${plainPercent(DEVELOPMENT.sellableEfficiency)} · margen ${plainPercent(DEVELOPMENT.developerMargin)} · blandos ${plainPercent(DEVELOPMENT.softCostPct)} · a estrenar +${plainPercent(DEVELOPMENT.newPremium)}`,
-      source: DEVELOPMENT.source,
-    },
-    {
-      name: "Demolición",
-      value: `${integer.format(DEMOLITION.usdPerM2)} USD/m²`,
-      source: DEMOLITION.source,
-    },
-    {
-      name: "Flip",
-      value: `${FLIP.months.finishes} / ${FLIP.months.systems} / ${FLIP.months.full} meses · ${plainPercent(BUSINESS_TERMS.requiredAnnualReturn)} anual`,
-      source: FLIP.source,
-    },
-    {
-      name: "Alquilar",
-      value: `renta neta ${plainPercent(RENTAL.requiredNetYield)} · ocupación ${plainPercent(RENTAL.occupancy)} · gastos ${plainPercent(RENTAL.expensesPct)}`,
-      source: RENTAL.source,
-    },
-    {
-      name: "Ampliar",
-      value: `hasta ${EXPANSION.maxFloors} plantas · unidades de ${DEVELOPMENT.typicalUnit.areaM2} m² · ${EXPANSION.months} meses`,
-      source: EXPANSION.source,
-    },
-    {
-      name: "Playa",
-      value: `$${integer.format(PARKING.rentArsPerMonth.p50)} por plaza (${PARKING.rentDeclaredOn}) · ${PARKING.m2PerSpace} m² por plaza · ocupación ${plainPercent(PARKING.occupancy)} · gastos ${plainPercent(PARKING.expensesPct)} · piso ${PARKING.groundUsdPerM2} USD/m² · portón ${money(PARKING.gateUsd)} · techo ${PARKING.roofUsdPerM2} USD/m²`,
-      source: PARKING.source,
-    },
+  const { icc, parameters: p } = deals.context;
+  const ars = `$${integer.format(p.iccArsPerM2)}/m² (${p.iccMonth})`;
+  const rows: readonly (readonly [name: string, value: string])[] = [
+    [
+      "Se le pide",
+      `${exactPercent(p.annualReturn)} anual a un negocio · ${exactPercent(p.rentYield)} neto a un alquiler · ${exactPercent(p.parkingYield)} a una playa · obra +${exactPercent(p.worksOverrun)}`,
+    ],
+    [
+      "ICC-Córdoba",
+      icc === null
+        ? `${ars}, sin tipo de cambio`
+        : `${ars} ≈ ${integer.format(icc.usdPerM2)} USD/m² al mayorista del ${icc.rateOn}`,
+    ],
+    [
+      "Obra",
+      `${factor(p.worksFinishes)} / ${factor(p.worksSystems)} / ${factor(p.worksFull)} ICC · nueva ${factor(p.worksNew)} · demoler ${upToTwo.format(p.demolition)} USD/m²`,
+    ],
+    [
+      "Remodelar y vender",
+      `+${exactPercent(p.liftFinishes)} / +${exactPercent(p.liftSystems)} / +${exactPercent(p.liftFull)} sobre las parecidas, hasta su p75 · ${p.monthsFinishes} / ${p.monthsSystems} / ${p.monthsFull} meses`,
+    ],
+    [
+      "Comprar y vender",
+      `gastos ${exactPercent(p.buyCost)} y ${exactPercent(p.sellCost)} · comisión ${exactPercent(p.commission)} por lado · se cierra ${exactPercent(p.closingDiscount)} abajo`,
+    ],
+    [
+      "Alquilar",
+      `ocupación ${exactPercent(p.rentOccupancy)} · gastos ${exactPercent(p.rentExpenses)}`,
+    ],
+    [
+      "Desarrollar",
+      `vendible ${exactPercent(p.sellable)} · blandos ${exactPercent(p.softCosts)} · a estrenar +${exactPercent(p.newPremium)} · ${p.developMonths} meses`,
+    ],
+    [
+      "Ampliar",
+      `hasta ${EXPANSION.maxFloors} plantas · unidades de ${DEVELOPMENT.typicalUnit.areaM2} m² · ${p.expandMonths} meses`,
+    ],
+    [
+      "Playa",
+      `$${integer.format(p.parkingRentArs)} por plaza (${p.parkingRentOn}) · ${upToTwo.format(p.parkingSpaceM2)} m² por plaza · ocupación ${exactPercent(p.parkingOccupancy)} · gastos ${exactPercent(p.parkingExpenses)} · piso ${upToTwo.format(p.parkingGround)} USD/m² · portón ${money(p.parkingGate)} · techo ${upToTwo.format(p.parkingRoof)} USD/m²`,
+    ],
   ];
   return (
-    <Fold summary="Parámetros y fuentes">
-      <dl className="flex flex-col gap-3 text-sm">
-        {rows.map((row) => (
-          <div key={row.name} className="grid gap-1 md:grid-cols-[12rem_1fr]">
-            <dt className="font-medium">{row.name}</dt>
-            <dd className="flex flex-col gap-0.5">
-              <span className="numeric">{row.value}</span>
-              <span className="text-xs text-muted-foreground">
-                <SourceLine source={row.source} />
-              </span>
-            </dd>
+    <Fold summary="Con qué números">
+      <dl className="flex flex-col gap-2 text-sm">
+        {rows.map(([name, value]) => (
+          <div key={name} className="grid gap-x-3 md:grid-cols-[12rem_1fr]">
+            <dt className="font-medium">{name}</dt>
+            <dd className="numeric text-muted-foreground">{value}</dd>
           </div>
         ))}
       </dl>
       <p className="pt-3 text-xs text-muted-foreground">
-        <code className="font-mono">{DEAL_PARAMETERS_VERSION}</code> · sin
+        <Link
+          href={"/configuracion/inmuebles" as Route}
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Cambiarlos
+        </Link>{" "}
+        · <code className="font-mono">{DEAL_PARAMETERS_VERSION}</code> · sin
         impuestos, tasas ni indexación
       </p>
     </Fold>
@@ -484,9 +424,12 @@ function caseView(
   }
 }
 
+/** Los negocios primero (−1); después tenerla: alquilar y vivir. */
+const AFTER_BUSINESSES: readonly DealKind[] = ["rent", "livein"];
+
 /**
  * Las cuentas del aviso: una fila por caso calculado, los negocios del que más
- * margen deja al que menos y vivir al final, con hasta qué precio cierra. El
+ * margen deja al que menos, alquilar y vivir al final, con hasta qué precio cierra. El
  * detalle va plegado; los escenarios del mejor uso ya están en el veredicto.
  */
 export function DealsSection({
@@ -507,7 +450,7 @@ export function DealsSection({
       : [{ kind, stress, result, ...view }];
   }).sort(
     (a, b) =>
-      Number(a.kind === "livein") - Number(b.kind === "livein") ||
+      AFTER_BUSINESSES.indexOf(a.kind) - AFTER_BUSINESSES.indexOf(b.kind) ||
       b.stress.strict.maxPurchaseUsd - a.stress.strict.maxPurchaseUsd,
   );
   const missing = DEAL_KINDS.flatMap((kind) => {

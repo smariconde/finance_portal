@@ -110,6 +110,7 @@ export const ROUTES = {
   home: "/",
   calendar: "/calendario",
   configuration: "/configuracion",
+  realEstateSettings: "/configuracion/inmuebles",
   reference: "/valuacion/referencia",
   valuation: "/valuacion",
   valuationResult: "/valuacion/AAPL",

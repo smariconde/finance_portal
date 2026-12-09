@@ -20,5 +20,6 @@ related_targets:
 - Content: sidebar colapsable, modo efectivo, navegación a Inicio y Configuración, estados `ready | degraded | disabled | planned`, tabla segura de health y límites del slice.
 - Direction: workspace financiero estándar `shadcn-first`; tabla semántica, badges explícitos, cards de resumen y contenido operativo sin portada editorial.
 - Memorable moment: una guía de estados hace legible la disponibilidad sin depender del color y conduce a la tabla de diagnóstico.
-- Constraints: sólo enlazar rutas existentes; cero DB, red, ingesta o mutación; foco visible, mobile-first, scroll tabular y reduced motion.
+- Constraints: sólo enlazar rutas existentes; cero DB, red, ingesta o mutación en «Sistema»; foco visible, mobile-first, scroll tabular y reduced motion.
 - Unresolved: incorporar rutas al sidebar únicamente cuando su slice alcance el gate correspondiente.
+- Inmuebles (`F13-32`): `/configuracion/inmuebles`, ruta hermana «Sistema · Inmuebles», edita los números de los negocios: tres tarjetas con lo que más decide, los costos plegados por grupo, cuántas unidades pasarían en una barra pegada antes de guardar, y el valor del portal a un clic de lo cambiado.

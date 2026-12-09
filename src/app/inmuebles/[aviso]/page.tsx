@@ -107,12 +107,13 @@ import {
 } from "../_components/same-house-section";
 import { DEAL_KIND_LABELS } from "../_components/portfolio-labels";
 import {
+  RentVerdict,
   ScenarioTable,
   VerdictGauge,
   VerdictHeadline,
   readBestUseVerdict,
 } from "../_components/verdict-card";
-import { marginHeadline } from "../_components/verdict-labels";
+import { stressHeadline } from "../_components/verdict-labels";
 
 export const metadata: Metadata = {
   title: "Aviso | Inmuebles | Portal Financiero",
@@ -231,15 +232,16 @@ async function ListingSheet({
   const best = deals === null ? null : bestUseOfDeals(deals);
   const verdict =
     deals === null ? null : readBestUseVerdict(best, deals.farBelowBand);
+  const rent = best?.rent ?? null;
   const usesFigure =
-    best === null || best.options.length === 0
+    best === null
       ? null
-      : best.options
+      : [...best.options, ...(rent === null ? [] : [rent])]
           .map(
             (option) =>
-              `${DEAL_KIND_LABELS[option.kind]}: ${marginHeadline(option.margin).toLowerCase()}`,
+              `${DEAL_KIND_LABELS[option.kind]}: ${stressHeadline(option.stress).toLowerCase()}`,
           )
-          .join(" · ");
+          .join(" · ") || null;
   const portal = PORTAL_LABELS[listing.source];
   const photo = market === null ? null : unitPhotoOf(market, listingKey);
   const lastCut = unitHistory?.lastPriceCut ?? null;
@@ -318,6 +320,12 @@ async function ListingSheet({
                     priceUsd={Math.round(deals.context.priceUsd)}
                     band={unitBand}
                     cut={lastCut}
+                  />
+                )}
+                {rent === null ? null : (
+                  <RentVerdict
+                    stress={rent.stress}
+                    farBelowBand={deals.farBelowBand}
                   />
                 )}
               </>

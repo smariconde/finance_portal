@@ -19,6 +19,7 @@ import {
   effectiveSort,
   fixedParams,
   hasFilter,
+  leadingSort,
   opportunityHref,
   sortCode,
   viewPath,
@@ -26,8 +27,10 @@ import {
   type OpportunityQuery,
 } from "@/modules/real-estate/domain/opportunity-query";
 import {
+  OPPORTUNITY_READINGS,
   SORT_FIRST_DIRECTION,
   type OpportunityReading,
+  type OpportunityReadingKind,
   type OpportunitySortKey,
   type OpportunitySummary,
 } from "@/modules/real-estate/domain/opportunity-ranking";
@@ -57,38 +60,45 @@ export function OpportunityToolbar({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <VerdictTiles summary={summary} query={query} />
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <FocusChips
-          summary={summary}
-          reading={reading}
-          query={query}
-          hiddenFarBelow={hiddenFarBelow}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <SectionNav
+          label="Qué se mira"
+          current={query.filter.reading}
+          items={OPPORTUNITY_READINGS.map((key) => ({
+            key,
+            label: READING_LABELS[key],
+            href: opportunityHref(query, { reading: key }),
+          }))}
         />
-        <div className="sm:ml-auto">
-          <SectionNav
-            label="Vista"
-            current={query.view}
-            items={[
-              {
-                key: "cards",
-                label: "Tarjetas",
-                href: opportunityHref(query, { view: "cards" }),
-              },
-              {
-                key: "table",
-                label: "Tabla",
-                href: opportunityHref(query, { view: "table" }),
-              },
-              {
-                key: "map",
-                label: "Mapa",
-                href: opportunityHref(query, { view: "map" }),
-              },
-            ]}
-          />
-        </div>
+        <SectionNav
+          label="Vista"
+          current={query.view}
+          items={[
+            {
+              key: "cards",
+              label: "Tarjetas",
+              href: opportunityHref(query, { view: "cards" }),
+            },
+            {
+              key: "table",
+              label: "Tabla",
+              href: opportunityHref(query, { view: "table" }),
+            },
+            {
+              key: "map",
+              label: "Mapa",
+              href: opportunityHref(query, { view: "map" }),
+            },
+          ]}
+        />
       </div>
+      <VerdictTiles summary={summary} query={query} />
+      <FocusChips
+        summary={summary}
+        reading={reading}
+        query={query}
+        hiddenFarBelow={hiddenFarBelow}
+      />
       <Fold
         key={opportunityHref(query)}
         summary={query.view === "cards" ? "Filtrar y ordenar" : "Filtrar"}
@@ -100,6 +110,12 @@ export function OpportunityToolbar({
     </div>
   );
 }
+
+/** Comprar para hacer algo y vender, o para tener y alquilar. */
+const READING_LABELS: Readonly<Record<OpportunityReadingKind, string>> = {
+  business: "Negocios",
+  rent: "Renta",
+};
 
 const TILE_LABELS: Readonly<Partial<Record<Verdict, string>>> = {
   passes: "Pasan",
@@ -116,10 +132,20 @@ function VerdictTiles({
   readonly summary: OpportunitySummary;
   readonly query: OpportunityQuery;
 }) {
+  const rent = query.filter.reading === "rent";
+  // En Renta sólo está lo que se puede alquilar: ninguna queda sin cuenta.
+  const verdicts = rent
+    ? VERDICTS.filter((verdict) => verdict !== "none")
+    : VERDICTS;
   return (
     <nav aria-label="Veredictos">
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {VERDICTS.map((verdict) => {
+      <ul
+        className={cn(
+          "grid gap-2",
+          rent ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4",
+        )}
+      >
+        {verdicts.map((verdict) => {
           const { label, icon: Icon, text } = VERDICT_STYLE[verdict];
           const focus: FocusCode = `best_use_${verdict}`;
           const active = query.filter.focus === focus;
@@ -258,6 +284,7 @@ function FocusChips({
 /** El orden de las tarjetas; la tabla se ordena desde sus encabezados. */
 const SORT_LABELS: Readonly<Record<OpportunitySortKey, string>> = {
   margen: "Margen",
+  renta: "Mayor renta",
   precio: "Menor precio",
   m2: "Menor USD/m²",
   parecidos: "Más abajo de los parecidos",
@@ -267,8 +294,8 @@ const SORT_LABELS: Readonly<Record<OpportunitySortKey, string>> = {
   dias: "Más días publicado",
 };
 
+/** Detrás de la cifra que manda en la lectura. */
 const CARD_SORTS: readonly OpportunitySortKey[] = [
-  "margen",
   "precio",
   "m2",
   "parecidos",
@@ -291,7 +318,7 @@ function OpportunityFilters({
   const { filter } = query;
   const sort = effectiveSort(query);
   const current = sortCode(sort);
-  const sorts = CARD_SORTS.map((key) => ({
+  const sorts = [leadingSort(filter.reading), ...CARD_SORTS].map((key) => ({
     value: sortCode({ key, direction: SORT_FIRST_DIRECTION[key] }),
     label: SORT_LABELS[key],
   }));
@@ -321,17 +348,19 @@ function OpportunityFilters({
           ))}
         </NativeSelect>
       </label>
-      <label className={cn(FIELD, "lg:w-36")}>
-        Negocio
-        <NativeSelect name="negocio" defaultValue={filter.business ?? ""}>
-          <option value="">El mejor</option>
-          {BEST_USE_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {DEAL_KIND_LABELS[kind]}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
+      {filter.reading === "rent" ? null : (
+        <label className={cn(FIELD, "lg:w-36")}>
+          Negocio
+          <NativeSelect name="negocio" defaultValue={filter.business ?? ""}>
+            <option value="">El mejor</option>
+            {BEST_USE_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {DEAL_KIND_LABELS[kind]}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      )}
       <label className={cn(FIELD, "max-md:col-span-2 lg:w-48")}>
         Barrio
         <NativeSelect name="barrio" defaultValue={filter.barrio ?? ""}>

@@ -1,6 +1,5 @@
 import type { AvmBand } from "./avm-comparable";
 import {
-  buyFactor,
   dealInputHash,
   LIVES_IN,
   remodelCost,
@@ -9,6 +8,7 @@ import {
   type DealGap,
 } from "./deal-cases";
 import { PARKING, RENTAL, type RemodelScope } from "./deal-parameters";
+import { buyFactor, type DealParameters } from "./deal-settings";
 
 /**
  * Comprar para alquilar (`deal-rent-1.0.0`, `F13-30`): la vivienda se deja en
@@ -21,8 +21,8 @@ import { PARKING, RENTAL, type RemodelScope } from "./deal-parameters";
  * - **Dónde**: sólo con tres avisos parecidos en el barrio o los que lo tocan
  *   —alquileres de la mitad al doble de superficie, o cocheras en venta—. Sin
  *   eso el modelo extrapolaba y rendían más las casas enormes y las afueras.
- * - **Precio máximo**: el que deja la renta neta en `RENTAL.requiredNetYield`
- *   de todo lo invertido. No hay reventa: si el precio sube, es de más.
+ * - **Precio máximo**: el que deja la renta neta que pide el owner
+ *   (`rentYield`) sobre todo lo invertido. No hay reventa: si el precio sube, es de más.
  */
 export const DEAL_RENT_VERSION = "deal-rent-1.0.0";
 
@@ -58,8 +58,22 @@ export type RentCase =
     };
 
 /** El precio de compra más alto para una renta neta y una obra. */
-export function rentMaxPurchase(netYearUsd: number, worksUsd: number): number {
-  return (netYearUsd / RENTAL.requiredNetYield - worksUsd) / buyFactor();
+export function rentMaxPurchase(
+  netYearUsd: number,
+  worksUsd: number,
+  p: DealParameters,
+): number {
+  return (netYearUsd / p.rentYield - worksUsd) / buyFactor(p);
+}
+
+/** La renta neta por año sobre todo lo invertido. */
+export function rentYieldOf(
+  netYearUsd: number,
+  priceUsd: number,
+  worksUsd: number,
+  p: DealParameters,
+): number {
+  return netYearUsd / (priceUsd * buyFactor(p) + worksUsd);
 }
 
 export function rentCase(context: DealContext, market: RentMarket): RentCase {
@@ -81,21 +95,29 @@ export function rentCase(context: DealContext, market: RentMarket): RentCase {
   if (gaps.length > 0) return { status: "unavailable", gaps };
 
   const monthly = market.monthlyUsd!;
-  const { occupancy, expensesPct } = isParking ? PARKING : RENTAL;
+  const p = context.parameters;
+  const occupancy = isParking ? p.parkingOccupancy : p.rentOccupancy;
+  const expensesPct = isParking ? p.parkingExpenses : p.rentExpenses;
   const netYear = (usd: number) => usd * 12 * occupancy * (1 - expensesPct);
   const scope = isParking ? null : scopeOf(context).scope;
   const works = scope === null ? 0 : remodelCost(context, scope);
   return {
     status: "computed",
     version: DEAL_RENT_VERSION,
-    inputHash: dealInputHash(DEAL_RENT_VERSION, context, {
-      rental: RENTAL.version,
-      parking: PARKING.version,
-      rent: [monthly.p25, monthly.p50, monthly.p75]
-        .map((usd) => usd.toFixed(4))
-        .join("/"),
-      peers: String(market.peers),
-    }),
+    inputHash: dealInputHash(
+      "rent",
+      DEAL_RENT_VERSION,
+      context,
+      {
+        rental: RENTAL.version,
+        parking: PARKING.version,
+        rent: [monthly.p25, monthly.p50, monthly.p75]
+          .map((usd) => usd.toFixed(4))
+          .join("/"),
+        peers: String(market.peers),
+      },
+      isParking ? ["parkingOccupancy", "parkingExpenses"] : [],
+    ),
     market: { ...market, monthlyUsd: monthly, peers: market.peers! },
     scope,
     worksUsd: Math.round(works),
@@ -106,6 +128,6 @@ export function rentCase(context: DealContext, market: RentMarket): RentCase {
       p50: Math.round(netYear(monthly.p50)),
       p75: Math.round(netYear(monthly.p75)),
     },
-    netYield: netYear(monthly.p50) / (context.priceUsd! * buyFactor() + works),
+    netYield: rentYieldOf(netYear(monthly.p50), context.priceUsd!, works, p),
   };
 }

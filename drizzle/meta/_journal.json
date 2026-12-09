@@ -547,6 +547,13 @@
       "when": 1796755737198,
       "tag": "0077_real_estate_cover_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796773495343,
+      "tag": "0078_real_estate_deal_settings",
+      "breakpoints": true
     }
   ]
 }

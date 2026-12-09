@@ -1,12 +1,12 @@
 import type { AvmBand } from "./avm-comparable";
-import { buyFactor, type ScopeBasis } from "./deal-cases";
+import type { ScopeBasis } from "./deal-cases";
+import { REMODEL_SCOPES, type RemodelScope } from "./deal-parameters";
 import {
-  DEFAULT_CLOSING_DISCOUNT,
-  REMODEL_SCOPE,
-  REMODEL_SCOPES,
+  buyFactor,
   resaleValue,
-  type RemodelScope,
-} from "./deal-parameters";
+  worksMultiplier,
+  type DealParameters,
+} from "./deal-settings";
 import type { PropertyType } from "./listing-capture";
 import type { ListingConfidence } from "./listing-confidence";
 import type { PortfolioStage } from "./listing-portfolio";
@@ -68,7 +68,9 @@ export function homeCost(input: {
   readonly scopeBasis: ScopeBasis;
   readonly conditionKnown: boolean;
   readonly band: AvmBand | null;
+  readonly parameters: DealParameters;
 }): HomeCost {
+  const p = input.parameters;
   const { priceUsd, coveredAreaM2, iccUsdPerM2 } = input;
   const gaps: HomeCostGap[] = [];
   if (priceUsd === null) gaps.push("no_price");
@@ -76,13 +78,12 @@ export function homeCost(input: {
     gaps.push("no_covered_area");
   if (iccUsdPerM2 === null) gaps.push("fx_unavailable");
   if (gaps.length > 0) return { status: "unavailable", gaps };
-  const purchase = priceUsd! * buyFactor();
+  const purchase = priceUsd! * buyFactor(p);
   return {
     status: "computed",
     purchaseUsd: Math.round(purchase),
     scopes: REMODEL_SCOPES.map((scope) => {
-      const remodel =
-        coveredAreaM2! * iccUsdPerM2! * REMODEL_SCOPE.multipliers[scope];
+      const remodel = coveredAreaM2! * iccUsdPerM2! * worksMultiplier(scope, p);
       return {
         scope,
         remodelUsd: Math.round(remodel),
@@ -96,9 +97,9 @@ export function homeCost(input: {
       input.band === null
         ? null
         : Math.round(
-            resaleValue(input.band, "p50", input.suggested) *
-              (1 - DEFAULT_CLOSING_DISCOUNT) *
-              buyFactor(),
+            resaleValue(input.band, "p50", input.suggested, p) *
+              (1 - p.closingDiscount) *
+              buyFactor(p),
           ),
   };
 }

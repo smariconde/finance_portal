@@ -24,8 +24,6 @@ import {
 } from "@/modules/real-estate/domain/best-use-verdict";
 import {
   STRESS_VALUE_QUANTILES,
-  STRESS_WORKS_FACTORS,
-  STRICT_SCENARIO,
   type DealStress,
 } from "@/modules/real-estate/domain/deal-stress";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
@@ -35,8 +33,8 @@ import { ListingPhoto } from "./listing-photo";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import {
   DEAL_KIND_ICONS,
-  marginHeadline,
   noBusinessText,
+  stressHeadline,
 } from "./verdict-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
@@ -114,9 +112,7 @@ export function readStressVerdict(
       ? "review"
       : stressVerdict(stress, options.almostWithin),
     kind: stress.kind,
-    headline: marginHeadline(
-      (stress.strict.maxPurchaseUsd - stress.priceUsd) / stress.priceUsd,
-    ),
+    headline: stressHeadline(stress),
     stress,
   };
 }
@@ -364,6 +360,33 @@ export function VerdictHeadline({
   );
 }
 
+/** Aparte del negocio: qué deja si se alquila, en un renglón. */
+export function RentVerdict({
+  stress,
+  farBelowBand,
+}: {
+  readonly stress: ComputedStress;
+  readonly farBelowBand: boolean;
+}) {
+  const reading = readStressVerdict(stress, { farBelowBand });
+  const { icon: Icon, label, text } = VERDICT_STYLE[reading.verdict];
+  const max = stress.strict.maxPurchaseUsd;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-sm">
+      <KindMark kind="rent" />
+      <span
+        className={cn("numeric flex items-center gap-1.5 font-medium", text)}
+      >
+        <Icon role="img" aria-label={label} className="size-4" />
+        {reading.headline}
+      </span>
+      <span className="numeric ml-auto whitespace-nowrap text-muted-foreground">
+        {max > 0 ? `hasta ${money(max)}` : "no cierra"}
+      </span>
+    </p>
+  );
+}
+
 export function VerdictGrid({
   label,
   children,
@@ -463,11 +486,14 @@ const SCENARIO_AXIS: Readonly<Partial<Record<DealKind, string>>> = {
 const VALUE_LABELS = { p25: "Baja", p50: "Media", p75: "Alta" } as const;
 
 /**
- * Los seis escenarios de `deal-stress`: a cuánto se vende por cuánto sale la
+ * Los escenarios de `deal-stress`: a cuánto se vende por cuánto sale la
  * obra. Cada celda dice con ícono si cierra y hasta qué precio; el recuadro es
  * el que decide el veredicto.
  */
 export function ScenarioTable({ stress }: { readonly stress: ComputedStress }) {
+  const worksFactors = [
+    ...new Set(stress.scenarios.map((scenario) => scenario.worksFactor)),
+  ];
   return (
     <table className="numeric w-full table-fixed border-separate border-spacing-1 text-sm">
       <caption className="pb-1 text-left text-xs text-muted-foreground">
@@ -488,21 +514,22 @@ export function ScenarioTable({ stress }: { readonly stress: ComputedStress }) {
         </tr>
       </thead>
       <tbody>
-        {STRESS_WORKS_FACTORS.map((works) => (
+        {worksFactors.map((works) => (
           <tr key={works}>
             <th
               scope="row"
               className="text-left text-xs font-normal text-muted-foreground"
             >
-              Obra{works === 1 ? "" : " +25 %"}
+              Obra
+              {works === 1
+                ? null
+                : ` +${integer.format(Math.round((works - 1) * 100))} %`}
             </th>
             {STRESS_VALUE_QUANTILES.map((value) => {
               const scenario = stress.scenarios.find(
                 (item) => item.value === value && item.worksFactor === works,
               )!;
-              const strict =
-                value === STRICT_SCENARIO.value &&
-                works === STRICT_SCENARIO.worksFactor;
+              const { strict } = scenario;
               const Icon = scenario.closes ? Check : X;
               return (
                 <td

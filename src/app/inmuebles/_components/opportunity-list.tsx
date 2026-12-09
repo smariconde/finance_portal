@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, KeyRound } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -24,6 +24,7 @@ import {
 import {
   SORT_FIRST_DIRECTION,
   bandGap,
+  rentYieldOfItem,
   type OpportunityAlert,
   type OpportunitySortKey,
   type RankedOpportunity,
@@ -39,7 +40,7 @@ import {
   VerdictGrid,
   readBestUseVerdict,
 } from "./verdict-card";
-import { DEAL_KIND_ICONS } from "./verdict-labels";
+import { DEAL_KIND_ICONS, yieldText } from "./verdict-labels";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
@@ -107,11 +108,15 @@ function AlertBadge({ alert }: { readonly alert: OpportunityAlert }) {
 function Marks({
   item,
   proposal,
+  rentYield,
 }: {
   readonly item: RankedOpportunity;
   readonly proposal: ExclusionProposal | null;
+  /** Lo que rinde alquilada, si además pasa así; `null`, no se marca. */
+  readonly rentYield: number | null;
 }) {
-  if (item.alerts.length === 0 && proposal === null) return null;
+  if (item.alerts.length === 0 && proposal === null && rentYield === null)
+    return null;
   return (
     <ul className="relative z-10 flex flex-wrap gap-1" aria-label="Marcas">
       {proposal === null ? null : (
@@ -124,6 +129,14 @@ function Marks({
           <AlertBadge alert={alert} />
         </li>
       ))}
+      {rentYield === null ? null : (
+        <li>
+          <Badge variant="outline" className="numeric">
+            <KeyRound aria-hidden="true" />
+            Renta {yieldText(rentYield)}
+          </Badge>
+        </li>
+      )}
     </ul>
   );
 }
@@ -131,9 +144,11 @@ function Marks({
 export function OpportunityCards({
   items,
   lookup,
+  query,
 }: {
   readonly items: readonly RankedOpportunity[];
   readonly lookup: ListingLookup;
+  readonly query: OpportunityQuery;
 }) {
   const photos = showsPhotos(items, lookup);
   return (
@@ -149,20 +164,44 @@ export function OpportunityCards({
           band={item.band}
           cut={item.lastPriceCut}
           photo={photos ? lookup.photoOf(item.key) : undefined}
-          marks={<Marks item={item} proposal={lookup.proposalOf(item.key)} />}
+          marks={
+            <Marks
+              item={item}
+              proposal={lookup.proposalOf(item.key)}
+              rentYield={
+                query.filter.reading === "business" &&
+                item.bestUse?.rent?.stress.passes
+                  ? rentYieldOfItem(item)
+                  : null
+              }
+            />
+          }
         />
       ))}
     </VerdictGrid>
   );
 }
 
-const COLUMNS: readonly {
+type Column = {
   readonly key: OpportunitySortKey;
   readonly label: string;
   /** Lo que dice la columna, cuando su nombre corto no alcanza. */
   readonly title?: string;
-}[] = [
-  { key: "margen", label: "Margen", title: "Lo que sobra sobre lo que pide" },
+};
+
+const MARGIN_COLUMN: Column = {
+  key: "margen",
+  label: "Margen",
+  title: "Lo que sobra sobre lo que pide",
+};
+
+const RENT_COLUMN: Column = {
+  key: "renta",
+  label: "Renta",
+  title: "Lo que rinde alquilada por año, neto",
+};
+
+const COLUMNS: readonly Column[] = [
   { key: "precio", label: "Pide" },
   { key: "cierra", label: "Cierra hasta" },
   { key: "m2", label: "USD/m²" },
@@ -187,6 +226,9 @@ export function OpportunityTable({
   readonly query: OpportunityQuery;
 }) {
   const photos = showsPhotos(items, lookup);
+  const rent = query.filter.reading === "rent";
+  // Primero la cifra que manda.
+  const columns = [rent ? RENT_COLUMN : MARGIN_COLUMN, ...COLUMNS];
   return (
     <Table
       containerLabel="Inmuebles, tabla desplazable"
@@ -198,8 +240,8 @@ export function OpportunityTable({
       <TableHeader>
         <TableRow>
           <TableHead scope="col">Inmueble</TableHead>
-          <TableHead scope="col">Negocio</TableHead>
-          {COLUMNS.map((column) => (
+          <TableHead scope="col">{rent ? "Alquilada" : "Negocio"}</TableHead>
+          {columns.map((column) => (
             <SortHead key={column.key} column={column} query={query} />
           ))}
         </TableRow>
@@ -211,6 +253,7 @@ export function OpportunityTable({
             item={item}
             lookup={lookup}
             photos={photos}
+            rent={rent}
           />
         ))}
       </TableBody>
@@ -222,7 +265,7 @@ function SortHead({
   column: { key, label, title },
   query,
 }: {
-  readonly column: (typeof COLUMNS)[number];
+  readonly column: Column;
   readonly query: OpportunityQuery;
 }) {
   const sort = effectiveSort(query);
@@ -277,16 +320,20 @@ function OpportunityRow({
   item,
   lookup,
   photos,
+  rent,
 }: {
   readonly item: RankedOpportunity;
   readonly lookup: ListingLookup;
   readonly photos: boolean;
+  /** Se lee alquilada: sin negocio ni margen. */
+  readonly rent: boolean;
 }) {
   const reading = readBestUseVerdict(item.bestUse, item.farBelowBand);
   const { icon: VerdictIcon, label, text } = VERDICT_STYLE[reading.verdict];
   const best = item.bestUse?.best ?? null;
   const KindIcon = reading.kind === null ? null : DEAL_KIND_ICONS[reading.kind];
   const proposal = lookup.proposalOf(item.key);
+  const rentYield = rentYieldOfItem(item);
   return (
     <TableRow>
       <TableCell className="sm:min-w-56">
@@ -318,8 +365,9 @@ function OpportunityRow({
       <TableCell>
         <span className="flex items-center gap-1.5 whitespace-nowrap">
           <VerdictIcon
-            role="img"
-            aria-label={label}
+            {...(rent
+              ? { "aria-hidden": true }
+              : { role: "img", "aria-label": label })}
             className={cn(
               "size-4 shrink-0",
               reading.verdict === "passes" || reading.verdict === "almost"
@@ -327,7 +375,9 @@ function OpportunityRow({
                 : "text-muted-foreground",
             )}
           />
-          {KindIcon === null || reading.kind === null ? (
+          {rent ? (
+            label
+          ) : KindIcon === null || reading.kind === null ? (
             <span className="text-muted-foreground">—</span>
           ) : (
             <>
@@ -341,11 +391,15 @@ function OpportunityRow({
         </span>
       </TableCell>
       <Figure className={cn("font-semibold", text)}>
-        {best === null
-          ? null
-          : best.margin <= -1
-            ? "No cierra"
-            : signedPercent(best.margin)}
+        {rent
+          ? rentYield === null
+            ? null
+            : yieldText(rentYield)
+          : best === null
+            ? null
+            : best.margin <= -1
+              ? "No cierra"
+              : signedPercent(best.margin)}
       </Figure>
       <Figure>{integer.format(item.priceUsd)}</Figure>
       <Figure>

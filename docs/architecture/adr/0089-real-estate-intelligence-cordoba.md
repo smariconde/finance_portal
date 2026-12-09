@@ -1432,3 +1432,47 @@ enmienda el «URLs de fotos» que no salían de la extensión y el `img-src` cer
 de la [ADR 0077](0077-persisted-company-logos.md). El costo aceptado es que la
 CDN ve qué fotos se miran y desde qué IP; si deja de servirlas, la tarjeta
 muestra un ícono y nada más cambia.
+
+### Enmienda del 2026-12-08: negocios y renta, con los números del owner (`F13-32`)
+
+El owner pidió poder cambiar cómo se calculan los negocios —«un inmueble en
+alquiler con que dé un 5 % anual está bien»— y que eso no tape las demás
+opciones. Medido sobre la réplica (1.217 unidades): con la renta en 5 % y
+alquilar compitiendo con los negocios, 46 de los 50 primeros eran alquileres.
+Tener un departamento y cobrar no es lo mismo que comprar, hacer y vender, y
+pedirles la misma vara deja a uno de los dos sin sentido.
+
+Decisiones:
+
+1. **Dos lecturas de la misma lista** (`best-use-2.0.0`,
+   `opportunity-ranking-1.6.0`). **Negocios**: remodelar y revender, desarrollar,
+   ampliar y playa, por margen. **Renta**: alquilar, por lo que rinde neto.
+   Comparten filtros, vistas y URL. La playa se queda en Negocios al 15 %: es una
+   obra con un riesgo propio, no un departamento alquilado. Las fichas que se le
+   piden al barrido alternan una de cada lectura.
+2. **La renta pedida baja de 8 a 5 %** (`rental-cordoba-1.1.0`), que es lo que
+   rinde un alquiler en Córdoba según lo publicado y según los avisos.
+3. **Los números son del owner** (`deal-settings-1.0.0`, migración `0078`).
+   `/configuracion/inmuebles` edita lo que se pide, los costos, los plazos y qué
+   negocios se miran. Se guarda **sólo lo que cambió**, como revisión: lo demás
+   sigue saliendo de `deal-parameters` y un valor del portal que mejora sigue
+   llegando. Antes de guardar muestra cuántas unidades pasarían, con la misma
+   lectura que hace la lista.
+4. **No se edita lo que es medición o norma:** el modelo de valor, la ordenanza,
+   los mínimos de avisos parecidos y el precio a revisar. Cambiarlos no es una
+   preferencia, es otra respuesta.
+5. **Cada hash suma sólo lo que lo mueve.** Un cambio del owner entra en el hash
+   de los casos que lo usan y en ninguno más, así cambiar el alquiler no mueve
+   una negociación congelada por remodelar. Sin cambios, los hashes y los precios
+   máximos de los otros cinco casos son idénticos a los de antes (1.257 avisos).
+
+| Con los valores del portal | Pasan | A negociar | No  | Sin cuenta |
+| -------------------------- | ----- | ---------- | --- | ---------- |
+| Negocios                   | 59    | 80         | 840 | 238        |
+| Renta                      | 202   | 78         | 125 | 812        |
+
+Consecuencias: las dos Server Actions nuevas reciben un esquema cerrado —códigos
+y números dentro de su rango— y resuelven el modo en el pedido; la previa no
+escribe. Guardar con otra pestaña abierta se rechaza por revisión
+(`conflict`), no se pisa. Una revisión con un valor fuera de rango hoy se lee sin
+ese valor. El costo es una fila más por apertura.

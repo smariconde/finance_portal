@@ -5,6 +5,7 @@ import { flipCase, type DealContext } from "./deal-cases";
 import { expandCase, expandPlan } from "./deal-expand";
 import { dealCases } from "./deal-cases.fixture";
 import { dealStress } from "./deal-stress";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 
 type Computed = Extract<BuildableEnvelope, { status: "computed" }>;
 
@@ -26,6 +27,7 @@ const ENVELOPE: Computed = {
 function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
     propertyType: "house",
     purchasedObject: {
       kind: "whole_parcel",

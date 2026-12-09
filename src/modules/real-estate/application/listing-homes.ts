@@ -1,4 +1,5 @@
 import { scopeOf } from "../domain/deal-cases";
+import type { DealParameters } from "../domain/deal-settings";
 import { normalizeAddressText } from "../domain/georef-addresses";
 import {
   homeCost,
@@ -37,9 +38,10 @@ export function readHomeSearch(input: {
   readonly rates: readonly UsdArsRate[];
   readonly now: string;
   readonly portfolio: ReadonlyMap<string, readonly PortfolioEntry[]>;
+  readonly parameters: DealParameters;
 }): HomeSearch {
   const { thesis, market, valuation, locations } = input;
-  const icc = iccInUsd(input.rates);
+  const icc = iccInUsd(input.rates, input.parameters);
   const unpriced = thesis.priceMinUsd === null && thesis.priceMaxUsd === null;
   const homes: HomeCandidate[] = [];
 
@@ -114,6 +116,7 @@ export function readHomeSearch(input: {
         scopeBasis: basis,
         conditionKnown: facts.condition !== "unknown",
         band: reading?.bandTotal ?? null,
+        parameters: input.parameters,
       }),
       history,
       confidence: listingConfidence({

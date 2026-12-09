@@ -83,7 +83,10 @@ export default async function RealEstateMapPage({
                 avisos. Hueco es la cuadra o un pin que el portal repite: no
                 ubica la casa. Lo que sólo tiene barrio no se dibuja.
               </p>
-              <p>El color es el veredicto de su mejor uso; no recomienda.</p>
+              <p>
+                El color es el veredicto de su mejor negocio o, en Renta, de
+                alquilarla; no recomienda.
+              </p>
               <p className="numeric text-xs text-muted-foreground">
                 {LISTING_MAP_VERSION} · {LOCATION_PRECISION_VERSION} ·{" "}
                 {CORDOBA_BASEMAP.version}

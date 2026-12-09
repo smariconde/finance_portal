@@ -2,18 +2,23 @@ import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
 
 import type { AvmBand } from "./avm-comparable";
 import type { BuildableEnvelope } from "./buildable-envelope";
+import type { DealKind } from "./deal-kinds";
 import {
   DEAL_PARAMETERS_VERSION,
-  DEFAULT_CLOSING_DISCOUNT,
-  DEMOLITION,
   DEVELOPMENT,
-  FLIP,
-  REMODEL_SCOPE,
   REMODEL_SCOPES,
-  resaleValue,
-  TRANSACTION_COSTS,
   type RemodelScope,
 } from "./deal-parameters";
+import {
+  buyFactor,
+  flipMonths,
+  resaleValue,
+  sellFactor,
+  settingsInHash,
+  worksMultiplier,
+  type DealParameterKey,
+  type DealParameters,
+} from "./deal-settings";
 import type { Condition, PropertyType } from "./listing-capture";
 import { publishedConditionScope, type VisitScope } from "./listing-portfolio";
 import { UNIT_DENSITY_VERSION, type UnitLimit } from "./declared-unit-density";
@@ -44,8 +49,8 @@ import type { PurchasedObject } from "./purchased-object";
  * comprar— la casa al valor que deja su obra (`resale-value-1.0.0`), y el flip
  * dura según el alcance.
  *
- * Cada caso se calcula al leer con los parámetros de
- * `deal-parameters-cordoba-2.0.0` y lleva el hash de sus entradas, así una
+ * Cada caso se calcula al leer con los parámetros del owner
+ * (`deal-settings-1.0.0`) y lleva el hash de sus entradas, así una
  * cifra se puede reproducir. Es una estimación en `number`, como el valor de
  * referencia: los dólares salen enteros y los cocientes como fracción. Lo que
  * falta se nombra con su código; nunca se completa con cero.
@@ -80,6 +85,8 @@ export type DealGap =
 /** Lo que necesitan los casos de un aviso, ya resuelto al leer. */
 export type DealContext = {
   readonly listingKey: string;
+  /** Con qué números se calcula; al hash entran sólo los que el owner cambió. */
+  readonly parameters: DealParameters;
   readonly propertyType: PropertyType;
   /**
    * Qué se compra (`purchased-object-1.0.0`). No entra en el hash: vivir y
@@ -144,11 +151,6 @@ export const LIVES_IN: ReadonlySet<PropertyType> = new Set([
 const OWN_LOT: ReadonlySet<PropertyType> = new Set(["house", "ph", "land"]);
 
 const round = (value: number) => Math.round(value);
-/** Gastos y comisión del comprador sobre el precio: el precio × esto es lo que sale. */
-export const buyFactor = () =>
-  1 + TRANSACTION_COSTS.buyCostPct + TRANSACTION_COSTS.commissionPct;
-export const sellFactor = () =>
-  1 - TRANSACTION_COSTS.sellCostPct - TRANSACTION_COSTS.commissionPct;
 
 /** El alcance que sugiere el estado publicado; sin estado, un lavado de cara. */
 export function defaultScope(condition: Condition): RemodelScope {
@@ -184,7 +186,7 @@ export function remodelCost(
   return (
     context.coveredAreaM2! *
     context.icc!.usdPerM2 *
-    REMODEL_SCOPE.multipliers[scope] *
+    worksMultiplier(scope, context.parameters) *
     factor
   );
 }
@@ -204,17 +206,22 @@ function remodelGaps(context: DealContext): DealGap[] {
  * del contexto (`deal-expand`); sin él el hash es el de siempre.
  */
 export function dealInputHash(
+  kind: DealKind,
   rule: string,
   context: DealContext,
   extra?: Readonly<Record<string, string>>,
+  /** Parámetros que este caso leyó y su clase no lee siempre. */
+  alsoRead?: readonly DealParameterKey[],
 ): string {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { purchasedObject, unitLimit, ...hashed } = context;
+  const { purchasedObject, unitLimit, parameters, ...hashed } = context;
+  const settings = settingsInHash(kind, parameters, alsoRead);
   return computeContentHash({
     rule,
     parameters: DEAL_PARAMETERS_VERSION,
     context: hashed,
     ...(extra === undefined ? {} : { extra }),
+    ...(settings === null ? {} : { settings }),
   });
 }
 
@@ -250,11 +257,12 @@ export function liveInCase(context: DealContext): LiveInCase {
     return { status: "unavailable", gaps: ["not_applicable"] };
   const gaps = remodelGaps(context);
   if (gaps.length > 0) return { status: "unavailable", gaps };
-  const purchaseUsd = context.priceUsd! * buyFactor();
+  const p = context.parameters;
+  const purchaseUsd = context.priceUsd! * buyFactor(p);
   const alternative = (s: RemodelScope) =>
-    resaleValue(context.band!, "p50", s) *
-    (1 - DEFAULT_CLOSING_DISCOUNT) *
-    buyFactor();
+    resaleValue(context.band!, "p50", s, p) *
+    (1 - p.closingDiscount) *
+    buyFactor(p);
   const { scope, basis } = scopeOf(context);
   const result = (s: RemodelScope): LiveInScopeResult => {
     const remodelUsd = remodelCost(context, s);
@@ -271,12 +279,12 @@ export function liveInCase(context: DealContext): LiveInCase {
   return {
     status: "computed",
     version: DEAL_LIVEIN_VERSION,
-    inputHash: dealInputHash(DEAL_LIVEIN_VERSION, context),
+    inputHash: dealInputHash("livein", DEAL_LIVEIN_VERSION, context),
     purchaseUsd: round(purchaseUsd),
     defaultScope: scope,
     scopeBasis: basis,
     conditionKnown: context.condition !== "unknown",
-    closingDiscount: DEFAULT_CLOSING_DISCOUNT,
+    closingDiscount: p.closingDiscount,
     scopes: REMODEL_SCOPES.map(result),
   };
 }
@@ -320,22 +328,23 @@ export function flipCase(context: DealContext): FlipCase {
   const gaps = remodelGaps(context);
   if (gaps.length > 0) return { status: "unavailable", gaps };
   const { scope, basis } = scopeOf(context);
-  const purchase = context.priceUsd! * buyFactor();
-  const resale = resaleValue(context.band!, "p50", scope);
-  const netSale = resale * (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor();
+  const p = context.parameters;
+  const purchase = context.priceUsd! * buyFactor(p);
+  const resale = resaleValue(context.band!, "p50", scope, p);
+  const netSale = resale * (1 - p.closingDiscount) * sellFactor(p);
   const remodel = remodelCost(context, scope);
   const total = purchase + remodel;
   const margin = (netSale - total) / total;
-  const breakEven = total / ((1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor());
-  const months = FLIP.months[scope];
+  const breakEven = total / ((1 - p.closingDiscount) * sellFactor(p));
+  const months = flipMonths(scope, p);
   return {
     status: "computed",
     version: DEAL_FLIP_VERSION,
-    inputHash: dealInputHash(DEAL_FLIP_VERSION, context),
+    inputHash: dealInputHash("flip", DEAL_FLIP_VERSION, context),
     scope,
     scopeBasis: basis,
     months,
-    closingDiscount: DEFAULT_CLOSING_DISCOUNT,
+    closingDiscount: p.closingDiscount,
     purchaseUsd: round(purchase),
     remodelUsd: round(remodel),
     totalCostUsd: round(total),
@@ -394,21 +403,18 @@ export function developResidual(
   readonly construction: number;
   readonly residual: number;
 } {
+  const p = context.parameters;
   // Una casa se demuele entera; sin cubierta publicada, se supone nada que demoler.
   const demolishedM2 =
     context.propertyType === "land" ? 0 : (context.coveredAreaM2 ?? 0);
-  const demolition = demolishedM2 * DEMOLITION.usdPerM2;
+  const demolition = demolishedM2 * p.demolition;
   const sales =
-    buildableM2 *
-    DEVELOPMENT.sellableEfficiency *
-    perM2 *
-    (1 - DEFAULT_CLOSING_DISCOUNT) *
-    sellFactor();
+    buildableM2 * p.sellable * perM2 * (1 - p.closingDiscount) * sellFactor(p);
   const construction =
     buildableM2 *
       context.icc!.usdPerM2 *
-      REMODEL_SCOPE.newBuildMultiplier *
-      (1 + DEVELOPMENT.softCostPct) *
+      p.worksNew *
+      (1 + p.softCosts) *
       constructionFactor +
     demolition;
   return {
@@ -428,7 +434,7 @@ function unitCappedM2(context: DealContext, buildableM2: number): number {
     ? Math.min(
         buildableM2,
         (context.unitLimit.maxUnits * DEVELOPMENT.typicalUnit.areaM2) /
-          DEVELOPMENT.sellableEfficiency,
+          context.parameters.sellable,
       )
     : buildableM2;
 }
@@ -485,6 +491,7 @@ export function developCase(context: DealContext): DevelopCase {
     { status: "computed" }
   >;
   const band = context.newApartmentPerM2!;
+  const p = context.parameters;
   const icc = context.icc!.usdPerM2;
   const zoningBuildable = Number(envelope.buildableM2);
   const buildable = unitCappedM2(context, zoningBuildable);
@@ -493,6 +500,7 @@ export function developCase(context: DealContext): DevelopCase {
     status: "computed",
     version: DEAL_DEVELOP_VERSION,
     inputHash: dealInputHash(
+      "develop",
       DEAL_DEVELOP_VERSION,
       context,
       unitLimitInput(context),
@@ -502,22 +510,17 @@ export function developCase(context: DealContext): DevelopCase {
       buildable < zoningBuildable && context.unitLimit?.status === "capped"
         ? context.unitLimit.maxUnits
         : null,
-    sellableM2: round(buildable * DEVELOPMENT.sellableEfficiency),
+    sellableM2: round(buildable * p.sellable),
     newPerM2P50: band.p50,
     netSalesUsd: round(base.sales),
-    constructionUsd: round(buildable * icc * REMODEL_SCOPE.newBuildMultiplier),
-    softCostsUsd: round(
-      buildable *
-        icc *
-        REMODEL_SCOPE.newBuildMultiplier *
-        DEVELOPMENT.softCostPct,
-    ),
+    constructionUsd: round(buildable * icc * p.worksNew),
+    softCostsUsd: round(buildable * icc * p.worksNew * p.softCosts),
     demolitionUsd: round(
       (context.propertyType === "land" ? 0 : (context.coveredAreaM2 ?? 0)) *
-        DEMOLITION.usdPerM2,
+        p.demolition,
     ),
     residualUsd: round(base.residual),
-    maxOfferUsd: round(base.residual / buyFactor()),
+    maxOfferUsd: round(base.residual / buyFactor(p)),
     incidenceUsdPerM2:
       zoningBuildable > 0 ? round(context.priceUsd! / zoningBuildable) : null,
     barrioIncidence: context.barrioIncidence,

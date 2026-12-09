@@ -6,6 +6,7 @@ import {
   NO_FILTER,
   OPPORTUNITY_SORT_KEYS,
   type OpportunityFilter,
+  type OpportunityReadingKind,
   type OpportunitySort,
   type OpportunitySortKey,
 } from "./opportunity-ranking";
@@ -79,6 +80,8 @@ export function parseOpportunityQuery(
   const barrio = z.string().max(160).safeParse(single(params.barrio));
   const min = usdSchema.safeParse(single(params.desde));
   const max = usdSchema.safeParse(single(params.hasta));
+  const reading: OpportunityReadingKind =
+    single(params.lectura) === "renta" ? "rent" : "business";
   const focus = z.enum(FOCUS_CODES).safeParse(single(params.foco));
   const sort = sortSchema.safeParse(single(params.orden));
   const minUsd = min.success ? min.data : null;
@@ -95,7 +98,10 @@ export function parseOpportunityQuery(
     filter: {
       ...NO_FILTER,
       propertyType: type.success ? type.data : null,
-      business: business.success ? business.data : null,
+      reading,
+      // Alquilar es uno solo: no hay negocio que elegir.
+      business:
+        reading === "business" && business.success ? business.data : null,
       barrio:
         barrio.success && knownBarrios.has(barrio.data) ? barrio.data : null,
       minUsd,
@@ -109,17 +115,25 @@ export function parseOpportunityQuery(
 }
 
 /**
- * El orden que se aplica: el pedido o el de la vista, que es el margen salvo
- * en «Bajaron», donde manda lo último que bajó.
+ * El orden que se aplica: el pedido o el de la vista, que es lo que deja —el
+ * margen o la renta— salvo en «Bajaron», donde manda lo último que bajó.
  */
 export function effectiveSort(query: OpportunityQuery): OpportunitySort {
   return (
     query.sort ?? {
-      key: query.filter.focus === "price_cut" ? "fecha" : "margen",
+      key:
+        query.filter.focus === "price_cut"
+          ? "fecha"
+          : leadingSort(query.filter.reading),
       direction: "desc",
     }
   );
 }
+
+/** La cifra que manda en cada lectura. */
+export const leadingSort = (
+  reading: OpportunityReadingKind,
+): OpportunitySortKey => (reading === "rent" ? "renta" : "margen");
 
 export const sortCode = (sort: OpportunitySort): string =>
   `${sort.key}-${sort.direction}`;
@@ -129,13 +143,14 @@ export const viewPath = (view: OpportunityView): string =>
   view === "map" ? "/inmuebles/mapa" : "/inmuebles";
 
 /**
- * Lo que el formulario de filtros no edita y lleva escondido: la vista, el
- * foco, lo a revisar y, en la tabla, el orden que eligen sus encabezados.
+ * Lo que el formulario de filtros no edita y lleva escondido: la lectura, la
+ * vista, el foco, lo a revisar y, en la tabla, el orden que eligen sus encabezados.
  */
 export function fixedParams(
   query: OpportunityQuery,
 ): readonly (readonly [string, string])[] {
   const params: (readonly [string, string])[] = [];
+  if (query.filter.reading === "rent") params.push(["lectura", "renta"]);
   if (query.view === "table") {
     params.push(["vista", "tabla"]);
     if (query.sort !== null) params.push(["orden", sortCode(query.sort)]);
@@ -169,6 +184,8 @@ export function hasFilter({ filter }: OpportunityQuery): boolean {
 export function opportunityHref(
   query: OpportunityQuery,
   change: Partial<{
+    /** Cambiar de lectura suelta el negocio, el foco y el orden de la otra. */
+    reading: OpportunityReadingKind;
     view: OpportunityView;
     focus: FocusCode | null;
     sort: OpportunitySort | null;
@@ -176,16 +193,21 @@ export function opportunityHref(
     review: boolean;
   }> = {},
 ): string {
-  const filter = query.filter;
+  const { filter } = query;
+  const reading = change.reading ?? filter.reading;
+  const kept = reading === filter.reading;
   const view = change.view ?? query.view;
-  const focus = change.focus === undefined ? filter.focus : change.focus;
-  const sort = change.sort === undefined ? query.sort : change.sort;
-  const showAll = change.showAll ?? query.showAll;
+  const focus =
+    change.focus === undefined ? (kept ? filter.focus : null) : change.focus;
+  const sort =
+    change.sort === undefined ? (kept ? query.sort : null) : change.sort;
+  const showAll = change.showAll ?? (kept && query.showAll);
   const review = change.review ?? query.review;
   const search = new URLSearchParams();
+  if (reading === "rent") search.set("lectura", "renta");
   if (view === "table") search.set("vista", "tabla");
   if (filter.propertyType !== null) search.set("tipo", filter.propertyType);
-  if (filter.business !== null) search.set("negocio", filter.business);
+  if (kept && filter.business !== null) search.set("negocio", filter.business);
   if (filter.barrio !== null) search.set("barrio", filter.barrio);
   if (filter.minUsd !== null) search.set("desde", String(filter.minUsd));
   if (filter.maxUsd !== null) search.set("hasta", String(filter.maxUsd));

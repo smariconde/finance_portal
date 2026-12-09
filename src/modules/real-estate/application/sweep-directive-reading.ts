@@ -1,6 +1,10 @@
 import type { RealEstatePortal } from "../domain/listing-capture";
 import type { PortfolioEntry } from "../domain/listing-portfolio";
-import type { OpportunityReading } from "../domain/opportunity-ranking";
+import {
+  sortOpportunities,
+  type OpportunityReading,
+  type RankedOpportunity,
+} from "../domain/opportunity-ranking";
 import {
   sweepDirectives,
   type DirectiveListing,
@@ -40,8 +44,24 @@ export function readSweepDirectives(input: {
       // Una tesis de vivir pide la ficha de todas sus casas (`F13-12`).
       (reading) => reading.homes?.verify ?? reading.today.verify,
     ),
-    rankedUnits: input.opportunities.ranked.map(
+    rankedUnits: bothReadings(input.opportunities).map(
       (item) => input.market.units.members.get(item.unitKey) ?? [item.key],
     ),
   });
+}
+
+/**
+ * Las dos lecturas de la lista, una casa de cada una por vez: los negocios por
+ * su margen y lo que pasa alquilado por lo que rinde (`F13-32`).
+ */
+function bothReadings({
+  ranked,
+}: OpportunityReading): readonly RankedOpportunity[] {
+  const rented = sortOpportunities(
+    ranked.filter((item) => item.bestUse?.rent?.stress.passes === true),
+    { key: "renta", direction: "desc" },
+  );
+  return ranked.flatMap((item, index) =>
+    index < rented.length ? [item, rented[index]] : [item],
+  );
 }

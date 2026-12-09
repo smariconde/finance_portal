@@ -1,21 +1,19 @@
 import type { BuildableEnvelope } from "./buildable-envelope";
 import {
-  buyFactor,
   dealInputHash,
-  sellFactor,
   unitLimitInput,
   type DealContext,
   type DealGap,
 } from "./deal-cases";
+import { BUSINESS_TERMS, DEVELOPMENT, EXPANSION } from "./deal-parameters";
 import {
-  BUSINESS_TERMS,
-  DEFAULT_CLOSING_DISCOUNT,
-  DEVELOPMENT,
-  EXPANSION,
-  REMODEL_SCOPE,
+  buyFactor,
   requiredGrowth,
-  STRICT_SCENARIO,
-} from "./deal-parameters";
+  sellFactor,
+  STRICT_VALUE,
+  strictWorksFactor,
+  type DealParameters,
+} from "./deal-settings";
 import type { PropertyType } from "./listing-capture";
 
 /**
@@ -38,7 +36,7 @@ import type { PropertyType } from "./listing-capture";
  *   sólo por revender la casa a lo que se pagó.
  *
  * El precio máximo es el que hace crecer lo invertido al retorno exigido en
- * `EXPANSION.months`, como los otros negocios de `deal-stress`.
+ * `expandMonths`, como los otros negocios de `deal-stress`.
  */
 export const DEAL_EXPAND_VERSION = "deal-expand-1.1.0";
 
@@ -116,7 +114,7 @@ export function expandPlan(context: DealContext): ExpandPlan | null {
   };
 }
 
-const net = () => (1 - DEFAULT_CLOSING_DISCOUNT) * sellFactor();
+const net = (p: DealParameters) => (1 - p.closingDiscount) * sellFactor(p);
 
 /** Las partes de la cuenta, para el caso y para su estrés. */
 export function expandParts(
@@ -129,17 +127,18 @@ export function expandParts(
   readonly construction: number;
   readonly contribution: number;
 } {
-  const sales = newM2 * perM2 * net();
+  const p = context.parameters;
+  const sales = newM2 * perM2 * net(p);
   const construction =
     newM2 *
     context.icc!.usdPerM2 *
-    REMODEL_SCOPE.newBuildMultiplier *
-    (1 + DEVELOPMENT.softCostPct) *
+    p.worksNew *
+    (1 + p.softCosts) *
     worksFactor;
   return {
     sales,
     construction,
-    contribution: sales / requiredGrowth(EXPANSION.months) - construction,
+    contribution: sales / requiredGrowth(p.expandMonths, p) - construction,
   };
 }
 
@@ -147,10 +146,11 @@ export function expandParts(
 export function expandMaxPurchase(
   houseUsd: number,
   contribution: number,
+  p: DealParameters,
 ): number {
   return (
-    ((houseUsd * net()) / requiredGrowth(EXPANSION.months) + contribution) /
-    buyFactor()
+    ((houseUsd * net(p)) / requiredGrowth(p.expandMonths, p) + contribution) /
+    buyFactor(p)
   );
 }
 
@@ -194,12 +194,13 @@ export function expandCase(
 
   const plan = expandPlan(context);
   if (plan === null) return unavailable("no_yard_surplus");
+  const p = context.parameters;
   const band = context.newApartmentPerM2!;
   const strict = expandParts(
     context,
     plan.newM2,
-    band[STRICT_SCENARIO.value],
-    STRICT_SCENARIO.worksFactor,
+    band[STRICT_VALUE],
+    strictWorksFactor(p),
   );
   if (!(strict.contribution > 0)) return unavailable("units_leave_nothing");
 
@@ -208,22 +209,24 @@ export function expandCase(
   return {
     status: "computed",
     version: DEAL_EXPAND_VERSION,
-    inputHash: dealInputHash(DEAL_EXPAND_VERSION, context, {
+    inputHash: dealInputHash("expand", DEAL_EXPAND_VERSION, context, {
       expansion: EXPANSION.version,
       terms: BUSINESS_TERMS.version,
       houseFactor: houseFactor.toFixed(6),
       ...unitLimitInput(context),
     }),
-    months: EXPANSION.months,
+    months: p.expandMonths,
     plan,
     houseFactor,
     houseUsd: Math.round(houseUsd),
     newPerM2P50: band.p50,
-    netHouseUsd: Math.round(houseUsd * net()),
+    netHouseUsd: Math.round(houseUsd * net(p)),
     netUnitsUsd: Math.round(base.sales),
     constructionUsd: Math.round(base.construction),
     unitsContributionUsd: Math.round(base.contribution),
-    maxPurchaseUsd: Math.round(expandMaxPurchase(houseUsd, base.contribution)),
+    maxPurchaseUsd: Math.round(
+      expandMaxPurchase(houseUsd, base.contribution, p),
+    ),
   };
 }
 

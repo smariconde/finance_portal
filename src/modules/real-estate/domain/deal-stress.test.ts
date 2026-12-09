@@ -6,6 +6,7 @@ import { dealCases } from "./deal-cases.fixture";
 import type { DealKind } from "./deal-kinds";
 import { dealStress } from "./deal-stress";
 import type { PurchasedObject } from "./purchased-object";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 
 const WHOLE_PARCEL: PurchasedObject = {
   kind: "whole_parcel",
@@ -35,6 +36,7 @@ const ENVELOPE: BuildableEnvelope = {
 function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
     propertyType: "house",
     purchasedObject: WHOLE_PARCEL,
     condition: "to_renovate",
@@ -63,7 +65,7 @@ const stressOf = (kind: DealKind, ctx: DealContext = context()) => {
 };
 
 // Compra 1,07; venta 0,9475; cocina y baños 100 m² × 700 × 0,45 = 31.500.
-describe("deal-stress-3.0.0", () => {
+describe("deal-stress-3.1.0", () => {
   it("vivir: iguala comprarla con la obra hecha; el estricto es p50 y obra +25 %", () => {
     const stress = stressOf("livein", context({ priceUsd: 140_000 }));
     // p50 con la obra pasa el p75 y queda en 180.000:
@@ -73,6 +75,7 @@ describe("deal-stress-3.0.0", () => {
       worksFactor: 1.25,
       maxPurchaseUsd: 134_201,
       closes: false,
+      strict: true,
     });
     expect(stress.passes).toBe(false);
     expect(stress.requiredDropUsd).toBe(5_799);
@@ -109,10 +112,12 @@ describe("deal-stress-3.0.0", () => {
     ).toBe(114_179);
   });
 
-  it("alquilar: la renta neta es el 8 % de lo invertido y se mueve el alquiler", () => {
+  it("alquilar: la renta neta es el 5 % de lo invertido y se mueve el alquiler", () => {
     const stress = stressOf("rent", context({ condition: "unknown" }));
-    // 600 × 12 × 0,92 × 0,85 = 5.630; (5.630 / 0,08 − 14.000 × 1,25) / 1,07.
-    expect(stress.strict.maxPurchaseUsd).toBe(49_416);
+    // 600 × 12 × 0,92 × 0,85 = 5.630; (5.630 / 0,05 − 14.000 × 1,25) / 1,07.
+    expect(stress.strict.maxPurchaseUsd).toBe(88_879);
+    // Lo que rinde a lo que piden: 5.630 / (100.000 × 1,07 + 17.500).
+    expect(stress.rentYield).toBeCloseTo(5_630 / 124_500, 12);
     const at = (value: string) =>
       stress.scenarios.find((s) => s.value === value && s.worksFactor === 1)!
         .maxPurchaseUsd;
@@ -126,6 +131,34 @@ describe("deal-stress-3.0.0", () => {
     // obra 600 × 700 × 1,4 × 1,15 × 1,25 + demolición 100 × 30.
     expect(stress.strict.maxPurchaseUsd).toBe(-337_207);
     expect(stress.passes).toBe(false);
+  });
+
+  it("sólo alquilar dice cuánto rinde", () => {
+    expect(stressOf("flip").rentYield).toBeNull();
+    expect(stressOf("livein").rentYield).toBeNull();
+  });
+
+  it("lee el retorno, la renta, el colchón y la baja del owner", () => {
+    const own = (change: Partial<typeof DEFAULT_DEAL_PARAMETERS>) =>
+      context({
+        condition: "unknown",
+        parameters: { ...DEFAULT_DEAL_PARAMETERS, ...change },
+      });
+    const max = (kind: DealKind, ctx: DealContext) =>
+      stressOf(kind, ctx).strict.maxPurchaseUsd;
+    // Pedir menos deja pagar más, y lo de uno no toca al otro.
+    expect(max("flip", own({ annualReturn: 0.1 }))).toBeGreaterThan(
+      max("flip", own({})),
+    );
+    expect(max("flip", own({ rentYield: 0.08 }))).toBe(max("flip", own({})));
+    // (5.630 / 0,08 − 17.500) / 1,07.
+    expect(max("rent", own({ rentYield: 0.08 }))).toBe(49_416);
+    expect(max("rent", own({ annualReturn: 0.1 }))).toBe(max("rent", own({})));
+    expect(stressOf("flip", own({ almostWithin: 0.3 })).almostWithin).toBe(0.3);
+    // Sin colchón queda un solo renglón de obra.
+    const exact = stressOf("flip", own({ worksOverrun: 0 }));
+    expect(exact.scenarios).toHaveLength(3);
+    expect(exact.strict).toMatchObject({ value: "p50", worksFactor: 1 });
   });
 
   it("sin caso no hay estrés", () => {

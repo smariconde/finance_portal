@@ -13,7 +13,9 @@ import type {
   BestUseDiscardReason,
 } from "@/modules/real-estate/domain/best-use";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
+import type { DealStress } from "@/modules/real-estate/domain/deal-stress";
 
+const oneDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
 /** El ícono de cada negocio; el nombre va siempre al lado. */
@@ -64,6 +66,10 @@ export function noBusinessText(use: BestUse | null): string {
   return reason === undefined ? "Sin caso" : REASON_LABELS[reason.reason];
 }
 
+/** Lo que deja alquilada por año, ya sin gastos ni meses vacíos. */
+export const yieldText = (fraction: number): string =>
+  `${oneDecimal.format(fraction * 100)} %`;
+
 /**
  * El margen en palabras: lo que sobra o lo que hay que bajar. Desde −100 % el
  * máximo es cero o menos y ninguna baja lo cierra.
@@ -74,4 +80,15 @@ export function marginHeadline(margin: number): string {
   const text =
     points === 0 && margin !== 0 ? "<1 %" : `${integer.format(points)} %`;
   return margin >= 0 ? `Margen ${text}` : `Bajar ${text}`;
+}
+
+/** Lo primero que dice un caso: alquilar, lo que rinde; los demás, su margen. */
+export function stressHeadline(
+  stress: Extract<DealStress, { status: "computed" }>,
+): string {
+  return stress.rentYield === null
+    ? marginHeadline(
+        (stress.strict.maxPurchaseUsd - stress.priceUsd) / stress.priceUsd,
+      )
+    : `Rinde ${yieldText(stress.rentYield)} neto`;
 }

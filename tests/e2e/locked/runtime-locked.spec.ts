@@ -67,6 +67,7 @@ test.describe("negativa del runtime trabado", () => {
       [ROUTES.realEstateToday, "La vista Hoy"],
       [ROUTES.realEstatePortfolio, "La cartera"],
       [ROUTES.realEstateMap, "El mapa de avisos"],
+      [ROUTES.realEstateSettings, "Los números de inmuebles"],
       [ROUTES.realEstateListing, "La ficha del aviso"],
     ] as const) {
       await page.goto(route);

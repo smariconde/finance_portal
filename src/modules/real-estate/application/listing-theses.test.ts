@@ -15,6 +15,7 @@ import { SAME_HOUSE_THREE_AGENCIES } from "../infrastructure/synthetic-listings"
 import { loadListingMarket } from "./listing-market";
 import { readThesesToday } from "./listing-theses";
 import { readListingValuation } from "./listing-valuation";
+import { DEFAULT_DEAL_PARAMETERS } from "../domain/deal-settings";
 
 const NOW = "2026-11-30T12:00:00.000Z";
 const KEYS = [
@@ -92,6 +93,7 @@ describe("readThesesToday", () => {
       valuation,
       locations,
       rates: [],
+      parameters: DEFAULT_DEAL_PARAMETERS,
       now: NOW,
       neighbors: new Map(),
       portfolio: new Map(),
@@ -114,6 +116,7 @@ describe("readThesesToday", () => {
       valuation,
       locations,
       rates: [],
+      parameters: DEFAULT_DEAL_PARAMETERS,
       now: NOW,
       neighbors: new Map(),
       portfolio: new Map(),
@@ -135,6 +138,7 @@ describe("readThesesToday", () => {
       theses: [thesis()],
       ...before,
       rates: [],
+      parameters: DEFAULT_DEAL_PARAMETERS,
       now: NOW,
       neighbors: new Map(),
       portfolio,
@@ -156,6 +160,7 @@ describe("readThesesToday", () => {
       theses: [thesis()],
       ...after,
       rates: [],
+      parameters: DEFAULT_DEAL_PARAMETERS,
       now: NOW,
       neighbors: new Map(),
       portfolio,
@@ -172,6 +177,7 @@ describe("readThesesToday", () => {
       valuation,
       locations,
       rates: [],
+      parameters: DEFAULT_DEAL_PARAMETERS,
       now: NOW,
       neighbors: new Map(),
       portfolio: new Map([
@@ -200,6 +206,7 @@ describe("readThesesToday", () => {
         valuation,
         locations: at,
         rates: [],
+        parameters: DEFAULT_DEAL_PARAMETERS,
         now: NOW,
         neighbors: new Map(),
         portfolio: new Map(),

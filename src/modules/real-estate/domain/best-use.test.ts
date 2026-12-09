@@ -3,8 +3,14 @@ import { describe, expect, it } from "vitest";
 import { bestUse } from "./best-use";
 import type { BuildableEnvelope } from "./buildable-envelope";
 import type { DealContext } from "./deal-cases";
-import { dealCases, dealStresses, TEST_NO_RENT } from "./deal-cases.fixture";
+import {
+  dealCases,
+  dealStresses,
+  TEST_NO_RENT,
+  TEST_RENT,
+} from "./deal-cases.fixture";
 import type { PurchasedObject } from "./purchased-object";
+import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 
 const WHOLE_PARCEL: PurchasedObject = {
   kind: "whole_parcel",
@@ -34,6 +40,7 @@ const ENVELOPE: BuildableEnvelope = {
 function context(overrides: Partial<DealContext> = {}): DealContext {
   return {
     listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
     propertyType: "house",
     purchasedObject: WHOLE_PARCEL,
     condition: "to_renovate",
@@ -61,7 +68,7 @@ function read(ctx: DealContext, rent = TEST_NO_RENT) {
   return bestUse(cases, dealStresses(ctx, cases));
 }
 
-describe("best-use-1.3.0", () => {
+describe("best-use-2.0.0", () => {
   it("elige el negocio de mayor margen sobre el precio y deja el otro segundo", () => {
     const reading = read(context());
     expect(reading.options).toHaveLength(2);
@@ -76,7 +83,6 @@ describe("best-use-1.3.0", () => {
       );
     // Con el departamento nuevo a 1.600 USD/m² ampliar no deja nada.
     expect(reading.discarded).toEqual([
-      { kind: "rent", reason: "no_rent_market" },
       { kind: "expand", reason: "units_leave_nothing" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
@@ -88,7 +94,6 @@ describe("best-use-1.3.0", () => {
     );
     expect(reading.options.map((option) => option.kind)).toContain("expand");
     expect(reading.discarded).toEqual([
-      { kind: "rent", reason: "no_rent_market" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
   });
@@ -130,7 +135,6 @@ describe("best-use-1.3.0", () => {
     expect(reading.best?.kind).toBe("flip");
     expect(reading.second).toBeNull();
     expect(reading.discarded).toEqual([
-      { kind: "rent", reason: "no_rent_market" },
       { kind: "develop", reason: "horizontal_property_unit" },
       { kind: "expand", reason: "horizontal_property_unit" },
       { kind: "parking", reason: "horizontal_property_unit" },
@@ -144,7 +148,6 @@ describe("best-use-1.3.0", () => {
     expect(reading.best?.kind).toBe("develop");
     expect(reading.discarded).toEqual([
       { kind: "flip", reason: "not_applicable" },
-      { kind: "rent", reason: "not_applicable" },
       { kind: "expand", reason: "not_applicable" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
@@ -156,9 +159,36 @@ describe("best-use-1.3.0", () => {
       kind: "flip",
       reason: "finished_band_unavailable",
     });
-    expect(read(ctx).best).toBeNull();
+    expect(read(ctx).rent).toBeNull();
     const cases = dealCases(ctx);
-    expect(bestUse(cases, dealStresses(ctx, cases)).best?.kind).toBe("rent");
+    const reading = bestUse(cases, dealStresses(ctx, cases));
+    expect(reading.best).toBeNull();
+    expect(reading.rent?.kind).toBe("rent");
+  });
+
+  it("alquilar no compite: va aparte aunque deje más que cualquier negocio", () => {
+    const ctx = context({ condition: "unknown", priceUsd: 60_000 });
+    const rent = {
+      ...TEST_RENT,
+      monthlyUsd: { p25: 3_000, p50: 4_000, p75: 5_000 },
+    };
+    const reading = read(ctx, rent);
+    expect(reading.rent!.margin).toBeGreaterThan(reading.best!.margin);
+    expect(reading.options.map((option) => option.kind)).not.toContain("rent");
+    const alone = read(ctx);
+    expect({ ...reading, rent: null }).toEqual(alone);
+  });
+
+  it("un negocio apagado no compite ni se descarta; alquilar sigue", () => {
+    const ctx = context();
+    const cases = dealCases(ctx);
+    const stresses = dealStresses(ctx, cases);
+    const all = bestUse(cases, stresses);
+    const reading = bestUse(cases, stresses, ["develop"]);
+    expect(reading.options.map((option) => option.kind)).toEqual(["develop"]);
+    expect(reading.discarded).toEqual([]);
+    expect(reading.rent).toEqual(all.rent);
+    expect(bestUse(cases, stresses, []).best).toBeNull();
   });
 
   it("sin ningún negocio calculado no hay mejor uso, y cada uno dice por qué", () => {
@@ -170,7 +200,6 @@ describe("best-use-1.3.0", () => {
     expect(reading.options).toEqual([]);
     expect(reading.discarded.map((discard) => discard.kind)).toEqual([
       "flip",
-      "rent",
       "develop",
       "expand",
       "parking",
