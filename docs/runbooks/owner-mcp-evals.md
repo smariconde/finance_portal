@@ -112,6 +112,24 @@ Lo que dice:
 El gate de la fase pide al menos 22 de 25 y cuatro de las cinco apartadas, con
 mediana de cuatro llamadas o menos.
 
+## Mediciones
+
+| Catálogo                 | Slice    | Bien  | Apartadas | Mal | Sin dato | Mediana de llamadas | Cifras sin respaldo | Costo    |
+| ------------------------ | -------- | ----- | --------- | --- | -------- | ------------------- | ------------------- | -------- |
+| `portal-mcp-tools-1.2.0` | `F14-01` | 14/25 | 1/5       | 0   | 11       | 1                   | 0                   | USD 0,75 |
+| `portal-mcp-tools-2.0.0` | `F14-02` | 18/25 | 2/5       | 1   | 6        | 2                   | 0                   | USD 0,89 |
+
+`F14-02`, por categoría: encontrar 4/5, cruzar 5/6, entender 5/5, simular 1/4,
+recordar 0/2 y negarse 3/3. Lo que sumó: las casas (`find-property-lowest-percentile`,
+`cross-price-cuts`, `understand-cannot-develop`), la tasa de una valuación
+(`understand-discount-rate`) y la renta que se pide (`understand-rent-threshold`).
+Lo que falta es lo que traen los slices siguientes: la agenda (`F14-03`), simular
+(`F14-04`) y el cuaderno (`F14-05`). La respuesta mal fue `remember-offer`: sin
+cuaderno, contestó el máximo de compra calculado como si fuera la decisión del
+owner; desde entonces las instrucciones del servidor separan un cálculo de una
+decisión. Las preguntas de trading todavía bajan los 48 trades con `list_trades`
+(22.556 caracteres): su dataset es `F14-03`.
+
 ## Las preguntas del owner
 
 Las preguntas reales —con respuestas que son datos del owner— van en

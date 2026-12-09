@@ -2034,7 +2034,23 @@ flags any number not in a tool response or the question unless it is a
 declared calculation the code evaluates. Measurements and the owner's real
 questions (`--owner --mcp-config`) live in the ignored `.owner-mcp-evals/`.
 Baseline of `portal-mcp-tools-1.2.0` with Sonnet: 14/25, 0 wrong, 11 without
-data, median one call, 0 unbacked figures. The next slice is `F14-02`.
+data, median one call, 0 unbacked figures.
+
+Since `F14-02` the MCP is an engine (`portal-mcp-tools-2.0.0`, in
+`src/modules/owner-mcp/`): `get_overview`, `get_guide`, `search`, `query_data`
+and `get_record` (`summary`, `full`, `evidence`) over a declared catalog
+(`owner-mcp-datasets-1.0.0`: `companies` from `readValuedCompanies`,
+`properties` from `loadRealEstate` + `opportunitiesOf` with no baseline). Every
+field declares type, unit, decimals, data kind (`reported`, `computed`,
+`estimate`, `assumption`), sources and whether it filters, groups or sums;
+`owner-mcp-query-1.0.0` evaluates a closed request in memory —never SQL—, a
+missing value is never summed as zero, a request outside the catalog is
+rejected with `valid` and `fix`, and a field whose source denies
+`ownerAssistant` comes back `withheld`. Responses cap at 40,000 characters
+(Claude Code spills above 50,000) and each tool log line carries `dbBytes`. The
+four `1.2.0` tools stay until `F14-03`. The deal-setting labels moved to
+`real-estate/domain/deal-setting-fields.ts` so Configuración and the guides
+share them. Measured: 18/25. The next slice is `F14-03`.
 
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

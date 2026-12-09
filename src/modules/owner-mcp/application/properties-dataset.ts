@@ -17,7 +17,12 @@ import type {
   OpportunityReading,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
-import type { DatasetSpec, FieldSpec, Row } from "../domain/dataset-catalog";
+import {
+  formatCell,
+  type DatasetSpec,
+  type FieldSpec,
+  type Row,
+} from "../domain/dataset-catalog";
 import { gate } from "../domain/owner-assistant-rights";
 import { propertyRef } from "../domain/record-ref";
 
@@ -380,6 +385,8 @@ const percent = (fraction: number | null | undefined) =>
   fraction === null || fraction === undefined || !Number.isFinite(fraction)
     ? null
     : fraction * 100;
+const shown = (value: number | null, decimals: number) =>
+  value === null ? null : value.toFixed(decimals);
 const decimal = (value: string | null | undefined) => {
   if (value === null || value === undefined) return null;
   const number = Number(value);
@@ -475,7 +482,14 @@ export function propertyRecord(
   view: "summary" | "full" | "evidence",
   registry: readonly SourceRegistryEntry[],
 ) {
-  const row = rowOf(reading, item);
+  // Como en query_data: cada decimal con los decimales que declara su campo.
+  const raw = rowOf(reading, item);
+  const row = Object.fromEntries(
+    PROPERTIES_DATASET.fields.map((spec) => [
+      spec.name,
+      formatCell(spec, raw[spec.name] ?? null),
+    ]),
+  );
   const base = {
     ref: row.ref,
     view,
@@ -497,9 +511,9 @@ export function propertyRecord(
     const options = (item.bestUse?.options ?? []).map((option) => ({
       kind: option.kind,
       verdict: stressVerdict(option.stress),
-      marginPct: percent(option.margin),
+      marginPct: shown(percent(option.margin), 1),
       maxPurchaseUsd: Math.round(option.stress.strict.maxPurchaseUsd),
-      requiredDropPct: percent(option.stress.requiredDrop),
+      requiredDropPct: shown(percent(option.stress.requiredDrop), 1),
       scenariosClosing: `${option.stress.closing} de ${option.stress.scenarios.length}`,
     }));
     const full = {
@@ -510,8 +524,11 @@ export function propertyRecord(
         item.bestUse?.rent === null || item.bestUse?.rent === undefined
           ? null
           : {
-              rentYieldPct: percent(item.bestUse.rent.stress.rentYield),
-              requiredYieldPct: percent(reading.parameters.rentYield),
+              rentYieldPct: shown(
+                percent(item.bestUse.rent.stress.rentYield),
+                2,
+              ),
+              requiredYieldPct: shown(percent(reading.parameters.rentYield), 2),
               verdict: stressVerdict(item.bestUse.rent.stress),
             },
       alerts: item.alerts,
