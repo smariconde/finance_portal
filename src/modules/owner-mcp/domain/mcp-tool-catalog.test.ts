@@ -8,13 +8,14 @@ import {
 } from "./mcp-tool-catalog";
 
 describe("portal-mcp-tools-2.0.0", () => {
-  it("sólo el motor: las cuatro de 1.2.0 se retiraron en F14-03", () => {
+  it("sólo el motor: las cuatro de 1.2.0 se retiraron en F14-03, simulate entró en F14-04", () => {
     expect(MCP_TOOLS.map((tool) => tool.name)).toEqual([
       "get_overview",
       "get_guide",
       "search",
       "query_data",
       "get_record",
+      "simulate",
     ]);
   });
 

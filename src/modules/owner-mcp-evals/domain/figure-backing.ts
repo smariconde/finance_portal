@@ -8,10 +8,13 @@ import type { EvalAnswer } from "./eval-question";
  * fracción—, o si es una cuenta declarada que da ese número y cuyos operandos
  * lo tienen.
  *
+ * Desde `1.1.0` un número de la pregunta vale en todas sus lecturas: «175.000»
+ * escrito en castellano también es 175000.
+ *
  * No se miran fechas, años, identificadores ni enteros de hasta doce, que en
  * prosa suelen ser conteos: la regla busca cifras inventadas, no gramática.
  */
-export const FIGURE_BACKING_VERSION = "figure-backing-1.0.0";
+export const FIGURE_BACKING_VERSION = "figure-backing-1.1.0";
 
 const SMALL_INTEGER = 12;
 /** Constantes de una cuenta, no datos. */
@@ -96,9 +99,12 @@ export function unbackedFigures(input: {
   readonly question: string;
   readonly responses: readonly string[];
 }): string[] {
-  const known = [input.question, ...input.responses]
-    .flatMap(numbersIn)
-    .flatMap(shapes);
+  const known = [
+    ...figuresIn(input.question).flatMap((figure) =>
+      figure.readings.map(({ value }) => value),
+    ),
+    ...[input.question, ...input.responses].flatMap(numbersIn),
+  ].flatMap(shapes);
   const inResponses = ({ value, decimals }: Figure["readings"][number]) =>
     known.some((candidate) => matches(value, decimals, candidate));
   const backed = (figure: Figure) =>

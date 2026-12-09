@@ -242,6 +242,7 @@ describe("handleOwnerMcpRequest", () => {
       "get_record",
       "query_data",
       "search",
+      "simulate",
     ]);
     for (const tool of body.result.tools) {
       expect(tool.annotations).toMatchObject({
@@ -287,6 +288,14 @@ describe("handleOwnerMcpRequest", () => {
       ["get_record", { ref: "company:AAPL; DROP TABLE" }],
       ["query_data", { dataset: "companies", sql: "select 1" }],
       ["query_data", { dataset: "pg_catalog.pg_user" }],
+      ["simulate", { model: "valuation", ref: "company:AAPL", scenarios: [] }],
+      [
+        "simulate",
+        {
+          model: "property",
+          scenarios: [{ parameters: { annualReturn: 10, sql: 1 } }],
+        },
+      ],
     ] as const) {
       const response = await handleOwnerMcpRequest(
         rpc(call(tool, args)),

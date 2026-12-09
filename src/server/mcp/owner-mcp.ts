@@ -89,6 +89,8 @@ async function readProperties(): Promise<PropertiesReading> {
     market: data.market,
     locations: data.locations,
     parameters: data.parameters,
+    opportunitiesWith: (parameters) =>
+      opportunitiesOf({ ...data, parameters }, null),
   };
 }
 

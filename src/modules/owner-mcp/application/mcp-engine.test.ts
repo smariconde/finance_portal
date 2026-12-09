@@ -7,7 +7,15 @@ import {
   type SyntheticPortal,
 } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
 
-import { EngineError } from "../domain/engine-inputs";
+import {
+  filterOpportunities,
+  NO_FILTER,
+} from "@/modules/real-estate/domain/opportunity-ranking";
+import { NO_SETTINGS } from "@/modules/real-estate/domain/deal-settings";
+import { computeFcff } from "@/modules/valuation/domain/fcff";
+import { syntheticValuationInput } from "@/modules/owner-mcp-evals/infrastructure/synthetic-companies";
+
+import { EngineError, simulateInputSchema } from "../domain/engine-inputs";
 import { boundedJson } from "../domain/mcp-tool-catalog";
 import { queryRequestSchema } from "../domain/query-data";
 import { syntheticEngineReaders } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
@@ -460,5 +468,279 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
       reason: "read_failed",
     });
     expect(JSON.stringify(overview)).not.toContain("secret");
+  });
+
+  describe("simulate (F14-04)", () => {
+    /** Las dos formas de respuesta, sin el tipo de cada una. */
+    type Simulated = {
+      readonly simulation: {
+        readonly stored: boolean;
+        readonly notice: string;
+      };
+      readonly valuation: unknown;
+      readonly properties: unknown;
+    };
+    const simulate = async (
+      input: Record<string, unknown>,
+      engine = engineOver(),
+    ) =>
+      (await engine.simulate(
+        simulateInputSchema.parse(input),
+      )) as unknown as Simulated;
+
+    it("con el margen de SURQ en 25 % da lo que da el motor, marcado como simulación", async () => {
+      const result = await simulate({
+        model: "valuation",
+        ref: "company:SURQ",
+        scenarios: [{ ebitMarginPct: 25 }],
+      });
+      const input = syntheticValuationInput("SURQ");
+      const expected = computeFcff({
+        ...input,
+        periods: input.periods.map((period) => ({
+          ...period,
+          ebitMargin: "0.25",
+        })),
+        terminal: { ...input.terminal, ebitMargin: "0.25" },
+      }).valuePerShare;
+      expect(result.simulation.stored).toBe(false);
+      expect(result.simulation.notice).toMatch(/Simulación/u);
+      const valuation = result.valuation as unknown as {
+        run: { valuePerShare: string; ebitMarginPct: string };
+        scenarios: { valuePerShare: string; status: string }[];
+      };
+      expect(valuation.scenarios[0]).toMatchObject({
+        status: "computed",
+        valuePerShare: Number(expected).toFixed(2),
+      });
+      expect(Number(valuation.scenarios[0]!.valuePerShare)).toBeCloseTo(
+        32.56,
+        2,
+      );
+    });
+
+    it("una tasa única de 11 % para FXCO es la del motor", async () => {
+      const result = await simulate({
+        model: "valuation",
+        ref: "company:FXCO",
+        scenarios: [{ label: "11 %", discountRatePct: 11 }],
+      });
+      const valuation = result.valuation as unknown as {
+        scenarios: { label: string; valuePerShare: string }[];
+      };
+      expect(valuation.scenarios[0]).toMatchObject({
+        label: "11 %",
+        valuePerShare: Number(
+          computeFcff(syntheticValuationInput("FXCO"), { wacc: "0.11" })
+            .valuePerShare,
+        ).toFixed(2),
+      });
+    });
+
+    it("sin cambios la corrida sale igual a lo guardado", async () => {
+      const reading = await portal.companies.get("SURQ");
+      if (reading.state !== "run") throw new Error("SURQ is a run");
+      const result = await simulate({
+        model: "valuation",
+        ref: "company:SURQ",
+        scenarios: [
+          {
+            ebitMarginPct: 100 * Number(reading.run.input.terminal.ebitMargin),
+          },
+        ],
+      });
+      const valuation = result.valuation as unknown as {
+        run: { valuePerShare: string };
+        scenarios: { valuePerShare: string; changeVsRunPct: string }[];
+      };
+      expect(valuation.run.valuePerShare).toBe(
+        Number(reading.run.result!.valuePerShare).toFixed(2),
+      );
+      expect(valuation.scenarios[0]!.valuePerShare).toBe(
+        valuation.run.valuePerShare,
+      );
+    });
+
+    it("rechaza un supuesto fuera de rango con el rango válido", async () => {
+      const error = await rejection(
+        simulate({
+          model: "valuation",
+          ref: "company:SURQ",
+          scenarios: [{ ebitMarginPct: 120 }],
+        }),
+      );
+      expect(error.code).toBe("out_of_range");
+      expect(error.valid[0]).toBe("0.000–95.000");
+      const property = await rejection(
+        simulate({
+          model: "property",
+          scenarios: [{ parameters: { annualReturn: 150 } }],
+        }),
+      );
+      expect(property.code).toBe("out_of_range");
+    });
+
+    it("un método que el motor no recalcula responde model_not_simulable", async () => {
+      const readers = syntheticEngineReaders(portal);
+      const engine = createMcpEngine({
+        readers: {
+          ...readers,
+          valuation: async (ticker) =>
+            ({
+              ...(await readers.valuation(ticker)),
+              state: "financial_run",
+            }) as never,
+        },
+        registry: DEMO_SOURCE_REGISTRY,
+      });
+      const error = await rejection(
+        simulate(
+          {
+            model: "valuation",
+            ref: "company:SURQ",
+            scenarios: [{ ebitMarginPct: 20 }],
+          },
+          engine,
+        ),
+      );
+      expect(error.code).toBe("model_not_simulable");
+    });
+
+    it("pedir 10 % de retorno cuenta como el preview de Configuración y nombra las casas", async () => {
+      const result = await simulate({
+        model: "property",
+        scenarios: [{ parameters: { annualReturn: 10 } }],
+      });
+      const expected = filterOpportunities(
+        portal.properties.opportunities({
+          ...NO_SETTINGS,
+          values: { annualReturn: 0.1 },
+        }),
+        NO_FILTER,
+      ).summary.verdicts;
+      const today = filterOpportunities(
+        portal.properties.opportunities(),
+        NO_FILTER,
+      ).summary.verdicts;
+      const properties = result.properties as unknown as {
+        current: { business: { passes: number; almost: number } };
+        scenarios: {
+          changes: { key: string; from: number; to: number }[];
+          business: {
+            passes: number;
+            almost: number;
+            enteredCount: number;
+            leftCount: number;
+          };
+        }[];
+      };
+      expect(properties.current.business).toEqual({
+        passes: today.passes,
+        almost: today.almost,
+      });
+      const [scenario] = properties.scenarios;
+      expect(scenario!.business).toMatchObject({
+        passes: expected.passes,
+        almost: expected.almost,
+      });
+      expect(scenario!.business.passes + scenario!.business.almost).toBe(6);
+      expect(scenario!.changes).toEqual([
+        { key: "annualReturn", from: 15, to: 10, unit: "percent" },
+      ]);
+      expect(
+        today.passes +
+          today.almost +
+          scenario!.business.enteredCount -
+          scenario!.business.leftCount,
+      ).toBe(expected.passes + expected.almost);
+    });
+
+    it("no escribe: lee lo mismo antes y después, y los lectores no tienen con qué escribir", async () => {
+      const calls: string[] = [];
+      const readers = syntheticEngineReaders(portal);
+      const engine = createMcpEngine({
+        readers: {
+          ...readers,
+          valuation: async (ticker) => {
+            calls.push(`valuation:${ticker}`);
+            return readers.valuation(ticker);
+          },
+          properties: async () => {
+            calls.push("properties");
+            return readers.properties();
+          },
+        },
+        registry: DEMO_SOURCE_REGISTRY,
+      });
+      const before = await query({
+        dataset: "properties",
+        summaries: [{ fn: "count" }],
+      });
+      await simulate(
+        { model: "property", scenarios: [{ parameters: { annualReturn: 5 } }] },
+        engine,
+      );
+      await simulate(
+        {
+          model: "valuation",
+          ref: "company:SURQ",
+          scenarios: [{ discountRatePct: 9 }],
+        },
+        engine,
+      );
+      const after = await query({
+        dataset: "properties",
+        summaries: [{ fn: "count" }],
+      });
+      expect(after).toEqual(before);
+      expect(calls).toEqual(["properties", "valuation:SURQ"]);
+      const guide = guideOf("property:parameters", {
+        datasets: DATASETS,
+        parameters: portal.properties.parameters,
+      }) as unknown as { parameters: { key: string; value: string }[] };
+      expect(
+        guide.parameters.find(({ key }) => key === "annualReturn")!.value,
+      ).toBe("15 %");
+    });
+
+    it("la vista drivers dice cuánto mueve cada supuesto, y sólo para empresas", async () => {
+      const result = await engineOver().record("company:SURQ", "drivers");
+      const drivers = (
+        result as unknown as {
+          drivers: {
+            readings: {
+              driver: string;
+              valueAtUp: string;
+              valueAtDown: string;
+            }[];
+          };
+        }
+      ).drivers;
+      expect(drivers.readings.map(({ driver }) => driver)).toEqual([
+        "revenueGrowthPct",
+        "ebitMarginPct",
+        "terminalReturnOnCapitalPct",
+        "discountRatePct",
+      ]);
+      const margin = drivers.readings[1]!;
+      expect(Number(margin.valueAtUp)).toBeGreaterThan(
+        Number(margin.valueAtDown),
+      );
+      const error = await rejection(
+        engineOver().record("property:remax-ar.SYN-H031", "drivers"),
+      );
+      expect(error.code).toBe("view_not_applicable");
+    });
+
+    it("mezclar campos de los dos modelos se rechaza", async () => {
+      const error = await rejection(
+        simulate({
+          model: "valuation",
+          ref: "company:SURQ",
+          scenarios: [{ ebitMarginPct: 20, parameters: { annualReturn: 10 } }],
+        }),
+      );
+      expect(error.code).toBe("wrong_model_fields");
+    });
   });
 });

@@ -38,6 +38,7 @@ export function syntheticEngineReaders(portal: SyntheticPortal): EngineReaders {
       market: portal.properties.market,
       locations: portal.properties.locations,
       parameters: portal.properties.parameters,
+      opportunitiesWith: portal.properties.opportunitiesWith,
     }),
   };
 }

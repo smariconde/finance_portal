@@ -67,7 +67,7 @@ el comando para sin anotar nada.
 | `wrong`                | Contestó otra cosa.                                                                |
 | `failed`               | Claude Code no devolvió una respuesta legible.                                     |
 | Llamadas y caracteres  | Las herramientas del MCP que usó y cuánto texto le devolvieron.                    |
-| Cifras sin respaldo    | `figure-backing-1.0.0`: un número que no está en las respuestas ni en la pregunta. |
+| Cifras sin respaldo    | `figure-backing-1.1.0`: un número que no está en las respuestas ni en la pregunta. |
 | Cambios sin aprobación | Una llamada a `apply_change` que se guardó: sin nadie mirando, ninguna puede.      |
 
 Una cifra tiene respaldo si aparece en lo que devolvieron las herramientas o en
@@ -122,6 +122,7 @@ mediana de cuatro llamadas o menos.
 | `portal-mcp-tools-1.2.0` | `F14-01` | 14/25 | 1/5       | 0   | 11       | 1                   | 0                   | USD 0,75 |
 | `portal-mcp-tools-2.0.0` | `F14-02` | 18/25 | 2/5       | 1   | 6        | 2                   | 0                   | USD 0,89 |
 | `portal-mcp-tools-2.0.0` | `F14-03` | 21/25 | 3/5       | 0   | 4        | 2                   | 0                   | USD 0,68 |
+| `portal-mcp-tools-2.0.0` | `F14-04` | 23/25 | 4/5       | 0   | 2        | 2                   | 0                   | USD 0,65 |
 
 `F14-02`, por categoría: encontrar 4/5, cruzar 5/6, entender 5/5, simular 1/4,
 recordar 0/2 y negarse 3/3. Lo que sumó: las casas (`find-property-lowest-percentile`,
@@ -144,6 +145,14 @@ total de trades swing sumado a mano para un win rate; desde
 `owner-mcp-query-1.1.0` cada grupo trae `sharePct` y la pregunta, hecha de nuevo
 con `--again --question`, quedó respaldada. Falta simular (`F14-04`) y el
 cuaderno (`F14-05`).
+
+`F14-04`, por categoría: encontrar 5/5, cruzar 6/6, entender 5/5, simular 4/4,
+recordar 0/2 y negarse 3/3. Con `simulate` las cuatro de simular salen en una a
+tres llamadas, la apartada de la tasa incluida. La corrida marcó una cifra sin
+respaldo: el modelo escribió 175000 por el «175.000» de la pregunta, que
+`figure-backing-1.0.0` leía como 175; `1.1.0` lee un número de la pregunta en
+todas sus lecturas, y el informe recalificado da 0. Falta el cuaderno
+(`F14-05`).
 
 ## Las preguntas del owner
 

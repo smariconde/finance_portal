@@ -25,7 +25,15 @@ const unbacked = (value: Partial<EvalAnswer>, question = "") =>
     responses: [RESPONSE],
   });
 
-describe("figure-backing-1.0.0", () => {
+describe("figure-backing-1.1.0", () => {
+  it("un número de la pregunta escrito con punto de miles respalda el mismo sin punto", () => {
+    const summary = { answer: ["SYN-H008"], summary: "Piden menos de 175000." };
+    expect(unbacked(summary, "¿Piden menos de 175.000 dólares?")).toEqual([]);
+    expect(unbacked(summary, "¿Piden menos de 176.000 dólares?")).toEqual([
+      "175000",
+    ]);
+  });
+
   it("una cifra redondeada, en porcentaje o como distancia a uno tiene respaldo", () => {
     expect(
       unbacked({

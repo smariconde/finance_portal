@@ -196,6 +196,7 @@ describe("salidas del MCP", () => {
         market: houses.market,
         locations: houses.locations,
         parameters: houses.parameters,
+        opportunitiesWith: houses.opportunitiesWith,
       }),
     };
     const digest = parseMcpAccessToken(TOKEN);
@@ -245,6 +246,19 @@ describe("salidas del MCP", () => {
       ["get_record", { ref: "company:AAPL", view: "evidence" }],
       ["get_record", { ref: "company:AAPL", view: "full" }],
       ["get_record", { ref: "property:remax-ar.SYN-H001", view: "evidence" }],
+      ["get_record", { ref: "company:AAPL", view: "drivers" }],
+      [
+        "simulate",
+        {
+          model: "valuation",
+          ref: "company:AAPL",
+          scenarios: [{ ebitMarginPct: 20 }, { discountRatePct: 10 }],
+        },
+      ],
+      [
+        "simulate",
+        { model: "property", scenarios: [{ parameters: { annualReturn: 5 } }] },
+      ],
     ] as const) {
       const response = await handleOwnerMcpRequest(request(name, args), {
         health: getConfigHealth(process.env),

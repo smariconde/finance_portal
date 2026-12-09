@@ -2066,8 +2066,21 @@ are retired. `owner-mcp-query-1.1.0`: averages carry two more decimals,
 `unit:<field>` refuses mixed units, and a grouped result carries `sharePct` and
 `matchedRows` so a share is never summed by hand. A slice that keeps the
 catalog version is measured under its own `--label`, or the runner rereads the
-previous report. Measured: 21/25, 0 wrong, 0 unbacked. The next slice is
-`F14-04`.
+previous report. Measured: 21/25, 0 wrong, 0 unbacked.
+
+Since `F14-04` `simulate` (`driver-scenario-1.0.0`) recomputes up to eight
+scenarios and writes nothing; every answer says it is a simulation
+(`stored: false`). A valuation moves, in percent, growth of years 1–5, EBIT
+margin, terminal ROIC or one discount rate with the reverse DCF's own
+application and bounds (`marketImpliedBounds`) through `computeFcff`: no change
+gives exactly the stored value, and a run the engine no longer reproduces, a
+rejected one or `excess_return` is `model_not_simulable`. A property scenario
+changes Configuración's numbers by key (`opportunitiesWith`, the preview's
+recomputation) and names the houses that enter, leave or change verdict.
+`get_record company:<ticker>` gained the `drivers` view
+(`driver-sensitivity-1.0.0`). `figure-backing-1.1.0` reads «175.000» in a
+question as 175000. Measured: 23/25, 4/5 held out, 0 wrong, 0 unbacked. The
+next slice is `F14-05`.
 
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

@@ -5,6 +5,7 @@ import { readListingValuation } from "@/modules/real-estate/application/listing-
 import {
   dealParameters,
   NO_SETTINGS,
+  type DealParameters,
   type DealSettings,
 } from "@/modules/real-estate/domain/deal-settings";
 import { parseListingCapture } from "@/modules/real-estate/domain/listing-capture";
@@ -165,6 +166,13 @@ export async function syntheticProperties(now: string) {
   const market = await loadListingMarket(store, now);
   const data = { now, market, locations, rates: SYNTHETIC_RATES };
   const valuation = readListingValuation(data);
+  const opportunitiesWith = (parameters: DealParameters): OpportunityReading =>
+    readListingOpportunities({
+      ...data,
+      valuation,
+      baseline: null,
+      bestUses: readBestUses({ ...data, valuation, parameters }),
+    });
 
   return {
     ...data,
@@ -173,15 +181,7 @@ export async function syntheticProperties(now: string) {
     parameters: dealParameters(NO_SETTINGS),
     /** La lista de oportunidades con esos números, como Configuración la prueba. */
     opportunities: (settings: DealSettings = NO_SETTINGS): OpportunityReading =>
-      readListingOpportunities({
-        ...data,
-        valuation,
-        baseline: null,
-        bestUses: readBestUses({
-          ...data,
-          valuation,
-          parameters: dealParameters(settings),
-        }),
-      }),
+      opportunitiesWith(dealParameters(settings)),
+    opportunitiesWith,
   };
 }

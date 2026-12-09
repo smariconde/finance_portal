@@ -38,6 +38,13 @@ export type PropertiesReading = {
   readonly market: Pick<ListingMarketReading, "listings">;
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly parameters: DealParameters;
+  /**
+   * La misma lista con otros números (`simulate`, `F14-04`): lo que hace el
+   * preview de Configuración, sin guardar nada.
+   */
+  readonly opportunitiesWith: (
+    parameters: DealParameters,
+  ) => OpportunityReading;
 };
 
 /** De dónde sale cada cosa: el aviso, el barrio, el tipo de cambio. */

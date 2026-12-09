@@ -14,6 +14,12 @@ import { OPPORTUNITY_RANKING_VERSION } from "@/modules/real-estate/domain/opport
 
 import { COST_OF_CAPITAL_CURRENCY_VERSION } from "@/modules/valuation/domain/cost-of-capital";
 import { DERIVED_ASSUMPTIONS_V3_VERSION } from "@/modules/valuation/domain/derived-assumptions";
+import {
+  DRIVER_SCENARIO_VERSION,
+  DRIVER_SENSITIVITY_STEPS,
+  DRIVER_SENSITIVITY_VERSION,
+} from "@/modules/valuation/domain/driver-scenario";
+import { MARKET_IMPLIED_VERSION } from "@/modules/valuation/domain/market-implied";
 import { ENGINE_VERSION } from "@/modules/valuation/domain/valuation-input";
 import { TRADING_STATS_VERSION } from "@/modules/trading/domain/trading-stats";
 import { SORTINO_FORMULA_VERSION } from "@/modules/metrics/domain/sortino";
@@ -137,7 +143,7 @@ const FCFF: Guide = {
     "Cíclicas, crecimiento y financieras usan otros métodos (normalized_fcff, fcff_three_stage, excess_return).",
   ],
   cannotSay: [
-    "El valor con otros supuestos sin simular: no lo aproximes a mano.",
+    "El valor con otros supuestos sin simular: usá simulate, no lo aproximes a mano.",
     "Si la acción va a subir o bajar.",
   ],
 };
@@ -317,6 +323,71 @@ const SECTORS: Guide = {
   ],
 };
 
+const stepPct = (step: string) => `${Number(step) * 100} pp`;
+
+const SIMULATE_VALUATION: Guide = {
+  topic: "simulate:valuation",
+  title: "Simular una valuación",
+  answers:
+    "Cuánto valdría por acción una empresa valuada si cambia su crecimiento, su margen EBIT, su ROIC terminal o su tasa de descuento, y qué supuesto pesa más.",
+  howComputed: [
+    "simulate con model valuation y ref company:<ticker>: hasta 8 escenarios, cada uno con revenueGrowthPct, ebitMarginPct, terminalReturnOnCapitalPct o discountRatePct en por ciento (25 es 25 %); lo que no se nombra queda como en la corrida.",
+    "revenueGrowthPct reemplaza el crecimiento de los años 1–5 y converge al g terminal con la regla de la corrida; ebitMarginPct es el margen de todos los años y del terminal; discountRatePct es una sola tasa para todos los años y el terminal.",
+    "Recalcula con el mismo motor (computeFcff) y los mismos rangos que el DCF inverso de la página (impliedByPrice). Sin cambios da exactamente el valor guardado; si el motor de hoy no lo reproduce, responde model_not_simulable.",
+    `get_record view drivers mueve cada supuesto solo, un paso a cada lado (crecimiento ${stepPct(DRIVER_SENSITIVITY_STEPS.revenue_growth)} en paralelo, margen ${stepPct(DRIVER_SENSITIVITY_STEPS.ebit_margin)}, ROIC ${stepPct(DRIVER_SENSITIVITY_STEPS.terminal_return_on_capital)}, tasa ${stepPct(DRIVER_SENSITIVITY_STEPS.discount_rate)}), y da el rango que simulate acepta.`,
+  ],
+  versions: [
+    DRIVER_SCENARIO_VERSION,
+    DRIVER_SENSITIVITY_VERSION,
+    MARKET_IMPLIED_VERSION,
+    ENGINE_VERSION,
+  ],
+  howToRead: [
+    "valuation.run es lo guardado; cada escenario trae valuePerShare, changeVsRunPct y, si la corrida se comparó con un precio, market.scenarioPriceToValue en el mismo orden.",
+    "Un escenario rejected no tiene valor: el motor no lo define con esos supuestos.",
+    "Para saber qué supuesto justifica el precio, get_record view full trae impliedByPrice: no hace falta simular.",
+  ],
+  crossWith: ["method:fcff", "dataset:companies"],
+  traps: [
+    "No es una corrida: no pasa por los controles de la corrida, no se guarda y no tiene hash.",
+    "El precio comparado es el cierre del asOf de la corrida, no el de hoy.",
+    "excess_return (financieras) no se simula: model_not_simulable.",
+  ],
+  cannotSay: [
+    "Qué supuesto es el correcto: una simulación dice qué pasaría, no qué va a pasar.",
+  ],
+};
+
+const SIMULATE_PROPERTY: Guide = {
+  topic: "simulate:property",
+  title: "Simular los números de los negocios",
+  answers:
+    "Cuántas casas pasarían o casi pasarían en las listas Negocios y Renta con otros números de Configuración, y cuáles entran o salen.",
+  howComputed: [
+    "simulate con model property, sin ref: hasta 8 escenarios, cada uno con parameters (las claves de get_guide property:parameters, en su unidad: los por cientos en %, 10 es 10 %) y off (los negocios apagados).",
+    "Recalcula la lista de /inmuebles con esos números sobre los que rigen hoy, como el preview de /configuracion/inmuebles, sin guardar nada.",
+    "Un número fuera del rango de Configuración se rechaza con out_of_range y el rango válido.",
+  ],
+  versions: [
+    DRIVER_SCENARIO_VERSION,
+    DEAL_SETTINGS_VERSION,
+    BEST_USE_VERSION,
+    DEAL_STRESS_VERSION,
+  ],
+  howToRead: [
+    "properties.current son los conteos de hoy; cada escenario trae business y rent con passes, almost, y las casas que entran (entered), salen (left) o cambian de veredicto (changed), hasta 20 de cada una con sus conteos.",
+    "passes + almost es lo que la página llama pasan y casi.",
+  ],
+  crossWith: ["property:parameters", "property:businesses"],
+  traps: [
+    "Bajar un número siempre fabrica negocios: una simulación no es una razón para cambiar la configuración.",
+    "Una simulación no guarda nada: cambiar la configuración lo hace el owner en Configuración.",
+  ],
+  cannotSay: [
+    "Si una casa conviene: el veredicto es una cuenta, no una visita.",
+  ],
+};
+
 const STATIC_GUIDES = [
   PORTAL,
   QUERY,
@@ -324,6 +395,8 @@ const STATIC_GUIDES = [
   BUSINESSES,
   TRADING,
   SECTORS,
+  SIMULATE_VALUATION,
+  SIMULATE_PROPERTY,
 ] as const;
 
 export function guideTopics(datasets: readonly DatasetSpec[]): string[] {

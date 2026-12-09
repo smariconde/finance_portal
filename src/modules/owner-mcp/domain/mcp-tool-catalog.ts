@@ -23,7 +23,9 @@
  * tope baja a 40.000 caracteres, debajo del corte de Claude Code. Desde
  * `F14-03` el catálogo cubre trades, ideas, matrices de sector, Argentina y la
  * agenda, y las cuatro herramientas de `1.2.0` se retiran: el motor responde
- * todo lo que respondían.
+ * todo lo que respondían. Desde `F14-04`, `simulate` recalcula una valuación
+ * o la lista de casas con otros supuestos, sin escribir, y `get_record` suma
+ * la vista `drivers`.
  */
 export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
@@ -74,7 +76,13 @@ export const MCP_TOOLS = [
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, sólo de company, dice cuánto mueve el valor cada supuesto y su rango simulable; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario.",
+  },
+  {
+    name: "simulate",
+    title: "Simular con otros supuestos",
+    description:
+      "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation y simulate:property.",
   },
 ] as const;
 

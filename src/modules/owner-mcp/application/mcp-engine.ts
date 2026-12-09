@@ -11,6 +11,7 @@ import {
   EngineError,
   SEARCH_KINDS,
   type RecordView,
+  type SimulateInput,
   type SearchKind,
 } from "../domain/engine-inputs";
 import { PORTAL_MCP_TOOLS_VERSION } from "../domain/mcp-tool-catalog";
@@ -66,6 +67,11 @@ import {
   sectorRiskContext,
   sectorRiskRows,
 } from "./sector-risk-dataset";
+import {
+  companyDrivers,
+  simulateProperties,
+  simulateValuation,
+} from "./simulation";
 import {
   TRADE_IDEAS_DATASET,
   tradeIdeaRows,
@@ -717,6 +723,13 @@ export function createMcpEngine(input: {
         ],
         fix: "Buscala con search o query_data, que devuelven ref.",
       });
+    if (view === "drivers" && parsed.kind !== "company")
+      throw new EngineError({
+        code: "view_not_applicable",
+        message: "La vista drivers es de una valuación.",
+        valid: ["summary", "full", "evidence"],
+        fix: "Pedí drivers sobre company:<ticker>; para una casa usá full.",
+      });
     switch (parsed.kind) {
       case "company": {
         const reading = await readers.valuation(parsed.ticker);
@@ -726,6 +739,8 @@ export function createMcpEngine(input: {
             message: `El portal no tiene una valuación de ${parsed.ticker}.`,
             fix: "No hay dato: decilo así. search con kinds company lista las valuadas.",
           });
+        if (view === "drivers")
+          return { ...envelope, ...companyDrivers(reading, registry) };
         return { ...envelope, ...companyRecord(reading, view, registry) };
       }
       case "property": {
@@ -739,7 +754,12 @@ export function createMcpEngine(input: {
           });
         return {
           ...envelope,
-          ...propertyRecord(reading, item, view, registry),
+          ...propertyRecord(
+            reading,
+            item,
+            view as Exclude<RecordView, "drivers">,
+            registry,
+          ),
         };
       }
       case "trade": {
@@ -761,7 +781,44 @@ export function createMcpEngine(input: {
     }
   }
 
-  return { overview, guide, search, query, record };
+  /**
+   * `simulate` (`F14-04`): el motor de la página con otros supuestos. Lee lo
+   * mismo que get_record o query_data y no escribe.
+   */
+  async function simulate(request: SimulateInput) {
+    if (request.model === "valuation") {
+      const parsed =
+        request.ref === undefined ? null : parseRecordRef(request.ref);
+      if (parsed === null || parsed.kind !== "company")
+        throw new EngineError({
+          code: "invalid_ref",
+          message: "Una simulación de valuación necesita ref company:<ticker>.",
+          valid: ["company:<ticker>"],
+          fix: "Buscá la empresa con search y pasá su ref.",
+        });
+      return {
+        ...envelope,
+        ...simulateValuation(
+          await readers.valuation(parsed.ticker),
+          request.scenarios,
+          registry,
+        ),
+      };
+    }
+    if (request.ref !== undefined)
+      throw new EngineError({
+        code: "invalid_ref",
+        message:
+          "La simulación de inmuebles mueve los números de toda la lista: no lleva ref.",
+        fix: "Sacá ref; las casas que entran o salen vienen con la suya.",
+      });
+    return {
+      ...envelope,
+      ...simulateProperties(await properties(), request.scenarios, registry),
+    };
+  }
+
+  return { overview, guide, search, query, record, simulate };
 }
 
 export type McpEngine = ReturnType<typeof createMcpEngine>;

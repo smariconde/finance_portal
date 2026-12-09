@@ -21,6 +21,7 @@ Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 | `search`       | De un ticker, nombre, código de aviso, barrio o tema a su referencia                        | `text`, `kinds`, `limit` ≤ 20                                                        |
 | `query_data`   | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
 | `get_record`   | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
+| `simulate`     | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
 
 Los datasets (`owner-mcp-datasets-1.1.0`) son `companies` —la última valuación
 de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
@@ -43,6 +44,29 @@ declara tipo, unidad, decimales, clase (`reported`, `computed`, `estimate`,
 operador, valor o resumen fuera del catálogo se rechaza con `valid` y `fix`.
 Un campo cuya fuente no admite `ownerAssistant` sale en `withheld` y no se puede
 pedir. Las filas viajan como listas en el orden de `columns`.
+
+Desde `F14-04`, `simulate` usa los motores de las páginas con otros supuestos
+y no escribe nada; cada respuesta trae `simulation` con su versión
+(`driver-scenario-1.0.0`), `stored: false` y el aviso de que es una
+simulación. Con `model: "valuation"` y `ref: company:<ticker>` cada escenario
+mueve, en por ciento, `revenueGrowthPct` (años 1–5, convergiendo al terminal
+con la regla derivada), `ebitMarginPct` (todos los años y el terminal),
+`terminalReturnOnCapitalPct` o `discountRatePct` (una sola tasa), con los
+mismos rangos y la misma aplicación que el DCF inverso de la página
+(`market-implied-1.1.0`); `computeFcff` hace la cuenta y el precio/valor de
+cada escenario sale del cierre comparado de la corrida. Sin cambios da
+exactamente lo guardado: si el motor de hoy no reproduce el valor de la
+corrida, o es `excess_return` o un rechazo, responde `model_not_simulable`. Con
+`model: "property"` cada escenario cambia los números de
+`/configuracion/inmuebles` por su clave —en la unidad de `get_guide
+property:parameters`, los por cientos en %— y `off`; la lista se recalcula como
+el preview de Configuración y cada escenario trae `passes` y `almost` de
+Negocios y Renta y las casas que entran, salen o cambian de veredicto (20 de
+cada una, con sus conteos). Un valor fuera de rango se rechaza con
+`out_of_range` y el rango; mezclar campos de los dos modelos, con
+`wrong_model_fields`. `get_record company:<ticker>` en la vista `drivers`
+(`driver-sensitivity-1.0.0`) mueve cada supuesto solo, un paso a cada lado, y
+da su rango simulable.
 
 Las instrucciones del servidor (`OWNER_MCP_INSTRUCTIONS`) dicen qué es el
 portal y por dónde empezar, sin fechas ni datos.
