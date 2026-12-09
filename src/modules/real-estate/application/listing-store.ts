@@ -4,7 +4,12 @@ import type {
   RealEstatePortal,
 } from "../domain/listing-capture";
 import type {
+  PortalRemoval,
+  RemovalOutcome,
+} from "../domain/listing-removal-contract";
+import type {
   ListingRevision,
+  ListingStatus,
   StoredListing,
 } from "../domain/listing-revisions";
 import type {
@@ -26,6 +31,20 @@ export type ListingStore = {
     capture: ListingCapture,
     recordedAt: string,
   ) => Promise<Exclude<CaptureOutcome, "rejected">>;
+  /**
+   * Aplica la baja que leyó la extensión (`F13-33`) a los avisos del portal con
+   * esa URL canónica. Idempotente: reenviarla es `already_removed`.
+   */
+  readonly applyRemoval: (
+    removal: PortalRemoval,
+    recordedAt: string,
+  ) => Promise<RemovalOutcome>;
+  /** El owner dice que el aviso ya no está, o que sigue publicado (`F13-33`). */
+  readonly recordOwnerStatus: (input: {
+    readonly listing: ListingRef;
+    readonly status: ListingStatus;
+    readonly decidedAt: string;
+  }) => Promise<"recorded" | "unchanged" | "unknown_listing">;
   /** El aviso con toda su cadena, de la primera revisión a la última. */
   readonly readListing: (
     source: RealEstatePortal,

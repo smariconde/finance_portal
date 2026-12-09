@@ -2537,6 +2537,21 @@ enters the hash of the cases in its `hashedIn` only, so without overrides no has
 moves. The value model, the ordinance and the minimum comparables are not
 editable.
 
+Since `F13-33` (ADR 0089 amendment of 2026-12-08, migration `0079`) a listing that
+is gone is a **removal**, not an exclusion. Remax answers a dead listing with a
+`200` whose `ng-state` carries `findBySlug` without data, code `500` and «No se
+encuentra propiedad con slug …», then jumps to `/`; `remax-ng-state-1.4.0` reads
+only that as `portal_not_found`, and since the page has no uuid the removal
+travels by canonical URL (`listing-removal-request-1.0.0`, the same
+`POST /api/inmuebles/captura`). The owner's button is «Ya no está» /
+«Sigue publicado» (`recordListingStatus`, `owner_declared`). `listing-removal-1.0.0`
+writes one more revision, undone by any later sighting; a removal older than the
+last sighting is `out_of_order`. `listing-sweep-1.3.0` drops removed listings and
+does not revisit an unreadable sheet for ten days. What the extension bundles must
+not import the `@` alias, hence `listing-removal-contract.ts`: `pnpm test` does not
+catch it, `pnpm extension:build` does. Deploy the server and `0079` before reloading
+the extension.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

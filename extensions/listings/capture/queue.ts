@@ -107,12 +107,16 @@ export type SendResult =
 
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
-/** Envía un lote. Nunca lanza: todo termina en un resultado con nombre. */
-export async function sendBatch(
+export type PostResult =
+  | { readonly kind: "ok"; readonly body: unknown }
+  | Exclude<SendResult, { kind: "settled" }>;
+
+/** Un `POST` al endpoint de captura. Nunca lanza. */
+export async function postToEndpoint(
   fetchFn: Fetch,
   settings: CaptureSettings | null,
-  batch: readonly QueuedCapture[],
-): Promise<SendResult> {
+  payload: unknown,
+): Promise<PostResult> {
   if (
     settings === null ||
     settings.captureToken === "" ||
@@ -120,8 +124,6 @@ export async function sendBatch(
   ) {
     return { kind: "failed", failure: "not_configured" };
   }
-  if (batch.length === 0) return { kind: "settled", outcomes: {} };
-
   const headers: Record<string, string> = {
     Authorization: `Bearer ${settings.captureToken}`,
     "Content-Type": "application/json",
@@ -136,11 +138,7 @@ export async function sendBatch(
       {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          contract: CAPTURE_REQUEST_VERSION,
-          adapterVersion: batch[0].adapterVersion,
-          captures: batch.map((item) => item.capture),
-        }),
+        body: JSON.stringify(payload),
         credentials: "omit",
         cache: "no-store",
         redirect: "error",
@@ -171,13 +169,27 @@ export async function sendBatch(
   if (response.status !== 200)
     return { kind: "failed", failure: "response_invalid" };
 
-  let body: unknown;
   try {
-    body = await response.json();
+    return { kind: "ok", body: await response.json() };
   } catch {
     return { kind: "failed", failure: "response_invalid" };
   }
-  const parsed = captureResponseSchema.safeParse(body);
+}
+
+/** Envía un lote. Nunca lanza: todo termina en un resultado con nombre. */
+export async function sendBatch(
+  fetchFn: Fetch,
+  settings: CaptureSettings | null,
+  batch: readonly QueuedCapture[],
+): Promise<SendResult> {
+  if (batch.length === 0) return { kind: "settled", outcomes: {} };
+  const posted = await postToEndpoint(fetchFn, settings, {
+    contract: CAPTURE_REQUEST_VERSION,
+    adapterVersion: batch[0].adapterVersion,
+    captures: batch.map((item) => item.capture),
+  });
+  if (posted.kind !== "ok") return posted;
+  const parsed = captureResponseSchema.safeParse(posted.body);
   if (!parsed.success || parsed.data.results.length !== batch.length)
     return { kind: "failed", failure: "response_invalid" };
 

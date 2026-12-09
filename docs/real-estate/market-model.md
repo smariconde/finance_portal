@@ -40,8 +40,9 @@ Reglas:
 - **Una revisión sólo cuando cambia** precio, moneda, superficie, estado o
   hash del contenido. Ver un aviso igual mueve `last_seen_at` y nada más.
 - **No verlo no es una baja.** `removed` sólo cuando la ficha visitada dice
-  «finalizado» o responde `404`. Lo demás es «no visto desde
-  `last_seen_at`».
+  «finalizado», responde `404` o contesta que la propiedad no existe, o cuando el
+  owner marca «Ya no está» (`F13-33`). Lo demás es «no visto desde
+  `last_seen_at`». Verlo publicado otra vez lo reactiva.
 - **Una parcela que se subdivide o se fusiona** cierra una versión y abre otra.
 - **Una fila guarda sólo lo que no puede reconstruir** (ADR 0018): ni el texto
   de la descripción, ni las fotos, ni el contacto. De la portada, sólo su URL

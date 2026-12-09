@@ -387,6 +387,67 @@ describe("remax-ng-state-1.0.0", () => {
     });
   });
 
+  describe("una ficha que ya no existe (1.4.0, F13-33)", () => {
+    const slug = "venta-casa-3-dorm-con-patio";
+    const url = `https://www.remax.com.ar/listings/${slug}`;
+    // La forma medida el 2026-12-08: HTTP 200 y el error adentro.
+    const missing = (
+      body: Record<string, unknown> = {},
+      requested: string = slug,
+    ) =>
+      JSON.stringify({
+        "974271446": {
+          u: `${API}/listings/findBySlug/${requested}`,
+          b: {
+            data: null,
+            code: 500,
+            message: `No se encuentra propiedad con slug ${requested}`,
+            errors: [],
+            ...body,
+          },
+          s: 200,
+        },
+      });
+    const removed = {
+      kind: "removed",
+      removal: {
+        source: "remax-ar",
+        canonicalUrl: url,
+        evidence: "portal_not_found",
+        observedAt: CAPTURED_AT,
+      },
+    };
+
+    it("la reconoce en su URL y en la portada adonde salta", () => {
+      expect(remaxAdapter.read(document(url, missing()))).toEqual(removed);
+      expect(
+        remaxAdapter.read(document("https://www.remax.com.ar/", missing())),
+      ).toEqual(removed);
+      expect(remaxAdapter.readPhotos(document(url, missing()))).toEqual({});
+    });
+
+    it("otro error, otro slug, un aviso presente u otra página no son una baja", () => {
+      for (const state of [
+        missing({ message: "Internal server error" }),
+        missing({ message: "No se encuentra propiedad con slug otro" }),
+        missing({}, "otro-aviso"),
+      ])
+        expect(remaxAdapter.read(document(url, state)).kind).toBe("rejected");
+      expect(
+        remaxAdapter.read(document(url, missing({ data: detailListing() })))
+          .kind,
+      ).toBe("captures");
+      expect(
+        remaxAdapter.read(
+          document("https://www.remax.com.ar/listings/buy?page=1", missing()),
+        ).kind,
+      ).toBe("rejected");
+      expect(
+        remaxAdapter.read(document("https://www.remax.com.ar/", "{}")),
+      ).toEqual({ kind: "not_a_listing_page" });
+    });
+  });
+
   it("rechaza por nombre cuando no hay estado o no hay respuesta", () => {
     const url = "https://www.remax.com.ar/listings/venta-casa-3-dorm-con-patio";
     expect(remaxAdapter.read(document(url, null))).toEqual({

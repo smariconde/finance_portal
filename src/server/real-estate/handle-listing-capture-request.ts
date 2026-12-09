@@ -13,6 +13,11 @@ import {
   captureRequestSchema,
   type CaptureResponse,
 } from "@/modules/real-estate/domain/capture-request";
+import {
+  REMOVAL_REQUEST_VERSION,
+  removalRequestSchema,
+  type RemovalResponse,
+} from "@/modules/real-estate/domain/listing-removal-contract";
 import { parseListingCapture } from "@/modules/real-estate/domain/listing-capture";
 
 /**
@@ -53,6 +58,16 @@ export function plain(status: number, body: string, headers: HeadersInit = {}) {
       "Cache-Control": "no-store",
       "Content-Type": "text/plain; charset=utf-8",
       ...headers,
+    },
+  });
+}
+
+function json200(body: CaptureResponse | RemovalResponse) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
     },
   });
 }
@@ -196,7 +211,8 @@ export async function admitExtensionRequest(
  *    `503` con `X-Capture-State: disabled`;
  * 7. el esquema cerrado del pedido y, captura por captura, el del contrato:
  *    una captura rechazada no frena a las demás y nombra campo y motivo,
- *    nunca el valor.
+ *    nunca el valor. Un pedido con el contrato de bajas (`F13-33`) trae avisos
+ *    que el portal dice que ya no existen, por su URL canónica.
  *
  * Todo es idempotente: reenviar una captura ya aplicada es `out_of_order`, así
  * que un fallo a mitad de lote se resuelve reenviando el lote entero.
@@ -254,6 +270,32 @@ export async function handleListingCaptureRequest(
   } catch {
     return finish(plain(400, "Body is not JSON."), "not_json");
   }
+  const removals = removalRequestSchema.safeParse(json);
+  if (removals.success) {
+    const store = dependencies.store();
+    const recordedAt = dependencies.clock();
+    const results: RemovalResponse["results"] = [];
+    const counts: Record<string, number> = {};
+    try {
+      for (const removal of removals.data.removals) {
+        const outcome = await store.applyRemoval(removal, recordedAt);
+        results.push({ outcome });
+        counts[outcome] = (counts[outcome] ?? 0) + 1;
+      }
+    } catch (error) {
+      console.error(
+        "listing removal store failed",
+        error instanceof Error ? error.name : typeof error,
+      );
+      return finish(plain(503, "Capture unavailable."), "store_failed", counts);
+    }
+    const body: RemovalResponse = {
+      contract: REMOVAL_REQUEST_VERSION,
+      results,
+    };
+    return finish(json200(body), "removals_applied", counts);
+  }
+
   const parsed = captureRequestSchema.safeParse(json);
   if (!parsed.success) {
     return finish(
@@ -291,15 +333,5 @@ export async function handleListingCaptureRequest(
   }
 
   const body: CaptureResponse = { contract: CAPTURE_REQUEST_VERSION, results };
-  return finish(
-    new Response(JSON.stringify(body), {
-      status: 200,
-      headers: {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/json; charset=utf-8",
-      },
-    }),
-    "applied",
-    counts,
-  );
+  return finish(json200(body), "applied", counts);
 }

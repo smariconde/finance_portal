@@ -1,0 +1,2 @@
+ALTER TABLE "re_listing_revisions" DROP CONSTRAINT "re_listing_revisions_status_check";--> statement-breakpoint
+ALTER TABLE "re_listing_revisions" ADD CONSTRAINT "re_listing_revisions_status_check" CHECK (("re_listing_revisions"."status" = 'active' and "re_listing_revisions"."removal_evidence" is null) or ("re_listing_revisions"."status" = 'removed' and "re_listing_revisions"."removal_evidence" is not null and "re_listing_revisions"."removal_evidence" in ('portal_finished', 'http_404', 'portal_not_found', 'owner_declared')));

@@ -171,6 +171,50 @@ export async function recordListingExclusion(
   }
 }
 
+const listingStatusSchema = z
+  .object({
+    listing: z.string().max(96),
+    status: z.enum(["removed", "active"]),
+  })
+  .strict();
+
+export type ListingStatusResult =
+  "recorded" | "unchanged" | "unknown_listing" | "unavailable";
+
+/**
+ * El owner entró al portal y el aviso ya no está, o sigue publicado
+ * (`F13-33`, `listing-removal-1.0.0`). Entrada cerrada: la clave del aviso y
+ * el estado; el instante es del servidor. Escribe una revisión append-only
+ * —nada se borra— y no abre red.
+ */
+export async function recordListingStatus(
+  input: unknown,
+): Promise<ListingStatusResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+
+  const request = listingStatusSchema.safeParse(input);
+  if (!request.success) return "unavailable";
+  const listing = parseListingSlug(request.data.listing);
+  if (listing === null) return "unavailable";
+
+  try {
+    const result = await getListingStore().recordOwnerStatus({
+      listing,
+      status: request.data.status,
+      decidedAt: new Date().toISOString(),
+    });
+    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    return result;
+  } catch (error) {
+    console.error(
+      "listing status failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
+  }
+}
+
 /**
  * Anota la vista de `/inmuebles` después de mostrarse (`F13-11`, ADR 0079),
  * así la sesión siguiente marca sólo lo que llegó después de ésta. Endpoint

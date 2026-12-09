@@ -4,6 +4,7 @@ import type {
   ParseBasis,
   RealEstatePortal,
 } from "../../../src/modules/real-estate/domain/listing-capture";
+import type { PortalRemoval } from "../../../src/modules/real-estate/domain/listing-removal-contract";
 import type { ListingFacts } from "../../../src/modules/real-estate/domain/listing-revisions";
 
 /**
@@ -41,6 +42,11 @@ export type PortalReading =
         readonly search: string;
         readonly pageCount: number;
       } | null;
+    }
+  /** El portal contestó que el aviso de esa ficha ya no existe (`F13-33`). */
+  | {
+      readonly kind: "removed";
+      readonly removal: PortalRemoval;
     }
   /** La URL no es una ficha ni un listado del portal. */
   | { readonly kind: "not_a_listing_page" }

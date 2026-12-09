@@ -7,6 +7,7 @@ import {
   CAPTURE_EXTENSION_ORIGIN,
   CAPTURE_REQUEST_VERSION,
 } from "@/modules/real-estate/domain/capture-request";
+import { REMOVAL_REQUEST_VERSION } from "@/modules/real-estate/domain/listing-removal-contract";
 import { createInMemoryListingStore } from "@/modules/real-estate/infrastructure/in-memory-listing-store";
 import { PRICE_CUTS_TWICE } from "@/modules/real-estate/infrastructure/synthetic-listings";
 
@@ -247,12 +248,47 @@ describe("POST /api/inmuebles/captura", () => {
     expect(off.headers.get("x-capture-state")).toBe("disabled");
   });
 
+  it("aplica bajas con su propio contrato y rechaza una mal formada (F13-33)", async () => {
+    const { deps, store } = dependencies();
+    await handleListingCaptureRequest(post(batch([FIRST])), deps);
+    const removals = (canonicalUrl: string) =>
+      post({
+        contract: REMOVAL_REQUEST_VERSION,
+        removals: [
+          {
+            source: FIRST.source,
+            canonicalUrl,
+            evidence: "portal_not_found",
+            observedAt: "2026-12-08T21:00:00.000Z",
+          },
+        ],
+      });
+    const response = await handleListingCaptureRequest(
+      removals(String(FIRST.canonicalUrl)),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      contract: REMOVAL_REQUEST_VERSION,
+      results: [{ outcome: "removed" }],
+    });
+    expect(store.snapshot()[0].revisions.at(-1)?.status).toBe("removed");
+
+    const foreign = await handleListingCaptureRequest(
+      removals("https://evil.example/x"),
+      deps,
+    );
+    expect(foreign.status).toBe(400);
+  });
+
   it("si la base falla a mitad del lote responde 503 sin detalles", async () => {
     const { deps } = dependencies({
       store: () => ({
         applyCapture: async () => {
           throw new Error("connect ECONNREFUSED 10.0.0.1:5432");
         },
+        applyRemoval: async () => "unknown_listing",
+        recordOwnerStatus: async () => "unknown_listing",
         readListing: async () => null,
         listRecent: async () => [],
         readMarket: async () => ({

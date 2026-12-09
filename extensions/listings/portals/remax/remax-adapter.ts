@@ -11,6 +11,7 @@ import {
   type PageKind,
   type PropertyType,
 } from "../../../../src/modules/real-estate/domain/listing-capture";
+import type { PortalRemoval } from "../../../../src/modules/real-estate/domain/listing-removal-contract";
 import { listingFeatures } from "../../../../src/modules/real-estate/domain/listing-features";
 
 import {
@@ -62,13 +63,20 @@ import type {
  *
  * `1.3.0` (`F13-18`) manda `coverPhotoUrl`: la primera foto, en la medida de la
  * tarjeta.
+ *
+ * `1.4.0` (`F13-33`) reconoce una ficha que ya no existe. Medido el 2026-12-08:
+ * Remax no responde `404`, sirve la página con un `200`, su `findBySlug` trae
+ * `data` vacío y el mensaje «No se encuentra propiedad con slug …», y enseguida
+ * la aplicación salta a la portada sin recargar. Sólo ese mensaje, con el slug
+ * del propio pedido, es una baja: un error cualquiera de la API no lo es.
  */
-export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.3.0";
+export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.4.0";
 
 const ORIGIN = "https://www.remax.com.ar";
 const DETAIL_API = "/api/listings/findBySlug/";
 const SEARCH_API = "/api/listings/findAllWithEntrepreneurships";
 const SEARCH_PATHS = new Set(["/listings/buy", "/listings/rent"]);
+const DETAIL_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const valueObject = z.looseObject({ value: z.string() }).nullish();
 
@@ -218,6 +226,43 @@ function responsesFor(
     if (parsed.data.s !== undefined && parsed.data.s !== 200) return [];
     return [parsed.data];
   });
+}
+
+const missingListingSchema = z.looseObject({
+  u: z.string(),
+  b: z.looseObject({
+    data: z.null().optional(),
+    message: z.string(),
+  }),
+});
+
+/** La baja que dice el estado embebido, o `null` si no dice ninguna. */
+function removedListing(
+  document: PortalDocument,
+  entries: readonly unknown[],
+): PortalRemoval | null {
+  const url = URL.canParse(document.url) ? new URL(document.url) : null;
+  if (url === null || url.origin !== ORIGIN) return null;
+  const isDetail = pageKindOf(url) === "listing_detail";
+  if (!isDetail && url.pathname !== "/") return null;
+  for (const entry of entries) {
+    const parsed = missingListingSchema.safeParse(entry);
+    if (!parsed.success) continue;
+    const slug = parsed.data.u.split("?")[0].split(DETAIL_API)[1];
+    if (slug === undefined || !DETAIL_SLUG.test(slug)) continue;
+    if (parsed.data.b.message !== `No se encuentra propiedad con slug ${slug}`)
+      continue;
+    const canonicalUrl = `${ORIGIN}/listings/${slug}`;
+    if (isDetail && url.pathname.replace(/\/+$/u, "") !== `/listings/${slug}`)
+      continue;
+    return {
+      source: "remax-ar",
+      canonicalUrl,
+      evidence: "portal_not_found",
+      observedAt: document.capturedAt,
+    };
+  }
+  return null;
 }
 
 function featureLabels(features: readonly unknown[]): readonly string[] {
@@ -413,7 +458,10 @@ function pageKindOf(url: URL): PageKind | null {
   if (url.origin !== ORIGIN) return null;
   const path = url.pathname.replace(/\/+$/u, "");
   if (SEARCH_PATHS.has(path)) return "search_result";
-  if (/^\/listings\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(path))
+  if (
+    path.startsWith("/listings/") &&
+    DETAIL_SLUG.test(path.slice("/listings/".length))
+  )
     return "listing_detail";
   return null;
 }
@@ -471,11 +519,12 @@ const DEFAULT_RENT_SEARCH = normalizeSearch(
 function read(document: PortalDocument): PortalReading {
   const url = URL.canParse(document.url) ? new URL(document.url) : null;
   const pageKind = url === null ? null : pageKindOf(url);
-  if (pageKind === null) return { kind: "not_a_listing_page" };
-
   const entries = stateEntries(
     document.embeddedStates["script#ng-state"] ?? null,
   );
+  const removal = entries === null ? null : removedListing(document, entries);
+  if (removal !== null) return { kind: "removed", removal };
+  if (pageKind === null) return { kind: "not_a_listing_page" };
   if (entries === null)
     return { kind: "rejected", reason: "embedded_state_missing" };
 

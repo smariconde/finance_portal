@@ -5,6 +5,7 @@ import {
   INITIAL_ROTATION,
   MAX_PAGES_PER_PORTAL_PER_DAY,
   MAX_ROTATION_PAGE,
+  UNSEEN_DAYS,
   effectiveCap,
   nextRotation,
   planSweep,
@@ -23,7 +24,9 @@ import {
   INITIAL_PORTAL_STATE,
   MAX_INDEXED_LISTINGS,
   decideSweep,
+  forgetListing,
   indexCaptures,
+  markUnread,
   reactivate,
   recordVisit,
   startRun,
@@ -195,6 +198,46 @@ describe("listing-sweep-1.0.0 · plan", () => {
     ).toHaveLength(3);
     expect(shortCity.filter((v) => v.reason === "directed")).toHaveLength(10);
     expect(shortCity.filter((v) => v.reason === "unseen")).toHaveLength(4);
+  });
+
+  it("listing-sweep-1.3.0: una ficha que no se pudo leer no ocupa el cupo todos los días", () => {
+    const planned = (index: readonly IndexedListing[]) =>
+      planSweep({
+        now: NOW,
+        cap: 25,
+        followed: [],
+        directed: [],
+        searches: [SEARCH],
+        pageCounts: {},
+        searchPageUrl: pageOf,
+        index,
+        rotation: INITIAL_ROTATION,
+      })
+        .filter((visit) => visit.reason === "unseen")
+        .map((visit) => visit.url);
+    const index = [listing(1, 30, 30), listing(2, 30, 20)];
+    expect(planned(index)).toEqual([listing(1, 0).url, listing(2, 0).url]);
+    expect(planned(markUnread(index, listing(1, 0).url, daysAgo(1)))).toEqual([
+      listing(2, 0).url,
+    ]);
+    expect(
+      planned(markUnread(index, listing(1, 0).url, daysAgo(UNSEEN_DAYS + 1))),
+    ).toHaveLength(2);
+    expect(planned(forgetListing(index, listing(1, 0).url))).toEqual([
+      listing(2, 0).url,
+    ]);
+    // Volver a verlo publicado borra la marca.
+    const [seen] = indexCaptures(
+      markUnread([listing(1, 30, 30)], listing(1, 0).url, daysAgo(1)),
+      [
+        {
+          canonicalUrl: listing(1, 0).url,
+          pageKind: "search_result",
+          capturedAt: NOW,
+        } as ListingCapture,
+      ],
+    );
+    expect(seen.unreadAt).toBeUndefined();
   });
 
   it("sin fichas pendientes, la rotación ocupa lo que sobra; un tope guardado sólo baja", () => {

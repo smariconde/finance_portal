@@ -8,6 +8,7 @@ import {
   planRuleEntry,
   type LatestExclusionEntries,
 } from "../domain/listing-exclusion";
+import { planOwnerStatus, planPortalRemoval } from "../domain/listing-removal";
 import {
   planListingCapture,
   planPhotoFingerprint,
@@ -88,6 +89,37 @@ export function createInMemoryListingStore(): ListingStore & {
           break;
       }
       return plan.kind;
+    },
+    async applyRemoval(removal) {
+      let outcome: Awaited<ReturnType<ListingStore["applyRemoval"]>> =
+        "unknown_listing";
+      for (const [key, history] of listings) {
+        if (
+          history.source !== removal.source ||
+          history.canonicalUrl !== removal.canonicalUrl
+        )
+          continue;
+        const plan = planPortalRemoval(latestOf(history), removal);
+        if (plan.outcome === "removed")
+          listings.set(key, {
+            ...history,
+            revisions: [...history.revisions, plan.revision],
+          });
+        if (outcome !== "removed") outcome = plan.outcome;
+      }
+      return outcome;
+    },
+    async recordOwnerStatus({ listing, status, decidedAt }) {
+      const key = keyOf(listing.source, listing.externalId);
+      const history = listings.get(key);
+      if (history === undefined) return "unknown_listing";
+      const revision = planOwnerStatus(latestOf(history), status, decidedAt);
+      if (revision === null) return "unchanged";
+      listings.set(key, {
+        ...history,
+        revisions: [...history.revisions, revision],
+      });
+      return "recorded";
     },
     async readListing(source, externalId) {
       return listings.get(keyOf(source, externalId)) ?? null;

@@ -13,6 +13,8 @@ export type DayCounters = {
   readonly pages: number;
   readonly captures: number;
   readonly challenges: number;
+  /** Fichas que el portal dijo que ya no existen (`F13-33`). */
+  readonly removals?: number;
   readonly rejectedPages: Readonly<Record<string, number>>;
   readonly skipped: Readonly<Record<string, number>>;
 };
@@ -77,6 +79,7 @@ export function countPage(
         readonly skipped: Readonly<Record<string, number>>;
       }
     | { readonly kind: "rejected"; readonly reason: string }
+    | { readonly kind: "removed" }
     | { readonly kind: "challenge" },
 ): CaptureStatus {
   const day = buenosAiresDate(at);
@@ -97,11 +100,17 @@ export function countPage(
               [page.reason]: 1,
             }),
           }
-        : {
-            ...current,
-            pages: current.pages + 1,
-            challenges: current.challenges + 1,
-          };
+        : page.kind === "removed"
+          ? {
+              ...current,
+              pages: current.pages + 1,
+              removals: (current.removals ?? 0) + 1,
+            }
+          : {
+              ...current,
+              pages: current.pages + 1,
+              challenges: current.challenges + 1,
+            };
 
   const days = {
     ...status.days,

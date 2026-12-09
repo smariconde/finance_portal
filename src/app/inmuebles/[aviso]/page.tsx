@@ -64,6 +64,7 @@ import type { StoredListingLocation } from "@/modules/real-estate/application/lo
 import {
   AMENITY_LABELS,
   CHANGE_LABELS,
+  STATUS_CHANGE_LABELS,
   CONDITION_LABELS,
   LEGAL_FLAG_LABELS,
   LISTING_VIEW_VERSION,
@@ -98,6 +99,7 @@ import { LocationSection } from "../_components/location-section";
 import { DealsSection } from "../_components/deals-section";
 import { NegotiationSection } from "../_components/negotiation-section";
 import { ExclusionControl } from "../_components/exclusion-control";
+import { ListingStatusControl } from "../_components/listing-status-control";
 import { PortfolioSection } from "../_components/portfolio-section";
 import { PriceCutBadge } from "../_components/price-cut-badge";
 import { ReferenceValueSection } from "../_components/reference-value-section";
@@ -221,6 +223,17 @@ async function ListingSheet({
 
   const latest = listing.revisions[listing.revisions.length - 1];
   const facts = latest.facts;
+  // Dado de baja (`F13-33`). Si ningún otro aviso de la casa sigue publicado,
+  // no hay qué comprar: la ficha deja lo publicado, el lugar y el historial.
+  const removal =
+    latest.status === "removed"
+      ? { at: latest.observedAt, evidence: latest.removalEvidence }
+      : null;
+  const gone = removal !== null && (unitHistory?.removed ?? true);
+  const offMarket = excluded || gone;
+  const negotiated =
+    negotiation !== null &&
+    (negotiation.state.chosenCase !== null || negotiation.offers.length > 0);
   const history = priceHistory(listing.revisions);
   const cuts = priceCuts(history);
   const unitReading =
@@ -245,7 +258,7 @@ async function ListingSheet({
   const portal = PORTAL_LABELS[listing.source];
   const photo = market === null ? null : unitPhotoOf(market, listingKey);
   const lastCut = unitHistory?.lastPriceCut ?? null;
-  const scenarios = excluded ? null : (verdict?.stress ?? null);
+  const scenarios = offMarket ? null : (verdict?.stress ?? null);
 
   return (
     <PageContainer>
@@ -262,7 +275,14 @@ async function ListingSheet({
           .join(" · ")}
         actions={
           <>
-            {market !== null && plainExclusion ? (
+            {removal === null && !excluded ? (
+              <ListingStatusControl
+                listing={listingKey}
+                portal={portal}
+                removal={null}
+              />
+            ) : null}
+            {market !== null && plainExclusion && removal === null ? (
               <ExclusionControl listing={listingKey} state={exclusion} />
             ) : null}
             <a
@@ -277,6 +297,14 @@ async function ListingSheet({
           </>
         }
       />
+
+      {removal === null ? null : (
+        <ListingStatusControl
+          listing={listingKey}
+          portal={portal}
+          removal={removal}
+        />
+      )}
 
       {market === null || plainExclusion ? null : (
         <ExclusionControl listing={listingKey} state={exclusion} />
@@ -303,7 +331,7 @@ async function ListingSheet({
             />
           )}
           <div className="flex min-w-0 flex-col gap-4">
-            {verdict === null || deals === null || excluded ? (
+            {verdict === null || deals === null || offMarket ? (
               <p className="numeric text-3xl font-semibold tracking-tight">
                 {formatListingPrice(facts.priceAmount, facts.priceCurrency)}
               </p>
@@ -355,7 +383,7 @@ async function ListingSheet({
       )}
 
       <div className="divide-y rounded-xl ring-1 ring-foreground/10">
-        {valuation === null || market === null || excluded ? null : (
+        {valuation === null || market === null || offMarket ? null : (
           <SheetFold
             icon={ChartNoAxesColumn}
             title="Precio"
@@ -376,7 +404,7 @@ async function ListingSheet({
           </SheetFold>
         )}
 
-        {deals === null || excluded ? null : (
+        {deals === null || offMarket ? null : (
           <SheetFold icon={Calculator} title="Cuentas" figure={usesFigure}>
             <DealsSection deals={deals} best={best?.best?.kind ?? null} />
           </SheetFold>
@@ -384,7 +412,8 @@ async function ListingSheet({
 
         {negotiation === null ||
         facts.operation !== "sale" ||
-        excluded ? null : (
+        excluded ||
+        (gone && !negotiated) ? null : (
           <SheetFold
             icon={Handshake}
             title="Negociar"
@@ -493,7 +522,11 @@ async function ListingSheet({
                       {entry.changes.length === 0
                         ? "Primer avistaje"
                         : entry.changes
-                            .map((change) => CHANGE_LABELS[change])
+                            .map((change) =>
+                              change === "status"
+                                ? STATUS_CHANGE_LABELS[entry.status]
+                                : CHANGE_LABELS[change],
+                            )
                             .join(", ")}
                     </TableCell>
                   </TableRow>
