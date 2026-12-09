@@ -1,4 +1,7 @@
+import type { SectorDivergenceMatrix } from "@/modules/divergences/application/sector-divergence-matrix";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
+import type { SectorRiskMatrixReading } from "@/modules/metrics/application/load-sector-risk-matrix";
+import { listSectors } from "@/modules/classification/domain/sector-taxonomy";
 import type { ValuationResultReading } from "@/modules/valuation/application/read-valuation-result";
 import type { ValuedCompaniesReading } from "@/modules/valuation/application/read-valued-companies";
 
@@ -17,18 +20,35 @@ import {
   type WithheldSource,
 } from "../domain/owner-assistant-rights";
 import {
+  checkQuery,
   foldText,
   runQuery,
   summaryLabel,
+  type QueryFilter,
   type QueryRequest,
 } from "../domain/query-data";
 import { parseRecordRef } from "../domain/record-ref";
+import {
+  ARGENTINA_SERIES_DATASET,
+  argentinaRows,
+  argentinaSeriesGuide,
+  type ArgentinaSeriesReading,
+} from "./argentina-series-dataset";
+import {
+  CALENDAR_EVENTS_DATASET,
+  calendarRows,
+  type CalendarEventsReading,
+} from "./calendar-events-dataset";
 import {
   COMPANIES_DATASET,
   companyRecord,
   companyRows,
 } from "./companies-dataset";
 import { guideIndex, guideOf, guideTopics } from "./guides";
+import type {
+  JournalProjectionInput,
+  TradeProjectionInput,
+} from "./journal-projection";
 import {
   findProperty,
   PROPERTIES_DATASET,
@@ -36,6 +56,27 @@ import {
   propertyRows,
   type PropertiesReading,
 } from "./properties-dataset";
+import {
+  SECTOR_DIVERGENCE_DATASET,
+  sectorDivergenceContext,
+  sectorDivergenceRows,
+} from "./sector-divergence-dataset";
+import {
+  SECTOR_RISK_DATASET,
+  sectorRiskContext,
+  sectorRiskRows,
+} from "./sector-risk-dataset";
+import {
+  TRADE_IDEAS_DATASET,
+  tradeIdeaRows,
+  type TradeIdeasReading,
+} from "./trade-ideas-dataset";
+import {
+  TRADES_DATASET,
+  tradeRecord,
+  tradeRows,
+  tradingStatsRecord,
+} from "./trades-dataset";
 
 /**
  * El motor del MCP del owner (`portal-mcp-tools-2.0.0`, ADR 0091): lee con
@@ -46,11 +87,46 @@ export type EngineReaders = {
   readonly companies: () => Promise<ValuedCompaniesReading>;
   readonly valuation: (ticker: string) => Promise<ValuationResultReading>;
   readonly properties: () => Promise<PropertiesReading>;
+  /** `null` cuando el runtime no tiene la base de trading. */
+  readonly journal: (() => Promise<JournalProjectionInput>) | null;
+  readonly trade:
+    ((ref: string) => Promise<TradeProjectionInput | null>) | null;
+  readonly ideas: (() => Promise<TradeIdeasReading>) | null;
+  /** `null` si no hay serie de referencia guardada. */
+  readonly sectorRisk: (
+    sector: string,
+  ) => Promise<SectorRiskMatrixReading | null>;
+  readonly sectorDivergence: (
+    sector: string,
+  ) => Promise<SectorDivergenceMatrix>;
+  readonly argentina: () => Promise<ArgentinaSeriesReading>;
+  readonly calendar: () => Promise<CalendarEventsReading>;
+};
+
+/** Lo que un dataset leyó para un pedido. */
+type DatasetRead = {
+  readonly rows: Row[];
+  readonly asOf?: string | null;
+  /** Lo que el dataset agrega y no es una fila (un ajuste, una cobertura). */
+  readonly context?: object;
+  /** Filas que no salen porque su fuente no lo admite, con el motivo. */
+  readonly withheldRows?: readonly object[];
+};
+
+type Provider = {
+  readonly spec: DatasetSpec;
+  readonly read: (filters: readonly QueryFilter[]) => Promise<DatasetRead>;
 };
 
 export const DATASETS: readonly DatasetSpec[] = [
   COMPANIES_DATASET,
   PROPERTIES_DATASET,
+  TRADES_DATASET,
+  TRADE_IDEAS_DATASET,
+  SECTOR_RISK_DATASET,
+  SECTOR_DIVERGENCE_DATASET,
+  ARGENTINA_SERIES_DATASET,
+  CALENDAR_EVENTS_DATASET,
 ];
 
 const envelope = {
@@ -62,6 +138,17 @@ const envelope = {
 function once<T>(read: () => Promise<T>): () => Promise<T> {
   let value: Promise<T> | null = null;
   return () => (value ??= read());
+}
+
+function memo<T>(
+  read: (key: string) => Promise<T>,
+): (key: string) => Promise<T> {
+  const values = new Map<string, Promise<T>>();
+  return (key) => {
+    let value = values.get(key);
+    if (value === undefined) values.set(key, (value = read(key)));
+    return value;
+  };
 }
 
 type WithheldField = {
@@ -80,18 +167,6 @@ function withheldFields(
   });
 }
 
-function datasetNamed(name: string): DatasetSpec {
-  const dataset = DATASETS.find((candidate) => candidate.name === name);
-  if (dataset === undefined)
-    throw new EngineError({
-      code: "unknown_dataset",
-      message: `No hay un dataset ${name}.`,
-      valid: DATASETS.map((item) => item.name),
-      fix: "Usá uno de los datasets de valid; sus campos están en get_guide dataset:<nombre>.",
-    });
-  return dataset;
-}
-
 /** Los campos que un pedido nombra, en cualquier lugar. */
 function namedFields(request: QueryRequest): string[] {
   return [
@@ -105,24 +180,170 @@ function namedFields(request: QueryRequest): string[] {
   ];
 }
 
+const tradingUnavailable = () =>
+  new EngineError({
+    code: "trading_unavailable",
+    message: "Este portal no tiene la base de trading conectada.",
+    fix: "Decí que el diario no está disponible acá; el resto del portal responde igual.",
+  });
+
+/** El sector de un pedido: un filtro sector eq, el único alcance que se lee. */
+function sectorOf(filters: readonly QueryFilter[]): string {
+  const sector = filters.find(
+    (filter) => filter.field === "sector" && filter.op === "eq",
+  );
+  if (sector === undefined || typeof sector.value !== "string")
+    throw new EngineError({
+      code: "missing_required_filter",
+      message: "La matriz se lee de a un sector: filtro sector con eq.",
+      valid: listSectors().map((item) => item.code),
+      fix: 'Agregá {"field":"sector","op":"eq","value":"<código>"}.',
+    });
+  return sector.value;
+}
+
+/** Las series que un pedido nombra con eq o in; `null` si no las acota. */
+function seriesOf(filters: readonly QueryFilter[]): Set<string> | null {
+  const wanted = new Set<string>();
+  for (const filter of filters) {
+    if (filter.field !== "series") continue;
+    if (filter.op === "eq" && typeof filter.value === "string")
+      wanted.add(filter.value);
+    else if (filter.op === "in" && Array.isArray(filter.value))
+      for (const value of filter.value) wanted.add(String(value));
+    else return null;
+  }
+  return wanted.size === 0 ? null : wanted;
+}
+
 export function createMcpEngine(input: {
   readonly readers: EngineReaders;
   readonly registry: readonly SourceRegistryEntry[];
 }) {
-  const { registry } = input;
-  const companies = once(input.readers.companies);
-  const properties = once(input.readers.properties);
+  const { registry, readers } = input;
+  const companies = once(readers.companies);
+  const properties = once(readers.properties);
+  const journal = readers.journal === null ? null : once(readers.journal);
+  const ideas = readers.ideas === null ? null : once(readers.ideas);
+  const sectorRisk = memo(readers.sectorRisk);
+  const sectorDivergence = memo(readers.sectorDivergence);
+  const argentina = once(readers.argentina);
+  const calendar = once(readers.calendar);
 
-  const rowsOf = async (dataset: DatasetSpec): Promise<Row[]> =>
-    dataset.name === COMPANIES_DATASET.name
-      ? companyRows(await companies())
-      : propertyRows(await properties());
+  const requireJournal = () => {
+    if (journal === null) throw tradingUnavailable();
+    return journal();
+  };
+
+  const providers: readonly Provider[] = [
+    {
+      spec: COMPANIES_DATASET,
+      read: async () => ({ rows: companyRows(await companies()) }),
+    },
+    {
+      spec: PROPERTIES_DATASET,
+      read: async () => {
+        const reading = await properties();
+        return { rows: propertyRows(reading), asOf: reading.now };
+      },
+    },
+    {
+      spec: TRADES_DATASET,
+      read: async () => {
+        const reading = await requireJournal();
+        return {
+          rows: tradeRows(reading),
+          asOf: reading.lastSyncAt,
+          context: {
+            account: reading.account,
+            historyFrom: reading.historyFrom,
+            unread: reading.unread,
+          },
+        };
+      },
+    },
+    {
+      spec: TRADE_IDEAS_DATASET,
+      read: async () => {
+        if (ideas === null) throw tradingUnavailable();
+        return { rows: tradeIdeaRows(await ideas()) };
+      },
+    },
+    {
+      spec: SECTOR_RISK_DATASET,
+      read: async (filters) => {
+        const sector = sectorOf(filters);
+        const reading = await sectorRisk(sector);
+        if (reading === null)
+          throw new EngineError({
+            code: "no_reference_series",
+            message:
+              "No hay serie de referencia (^SP500TR) guardada: sin ella no hay matriz.",
+            fix: "Decí que la matriz no está disponible; se arma al abrir /sectores en el portal.",
+          });
+        return {
+          rows: sectorRiskRows(reading),
+          asOf: reading.matrix.asOf,
+          context: sectorRiskContext(reading),
+        };
+      },
+    },
+    {
+      spec: SECTOR_DIVERGENCE_DATASET,
+      read: async (filters) => {
+        const matrix = await sectorDivergence(sectorOf(filters));
+        return {
+          rows: sectorDivergenceRows(matrix),
+          asOf: matrix.knownAt,
+          context: sectorDivergenceContext(matrix),
+        };
+      },
+    },
+    {
+      spec: ARGENTINA_SERIES_DATASET,
+      read: async (filters) => {
+        const reading = await argentina();
+        const { rows, withheld } = argentinaRows(
+          reading,
+          seriesOf(filters),
+          registry,
+        );
+        return { rows, asOf: reading.readAt, withheldRows: withheld };
+      },
+    },
+    {
+      spec: CALENDAR_EVENTS_DATASET,
+      read: async () => {
+        const reading = await calendar();
+        const { rows, withheld } = calendarRows(reading, registry);
+        return {
+          rows,
+          asOf: reading.at,
+          withheldRows: withheld.map((source) => ({ sources: [source] })),
+        };
+      },
+    },
+  ];
+
+  function providerOf(name: string): Provider {
+    const provider = providers.find((item) => item.spec.name === name);
+    if (provider === undefined)
+      throw new EngineError({
+        code: "unknown_dataset",
+        message: `No hay un dataset ${name}.`,
+        valid: DATASETS.map((item) => item.name),
+        fix: "Usá uno de los datasets de valid; sus campos están en get_guide dataset:<nombre>.",
+      });
+    return provider;
+  }
 
   async function overview() {
     const area = async <T>(read: () => Promise<T>) => {
       try {
         return await read();
       } catch (error) {
+        if (error instanceof EngineError)
+          return { status: "unavailable" as const, reason: error.code };
         console.error(
           "mcp overview area failed",
           error instanceof Error ? error.name : typeof error,
@@ -178,10 +399,66 @@ export function createMcpEngine(input: {
         ).length,
       };
     });
+    const tradingArea = await area(async () => {
+      const reading = await requireJournal();
+      const rows = tradeRows(reading);
+      return {
+        status: "available" as const,
+        dataset: "trades",
+        lastSyncAt: reading.lastSyncAt,
+        historyFrom: reading.historyFrom,
+        closed: rows.filter((row) => row.status === "closed").length,
+        open: rows
+          .filter((row) => row.status === "open")
+          .map((row) => row.symbol),
+        withoutStop: rows.filter((row) => row.rReason === "no_planned_stop")
+          .length,
+        statsRecord: "stats:trading",
+      };
+    });
+    const calendarArea = await area(async () => {
+      const reading = await calendar();
+      const today = reading.at.slice(0, 10);
+      const inWeek = new Date(Date.parse(reading.at) + 7 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const rows = calendarRows(reading, registry).rows.filter(
+        (row) => String(row.date) >= today && String(row.date) <= inWeek,
+      );
+      return {
+        status: "available" as const,
+        dataset: "calendar_events",
+        nextSevenDays: {
+          from: today,
+          to: inWeek,
+          earnings: rows.filter((row) => row.kind === "earnings").length,
+          macroImportant: rows.filter(
+            (row) => row.kind === "macro" && row.important === true,
+          ).length,
+          market: rows.filter((row) => row.kind === "market").length,
+        },
+      };
+    });
 
     return {
       ...envelope,
-      areas: { companies: companyArea, properties: propertyArea },
+      areas: {
+        companies: companyArea,
+        properties: propertyArea,
+        trading: tradingArea,
+        calendar: calendarArea,
+        sectors: {
+          status: "on_request" as const,
+          datasets: ["sector_risk", "sector_divergence"],
+          sectors: listSectors(),
+          note: "Se leen de a un sector, con filtro sector eq.",
+        },
+        argentina: {
+          status: "on_request" as const,
+          dataset: "argentina_series",
+          note: "Se lee con series y un rango de date; la lista está en get_guide dataset:argentina_series.",
+        },
+      },
       datasets: DATASETS.map((dataset) => ({
         name: dataset.name,
         rowIs: dataset.rowIs,
@@ -190,9 +467,6 @@ export function createMcpEngine(input: {
         withheld: withheldFields(dataset, registry),
       })),
       guides: guideTopics(DATASETS),
-      alsoAvailable: [
-        "list_trades y get_trade: el diario de trading (hasta que entre su dataset).",
-      ],
       nextSteps: [
         "get_guide dataset:<nombre> para los campos antes de query_data.",
         "search para pasar de un nombre a una referencia.",
@@ -219,12 +493,19 @@ export function createMcpEngine(input: {
         valid: guideTopics(DATASETS),
         fix: "Pedí get_guide sin topic para la lista con qué responde cada una.",
       });
+    const extra =
+      topic === ARGENTINA_SERIES_DATASET.guide
+        ? { series: argentinaSeriesGuide(registry) }
+        : topic === SECTOR_RISK_DATASET.guide ||
+            topic === SECTOR_DIVERGENCE_DATASET.guide
+          ? { sectors: listSectors() }
+          : {};
     return {
       ...envelope,
       ...(topic === "property:parameters" && parameters === null
         ? { warnings: ["parameters_unread: se muestran los del portal"] }
         : {}),
-      guide: found,
+      guide: { ...found, ...extra },
     };
   }
 
@@ -255,6 +536,7 @@ export function createMcpEngine(input: {
       return best;
     };
     const withheld: WithheldField[] = [];
+    const unavailable: string[] = [];
 
     if (kinds.has("company")) {
       for (const row of companyRows(await companies())) {
@@ -299,6 +581,21 @@ export function createMcpEngine(input: {
             });
         }
     }
+    if (kinds.has("trade")) {
+      if (journal === null) unavailable.push("trade: trading_unavailable");
+      else
+        for (const row of tradeRows(await journal())) {
+          const score = scoreOf([row.symbol as string]);
+          if (score > 0 && row.ref !== null)
+            hits.push({
+              ref: String(row.ref),
+              kind: "trade",
+              label: `${row.symbol} · ${row.openedOn} · ${row.book}`,
+              detail: `${row.status}${row.realizedPnl === null ? "" : ` · ${Number(row.realizedPnl).toFixed(2)} ${row.currency}`}`,
+              score: Math.min(score, 70),
+            });
+        }
+    }
     if (kinds.has("guide")) {
       for (const entry of guideIndex(DATASETS)) {
         const score = scoreOf([entry.topic, entry.title, entry.answers]);
@@ -326,6 +623,7 @@ export function createMcpEngine(input: {
         .slice(0, request.limit)
         .map((hit) => [hit.ref, hit.kind, hit.label, hit.detail]),
       withheld,
+      ...(unavailable.length > 0 ? { unavailable } : {}),
       hint:
         ordered.length === 0
           ? "Sin resultados: probá con menos texto, el ticker o el código, o query_data con contains."
@@ -334,7 +632,8 @@ export function createMcpEngine(input: {
   }
 
   async function query(request: QueryRequest) {
-    const dataset = datasetNamed(request.dataset);
+    const provider = providerOf(request.dataset);
+    const dataset = provider.spec;
     const withheld = withheldFields(dataset, registry);
     const blocked = new Set(withheld.map((item) => item.field));
     const used = namedFields(request)
@@ -359,28 +658,48 @@ export function createMcpEngine(input: {
             fields: dataset.defaultFields.filter((name) => !blocked.has(name)),
           }
         : request;
-    const outcome = runQuery(dataset, await rowsOf(dataset), effective);
+    const fixOf = (code: string, field: string | null) =>
+      code === "cursor_stale" || code === "cursor_invalid"
+        ? "Repetí el pedido sin cursor."
+        : code === "missing_required_filter"
+          ? `Agregá el filtro que falta; los valores están en get_guide ${dataset.guide}.`
+          : `Corregí ${field ?? "el pedido"} con un valor de valid; los campos están en get_guide ${dataset.guide}.`;
+
+    // Validar antes de leer: un sector o una serie cuestan transferencia.
+    const invalid = checkQuery(dataset, effective);
+    if (invalid !== null)
+      throw new EngineError({
+        code: invalid.code,
+        message: invalid.message,
+        valid: invalid.valid,
+        fix: fixOf(invalid.code, invalid.field),
+      });
+
+    const read = await provider.read(effective.filters);
+    const outcome = runQuery(dataset, read.rows, effective);
     if (!outcome.ok)
       throw new EngineError({
         code: outcome.error.code,
         message: outcome.error.message,
         valid: outcome.error.valid,
-        fix:
-          outcome.error.code === "cursor_stale" ||
-          outcome.error.code === "cursor_invalid"
-            ? "Repetí el pedido sin cursor."
-            : `Corregí ${outcome.error.field ?? "el pedido"} con un valor de valid; los campos están en get_guide ${dataset.guide}.`,
+        fix: fixOf(outcome.error.code, outcome.error.field),
       });
-    const asOf =
-      dataset.name === PROPERTIES_DATASET.name
-        ? (await properties()).now
-        : null;
     return {
       ...envelope,
       ...outcome.result,
-      ...(asOf === null ? {} : { asOf }),
+      ...(read.asOf === undefined || read.asOf === null
+        ? {}
+        : { asOf: read.asOf }),
+      ...(read.context === undefined ? {} : { context: read.context }),
       summaryLabels: request.summaries.map(summaryLabel),
       withheld,
+      ...(read.withheldRows !== undefined && read.withheldRows.length > 0
+        ? {
+            withheldRows: read.withheldRows,
+            withheldNote:
+              "Esas filas existen en el portal pero su fuente no deja que lleguen al asistente: decilo así, sin estimarlas.",
+          }
+        : {}),
     };
   }
 
@@ -390,28 +709,56 @@ export function createMcpEngine(input: {
       throw new EngineError({
         code: "invalid_ref",
         message: `${ref} no es una referencia que el portal sepa abrir.`,
-        valid: ["company:<ticker>", "property:<portal>.<código>"],
+        valid: [
+          "company:<ticker>",
+          "property:<portal>.<código>",
+          "trade:<ref>",
+          "stats:trading",
+        ],
         fix: "Buscala con search o query_data, que devuelven ref.",
       });
-    if (parsed.kind === "company") {
-      const reading = await input.readers.valuation(parsed.ticker);
-      if (reading.state === "not_requested")
-        throw new EngineError({
-          code: "not_found",
-          message: `El portal no tiene una valuación de ${parsed.ticker}.`,
-          fix: "No hay dato: decilo así. search con kinds company lista las valuadas.",
-        });
-      return { ...envelope, ...companyRecord(reading, view, registry) };
+    switch (parsed.kind) {
+      case "company": {
+        const reading = await readers.valuation(parsed.ticker);
+        if (reading.state === "not_requested")
+          throw new EngineError({
+            code: "not_found",
+            message: `El portal no tiene una valuación de ${parsed.ticker}.`,
+            fix: "No hay dato: decilo así. search con kinds company lista las valuadas.",
+          });
+        return { ...envelope, ...companyRecord(reading, view, registry) };
+      }
+      case "property": {
+        const reading = await properties();
+        const item = findProperty(reading, parsed.key);
+        if (item === null)
+          throw new EngineError({
+            code: "not_found",
+            message: `El portal no tiene en venta ${parsed.key}.`,
+            fix: "Puede haberse vendido o no ser una venta; buscá por código con search.",
+          });
+        return {
+          ...envelope,
+          ...propertyRecord(reading, item, view, registry),
+        };
+      }
+      case "trade": {
+        if (readers.trade === null) throw tradingUnavailable();
+        const reading = await readers.trade(parsed.ref);
+        if (reading === null)
+          throw new EngineError({
+            code: "not_found",
+            message: `El diario no tiene el trade ${parsed.ref}.`,
+            fix: "Buscalo con query_data sobre trades (filtro symbol), que devuelve ref.",
+          });
+        return { ...envelope, ...tradeRecord(reading, registry) };
+      }
+      case "stats":
+        return {
+          ...envelope,
+          ...tradingStatsRecord(await requireJournal(), registry),
+        };
     }
-    const reading = await properties();
-    const item = findProperty(reading, parsed.key);
-    if (item === null)
-      throw new EngineError({
-        code: "not_found",
-        message: `El portal no tiene en venta ${parsed.key}.`,
-        fix: "Puede haberse vendido o no ser una venta; buscá por código con search.",
-      });
-    return { ...envelope, ...propertyRecord(reading, item, view, registry) };
   }
 
   return { overview, guide, search, query, record };

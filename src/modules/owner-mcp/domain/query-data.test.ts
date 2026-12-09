@@ -89,7 +89,7 @@ const query = (input: Record<string, unknown>) =>
     queryRequestSchema.parse({ dataset: "sample", ...input }),
   );
 
-describe("owner-mcp-query-1.0.0", () => {
+describe("owner-mcp-query-1.1.0", () => {
   it("un dato que falta no suma como cero y se cuenta", () => {
     const outcome = query({
       summaries: [
@@ -111,7 +111,7 @@ describe("owner-mcp-query-1.0.0", () => {
       {
         fn: "mean",
         field: "pnl",
-        value: "2.50",
+        value: "2.5000",
         used: 3,
         missing: 1,
         reason: null,
@@ -152,13 +152,15 @@ describe("owner-mcp-query-1.0.0", () => {
     expect(outcome.result.columns.map((column) => column.name)).toEqual([
       "setup",
       "count",
+      "sharePct",
       "sum(pnl)",
       "sum(pnl).missing",
     ]);
     expect(outcome.result.rows).toEqual([
-      ["a", 2, "10.00", 1],
-      ["b", 2, "-2.50", 0],
+      ["a", 2, "50.00", "10.00", 1],
+      ["b", 2, "50.00", "-2.50", 0],
     ]);
+    expect(outcome.result.matchedRows).toBe(4);
   });
 
   it("rechaza lo que el catálogo no declara diciendo qué vale", () => {

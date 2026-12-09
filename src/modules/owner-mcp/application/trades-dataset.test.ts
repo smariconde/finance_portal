@@ -4,7 +4,7 @@ import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-so
 import { syntheticTrade } from "@/modules/trading/application/schwab-transaction-store.contract";
 import { buildJournal } from "@/modules/trading/domain/journal";
 
-import { projectJournal } from "./journal-projection";
+import { tradeRows, tradingStatsRecord } from "./trades-dataset";
 
 function fill(id: string, quantity: string, net: string, time: string) {
   return syntheticTrade(id, {
@@ -40,34 +40,33 @@ const reading = {
   unread: [],
 };
 
-describe("projectJournal", () => {
-  it("ordena del más reciente y filtra por la sesión de apertura", () => {
-    const all = projectJournal(reading, { limit: 100 }, DEMO_SOURCE_REGISTRY);
-    const narrowed = projectJournal(
-      reading,
-      { from: "2026-11-10", to: "2026-11-10", limit: 100 },
-      DEMO_SOURCE_REGISTRY,
-    );
+describe("trades", () => {
+  it("una fila por trade, con el libro y el resultado, sin la cuenta", () => {
+    const rows = tradeRows(reading);
 
     expect(
-      all.journal.withheld === null &&
-        all.journal.trades.map((trade) => trade.openedSession),
-    ).toEqual(["2026-11-10", "2026-11-09"]);
-    expect(narrowed.journal).toMatchObject({ withheld: null, matching: 1 });
+      rows.map((row) => [row.openedOn, row.book, row.outcome, row.realizedPnl]),
+    ).toEqual([
+      ["2026-11-09", "day", "win", 9.98],
+      ["2026-11-10", "swing", "loss", -5.02],
+    ]);
+    expect(rows.every((row) => row.r === null)).toBe(true);
+    expect(rows[0]!.rReason).toBeNull();
+    expect(JSON.stringify(rows)).not.toContain("acct-hmac");
   });
 
-  it("dice cuando el límite dejó trades afuera", () => {
-    const limited = projectJournal(reading, { limit: 1 }, DEMO_SOURCE_REGISTRY);
+  it("las estadísticas cuentan el breakeven y no inventan R", () => {
+    const record = tradingStatsRecord(reading, DEMO_SOURCE_REGISTRY);
 
-    expect(limited.journal).toMatchObject({
+    expect(record.stats).toMatchObject({
       withheld: null,
-      matching: 2,
-      truncatedToLimit: true,
+      state: "ready",
+      overall: { trades: 2, winners: 1, losers: 1, winRatePct: "50.00" },
     });
-    expect(JSON.stringify(limited)).not.toContain("acct-hmac");
+    expect(JSON.stringify(record)).not.toContain("acct-hmac");
   });
 
-  it("sin el derecho de Schwab, el diario sale con su motivo", () => {
+  it("sin el derecho de Schwab, las estadísticas salen con su motivo", () => {
     const registry = DEMO_SOURCE_REGISTRY.map((entry) =>
       entry.sourceId === "schwab-trader"
         ? {
@@ -77,7 +76,7 @@ describe("projectJournal", () => {
         : entry,
     );
 
-    expect(projectJournal(reading, { limit: 10 }, registry).journal).toEqual({
+    expect(tradingStatsRecord(reading, registry).stats).toEqual({
       withheld: [
         {
           sourceId: "schwab-trader",

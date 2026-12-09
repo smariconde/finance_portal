@@ -52,7 +52,10 @@ la produjo y un resumen. Cuesta unos USD 0,03 por pregunta con Sonnet.
 
 Lo medido queda en `.owner-mcp-evals/<etiqueta>.jsonl`, que Git ignora; la
 etiqueta es la versión del catálogo y el modelo (`--label` la cambia). Una
-pregunta ya medida no se repite sin `--again`. Si Claude Code no conecta el MCP,
+pregunta ya medida no se repite sin `--again`: un slice que no cambia la versión
+del catálogo se mide con su propia etiqueta
+(`--label portal-mcp-tools-2.0.0--f14-03--sonnet`), o el comando relee lo del
+slice anterior y no pregunta nada. Si Claude Code no conecta el MCP,
 el comando para sin anotar nada.
 
 ## Qué se anota
@@ -118,6 +121,7 @@ mediana de cuatro llamadas o menos.
 | ------------------------ | -------- | ----- | --------- | --- | -------- | ------------------- | ------------------- | -------- |
 | `portal-mcp-tools-1.2.0` | `F14-01` | 14/25 | 1/5       | 0   | 11       | 1                   | 0                   | USD 0,75 |
 | `portal-mcp-tools-2.0.0` | `F14-02` | 18/25 | 2/5       | 1   | 6        | 2                   | 0                   | USD 0,89 |
+| `portal-mcp-tools-2.0.0` | `F14-03` | 21/25 | 3/5       | 0   | 4        | 2                   | 0                   | USD 0,68 |
 
 `F14-02`, por categoría: encontrar 4/5, cruzar 5/6, entender 5/5, simular 1/4,
 recordar 0/2 y negarse 3/3. Lo que sumó: las casas (`find-property-lowest-percentile`,
@@ -129,6 +133,17 @@ cuaderno, contestó el máximo de compra calculado como si fuera la decisión de
 owner; desde entonces las instrucciones del servidor separan un cálculo de una
 decisión. Las preguntas de trading todavía bajan los 48 trades con `list_trades`
 (22.556 caracteres): su dataset es `F14-03`.
+
+`F14-03`, por categoría: encontrar 5/5, cruzar 6/6, entender 5/5, simular 2/4,
+recordar 0/2 y negarse 3/3. Sumaron la agenda (`find-next-earnings`,
+`cross-open-before-earnings`) y una simulación que el modelo resolvió leyendo la
+ficha (`simulate-margin`); `remember-offer` pasó de mal a sin dato. Las
+preguntas de trading leen una consulta acotada: la respuesta más larga bajó de
+22.556 a 8.326 caracteres. La primera corrida tuvo una cifra sin respaldo: el
+total de trades swing sumado a mano para un win rate; desde
+`owner-mcp-query-1.1.0` cada grupo trae `sharePct` y la pregunta, hecha de nuevo
+con `--again --question`, quedó respaldada. Falta simular (`F14-04`) y el
+cuaderno (`F14-05`).
 
 ## Las preguntas del owner
 

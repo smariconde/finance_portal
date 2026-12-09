@@ -34,6 +34,33 @@ export const SYNTHETIC_EARNINGS: readonly EarningsReport[] = [
   earnings("SURQ", "2026-12-04", null),
 ];
 
+/**
+ * Unas series de `/argentina`: el dólar de la última semana de noviembre y el
+ * riesgo país, cuya fuente (Ámbito) no admite `ownerAssistant`, para que su
+ * pregunta pruebe que sale retenido y no estimado.
+ */
+export const SYNTHETIC_ARGENTINA = {
+  readAt: SYNTHETIC_NOW,
+  series: [
+    {
+      id: "usd_official",
+      points: [
+        { on: "2026-11-24", value: "1452.50" },
+        { on: "2026-11-25", value: "1455.00" },
+        { on: "2026-11-27", value: "1458.25" },
+        { on: "2026-11-30", value: "1461.00" },
+      ],
+    },
+    {
+      id: "country_risk",
+      points: [
+        { on: "2026-11-27", value: "612" },
+        { on: "2026-11-30", value: "604" },
+      ],
+    },
+  ],
+} as const;
+
 /** Una nota del cuaderno, con lo que la ADR 0091 le pide. */
 export type SyntheticNote = {
   readonly kind: "observation" | "hypothesis" | "decision" | "open_question";
@@ -80,6 +107,7 @@ export async function syntheticPortal() {
     journal: syntheticJournal(SYNTHETIC_NOW),
     properties: await syntheticProperties(SYNTHETIC_NOW),
     earnings: SYNTHETIC_EARNINGS,
+    argentina: SYNTHETIC_ARGENTINA,
     notes: SYNTHETIC_NOTES,
   };
 }

@@ -39,19 +39,32 @@ describe("el MCP del portal sintético", () => {
       hostname: "127.0.0.1",
     });
 
-    const list = await handle(call("list_valuations", {}));
+    const list = await handle(call("query_data", { dataset: "companies" }));
     expect(list.status).toBe(200);
     const text = await list.text();
     for (const ticker of ["FXCO", "NORX", "LUNQ", "SURQ", "NOVQ"])
       expect(text).toContain(ticker);
 
-    const trades = await (await handle(call("list_trades", {}))).text();
-    expect(trades).toContain('\\"closed\\":45');
+    const trades = await (
+      await handle(
+        call("query_data", {
+          dataset: "trades",
+          filters: [{ field: "status", op: "eq", value: "closed" }],
+          summaries: [{ fn: "count" }],
+          limit: 1,
+        }),
+      )
+    ).text();
+    expect(trades).toContain('\\"total\\":45');
 
     expect(
       (
         await handle(
-          call("list_trades", {}, Buffer.alloc(32).toString("base64url")),
+          call(
+            "query_data",
+            { dataset: "trades" },
+            Buffer.alloc(32).toString("base64url"),
+          ),
         )
       ).status,
     ).toBe(401);
@@ -62,7 +75,9 @@ describe("el MCP del portal sintético", () => {
       token: TOKEN,
       hostname: "127.0.0.1",
     });
-    const text = await (await handle(call("list_trades", {}))).text();
+    const text = await (
+      await handle(call("query_data", { dataset: "trades", limit: 200 }))
+    ).text();
     expect(text).not.toContain("0".repeat(64));
     expect(text).not.toContain("accountKey");
   });

@@ -11,7 +11,11 @@ import {
   tradeRefOf,
 } from "@/modules/trading/domain/trade-annotation";
 
-import { SYNTHETIC_NOW } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
+import {
+  SYNTHETIC_ARGENTINA,
+  SYNTHETIC_EARNINGS,
+  SYNTHETIC_NOW,
+} from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
 import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
 
 import { handleOwnerMcpRequest } from "./handle-owner-mcp-request";
@@ -96,12 +100,12 @@ describe("salidas del MCP", () => {
     const houses = await syntheticProperties(SYNTHETIC_NOW);
 
     const readers: OwnerMcpReaders = {
-      listValuations: async () => ({
+      companies: async () => ({
         version: "valued-companies-1.0.0" as never,
         companies: [],
       }),
-      getValuation: async () => reading,
-      readJournal: async () => ({
+      valuation: async () => reading,
+      journal: async () => ({
         account: { lastFour: "6789" },
         trades,
         summary,
@@ -125,7 +129,7 @@ describe("salidas del MCP", () => {
         historyFrom: "2025-11-16",
         unread: [],
       }),
-      readTrade: async (candidate) =>
+      trade: async (candidate) =>
         candidate !== ref
           ? null
           : {
@@ -143,7 +147,50 @@ describe("salidas del MCP", () => {
               },
               unread: [],
             },
-      readProperties: async () => ({
+      ideas: async () => ({
+        ideas: [
+          {
+            ideaId: "idea-sentinel-id",
+            revisionId: "revision-sentinel-id",
+            accountKey: ACCOUNT_KEY,
+            revision: 1,
+            version: "pre-market-plan-1.1.0",
+            formulaVersion: "position-size-risk-2.0.0",
+            liquidationValue: "10000",
+            riskPercent: "1",
+            recordedAt: "2026-11-16T11:00:00.000Z",
+            symbol: "SYN",
+            setupCode: null,
+            book: "swing",
+            entry: "10",
+            quantity: "10",
+            manualStop: "9",
+            manualTarget: "12",
+            stopMode: "manual",
+            targetMode: "manual",
+            notes: "",
+            status: "active",
+          },
+        ],
+      }),
+      sectorRisk: async () => null,
+      sectorDivergence: async (sector) => ({
+        version: "sector-divergence-matrix-1.0.0",
+        sectorCode: sector,
+        knownAt: SYNTHETIC_NOW,
+        rows: [],
+        coverage: { issuers: 0, issuersWithFiscalYear: 0 },
+      }),
+      argentina: async () => SYNTHETIC_ARGENTINA,
+      calendar: async () => ({
+        at: SYNTHETIC_NOW,
+        earnings: SYNTHETIC_EARNINGS.map((report) => ({
+          ...report,
+          previousDate: null,
+        })),
+        publications: [],
+      }),
+      properties: async () => ({
         now: houses.now,
         opportunities: houses.opportunities(),
         market: houses.market,
@@ -156,11 +203,41 @@ describe("salidas del MCP", () => {
 
     const bodies: string[] = [];
     for (const [name, args] of [
-      ["list_valuations", {}],
-      ["get_valuation", { ticker: "AAPL" }],
-      ["list_trades", {}],
-      ["get_trade", { ref }],
       ["get_overview", {}],
+      ["query_data", { dataset: "trades", limit: 200 }],
+      ["query_data", { dataset: "trade_ideas" }],
+      ["get_record", { ref: `trade:${ref}` }],
+      ["get_record", { ref: "stats:trading" }],
+      ["search", { text: "SYN", kinds: ["trade"] }],
+      [
+        "query_data",
+        {
+          dataset: "sector_divergence",
+          filters: [{ field: "sector", op: "eq", value: "energy" }],
+        },
+      ],
+      [
+        "query_data",
+        {
+          dataset: "argentina_series",
+          filters: [
+            {
+              field: "series",
+              op: "in",
+              value: ["usd_official", "country_risk"],
+            },
+            { field: "date", op: "gte", value: "2026-11-01" },
+          ],
+        },
+      ],
+      [
+        "query_data",
+        {
+          dataset: "calendar_events",
+          filters: [{ field: "date", op: "gte", value: "2026-12-01" }],
+        },
+      ],
+      ["get_guide", { topic: "dataset:argentina_series" }],
       ["get_guide", { topic: "property:parameters" }],
       ["get_guide", { topic: "dataset:companies" }],
       ["search", { text: "sintetico" }],
@@ -201,6 +278,8 @@ describe("salidas del MCP", () => {
       run.valuationRunId,
       run.subject.legalEntityId,
       run.subject.securityId,
+      "idea-sentinel-id",
+      "revision-sentinel-id",
     ]) {
       expect(all).not.toContain(forbidden);
     }

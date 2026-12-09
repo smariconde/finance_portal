@@ -5,11 +5,14 @@ import { z } from "zod";
  * `company:AAPL`, `property:remax-ar.<id>`. Son lo que el asistente pasa de
  * `search` o `query_data` a `get_record`; nunca un ID interno de la base.
  */
-export const RECORD_KINDS = ["company", "property"] as const;
+export const RECORD_KINDS = ["company", "property", "trade", "stats"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 const TICKER = /^[A-Z][A-Z0-9.-]{0,15}$/u;
 const LISTING = /^[a-z0-9-]{2,30}\.[A-Za-z0-9_-]{1,80}$/u;
+/** El segmento de `/diario/[trade]` (`tradeRefSchema`). */
+const TRADE = /^[0-9]{1,32}-[0-9]{1,32}(?:-b)?$/u;
+export const STATS_TOPICS = ["trading"] as const;
 
 export const recordRefSchema = z
   .string()
@@ -17,12 +20,14 @@ export const recordRefSchema = z
   .min(3)
   .max(120)
   .describe(
-    "Una referencia de search o query_data: company:AAPL, property:remax-ar.<id>.",
+    "Una referencia de search o query_data: company:AAPL, property:remax-ar.<id>, trade:<ref>, stats:trading.",
   );
 
 export type RecordRef =
   | { readonly kind: "company"; readonly ticker: string }
-  | { readonly kind: "property"; readonly key: string };
+  | { readonly kind: "property"; readonly key: string }
+  | { readonly kind: "trade"; readonly ref: string }
+  | { readonly kind: "stats"; readonly topic: (typeof STATS_TOPICS)[number] };
 
 export function companyRef(ticker: string): string {
   return `company:${ticker}`;
@@ -44,5 +49,7 @@ export function parseRecordRef(value: string): RecordRef | null {
   }
   if (kind === "property")
     return LISTING.test(body) ? { kind, key: body } : null;
+  if (kind === "trade") return TRADE.test(body) ? { kind, ref: body } : null;
+  if (kind === "stats" && body === "trading") return { kind, topic: body };
   return null;
 }

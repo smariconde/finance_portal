@@ -2050,7 +2050,24 @@ rejected with `valid` and `fix`, and a field whose source denies
 (Claude Code spills above 50,000) and each tool log line carries `dbBytes`. The
 four `1.2.0` tools stay until `F14-03`. The deal-setting labels moved to
 `real-estate/domain/deal-setting-fields.ts` so Configuración and the guides
-share them. Measured: 18/25. The next slice is `F14-03`.
+share them. Measured: 18/25.
+
+Since `F14-03` the catalog covers every area (`owner-mcp-datasets-1.1.0`):
+`trades` and `trade_ideas` (trading database; without it they answer
+`trading_unavailable` and the rest still serves), `sector_risk` and
+`sector_divergence` (one sector per query, `sector eq`), `argentina_series`
+(`series` plus a `date` range; a series whose source denies `ownerAssistant`
+—Ámbito's country risk— is named in `withheldRows`, never its value) and
+`calendar_events` (a `date` range). `get_record` also opens `trade:<ref>` and
+`stats:trading` (`trading-stats-1.0.0`). Each dataset is a provider in
+`mcp-engine.ts`, and `checkQuery` rejects a missing required filter **before**
+reading, because a matrix or a series costs transfer. The four `1.2.0` tools
+are retired. `owner-mcp-query-1.1.0`: averages carry two more decimals,
+`unit:<field>` refuses mixed units, and a grouped result carries `sharePct` and
+`matchedRows` so a share is never summed by hand. A slice that keeps the
+catalog version is measured under its own `--label`, or the runner rereads the
+previous report. Measured: 21/25, 0 wrong, 0 unbacked. The next slice is
+`F14-04`.
 
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

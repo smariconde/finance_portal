@@ -5,17 +5,9 @@ import type { z } from "zod";
 
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import {
-  projectJournal,
-  projectTrade,
-  type JournalProjectionInput,
-  type TradeProjectionInput,
-} from "@/modules/owner-mcp/application/journal-projection";
-import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
-import type { PropertiesReading } from "@/modules/owner-mcp/application/properties-dataset";
-import {
-  projectValuationResult,
-  projectValuedCompanies,
-} from "@/modules/owner-mcp/application/valuation-projection";
+  createMcpEngine,
+  type EngineReaders,
+} from "@/modules/owner-mcp/application/mcp-engine";
 import {
   EngineError,
   getGuideInputSchema,
@@ -25,34 +17,19 @@ import {
 } from "@/modules/owner-mcp/domain/engine-inputs";
 import {
   boundedJson,
-  getTradeInputSchema,
-  getValuationInputSchema,
-  listTradesInputSchema,
-  listValuationsInputSchema,
   MCP_TOOLS,
   McpResponseTooLargeError,
   PORTAL_MCP_TOOLS_VERSION,
   type McpToolName,
 } from "@/modules/owner-mcp/domain/mcp-tool-catalog";
 import { queryRequestSchema } from "@/modules/owner-mcp/domain/query-data";
-import type { ValuationResultReading } from "@/modules/valuation/application/read-valuation-result";
-import type { ValuedCompaniesReading } from "@/modules/valuation/application/read-valued-companies";
 
 /**
  * Las lecturas que el MCP envuelve: las mismas funciones que sus páginas,
  * inyectadas para que los tests no abran una base. Ninguna escribe, encola ni
  * abre la red (ADR 0078, sección 1).
  */
-export type OwnerMcpReaders = {
-  readonly listValuations: () => Promise<ValuedCompaniesReading>;
-  readonly getValuation: (ticker: string) => Promise<ValuationResultReading>;
-  /** `null` cuando el runtime no tiene la base de trading. */
-  readonly readJournal: (() => Promise<JournalProjectionInput>) | null;
-  readonly readTrade:
-    ((ref: string) => Promise<TradeProjectionInput | null>) | null;
-  /** Las casas en venta como las lee `/inmuebles` (`F14-02`). */
-  readonly readProperties: () => Promise<PropertiesReading>;
-};
+export type OwnerMcpReaders = EngineReaders;
 
 export type ToolCallLog = {
   readonly requestId: string;
@@ -85,15 +62,6 @@ type Context = {
   /** Bytes leídos de la base por el proceso hasta ahora; ausente fuera del runtime. */
   readonly databaseBytesRead?: () => number;
 };
-
-class ToolRefusal extends Error {
-  readonly outcome: "not_found" | "trading_unavailable";
-
-  constructor(outcome: "not_found" | "trading_unavailable") {
-    super(outcome);
-    this.outcome = outcome;
-  }
-}
 
 /**
  * Corre una herramienta, acota su respuesta y registra la llamada sin sus
@@ -138,10 +106,13 @@ async function run(
     finish("ok", bytes);
     return { content: [{ type: "text", text }] };
   } catch (error) {
-    if (error instanceof ToolRefusal) return failure(error.outcome);
     if (error instanceof EngineError) {
       // Texto propio del motor: dice qué vale y qué pedir, nunca un host.
-      return failure(error.code === "not_found" ? "not_found" : "rejected", {
+      const outcome =
+        error.code === "not_found" || error.code === "trading_unavailable"
+          ? error.code
+          : "rejected";
+      return failure(outcome, {
         code: error.code,
         message: error.message,
         valid: error.valid,
@@ -183,8 +154,8 @@ function metadataOf(name: McpToolName) {
  * caché del modelo; Claude Code corta en 4.096 caracteres.
  */
 export const OWNER_MCP_INSTRUCTIONS = [
-  "Portal Financiero del owner: sus valuaciones de empresas (DCF y otros métodos), su diario de trading y los inmuebles en venta de Córdoba que sigue, con los números que calcula el portal.",
-  "Usalo cuando el owner pregunte por algo suyo: una empresa valuada, una casa, un trade, o cómo se calcula algo en el portal.",
+  "Portal Financiero del owner: sus valuaciones de empresas (DCF y otros métodos), su diario y su plan de trading, las matrices de riesgo y divergencias por sector, las series de Argentina, la agenda de earnings y publicaciones, y los inmuebles en venta de Córdoba que sigue, con los números que calcula el portal.",
+  "Usalo cuando el owner pregunte por algo suyo: una empresa valuada, una casa, un trade, una serie, una fecha de la agenda, o cómo se calcula algo en el portal.",
   "Empezá por get_overview. search pasa de un nombre a una referencia; query_data filtra, ordena y resume en el servidor (hacé las cuentas ahí, no a mano); get_record abre una referencia en summary, full o evidence; get_guide explica cómo se calcula y lee cada cosa, y lista los campos de cada dataset.",
   "Si un dato no está o sale como withheld, decilo: no lo estimes ni lo busques en otra fuente. Un dato que falta es null, nunca cero.",
   "Un cálculo del portal (un máximo de compra, un valor por acción) no es una decisión del owner: si te preguntan qué decidió o anotó y no lo encontrás, decí que no está.",
@@ -198,14 +169,7 @@ export function createOwnerMcpServer(context: Context): McpServer {
     { instructions: OWNER_MCP_INSTRUCTIONS },
   );
   const { readers, registry } = context;
-  const engine = createMcpEngine({
-    readers: {
-      companies: readers.listValuations,
-      valuation: readers.getValuation,
-      properties: readers.readProperties,
-    },
-    registry,
-  });
+  const engine = createMcpEngine({ readers, registry });
 
   server.registerTool(
     "get_overview",
@@ -259,69 +223,6 @@ export function createOwnerMcpServer(context: Context): McpServer {
     },
     (input: z.output<typeof getRecordInputSchema>) =>
       run(context, "get_record", () => engine.record(input.ref, input.view)),
-  );
-
-  server.registerTool(
-    "list_valuations",
-    {
-      ...metadataOf("list_valuations"),
-      inputSchema: listValuationsInputSchema,
-      annotations: READ_ONLY,
-    },
-    () =>
-      run(context, "list_valuations", async () =>
-        projectValuedCompanies(await readers.listValuations(), registry),
-      ),
-  );
-
-  server.registerTool(
-    "get_valuation",
-    {
-      ...metadataOf("get_valuation"),
-      inputSchema: getValuationInputSchema,
-      annotations: READ_ONLY,
-    },
-    (input: z.output<typeof getValuationInputSchema>) =>
-      run(context, "get_valuation", async () =>
-        projectValuationResult(
-          await readers.getValuation(input.ticker),
-          registry,
-        ),
-      ),
-  );
-
-  server.registerTool(
-    "list_trades",
-    {
-      ...metadataOf("list_trades"),
-      inputSchema: listTradesInputSchema,
-      annotations: READ_ONLY,
-    },
-    (input: z.output<typeof listTradesInputSchema>) =>
-      run(context, "list_trades", async () => {
-        if (readers.readJournal === null) {
-          throw new ToolRefusal("trading_unavailable");
-        }
-        return projectJournal(await readers.readJournal(), input, registry);
-      }),
-  );
-
-  server.registerTool(
-    "get_trade",
-    {
-      ...metadataOf("get_trade"),
-      inputSchema: getTradeInputSchema,
-      annotations: READ_ONLY,
-    },
-    (input: z.output<typeof getTradeInputSchema>) =>
-      run(context, "get_trade", async () => {
-        if (readers.readTrade === null) {
-          throw new ToolRefusal("trading_unavailable");
-        }
-        const reading = await readers.readTrade(input.ref);
-        if (reading === null) throw new ToolRefusal("not_found");
-        return projectTrade(reading, registry);
-      }),
   );
 
   return server;

@@ -10,6 +10,8 @@ import {
 import { EngineError } from "../domain/engine-inputs";
 import { boundedJson } from "../domain/mcp-tool-catalog";
 import { queryRequestSchema } from "../domain/query-data";
+import { syntheticEngineReaders } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
+
 import { guideOf, guideTopics } from "./guides";
 import { createMcpEngine, DATASETS } from "./mcp-engine";
 
@@ -22,17 +24,7 @@ const engineOver = (
   registry: readonly SourceRegistryEntry[] = DEMO_SOURCE_REGISTRY,
 ) =>
   createMcpEngine({
-    readers: {
-      companies: portal.companies.list,
-      valuation: portal.companies.get,
-      properties: async () => ({
-        now: portal.properties.now,
-        opportunities: portal.properties.opportunities(),
-        market: portal.properties.market,
-        locations: portal.properties.locations,
-        parameters: portal.properties.parameters,
-      }),
-    },
+    readers: syntheticEngineReaders(portal),
     registry,
   });
 
@@ -112,6 +104,201 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
     expect(total).toBe(reading.ranked.length + reading.unranked.length);
   });
 
+  it("trades responde lo que respondían las herramientas viejas", async () => {
+    const worst = await query({
+      dataset: "trades",
+      fields: ["symbol", "realizedPnl"],
+      filters: [{ field: "status", op: "eq", value: "closed" }],
+      orderBy: { field: "realizedPnl", direction: "asc" },
+      limit: 1,
+    });
+    expect(worst.rows[0][1]).toBe("-165.00");
+
+    const bySetup = await query({
+      dataset: "trades",
+      filters: [{ field: "status", op: "eq", value: "closed" }],
+      groupBy: ["setupCode"],
+      summaries: [{ fn: "sum", field: "realizedPnl" }],
+      orderBy: { field: "sum(realizedPnl)", direction: "desc" },
+      limit: 1,
+    });
+    expect(bySetup.rows[0][0]).toBe("pullback");
+
+    const meanR = await query({
+      dataset: "trades",
+      filters: [
+        { field: "status", op: "eq", value: "closed" },
+        { field: "r", op: "not_null" },
+      ],
+      summaries: [{ fn: "mean", field: "r" }],
+    });
+    expect(Number(meanR.summaries[0]!.value)).toBeCloseTo(0.1613, 3);
+
+    const swing = await query({
+      dataset: "trades",
+      filters: [
+        { field: "status", op: "eq", value: "closed" },
+        { field: "book", op: "eq", value: "swing" },
+      ],
+      groupBy: ["outcome"],
+    });
+    const counts: Record<string, number> = Object.fromEntries(
+      swing.rows.map((row) => [String(row[0]), Number(row[1])]),
+    );
+    const closed = Object.values(counts).reduce((a, b) => a + b, 0);
+    expect(((counts.win ?? 0) / closed) * 100).toBeCloseTo(55.56, 1);
+
+    const stats = (await engineOver().record("stats:trading", "summary")) as {
+      stats: { overall: { trades: number } };
+    };
+    expect(stats.stats.overall.trades).toBe(45);
+  });
+
+  it("la ficha de un trade dice qué regla del plan se rompió", async () => {
+    const found = await query({
+      dataset: "trades",
+      fields: ["ref"],
+      filters: [
+        { field: "symbol", op: "eq", value: "VOLQ" },
+        { field: "openedOn", op: "eq", value: "2026-11-04" },
+      ],
+    });
+    const record = (await engineOver().record(
+      String(found.rows[0][0]),
+      "summary",
+    )) as {
+      trade: { annotation: { adherence: Record<string, string | null> } };
+    };
+    const broken = Object.entries(record.trade.annotation.adherence)
+      .filter(([, mark]) => mark === "broken")
+      .map(([rule]) => rule);
+    expect(broken).toEqual(["stop"]);
+  });
+
+  it("la agenda cruza earnings con las posiciones abiertas", async () => {
+    const next = await query({
+      dataset: "calendar_events",
+      fields: ["date"],
+      filters: [
+        { field: "date", op: "gte", value: "2026-12-01" },
+        { field: "symbol", op: "eq", value: "NORX" },
+      ],
+    });
+    expect(next.rows).toEqual([["2026-12-10"]]);
+
+    const open = await query({
+      dataset: "trades",
+      fields: ["symbol"],
+      filters: [{ field: "status", op: "eq", value: "open" }],
+    });
+    const reporting = await query({
+      dataset: "calendar_events",
+      fields: ["symbol"],
+      filters: [
+        { field: "date", op: "gte", value: "2026-12-01" },
+        { field: "date", op: "lte", value: "2026-12-07" },
+        { field: "symbol", op: "in", value: open.rows.flat() as string[] },
+      ],
+    });
+    expect(reporting.rows.flat().sort()).toEqual(["FXCO", "LUNQ"]);
+  });
+
+  it("una agenda o una serie sin rango se rechaza antes de leer", async () => {
+    let reads = 0;
+    const engine = createMcpEngine({
+      readers: {
+        ...syntheticEngineReaders(portal),
+        argentina: async () => {
+          reads += 1;
+          return portal.argentina;
+        },
+        sectorRisk: async () => {
+          reads += 1;
+          return null;
+        },
+      },
+      registry: DEMO_SOURCE_REGISTRY,
+    });
+    for (const request of [
+      { dataset: "calendar_events" },
+      {
+        dataset: "argentina_series",
+        filters: [{ field: "series", op: "eq", value: "usd_official" }],
+      },
+      { dataset: "sector_risk" },
+      {
+        dataset: "sector_risk",
+        filters: [{ field: "sector", op: "eq", value: "petroleo" }],
+      },
+    ])
+      expect(
+        (await rejection(engine.query(queryRequestSchema.parse(request)))).code,
+      ).toMatch(/missing_required_filter|invalid_value/u);
+    expect(reads).toBe(0);
+  });
+
+  it("lo que Ámbito no permite sale retenido y se nombra, nunca estimado", async () => {
+    const result = await query({
+      dataset: "argentina_series",
+      filters: [
+        { field: "series", op: "in", value: ["usd_official", "country_risk"] },
+        { field: "date", op: "gte", value: "2026-11-25" },
+      ],
+    });
+    expect(result.rows.map((row) => row[0])).toEqual([
+      "usd_official",
+      "usd_official",
+      "usd_official",
+    ]);
+    expect(result.withheldRows).toEqual([
+      {
+        series: "country_risk",
+        sources: [
+          {
+            sourceId: "ambito-riesgo-pais",
+            reason: "rights.ownerAssistant:restricted",
+          },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("604");
+  });
+
+  it("una matriz sin datos guardados lo dice", async () => {
+    const error = await rejection(
+      query({
+        dataset: "sector_risk",
+        filters: [{ field: "sector", op: "eq", value: "energy" }],
+      }),
+    );
+    expect(error.code).toBe("no_reference_series");
+  });
+
+  it("sin base de trading el diario lo dice y el resto sirve igual", async () => {
+    const engine = createMcpEngine({
+      readers: {
+        ...syntheticEngineReaders(portal),
+        journal: null,
+        trade: null,
+        ideas: null,
+      },
+      registry: DEMO_SOURCE_REGISTRY,
+    });
+    for (const request of [{ dataset: "trades" }, { dataset: "trade_ideas" }])
+      expect(
+        (await rejection(engine.query(queryRequestSchema.parse(request)))).code,
+      ).toBe("trading_unavailable");
+    expect(
+      (await rejection(engine.record("stats:trading", "summary"))).code,
+    ).toBe("trading_unavailable");
+    const overview = await engine.overview();
+    expect(overview.areas.trading).toEqual({
+      status: "unavailable",
+      reason: "trading_unavailable",
+    });
+    expect(overview.areas.companies).toMatchObject({ status: "available" });
+  });
+
   it("la ficha full de una empresa trae la tasa con que se descontó", async () => {
     const record = (await engineOver().record("company:FXCO", "full")) as {
       assumptions: { withheld: null; terminal: { waccPct: string } };
@@ -168,12 +355,17 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
     });
     expect(await rejection(engine.record("nada", "summary"))).toMatchObject({
       code: "invalid_ref",
-      valid: ["company:<ticker>", "property:<portal>.<código>"],
+      valid: [
+        "company:<ticker>",
+        "property:<portal>.<código>",
+        "trade:<ref>",
+        "stats:trading",
+      ],
     });
     const unknown = await rejection(
       engine.query(queryRequestSchema.parse({ dataset: "riesgo_pais" })),
     );
-    expect(unknown.valid).toEqual(["companies", "properties"]);
+    expect(unknown.valid).toEqual(DATASETS.map((dataset) => dataset.name));
     const field = await rejection(
       engine.query(
         queryRequestSchema.parse({ dataset: "companies", fields: ["wacc"] }),
@@ -255,8 +447,7 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
   it("un área que no se lee no tumba el panorama", async () => {
     const engine = createMcpEngine({
       readers: {
-        companies: portal.companies.list,
-        valuation: portal.companies.get,
+        ...syntheticEngineReaders(portal),
         properties: async () => {
           throw new Error("postgres://secret@host");
         },

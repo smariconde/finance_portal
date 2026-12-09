@@ -22,9 +22,21 @@ Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 | `query_data`   | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
 | `get_record`   | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
 
-Los datasets (`owner-mcp-datasets-1.0.0`) son `companies` —la última valuación
-de cada empresa, lo de `/valuacion`— y `properties` —cada casa en venta con su
-banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa—. Cada campo
+Los datasets (`owner-mcp-datasets-1.1.0`) son `companies` —la última valuación
+de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
+banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa— y, desde
+`F14-03`, `trades` (`/diario`), `trade_ideas` (`/plan`), `sector_risk` y
+`sector_divergence` (las matrices de `/sectores`, de a un sector con
+`sector eq`), `argentina_series` (las series de `/argentina`, con `series` y un
+rango de `date`) y `calendar_events` (la agenda de `/calendario`, con un rango
+de `date`). Un filtro obligatorio que falta se rechaza **antes** de leer: una
+matriz o una serie cuestan transferencia (ADR 0090). `get_record` abre además
+`trade:<ref>` (ejecuciones, plan, adherencia, notas) y `stats:trading` (lo de
+`/diario/estadisticas`, `trading-stats-1.0.0`). Sin base de trading, `trades`,
+`trade_ideas`, `trade:` y `stats:` responden `trading_unavailable` y el resto
+sirve igual. Una serie de Argentina o un evento cuya fuente no admite
+`ownerAssistant` —hoy el riesgo país de Ámbito— no sale y se nombra en
+`withheldRows`, nunca estimado. Cada campo
 declara tipo, unidad, decimales, clase (`reported`, `computed`, `estimate`,
 `assumption`), fuentes y si se filtra, agrupa o suma. Un dato que falta es
 `null` y los resúmenes dicen cuántos usaron y cuántos faltaban; un campo,
@@ -35,30 +47,25 @@ pedir. Las filas viajan como listas en el orden de `columns`.
 Las instrucciones del servidor (`OWNER_MCP_INSTRUCTIONS`) dicen qué es el
 portal y por dónde empezar, sin fechas ni datos.
 
-Siguen las cuatro de `1.2.0`, que se retiran en `F14-03`:
-
-| Herramienta       | Lee                                                                | Entrada                                 |
-| ----------------- | ------------------------------------------------------------------ | --------------------------------------- |
-| `list_valuations` | La última corrida de cada empresa valuada (lo de `/valuacion`)     | nada                                    |
-| `get_valuation`   | La última corrida de un ticker (lo de `/valuacion/[ticker]`)       | `ticker`                                |
-| `list_trades`     | Trades del diario, del más reciente al más viejo (lo de `/diario`) | `from`, `to` (sesión NY), `limit` ≤ 500 |
-| `get_trade`       | Un trade con ejecuciones, plan, adherencia, emoción y notas        | `ref` de `list_trades`                  |
+Las cuatro herramientas de `1.2.0` (`list_valuations`, `get_valuation`,
+`list_trades`, `get_trade`) se retiraron en `F14-03`: `query_data` y
+`get_record` responden todo lo que respondían.
 
 Cada respuesta lleva `catalogVersion`, `rightsPolicy` (`owner-assistant-1.0.0`)
 y sus fuentes. Montos en texto decimal. Una sección cuya fuente no admite
 `ownerAssistant` sale como `{ "withheld": [...] }` con el motivo. Desde `2.0.0`
 una respuesta de más de 40.000 caracteres —debajo del corte de 50.000 de Claude
 Code— se rechaza con `response_too_large` y su tamaño: se acota con menos
-campos, `limit`, `from` o `to`, nunca se corta.
+campos, `limit`, filtros o la vista `summary`, nunca se corta.
 
-Desde `1.1.0` (`F6-45`), una corrida de `get_valuation` trae `failure`: `null`
+Desde `1.1.0` (`F6-45`), una corrida (hoy `get_record company:<ticker>` en
+`evidence`) trae `failure`: `null`
 si se calculó, o el código, el mensaje del motor —que nombra las reglas que
 fallaron— y los campos que esas reglas señalan. `failedChecks` sigue listando
 los controles `require_review` de una corrida calculada; un rechazo no tiene
 `result`, así que sus reglas están en `failure`.
 
-Desde `1.2.0` (`F6-51`), cada corrida de `list_valuations` y `get_valuation`
-trae `review` (`run-review-1.0.0`): `marks` (`computed`, `experimental`,
+Desde `1.2.0` (`F6-51`), cada corrida trae `review` (`run-review-1.0.0`): `marks` (`computed`, `experimental`,
 `requires_review`, `rejected`), `experimentalModel` (el rótulo del método o
 `null`) y `reviewChecks`, los controles de revisión que fallaron con `origins`
 (`base`, `bear`, `bull`). «Experimental» es el rótulo fijo del método, no una

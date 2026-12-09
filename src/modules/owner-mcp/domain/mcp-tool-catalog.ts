@@ -1,8 +1,3 @@
-import { z } from "zod";
-
-import { tradeRefSchema } from "@/modules/trading/domain/trade-annotation";
-import { valuationTickerSchema } from "@/modules/valuation/domain/valuation-job";
-
 /**
  * El catálogo del MCP del owner
  * ([ADR 0078](../../../../docs/architecture/adr/0078-owner-read-only-mcp.md),
@@ -24,9 +19,11 @@ import { valuationTickerSchema } from "@/modules/valuation/domain/valuation-job"
  *
  * `2.0.0` (`F14-02`, [ADR 0091](../../../../docs/architecture/adr/0091-owner-assistant-mcp-engine.md)):
  * el motor —`get_overview`, `get_guide`, `search`, `query_data` y
- * `get_record`— sobre un catálogo de datasets (`companies`, `properties`). Las
- * cuatro herramientas de `1.2.0` siguen hasta `F14-03`. El tope baja a 40.000
- * caracteres, debajo del corte de Claude Code.
+ * `get_record`— sobre un catálogo de datasets (`companies`, `properties`). El
+ * tope baja a 40.000 caracteres, debajo del corte de Claude Code. Desde
+ * `F14-03` el catálogo cubre trades, ideas, matrices de sector, Argentina y la
+ * agenda, y las cuatro herramientas de `1.2.0` se retiran: el motor responde
+ * todo lo que respondían.
  */
 export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
@@ -48,46 +45,6 @@ export const VALUATION_CEDEAR_SOURCES = [
 ] as const;
 export const JOURNAL_SOURCES = ["schwab-trader"] as const;
 
-const isoDate = z.iso.date();
-
-export const listValuationsInputSchema = z.strictObject({});
-
-export const getValuationInputSchema = z.strictObject({
-  ticker: valuationTickerSchema.describe(
-    "Ticker del universo, por ejemplo AAPL o BRK.B.",
-  ),
-});
-
-export const listTradesInputSchema = z
-  .strictObject({
-    from: isoDate
-      .optional()
-      .describe("Primer día de apertura (YYYY-MM-DD, hora de Nueva York)."),
-    to: isoDate
-      .optional()
-      .describe("Último día de apertura (YYYY-MM-DD, hora de Nueva York)."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(500)
-      .default(100)
-      .describe("Máximo de trades, los más recientes primero."),
-  })
-  .refine(
-    (input) =>
-      input.from === undefined ||
-      input.to === undefined ||
-      input.from <= input.to,
-    { message: "from must not be after to", path: ["from"] },
-  );
-
-export const getTradeInputSchema = z.strictObject({
-  ref: tradeRefSchema.describe(
-    "Referencia del trade como la da list_trades (`<instrumento>-<fill>`).",
-  ),
-});
-
 export const MCP_TOOLS = [
   {
     name: "get_overview",
@@ -105,43 +62,19 @@ export const MCP_TOOLS = [
     name: "search",
     title: "Buscar",
     description:
-      "Encontrar una empresa (ticker o nombre), una casa (código o barrio) o un tema de guía por texto, y obtener su referencia para get_record.",
+      "Encontrar una empresa (ticker o nombre), una casa (código o barrio), un trade (símbolo) o un tema de guía por texto, y obtener su referencia para get_record.",
   },
   {
     name: "query_data",
     title: "Consultar un dataset",
     description:
-      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor. Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, trades, trade_ideas, sector_risk, sector_divergence, argentina_series y calendar_events. Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
   },
   {
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes).",
-  },
-  {
-    name: "list_valuations",
-    title: "Empresas valuadas",
-    description:
-      "La última valuación registrada de cada empresa: método, estado, valor por acción, cierre al día de la corrida y price/value. Sólo lo guardado.",
-  },
-  {
-    name: "get_valuation",
-    title: "Valuación de un ticker",
-    description:
-      "La última corrida registrada de un ticker con su procedencia: valor por acción con bear y bull, rigor, cierre al as_of, lo que exige el precio y el acceso por CEDEAR. Nunca recalcula ni encola.",
-  },
-  {
-    name: "list_trades",
-    title: "Trades del diario",
-    description:
-      "Los trades del diario de la cuenta Schwab guardados en el portal: entrada, salida, P&L realizado, R con el stop planeado, setup y revisión. Nunca lee la cuenta en vivo.",
-  },
-  {
-    name: "get_trade",
-    title: "Un trade del diario",
-    description:
-      "Un trade con sus ejecuciones, el plan, la adherencia, la emoción y las notas del owner, R y reward/risk planeado.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario.",
   },
 ] as const;
 

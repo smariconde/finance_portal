@@ -25,17 +25,24 @@ const PERSONAL = getConfigHealth({
   MCP_ACCESS_TOKEN: TOKEN,
 });
 
+const notRead = async (): Promise<never> => {
+  throw new Error("not read in these tests");
+};
+
 const READERS: OwnerMcpReaders = {
-  listValuations: async () => ({
+  companies: async () => ({
     version: "valued-companies-1.0.0" as never,
     companies: [],
   }),
-  getValuation: async (ticker) => ({ state: "not_requested", ticker }),
-  readJournal: null,
-  readTrade: null,
-  readProperties: async () => {
-    throw new Error("not read in these tests");
-  },
+  valuation: async (ticker) => ({ state: "not_requested", ticker }),
+  journal: null,
+  trade: null,
+  ideas: null,
+  properties: notRead,
+  sectorRisk: notRead,
+  sectorDivergence: notRead,
+  argentina: notRead,
+  calendar: notRead,
 };
 
 function dependencies(
@@ -233,10 +240,6 @@ describe("handleOwnerMcpRequest", () => {
       "get_guide",
       "get_overview",
       "get_record",
-      "get_trade",
-      "get_valuation",
-      "list_trades",
-      "list_valuations",
       "query_data",
       "search",
     ]);
@@ -252,7 +255,12 @@ describe("handleOwnerMcpRequest", () => {
   it("llama una herramienta y registra la llamada sin sus argumentos", async () => {
     const deps = dependencies();
     const response = await handleOwnerMcpRequest(
-      rpc(call("get_valuation", { ticker: "aapl" })),
+      rpc(
+        call("query_data", {
+          dataset: "companies",
+          filters: [{ field: "ticker", op: "eq", value: "aapl-sentinel" }],
+        }),
+      ),
       deps,
     );
     const body = await rpcBody(response);
@@ -261,26 +269,27 @@ describe("handleOwnerMcpRequest", () => {
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
       catalogVersion: "portal-mcp-tools-2.0.0",
-      ticker: "AAPL",
-      state: "not_requested",
+      dataset: "companies",
+      total: 0,
     });
     expect(deps.logs).toContainEqual(
       expect.objectContaining({
         requestId: "req-1",
-        tool: "get_valuation",
+        tool: "query_data",
         outcome: "ok",
       }),
     );
-    expect(JSON.stringify(deps.logs)).not.toContain("aapl");
+    expect(JSON.stringify(deps.logs)).not.toContain("aapl-sentinel");
   });
 
   it("rechaza argumentos fuera del schema cerrado (`TM-07`)", async () => {
-    for (const args of [
-      { ticker: "AAPL; DROP TABLE" },
-      { ticker: "AAPL", sql: "select 1" },
-    ]) {
+    for (const [tool, args] of [
+      ["get_record", { ref: "company:AAPL; DROP TABLE" }],
+      ["query_data", { dataset: "companies", sql: "select 1" }],
+      ["query_data", { dataset: "pg_catalog.pg_user" }],
+    ] as const) {
       const response = await handleOwnerMcpRequest(
-        rpc(call("get_valuation", args)),
+        rpc(call(tool, args)),
         dependencies(),
       );
       const body = await rpcBody(response);
@@ -291,25 +300,33 @@ describe("handleOwnerMcpRequest", () => {
 
   it("sin base de trading el diario lo dice y el resto sirve", async () => {
     const response = await handleOwnerMcpRequest(
-      rpc(call("list_trades", {})),
+      rpc(call("query_data", { dataset: "trades" })),
       dependencies(),
     );
     const body = await rpcBody(response);
 
     expect(body.result.isError).toBe(true);
-    expect(JSON.parse(body.result.content[0].text)).toEqual({
+    expect(JSON.parse(body.result.content[0].text)).toMatchObject({
       error: "trading_unavailable",
+      code: "trading_unavailable",
       requestId: "req-1",
     });
+    const companies = await rpcBody(
+      await handleOwnerMcpRequest(
+        rpc(call("query_data", { dataset: "companies" })),
+        dependencies(),
+      ),
+    );
+    expect(companies.result.isError).not.toBe(true);
   });
 
   it("una lectura que falla devuelve su código, nunca el mensaje", async () => {
     const response = await handleOwnerMcpRequest(
-      rpc(call("list_valuations", {})),
+      rpc(call("query_data", { dataset: "companies" })),
       dependencies({
         readers: () => ({
           ...READERS,
-          listValuations: async () => {
+          companies: async () => {
             throw new Error("connect ECONNREFUSED 10.0.0.7:5432 sentinel-host");
           },
         }),

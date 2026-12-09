@@ -20,7 +20,7 @@ export const getGuideInputSchema = z.strictObject({
     ),
 });
 
-export const SEARCH_KINDS = ["company", "property", "guide"] as const;
+export const SEARCH_KINDS = ["company", "property", "trade", "guide"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export const searchInputSchema = z.strictObject({
@@ -29,7 +29,9 @@ export const searchInputSchema = z.strictObject({
     .trim()
     .min(1)
     .max(100)
-    .describe("Ticker, nombre, código de aviso, barrio o tema."),
+    .describe(
+      "Ticker, nombre, código de aviso, barrio, símbolo de un trade o tema.",
+    ),
   kinds: z
     .array(z.enum(SEARCH_KINDS))
     .min(1)

@@ -15,6 +15,9 @@ import { OPPORTUNITY_RANKING_VERSION } from "@/modules/real-estate/domain/opport
 import { COST_OF_CAPITAL_CURRENCY_VERSION } from "@/modules/valuation/domain/cost-of-capital";
 import { DERIVED_ASSUMPTIONS_V3_VERSION } from "@/modules/valuation/domain/derived-assumptions";
 import { ENGINE_VERSION } from "@/modules/valuation/domain/valuation-input";
+import { TRADING_STATS_VERSION } from "@/modules/trading/domain/trading-stats";
+import { SORTINO_FORMULA_VERSION } from "@/modules/metrics/domain/sortino";
+import { DIVERGENCE_VIEWS_VERSION } from "@/modules/divergences/domain/divergence-views";
 
 import {
   DATA_KINDS,
@@ -253,7 +256,75 @@ export type GuideContext = {
   readonly parameters: DealParameters | null;
 };
 
-const STATIC_GUIDES = [PORTAL, QUERY, FCFF, BUSINESSES] as const;
+const TRADING: Guide = {
+  topic: "trading:stats",
+  title: "Cómo se miden los trades",
+  answers:
+    "Qué es un trade, day o swing, el P&L realizado, R, win rate, expectancy y drawdown del diario.",
+  howComputed: [
+    "Un trade va de cero a cero en un instrumento: las ejecuciones de Schwab se emparejan FIFO y cada salida realiza su parte al centavo.",
+    "day si abrió y cerró en la misma sesión de Nueva York; swing si pasó una noche.",
+    "R es lo realizado sobre el riesgo inicial con el stop planeado (el de la anotación o el de la idea vinculada). Sin stop no hay R: null con no_planned_stop, nunca cero.",
+    "get_record stats:trading da win rate, expectancy en dólares y en R, profit factor, drawdown y los cortes por setup, hora, día, ticker y day/swing sobre los trades cerrados.",
+  ],
+  versions: [TRADING_STATS_VERSION],
+  howToRead: [
+    "El win rate cuenta el breakeven en el denominador.",
+    "El R promedio es el de los trades que tienen R: decí cuántos (n) y cuántos faltan.",
+    "Para sumar o promediar por grupo, query_data sobre trades con groupBy y summaries; sólo los cerrados si la pregunta es sobre lo realizado (filtro status eq closed).",
+  ],
+  crossWith: [
+    "dataset:trades",
+    "dataset:trade_ideas",
+    "dataset:companies",
+    "dataset:calendar_events",
+  ],
+  traps: [
+    "Un trade abierto tiene realizado parcial: no lo mezcles con los cerrados.",
+    "opened_before_history no tiene P&L: entró antes de la historia que da Schwab.",
+    "Un grupo con menos de cinco trades es una muestra chica (smallSample).",
+  ],
+  cannotSay: [
+    "La cuenta en vivo (posiciones, poder de compra, órdenes): el MCP no la lee.",
+  ],
+};
+
+const SECTORS: Guide = {
+  topic: "sector:matrices",
+  title: "Matrices de sector: riesgo y divergencias",
+  answers:
+    "Cómo se compara el riesgo de las empresas de un sector contra el S&P 500 y cuánto se separó su valor de sus ganancias.",
+  howComputed: [
+    "sector_risk: Sortino a 2 y 5 años sobre retorno total (dividendos reinvertidos), mar 0, retornos diarios, k 252, contra ^SP500TR al último cierre guardado. Sin ventana completa es null con su motivo; nunca se acorta.",
+    "sector_divergence: CAGR del market cap, del EPS diluido, del net income y del precio entre dos cierres fiscales (2 o 5 años), sólo entre extremos estrictamente positivos.",
+  ],
+  versions: [SORTINO_FORMULA_VERSION, DIVERGENCE_VIEWS_VERSION],
+  howToRead: [
+    "Cuadrante beats_both: mejor Sortino que la referencia en las dos ventanas.",
+    "gapPp positivo: el valor creció más que las ganancias por acción; shareCountBiasPp positivo son recompras.",
+  ],
+  crossWith: [
+    "dataset:sector_risk",
+    "dataset:sector_divergence",
+    "dataset:companies",
+  ],
+  traps: [
+    "Se lee de a un sector, con filtro sector eq: cada lectura trae años de precios.",
+    "Una empresa sin fundamentos guardados no tiene divergencia: falta el dato, no es cero.",
+  ],
+  cannotSay: [
+    "Sectores que el portal no tiene descargados: la matriz sólo sabe lo guardado.",
+  ],
+};
+
+const STATIC_GUIDES = [
+  PORTAL,
+  QUERY,
+  FCFF,
+  BUSINESSES,
+  TRADING,
+  SECTORS,
+] as const;
 
 export function guideTopics(datasets: readonly DatasetSpec[]): string[] {
   return [

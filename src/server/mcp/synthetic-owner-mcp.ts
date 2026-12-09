@@ -9,6 +9,7 @@ import {
   parseMcpAccessToken,
 } from "@/modules/owner-mcp/domain/mcp-access-token";
 import type { SyntheticPortal } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
+import { syntheticEngineReaders } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
 
 import { handleOwnerMcpRequest } from "./handle-owner-mcp-request";
 
@@ -39,19 +40,7 @@ export function createSyntheticOwnerMcp(
       budget: {
         consume: async () => ({ status: "allowed", used: 1, remaining: 1 }),
       },
-      readers: () => ({
-        listValuations: portal.companies.list,
-        getValuation: portal.companies.get,
-        readJournal: async () => portal.journal.journal,
-        readTrade: async (ref) => portal.journal.trade(ref),
-        readProperties: async () => ({
-          now: portal.properties.now,
-          opportunities: portal.properties.opportunities(),
-          market: portal.properties.market,
-          locations: portal.properties.locations,
-          parameters: portal.properties.parameters,
-        }),
-      }),
+      readers: () => syntheticEngineReaders(portal),
       registry: DEMO_SOURCE_REGISTRY,
       requestId: randomUUID(),
       now: () => performance.now(),

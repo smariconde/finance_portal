@@ -18,8 +18,14 @@ import {
  * un pedido cerrado que se evalúa en memoria sobre las filas que leen las
  * páginas. No hay texto que llegue a una base (`TM-07`), un dato que falta
  * nunca cuenta como cero y todo rechazo dice qué vale.
+ *
+ * `1.1.0` (`F14-03`): un promedio o un cuantil sale con dos decimales más que
+ * su campo, y un resumen sobre filas de unidades distintas (`unit:<campo>`) es
+ * `null` con `mixed_unit`, como el de monedas distintas. Con `groupBy`, cada
+ * grupo trae `sharePct` (su parte de las filas filtradas) y el resultado
+ * `matchedRows`, para que una proporción no se calcule a mano.
  */
-export const OWNER_MCP_QUERY_VERSION = "owner-mcp-query-1.0.0";
+export const OWNER_MCP_QUERY_VERSION = "owner-mcp-query-1.1.0";
 
 export const QUERY_LIMITS = {
   fields: 20,
@@ -178,7 +184,7 @@ export type SummaryResult = {
   /** Filas sin el dato: nunca entran como cero. */
   readonly missing: number;
   /** Por qué no hay valor, o `null`. */
-  readonly reason: "no_values" | "mixed_currency" | null;
+  readonly reason: "no_values" | "mixed_currency" | "mixed_unit" | null;
   readonly currencies?: readonly string[];
 };
 
@@ -187,6 +193,8 @@ export type QueryResult = {
   readonly dataset: string;
   /** Filas que pasaron los filtros (o grupos, con groupBy). */
   readonly total: number;
+  /** Filas que pasaron los filtros, también con groupBy. */
+  readonly matchedRows: number;
   readonly offset: number;
   readonly columns: readonly Column[];
   readonly rows: readonly (readonly Cell[])[];
@@ -405,11 +413,34 @@ function quantile(sorted: readonly number[], fraction: number): number {
   return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
 }
 
-function currencyFieldOf(field: FieldSpec): string | null {
-  return field.unit?.startsWith("currency:")
-    ? field.unit.slice("currency:".length)
-    : null;
+/**
+ * La columna que da la unidad de un campo: `currency:<campo>` para un monto,
+ * `unit:<campo>` cuando cada fila trae la suya (pesos, %, puntos básicos).
+ */
+function unitColumnOf(field: FieldSpec): {
+  readonly column: string;
+  readonly reason: "mixed_currency" | "mixed_unit";
+} | null {
+  if (field.unit?.startsWith("currency:"))
+    return {
+      column: field.unit.slice("currency:".length),
+      reason: "mixed_currency",
+    };
+  if (field.unit?.startsWith("unit:"))
+    return { column: field.unit.slice("unit:".length), reason: "mixed_unit" };
+  return null;
 }
+
+/**
+ * Un promedio o un cuantil sale con dos decimales más que el campo: el R
+ * promedio de 0,1613 no es 0,16.
+ */
+const AVERAGES: ReadonlySet<SummaryFunction> = new Set([
+  "mean",
+  "median",
+  "p25",
+  "p75",
+]);
 
 export function summaryLabel(summary: QuerySummary): string {
   return summary.field === undefined
@@ -447,17 +478,17 @@ function summarize(
   if (present.length === 0)
     return { ...base, value: null, used: 0, reason: "no_values" };
 
-  const currencyField = currencyFieldOf(field);
-  if (currencyField !== null) {
+  const unitColumn = unitColumnOf(field);
+  if (unitColumn !== null) {
     const currencies = [
-      ...new Set(present.map((row) => String(row[currencyField]))),
+      ...new Set(present.map((row) => String(row[unitColumn.column]))),
     ].sort();
     if (currencies.length > 1)
       return {
         ...base,
         value: null,
         used: 0,
-        reason: "mixed_currency",
+        reason: unitColumn.reason,
         currencies,
       };
   }
@@ -488,7 +519,9 @@ function summarize(
     field.type === "integer" &&
     (summary.fn === "sum" || summary.fn === "min" || summary.fn === "max")
       ? value
-      : value.toFixed(field.decimals ?? 2);
+      : value.toFixed(
+          (field.decimals ?? 2) + (AVERAGES.has(summary.fn) ? 2 : 0),
+        );
 
   return { ...base, value: shown, used: values.length, reason: null };
 }
@@ -653,7 +686,12 @@ export function runQuery(
 
   const grouped = request.groupBy.length > 0;
   const orderable = grouped
-    ? [...request.groupBy, "count", ...request.summaries.map(summaryLabel)]
+    ? [
+        ...request.groupBy,
+        "count",
+        "sharePct",
+        ...request.summaries.map(summaryLabel),
+      ]
     : dataset.fields.map((field) => field.name);
   const order =
     request.orderBy ??
@@ -711,7 +749,10 @@ export function runQuery(
       groups.set(key, [...(groups.get(key) ?? []), row]);
     }
     const built = [...groups.values()].map((members) => {
-      const cells: Record<string, Cell> = { count: members.length };
+      const cells: Record<string, Cell> = {
+        count: members.length,
+        sharePct: ((members.length / kept.length) * 100).toFixed(2),
+      };
       for (const field of fields)
         cells[field.name] = formatCell(field, members[0][field.name]);
       for (const summary of request.summaries) {
@@ -724,7 +765,8 @@ export function runQuery(
     const sorted = sortBy(
       built,
       (group) => {
-        if (order.field === "count") return group.count;
+        if (order.field === "count" || order.field === "sharePct")
+          return group.count;
         if (request.groupBy.includes(order.field))
           return group.raw[order.field];
         const value = group.cells[order.field];
@@ -739,6 +781,7 @@ export function runQuery(
     columns = [
       ...fields.map(columnOf),
       { name: "count", type: "integer", unit: null, kind: "computed" },
+      { name: "sharePct", type: "decimal", unit: "%", kind: "computed" },
       ...labels.map((name): Column => ({
         name,
         type: name.endsWith(".missing") ? "integer" : "decimal",
@@ -769,6 +812,7 @@ export function runQuery(
       version: OWNER_MCP_QUERY_VERSION,
       dataset: dataset.name,
       total: lines.length,
+      matchedRows: kept.length,
       offset,
       columns,
       rows: page,
@@ -787,3 +831,18 @@ const columnOf = (field: FieldSpec): Column => ({
   unit: field.unit,
   kind: field.kind,
 });
+
+/**
+ * El pedido validado sin leer nada: lo que `runQuery` rechazaría con cualquier
+ * dato. El motor lo usa antes de leer un sector o una serie, que cuestan
+ * transferencia (ADR 0090).
+ */
+export function checkQuery(
+  dataset: DatasetSpec,
+  request: QueryRequest,
+): QueryError | null {
+  const withoutCursor: QueryRequest = { ...request };
+  delete withoutCursor.cursor;
+  const outcome = runQuery(dataset, [], withoutCursor);
+  return outcome.ok ? null : outcome.error;
+}
