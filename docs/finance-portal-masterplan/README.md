@@ -48,6 +48,7 @@ La IA propone, clasifica, investiga y explica. El codigo deterministico descarga
 
 ## Documentos derivados
 
+- [`../architecture/adr/0091-owner-assistant-mcp-engine.md`](../architecture/adr/0091-owner-assistant-mcp-engine.md): Fase 14, aceptada el 2026-12-09 — el MCP como motor de análisis: consultar, simular, recordar y proponer cambios.
 - [`../architecture/adr/0089-real-estate-intelligence-cordoba.md`](../architecture/adr/0089-real-estate-intelligence-cordoba.md): Fase 13, inmuebles de Córdoba Capital — extensión de uso personal en Brave o Chrome, identidades separadas, ubicación por Georef, banda predictiva de comparables, zonificación por parcela y cinco casos de negocio a grandes rasgos. Aprobada el 2026-11-27.
 - [`../real-estate/market-model.md`](../real-estate/market-model.md): identidad, contrato de captura `listing-capture-1.0.0`, fórmulas de los cinco casos, costos de compra y venta de Córdoba y oráculos del dominio inmobiliario.
 

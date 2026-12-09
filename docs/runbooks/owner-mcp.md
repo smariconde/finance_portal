@@ -5,6 +5,9 @@ Ruta `POST /mcp` de sólo lectura para el asistente de IA del owner
 Lee lo que el portal ya guardó —valuaciones y diario— y nada más: no abre la
 red, no escribe, no encola jobs y no lee la cuenta en vivo de Schwab.
 
+Si el asistente le saca provecho se mide con los [evals del MCP](owner-mcp-evals.md)
+(`F14-01`).
+
 ## Qué expone
 
 Catálogo `portal-mcp-tools-1.2.0`:

@@ -2014,6 +2014,28 @@ section whose source denies `ownerAssistant` is `withheld` with its reason,
 and a response above 256 KB is refused, never cut. The SDK's stateless 2025
 leg answers in SSE, which Claude Code reads; it connected with both headers.
 
+```bash
+pnpm mcp:eval                                  # the plan and what was measured; asks nothing
+pnpm mcp:eval --held-out --apply               # the 25 questions to Claude Code over the synthetic portal
+```
+
+Phase 14 ([ADR 0091](docs/architecture/adr/0091-owner-assistant-mcp-engine.md),
+accepted 2026-12-09, ahead of `F13-04`) turns the MCP into an analysis engine.
+`F14-01` ([runbook](docs/runbooks/owner-mcp-evals.md)) wrote its yardstick
+first: `owner-mcp-evals-1.0.0`, 25 questions (find, cross, understand,
+simulate, remember, refuse; five held out, whose output only says right or
+not) over a synthetic portal the size of the owner's (21 valued companies, 48
+trades, 36 houses) in `src/modules/owner-mcp-evals/`, every answer recomputed
+by a test with the portal's own engines. `pnpm mcp:eval` serves the real
+`handleOwnerMcpRequest` over it on `127.0.0.1` (`createSyntheticOwnerMcp`, no
+database, a per-run token) and runs `claude --print` per question in an empty
+folder with only `mcp__portal` and a closed answer schema; `figure-backing-1.0.0`
+flags any number not in a tool response or the question unless it is a
+declared calculation the code evaluates. Measurements and the owner's real
+questions (`--owner --mcp-config`) live in the ignored `.owner-mcp-evals/`.
+Baseline of `portal-mcp-tools-1.2.0` with Sonnet: 14/25, 0 wrong, 11 without
+data, median one call, 0 unbacked figures. The next slice is `F14-02`.
+
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks
