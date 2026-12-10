@@ -1,8 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
+import {
+  undoDealSettings,
+  undoThesis,
+  type UndoResult,
+} from "@/modules/real-estate/application/undo-change";
 import { buenosAiresDate } from "@/modules/macro-series/domain/bcra-fx-source";
 import {
   dealParameters,
@@ -20,6 +26,7 @@ import {
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getDealSettingsStore } from "@/server/persistence/get-deal-settings-store";
+import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import {
   loadRealEstate,
   opportunitiesOf,
@@ -152,5 +159,78 @@ export async function previewDealSettings(
       error instanceof Error ? error.name : typeof error,
     );
     return { state: "unavailable" };
+  }
+}
+
+const undoSettingsSchema = z
+  .object({ revision: z.number().int().positive().max(2_147_483_647) })
+  .strict();
+const undoThesisSchema = z
+  .object({
+    thesisId: z.uuid(),
+    revision: z.number().int().positive().max(2_147_483_647),
+  })
+  .strict();
+
+export type UndoChangeResult = UndoResult | "invalid" | "unavailable";
+
+/**
+ * «Deshacer» una revisión de los números (`F14-06`): escribe otra con los de
+ * la anterior, que nombra la que deshace. Sólo la última; si otra pestaña o
+ * el asistente guardaron en el medio, `conflict`. Entrada cerrada (`TM-03`).
+ */
+export async function undoDealSettingsRevision(
+  input: unknown,
+): Promise<UndoChangeResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+  const request = undoSettingsSchema.safeParse(input);
+  if (!request.success) return "invalid";
+  try {
+    const result = await undoDealSettings(
+      getDealSettingsStore(),
+      request.data.revision,
+      new Date().toISOString(),
+    );
+    if (result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      revalidatePath("/configuracion/inmuebles");
+    }
+    return result;
+  } catch (error) {
+    console.error(
+      "deal settings undo failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
+  }
+}
+
+/** «Deshacer» la última revisión de una tesis; la primera se archiva. */
+export async function undoThesisRevision(
+  input: unknown,
+): Promise<UndoChangeResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return "unavailable";
+  const request = undoThesisSchema.safeParse(input);
+  if (!request.success) return "invalid";
+  try {
+    const result = await undoThesis(
+      getThesisStore(),
+      request.data.thesisId,
+      request.data.revision,
+      new Date().toISOString(),
+    );
+    if (result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      revalidatePath("/configuracion/inmuebles");
+    }
+    return result;
+  } catch (error) {
+    console.error(
+      "thesis undo failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return "unavailable";
   }
 }

@@ -231,7 +231,7 @@ describe("handleOwnerMcpRequest", () => {
     expect(await response.text()).not.toContain("sentinel-budget-host");
   });
 
-  it("lista el catálogo: sólo write_note escribe, y sólo agrega", async () => {
+  it("lista el catálogo: escriben write_note y apply_change, y apply_change pide permiso cada vez", async () => {
     const response = await handleOwnerMcpRequest(rpc(LIST), dependencies());
     const body = await rpcBody(response);
 
@@ -240,20 +240,27 @@ describe("handleOwnerMcpRequest", () => {
     expect(
       body.result.tools.map((tool: { name: string }) => tool.name).sort(),
     ).toEqual([
+      "apply_change",
       "get_guide",
       "get_overview",
       "get_record",
+      "prepare_change",
       "query_data",
       "search",
       "simulate",
       "write_note",
     ]);
     for (const tool of body.result.tools) {
+      const writes = tool.name === "write_note" || tool.name === "apply_change";
       expect(tool.annotations).toMatchObject({
-        readOnlyHint: tool.name !== "write_note",
+        readOnlyHint: !writes,
         destructiveHint: false,
         openWorldHint: false,
       });
+      // Claude Code pregunta en cada llamada, también en modo automático.
+      expect(tool._meta?.["anthropic/requiresUserInteraction"] === true).toBe(
+        tool.name === "apply_change",
+      );
     }
   });
 

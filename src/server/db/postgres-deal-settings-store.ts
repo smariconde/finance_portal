@@ -8,6 +8,10 @@ import type {
   DealSettingsStore,
 } from "@/modules/real-estate/application/deal-settings-store";
 import {
+  OWNER_EDIT,
+  readProvenance,
+} from "@/modules/real-estate/domain/change-provenance";
+import {
   DEAL_SETTINGS_VERSION,
   NO_SETTINGS,
   readDealSettings,
@@ -28,6 +32,7 @@ function revisionOf(
     revision: row.revision,
     settings: readDealSettings(row.settings),
     recordedAt: row.recordedAt.toISOString(),
+    provenance: readProvenance(row),
   };
 }
 
@@ -55,7 +60,7 @@ export function createPostgresDealSettingsStore(
       return rows.map(revisionOf);
     },
 
-    append(baseRevision, settings, recordedAt) {
+    append(baseRevision, settings, recordedAt, provenance = OWNER_EDIT) {
       return database.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(${DEAL_SETTINGS_LOCK_NAMESPACE}::int4, 0)`,
@@ -70,6 +75,10 @@ export function createPostgresDealSettingsStore(
           ruleVersion: DEAL_SETTINGS_VERSION,
           settings,
           recordedAt: new Date(recordedAt),
+          author: provenance.author,
+          reason: provenance.reason,
+          basis: provenance.basis,
+          undoesRevision: provenance.undoesRevision,
         });
         return "recorded" as const;
       });

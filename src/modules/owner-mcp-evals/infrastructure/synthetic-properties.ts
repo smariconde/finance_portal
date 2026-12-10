@@ -1,3 +1,5 @@
+import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
+import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
 import { readBestUses } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
@@ -22,12 +24,17 @@ import { createInMemoryListingStore } from "@/modules/real-estate/infrastructure
  * —banda, negocio y veredicto— son las de la página.
  */
 const BARRIOS = [
-  { key: "sintetico-norte", name: "Sintético Norte", usdPerM2: 2_400 },
-  { key: "sintetico-sur", name: "Sintético Sur", usdPerM2: 1_900 },
-  { key: "sintetico-este", name: "Sintético Este", usdPerM2: 1_500 },
+  { key: "sintetico norte", name: "Sintético Norte", usdPerM2: 2_400 },
+  { key: "sintetico sur", name: "Sintético Sur", usdPerM2: 1_900 },
+  { key: "sintetico este", name: "Sintético Este", usdPerM2: 1_500 },
 ] as const;
 
 const HOUSES = 36;
+
+/** Las claves de barrio del portal sintético: las que una tesis puede nombrar. */
+export const SYNTHETIC_BARRIO_KEYS: readonly string[] = BARRIOS.map(
+  (barrio) => barrio.key,
+);
 
 /** Lo que pide de más o de menos cada casa contra su barrio, sin azar. */
 const ASKING = [
@@ -183,5 +190,29 @@ export async function syntheticProperties(now: string) {
     opportunities: (settings: DealSettings = NO_SETTINGS): OpportunityReading =>
       opportunitiesWith(dealParameters(settings)),
     opportunitiesWith,
+    /** Cuántas casas entran, pasan y casi pasan en una tesis, como «Hoy». */
+    thesisCounts: (definition: ThesisDefinition) => {
+      const [reading] = readThesesToday({
+        ...data,
+        valuation,
+        neighbors: new Map(),
+        portfolio: new Map(),
+        parameters: dealParameters(NO_SETTINGS),
+        theses: [
+          {
+            ...definition,
+            archived: false,
+            thesisId: "preview",
+            revision: 0,
+            recordedAt: now,
+          },
+        ],
+      });
+      return {
+        matching: reading?.today.counts.matching ?? 0,
+        passes: reading?.today.passes.length ?? 0,
+        almost: reading?.today.almost.length ?? 0,
+      };
+    },
   };
 }

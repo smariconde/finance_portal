@@ -1,3 +1,9 @@
+import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
+import {
+  REAL_ESTATE_THESIS_VERSION,
+  THESIS_DEAL_KINDS,
+  type Thesis,
+} from "@/modules/real-estate/domain/real-estate-thesis";
 import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
 import {
   SETTING_FIELDS,
@@ -260,7 +266,52 @@ export type GuideContext = {
   readonly datasets: readonly DatasetSpec[];
   /** Los números de hoy, si se pudieron leer. */
   readonly parameters: DealParameters | null;
+  /** Las tesis guardadas y las claves de barrio, si se pudieron leer. */
+  readonly theses?: {
+    readonly theses: readonly Thesis[];
+    readonly barrios: readonly string[];
+  } | null;
 };
+
+function thesesGuide(context: NonNullable<GuideContext["theses"]> | null) {
+  return {
+    topic: "property:theses",
+    title: "Las tesis de inmuebles",
+    answers:
+      "Qué busca el owner en «Hoy»: cada tesis con su caso, barrios, tipos, rango de precio y umbral de casi pasa; su id para cambiarla y las claves de barrio válidas.",
+    howComputed: [
+      "Son las de /inmuebles/hoy: la última revisión de cada una, archivadas incluidas.",
+      "Una casa entra si es de un tipo, está en un barrio (con sus vecinos si includeNeighbors) y su precio en dólares cae en el rango.",
+    ],
+    versions: [REAL_ESTATE_THESIS_VERSION],
+    howToRead: [
+      "almostWithinPct es la baja máxima, en %, para «casi pasa».",
+      "dealKind best_use toma el negocio que más deja de cada casa.",
+    ],
+    crossWith: ["change:property", "dataset:properties"],
+    traps: ["Una tesis archivada no aparece en «Hoy» pero sigue guardada."],
+    cannotSay: ["Por qué el owner eligió esos barrios: no está guardado."],
+    theses:
+      context === null
+        ? null
+        : context.theses.map((thesis) => ({
+            id: thesis.thesisId,
+            revision: thesis.revision,
+            name: thesis.name,
+            dealKind: thesis.dealKind,
+            barrios: thesis.barrios,
+            includeNeighbors: thesis.includeNeighbors,
+            propertyTypes: thesis.propertyTypes,
+            priceMinUsd: thesis.priceMinUsd,
+            priceMaxUsd: thesis.priceMaxUsd,
+            almostWithinPct: Number((thesis.almostWithin * 100).toFixed(2)),
+            archived: thesis.archived,
+          })),
+    dealKinds: THESIS_DEAL_KINDS,
+    propertyTypes: PROPERTY_TYPES,
+    barrioKeys: context?.barrios ?? null,
+  };
+}
 
 const TRADING: Guide = {
   topic: "trading:stats",
@@ -388,6 +439,33 @@ const SIMULATE_PROPERTY: Guide = {
   ],
 };
 
+const CHANGES: Guide = {
+  topic: "change:property",
+  title: "Cambiar los números de inmuebles o una tesis",
+  answers:
+    "Cómo proponer un cambio a los números de los negocios o a una tesis, mostrarlo y guardarlo con el permiso del owner.",
+  howComputed: [
+    "prepare_change con change.kind property_settings (parameters por clave en su unidad, null vuelve al del portal; iccMonth; off) o property_thesis (thesis new o un id de get_guide property:theses, y los campos que cambian). No guarda nada.",
+    "Devuelve el antes y el después (diff), el efecto sobre las listas o la tesis, la revisión y previewHash. Mostrale al owner el diff y el efecto antes de seguir.",
+    "apply_change con el mismo change entero, reason, revision y previewHash. Claude Code le pide permiso al owner en cada llamada; el servidor vuelve a preparar con lo guardado y guarda sólo si todo coincide.",
+    "Deshacer es otro cambio: prepare_change con los valores de antes, o el botón «Deshacer» de /configuracion/inmuebles.",
+  ],
+  versions: [],
+  howToRead: [
+    "diff: field, from y to en la unidad de la guía (por cientos en %).",
+    "stale_preview: algo cambió entre la vista previa y el apply, o el cambio no es el mostrado. Volvé a preparar y a mostrar.",
+  ],
+  crossWith: ["property:parameters", "property:theses", "simulate:property"],
+  traps: [
+    "property_settings exige basis: quote (presupuesto), published_rent (alquiler publicado), closed_sale (venta cerrada), official_index (índice oficial) u owner_preference (algo que el owner dijo), con el detalle. «Para que aparezcan más negocios» no es una base: bajar un número siempre los fabrica.",
+    "Sin el owner para aprobar, apply_change no se hace: decilo y dejá la propuesta.",
+    "Escribe en la cuota portal-mcp-write; apagada, responde writes_disabled.",
+  ],
+  cannotSay: [
+    "Fórmulas, la ordenanza, el modelo de valor, la cuenta Schwab, cuotas ni credenciales: no son cambios posibles.",
+  ],
+};
+
 const STATIC_GUIDES = [
   PORTAL,
   QUERY,
@@ -397,12 +475,14 @@ const STATIC_GUIDES = [
   SECTORS,
   SIMULATE_VALUATION,
   SIMULATE_PROPERTY,
+  CHANGES,
 ] as const;
 
 export function guideTopics(datasets: readonly DatasetSpec[]): string[] {
   return [
     ...STATIC_GUIDES.map((guide) => guide.topic),
     "property:parameters",
+    "property:theses",
     ...datasets.map((dataset) => dataset.guide),
   ];
 }
@@ -413,6 +493,7 @@ export function guideOf(topic: string, context: GuideContext) {
   if (fixed !== undefined) return fixed;
   if (topic === "property:parameters")
     return parametersGuide(context.parameters);
+  if (topic === "property:theses") return thesesGuide(context.theses ?? null);
   const dataset = context.datasets.find((item) => item.guide === topic);
   return dataset === undefined ? null : datasetGuide(dataset);
 }

@@ -18,6 +18,9 @@ import {
   SYNTHETIC_NOW,
 } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
 import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
+import { syntheticChangeStores } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
+
+import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
 
 import { handleOwnerMcpRequest } from "./handle-owner-mcp-request";
 import type { OwnerMcpReaders } from "./owner-mcp-server";
@@ -30,6 +33,19 @@ import type { OwnerMcpReaders } from "./owner-mcp-server";
  */
 
 const TOKEN = Buffer.alloc(32, 3).toString("base64url");
+const SETTINGS_CHANGE = {
+  kind: "property_settings",
+  parameters: { annualReturn: 18 },
+  basis: { kind: "owner_preference", detail: "El owner pide 18 % anual." },
+} as const;
+const THESIS_CHANGE = {
+  kind: "property_thesis",
+  thesis: "new",
+  name: "Norte",
+  dealKind: "flip",
+  barrios: ["sintetico norte"],
+  propertyTypes: ["house"],
+} as const;
 const ACCOUNT_KEY = "a".repeat(24) + "sentinelaccountkey" + "b".repeat(22);
 const SENTINELS = {
   SCHWAB_APP_KEY: "SentinelSchwabAppKey0001",
@@ -116,6 +132,7 @@ describe("salidas del MCP", () => {
         writtenAt: "2025-12-01T12:00:00.000Z",
       },
     ]);
+    const changes = syntheticChangeStores();
     const readers: OwnerMcpReaders = {
       now: () => SYNTHETIC_NOW,
       notebook: notebook.list,
@@ -216,7 +233,24 @@ describe("salidas del MCP", () => {
         locations: houses.locations,
         parameters: houses.parameters,
         opportunitiesWith: houses.opportunitiesWith,
+        thesisCounts: houses.thesisCounts,
       }),
+      propertyChanges: async () => ({
+        settings: await changes.settings.readLatest(),
+        theses: await changes.theses.listLatest(),
+        barrios: new Set(["sintetico norte"]),
+      }),
+    };
+    // El apply lleva el hash de su vista previa, preparada con el mismo motor.
+    const preview = await createMcpEngine({
+      readers,
+      registry: DEMO_SOURCE_REGISTRY,
+    }).prepareChange(SETTINGS_CHANGE);
+    const APPLY = {
+      change: SETTINGS_CHANGE,
+      reason: "Presupuesto recibido por el owner.",
+      revision: preview.revision,
+      previewHash: preview.previewHash,
     };
     const digest = parseMcpAccessToken(TOKEN);
     if (!digest.ok) throw new Error("fixture token must parse");
@@ -288,6 +322,11 @@ describe("salidas del MCP", () => {
         "simulate",
         { model: "property", scenarios: [{ parameters: { annualReturn: 5 } }] },
       ],
+      ["get_guide", { topic: "change:property" }],
+      ["get_guide", { topic: "property:theses" }],
+      ["prepare_change", { change: SETTINGS_CHANGE }],
+      ["apply_change", APPLY],
+      ["prepare_change", { change: THESIS_CHANGE }],
     ] as const) {
       const response = await handleOwnerMcpRequest(request(name, args), {
         health: getConfigHealth(process.env),
@@ -298,6 +337,7 @@ describe("salidas del MCP", () => {
         },
         readers: () => readers,
         notebook: () => notebook,
+        propertyChanges: () => changes,
         registry: DEMO_SOURCE_REGISTRY,
         requestId: "req-sentinel",
         now: () => 0,
@@ -309,6 +349,10 @@ describe("salidas del MCP", () => {
       bodies.push(text);
     }
 
+    // El apply de arriba guardó, con su autor y su motivo.
+    expect(changes.settings.revisions()).toMatchObject([
+      { revision: 1, provenance: { author: "assistant" } },
+    ]);
     const all = bodies.join("\n");
     expect(all).toContain("SYN-H001");
     expect(all).toContain("6789");

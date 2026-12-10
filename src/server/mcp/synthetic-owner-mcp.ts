@@ -10,6 +10,7 @@ import {
 } from "@/modules/owner-mcp/domain/mcp-access-token";
 import type { SyntheticPortal } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
 import {
+  syntheticChangeStores,
   syntheticEngineReaders,
   syntheticNotebook,
 } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
@@ -38,6 +39,7 @@ export function createSyntheticOwnerMcp(
   // Un cuaderno por pedido: lo que una pregunta anota no llega a la siguiente.
   return (request) => {
     const notebook = syntheticNotebook(portal);
+    const changes = syntheticChangeStores();
     return handleOwnerMcpRequest(request, {
       health,
       tokenDigest: token.digest,
@@ -45,8 +47,9 @@ export function createSyntheticOwnerMcp(
       budget: {
         consume: async () => ({ status: "allowed", used: 1, remaining: 1 }),
       },
-      readers: () => syntheticEngineReaders(portal, notebook),
+      readers: () => syntheticEngineReaders(portal, notebook, changes),
       notebook: () => notebook,
+      propertyChanges: () => changes,
       registry: DEMO_SOURCE_REGISTRY,
       requestId: randomUUID(),
       now: () => performance.now(),

@@ -11,6 +11,8 @@ import {
 } from "@/modules/configuration/domain/config-health";
 import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
 import type { SourceBudgetStore } from "@/modules/ingestion/application/source-budget-store";
+import type { DealSettingsStore } from "@/modules/real-estate/application/deal-settings-store";
+import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import type { EngineWriter } from "@/modules/owner-mcp/application/mcp-engine";
 import { bearerMatches } from "@/modules/owner-mcp/domain/mcp-access-token";
@@ -46,6 +48,11 @@ export type OwnerMcpRequestDependencies = {
   readonly notebook?: (
     health: ConfigHealth,
   ) => Pick<NotebookStore, "append"> | null;
+  /** Dónde se guarda un cambio aprobado (`F14-06`); sin él, no hay cambios. */
+  readonly propertyChanges?: (health: ConfigHealth) => {
+    readonly settings: Pick<DealSettingsStore, "append">;
+    readonly theses: Pick<ThesisStore, "append">;
+  } | null;
   readonly registry: readonly SourceRegistryEntry[];
   readonly requestId: string;
   readonly now: () => number;
@@ -180,6 +187,7 @@ export async function handleOwnerMcpRequest(
 
   const readers = dependencies.readers(dependencies.health);
   const notebook = dependencies.notebook?.(dependencies.health) ?? null;
+  const changes = dependencies.propertyChanges?.(dependencies.health) ?? null;
   const writer: EngineWriter | null =
     notebook === null
       ? null
@@ -196,6 +204,13 @@ export async function handleOwnerMcpRequest(
                 : "disabled";
           },
           appendNote: notebook.append,
+          changes:
+            changes === null
+              ? null
+              : {
+                  appendSettings: changes.settings.append,
+                  appendThesis: changes.theses.append,
+                },
         };
   const handler = createMcpHandler(
     () =>

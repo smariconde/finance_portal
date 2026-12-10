@@ -1,9 +1,12 @@
+import type { ChangeProvenance } from "../domain/change-provenance";
 import type { DealSettings } from "../domain/deal-settings";
 
 export type DealSettingsRevision = {
   readonly revision: number;
   readonly settings: DealSettings;
   readonly recordedAt: string;
+  /** Quién la escribió y por qué (`change-provenance-1.0.0`, `F14-06`). */
+  readonly provenance: ChangeProvenance;
 };
 
 /**
@@ -20,5 +23,7 @@ export type DealSettingsStore = {
     baseRevision: number,
     settings: DealSettings,
     recordedAt: string,
+    /** Sin ella, el owner desde su página. */
+    provenance?: ChangeProvenance,
   ) => Promise<"recorded" | "unchanged" | "conflict">;
 };
