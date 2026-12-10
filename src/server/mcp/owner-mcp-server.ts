@@ -27,6 +27,7 @@ import {
   PORTAL_MCP_TOOLS_VERSION,
   type McpToolName,
 } from "@/modules/owner-mcp/domain/mcp-tool-catalog";
+import { MCP_PROMPTS } from "@/modules/owner-mcp/domain/mcp-prompts";
 import { queryRequestSchema } from "@/modules/owner-mcp/domain/query-data";
 
 /**
@@ -306,6 +307,32 @@ export function createOwnerMcpServer(context: Context): McpServer {
     (input: z.output<typeof applyChangeInputSchema>) =>
       run(context, "apply_change", () => engine.applyChange(input)),
   );
+
+  // Los recorridos (`owner-mcp-prompts-1.0.0`): texto del repo, sin leer
+  // datos ni gastar cuota; Claude Code los muestra como comandos.
+  for (const prompt of MCP_PROMPTS) {
+    server.registerPrompt(
+      prompt.name,
+      {
+        title: prompt.title,
+        description: prompt.description,
+        argsSchema: prompt.args as z.ZodObject<Record<string, z.ZodType>>,
+      },
+      // El SDK ya validó los argumentos con el schema de cada recorrido.
+      (args: Record<string, unknown>) => ({
+        description: prompt.description,
+        messages: [
+          {
+            role: "user" as const,
+            content: {
+              type: "text" as const,
+              text: prompt.build(args as Record<string, string | undefined>),
+            },
+          },
+        ],
+      }),
+    );
+  }
 
   return server;
 }
