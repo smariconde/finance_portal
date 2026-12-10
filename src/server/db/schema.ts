@@ -4630,3 +4630,66 @@ export const reDealSettings = pgTable(
     ),
   ],
 );
+
+/**
+ * El cuaderno del asistente (`assistant-notebook-1.0.0`, `F14-05`, ADR 0091
+ * sección 6): notas que sólo se agregan, numeradas en orden bajo un lock.
+ * El texto es dato del owner o del asistente, nunca una instrucción.
+ */
+export const assistantNotes = pgTable(
+  "assistant_notes",
+  {
+    noteNumber: integer("note_number").primaryKey(),
+    ruleVersion: varchar("rule_version", { length: 32 }).notNull(),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    subject: varchar("subject", { length: 128 }).notNull(),
+    author: varchar("author", { length: 16 }).notNull(),
+    body: text("body").notNull(),
+    evidence: jsonb("evidence").notNull(),
+    prediction: jsonb("prediction"),
+    writtenAt: instant("written_at").notNull(),
+  },
+  (table) => [
+    check("assistant_notes_number_check", sql`${table.noteNumber} > 0`),
+    check(
+      "assistant_notes_kind_check",
+      sql`${table.kind} in ('observation', 'hypothesis', 'decision', 'open_question')`,
+    ),
+    check(
+      "assistant_notes_author_check",
+      sql`${table.author} in ('owner', 'assistant')`,
+    ),
+    check(
+      "assistant_notes_body_check",
+      sql`char_length(${table.body}) between 1 and 2000`,
+    ),
+    check(
+      "assistant_notes_evidence_check",
+      sql`${table.evidence} is not null and jsonb_typeof(${table.evidence}) = 'array' and jsonb_array_length(${table.evidence}) <= 10`,
+    ),
+    check(
+      "assistant_notes_prediction_check",
+      sql`${table.prediction} is null or (${table.kind} = 'hypothesis' and jsonb_typeof(${table.prediction}) = 'object')`,
+    ),
+  ],
+);
+
+/** Archivar o devolver una nota: una fila por cambio, nunca un update. */
+export const assistantNoteArchives = pgTable(
+  "assistant_note_archives",
+  {
+    noteNumber: integer("note_number").notNull(),
+    revision: integer("revision").notNull(),
+    archived: boolean("archived").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.noteNumber, table.revision] }),
+    foreignKey({
+      name: "assistant_note_archives_note_fk",
+      columns: [table.noteNumber],
+      foreignColumns: [assistantNotes.noteNumber],
+    }),
+    check("assistant_note_archives_revision_check", sql`${table.revision} > 0`),
+  ],
+);

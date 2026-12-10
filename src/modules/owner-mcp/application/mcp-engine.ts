@@ -12,6 +12,7 @@ import {
   SEARCH_KINDS,
   type RecordView,
   type SimulateInput,
+  type WriteNoteInput,
   type SearchKind,
 } from "../domain/engine-inputs";
 import { PORTAL_MCP_TOOLS_VERSION } from "../domain/mcp-tool-catalog";
@@ -68,6 +69,20 @@ import {
   sectorRiskRows,
 } from "./sector-risk-dataset";
 import {
+  ASSISTANT_NOTEBOOK_VERSION,
+  noteDraftSchema,
+  type Note,
+  type NoteDraft,
+} from "@/modules/assistant-notebook/domain/assistant-notebook";
+
+import {
+  NOTES_DATASET,
+  noteRecord,
+  noteRows,
+  predictionFieldProblem,
+  resolveNotes,
+} from "./notes-dataset";
+import {
   companyDrivers,
   simulateProperties,
   simulateValuation,
@@ -107,6 +122,20 @@ export type EngineReaders = {
   ) => Promise<SectorDivergenceMatrix>;
   readonly argentina: () => Promise<ArgentinaSeriesReading>;
   readonly calendar: () => Promise<CalendarEventsReading>;
+  /** El cuaderno (`F14-05`); `null` si el runtime no lo tiene. */
+  readonly notebook: (() => Promise<readonly Note[]>) | null;
+  /** El instante del pedido: decide qué predicción venció. */
+  readonly now: () => string;
+};
+
+/**
+ * Lo único que el motor escribe (`F14-05`): una nota del asistente, después
+ * de la cuota `portal-mcp-write` y su kill switch.
+ */
+export type EngineWriter = {
+  /** Gasta una escritura del día; se cuenta al intentar. */
+  readonly admit: () => Promise<"allowed" | "disabled" | "exhausted">;
+  readonly appendNote: (draft: NoteDraft, writtenAt: string) => Promise<Note>;
 };
 
 /** Lo que un dataset leyó para un pedido. */
@@ -133,6 +162,7 @@ export const DATASETS: readonly DatasetSpec[] = [
   SECTOR_DIVERGENCE_DATASET,
   ARGENTINA_SERIES_DATASET,
   CALENDAR_EVENTS_DATASET,
+  NOTES_DATASET,
 ];
 
 const envelope = {
@@ -144,6 +174,15 @@ const envelope = {
 function once<T>(read: () => Promise<T>): () => Promise<T> {
   let value: Promise<T> | null = null;
   return () => (value ??= read());
+}
+
+/** Un número del asistente como decimal canónico, sin exponente. */
+function decimalText(value: number): string {
+  const text = value
+    .toFixed(10)
+    .replace(/(\.\d*?)0+$/u, "$1")
+    .replace(/\.$/u, "");
+  return text === "-0" ? "0" : text;
 }
 
 function memo<T>(
@@ -225,8 +264,13 @@ function seriesOf(filters: readonly QueryFilter[]): Set<string> | null {
 export function createMcpEngine(input: {
   readonly readers: EngineReaders;
   readonly registry: readonly SourceRegistryEntry[];
+  /** Sin él, el MCP sólo lee. */
+  readonly writer?: EngineWriter | null;
 }) {
   const { registry, readers } = input;
+  const writer = input.writer ?? null;
+  const notebook = readers.notebook === null ? null : once(readers.notebook);
+  const today = () => readers.now().slice(0, 10);
   const companies = once(readers.companies);
   const properties = once(readers.properties);
   const journal = readers.journal === null ? null : once(readers.journal);
@@ -329,7 +373,31 @@ export function createMcpEngine(input: {
         };
       },
     },
+    {
+      spec: NOTES_DATASET,
+      read: async () => ({
+        rows: noteRows(await resolvedNotes()),
+        asOf: readers.now(),
+      }),
+    },
   ];
+
+  const notebookUnavailable = () =>
+    new EngineError({
+      code: "notebook_unavailable",
+      message: "Este portal no tiene el cuaderno disponible.",
+      fix: "Decí que el cuaderno no está disponible acá; el resto del portal responde igual.",
+    });
+
+  /** Las notas con sus predicciones vencidas resueltas contra lo guardado. */
+  async function resolvedNotes() {
+    if (notebook === null) throw notebookUnavailable();
+    return resolveNotes(
+      await notebook(),
+      async (dataset) => (await providerOf(dataset).read([])).rows,
+      today(),
+    );
+  }
 
   function providerOf(name: string): Provider {
     const provider = providers.find((item) => item.spec.name === name);
@@ -446,6 +514,33 @@ export function createMcpEngine(input: {
       };
     });
 
+    const notebookArea = await area(async () => {
+      const notes = await resolvedNotes();
+      const active = notes.filter((note) => !note.archived);
+      return {
+        status: "available" as const,
+        dataset: "notes",
+        rows: notes.length,
+        active: active.length,
+        openQuestions: active.filter((note) => note.kind === "open_question")
+          .length,
+        pendingPredictions: active.filter(
+          (note) => note.resolution?.status === "pending",
+        ).length,
+        duePredictions: active
+          .filter(
+            (note) =>
+              note.resolution !== null && note.resolution.status !== "pending",
+          )
+          .slice(0, 10)
+          .map((note) => ({
+            ref: `note:${note.number}`,
+            subject: note.subject,
+            resolution: note.resolution!.status,
+          })),
+      };
+    });
+
     return {
       ...envelope,
       areas: {
@@ -453,6 +548,7 @@ export function createMcpEngine(input: {
         properties: propertyArea,
         trading: tradingArea,
         calendar: calendarArea,
+        notebook: notebookArea,
         sectors: {
           status: "on_request" as const,
           datasets: ["sector_risk", "sector_divergence"],
@@ -602,6 +698,21 @@ export function createMcpEngine(input: {
             });
         }
     }
+    if (kinds.has("note")) {
+      if (notebook === null) unavailable.push("note: notebook_unavailable");
+      else
+        for (const note of await notebook()) {
+          const score = scoreOf([note.subject, note.text]);
+          if (score > 0)
+            hits.push({
+              ref: `note:${note.number}`,
+              kind: "note",
+              label: `note:${note.number} · ${note.kind} · ${note.subject}`,
+              detail: note.text.slice(0, 160),
+              score: Math.min(score, 75),
+            });
+        }
+    }
     if (kinds.has("guide")) {
       for (const entry of guideIndex(DATASETS)) {
         const score = scoreOf([entry.topic, entry.title, entry.answers]);
@@ -720,6 +831,7 @@ export function createMcpEngine(input: {
           "property:<portal>.<código>",
           "trade:<ref>",
           "stats:trading",
+          "note:<número>",
         ],
         fix: "Buscala con search o query_data, que devuelven ref.",
       });
@@ -773,6 +885,18 @@ export function createMcpEngine(input: {
           });
         return { ...envelope, ...tradeRecord(reading, registry) };
       }
+      case "note": {
+        const note = (await resolvedNotes()).find(
+          (item) => item.number === parsed.number,
+        );
+        if (note === undefined)
+          throw new EngineError({
+            code: "not_found",
+            message: `El cuaderno no tiene la nota ${parsed.number}.`,
+            fix: "Buscala con search kinds note o query_data sobre notes.",
+          });
+        return { ...envelope, ...noteRecord(note) };
+      }
       case "stats":
         return {
           ...envelope,
@@ -818,7 +942,102 @@ export function createMcpEngine(input: {
     };
   }
 
-  return { overview, guide, search, query, record, simulate };
+  /**
+   * `write_note` (`F14-05`): agrega una nota del asistente. Valida antes de
+   * gastar la cuota; nunca edita ni borra.
+   */
+  async function writeNote(request: WriteNoteInput) {
+    if (writer === null || notebook === null) throw notebookUnavailable();
+    const prediction =
+      request.prediction === undefined
+        ? null
+        : {
+            field: request.prediction.field,
+            operator: request.prediction.operator,
+            value: decimalText(request.prediction.value),
+            dueOn: request.prediction.dueOn,
+          };
+    if (prediction !== null) {
+      if (request.kind !== "hypothesis")
+        throw new EngineError({
+          code: "prediction_needs_hypothesis",
+          message: "Sólo una hipótesis lleva predicción.",
+          valid: ["hypothesis"],
+          fix: "Escribila como kind hypothesis o sacá prediction.",
+        });
+      const problem = predictionFieldProblem(
+        request.subject,
+        prediction.field,
+        DATASETS,
+      );
+      if (problem !== null)
+        throw new EngineError({
+          code: "invalid_prediction",
+          message: problem,
+          fix: "Elegí un campo numérico del dataset del sujeto.",
+        });
+      if (prediction.dueOn <= today())
+        throw new EngineError({
+          code: "invalid_prediction",
+          message: `La predicción vence el ${prediction.dueOn}: tiene que ser después de hoy (${today()}).`,
+          fix: "Poné una fecha futura en dueOn.",
+        });
+    }
+    const draft = noteDraftSchema.safeParse({
+      kind: request.kind,
+      subject: request.subject,
+      text: request.text,
+      evidence: request.evidence,
+      author: "assistant",
+      prediction,
+    });
+    if (!draft.success)
+      throw new EngineError({
+        code: "invalid_note",
+        message: "La nota no cumple el formato del cuaderno.",
+        valid: draft.error.issues.map(
+          (issue) => `${issue.path.join(".") || "nota"}: ${issue.message}`,
+        ),
+        fix: "Texto plano sin caracteres de control; sujeto y evidencia como referencias.",
+      });
+
+    const verdict = await writer.admit();
+    if (verdict !== "allowed")
+      throw new EngineError({
+        code:
+          verdict === "disabled" ? "writes_disabled" : "write_budget_exhausted",
+        message:
+          verdict === "disabled"
+            ? "El owner apagó las escrituras del MCP: hoy sólo lee."
+            : "Se usaron las escrituras del día del MCP.",
+        fix: "No se anotó nada: decilo y seguí respondiendo sin anotar.",
+      });
+    const note = await writer.appendNote(draft.data, readers.now());
+    return {
+      ...envelope,
+      notebookVersion: ASSISTANT_NOTEBOOK_VERSION,
+      written: noteRecord({
+        ...note,
+        resolution:
+          note.prediction === null
+            ? null
+            : { status: "pending", dueOn: note.prediction.dueOn },
+      }),
+      notice: "Anotado en el cuaderno; el owner lo lee y archiva en /cuaderno.",
+    };
+  }
+
+  return {
+    overview,
+    guide,
+    search,
+    query,
+    record,
+    simulate,
+    writeNote,
+    /** Para `/cuaderno`: las notas con sus predicciones vencidas resueltas. */
+    notes: resolvedNotes,
+  };
 }
 
 export type McpEngine = ReturnType<typeof createMcpEngine>;

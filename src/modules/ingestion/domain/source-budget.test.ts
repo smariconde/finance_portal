@@ -68,6 +68,7 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("schwab-trader")).toBe(3000);
     expect(declaredDailyBudget("schwab-marketdata")).toBe(2000);
     expect(declaredDailyBudget("portal-mcp")).toBe(500);
+    expect(declaredDailyBudget("portal-mcp-write")).toBe(40);
     expect(Object.keys(SOURCE_DAILY_REQUEST_BUDGETS).sort()).toEqual([
       "alpha-vantage",
       "ambito-riesgo-pais",
@@ -96,6 +97,7 @@ describe("topes declarados", () => {
       "magyp-estimaciones",
       "openrouter",
       "portal-mcp",
+      "portal-mcp-write",
       "schwab-marketdata",
       "schwab-oauth",
       "schwab-trader",

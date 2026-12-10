@@ -9,8 +9,10 @@ import {
   servesOwnerMcp,
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
+import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
 import type { SourceBudgetStore } from "@/modules/ingestion/application/source-budget-store";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
+import type { EngineWriter } from "@/modules/owner-mcp/application/mcp-engine";
 import { bearerMatches } from "@/modules/owner-mcp/domain/mcp-access-token";
 
 import {
@@ -26,6 +28,8 @@ import {
  * `pnpm ingestion:sources --source portal-mcp --disable`.
  */
 export const PORTAL_MCP_SOURCE_ID = "portal-mcp";
+/** Las escrituras del MCP (`F14-05`): su propia cuota y su kill switch. */
+export const PORTAL_MCP_WRITE_SOURCE_ID = "portal-mcp-write";
 
 /** Un pedido JSON-RPC del asistente es chico; nada justifica más. */
 const MAX_REQUEST_BODY_BYTES = 64 * 1024;
@@ -38,6 +42,10 @@ export type OwnerMcpRequestDependencies = {
   readonly budget: Pick<SourceBudgetStore, "consume">;
   /** Construye las lecturas sólo después de las dos puertas. */
   readonly readers: (health: ConfigHealth) => OwnerMcpReaders;
+  /** Dónde se anota (`F14-05`); sin él el MCP sólo lee. */
+  readonly notebook?: (
+    health: ConfigHealth,
+  ) => Pick<NotebookStore, "append"> | null;
   readonly registry: readonly SourceRegistryEntry[];
   readonly requestId: string;
   readonly now: () => number;
@@ -171,10 +179,29 @@ export async function handleOwnerMcpRequest(
   }
 
   const readers = dependencies.readers(dependencies.health);
+  const notebook = dependencies.notebook?.(dependencies.health) ?? null;
+  const writer: EngineWriter | null =
+    notebook === null
+      ? null
+      : {
+          admit: async () => {
+            const write = await dependencies.budget.consume(
+              PORTAL_MCP_WRITE_SOURCE_ID,
+              dependencies.clock(),
+            );
+            return write.status === "allowed"
+              ? "allowed"
+              : write.status === "daily_budget_exhausted"
+                ? "exhausted"
+                : "disabled";
+          },
+          appendNote: notebook.append,
+        };
   const handler = createMcpHandler(
     () =>
       createOwnerMcpServer({
         readers,
+        writer,
         registry: dependencies.registry,
         requestId: dependencies.requestId,
         now: dependencies.now,

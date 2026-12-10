@@ -1,4 +1,6 @@
 import { SECTOR_DIVERGENCE_MATRIX_VERSION } from "@/modules/divergences/application/sector-divergence-matrix";
+import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
+import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 import type { EngineReaders } from "@/modules/owner-mcp/application/mcp-engine";
 
 import type { SyntheticPortal } from "./synthetic-portal";
@@ -8,8 +10,20 @@ import type { SyntheticPortal } from "./synthetic-portal";
  * los tests del motor. El portal sintético no tiene precios ni fundamentos de
  * sector, así que esas matrices responden como un portal sin descargas.
  */
-export function syntheticEngineReaders(portal: SyntheticPortal): EngineReaders {
+/** El cuaderno sintético: las notas declaradas, sin evidencia, y lo que se agregue. */
+export function syntheticNotebook(portal: SyntheticPortal) {
+  return createInMemoryNotebookStore(
+    portal.notes.map((note) => ({ ...note, evidence: [] })),
+  );
+}
+
+export function syntheticEngineReaders(
+  portal: SyntheticPortal,
+  notebook: Pick<NotebookStore, "list"> = syntheticNotebook(portal),
+): EngineReaders {
   return {
+    now: () => portal.now,
+    notebook: notebook.list,
     companies: portal.companies.list,
     valuation: portal.companies.get,
     journal: async () => portal.journal.journal,

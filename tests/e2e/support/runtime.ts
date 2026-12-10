@@ -109,6 +109,7 @@ export const MOBILE_VIEWPORT = { width: 390, height: 844 } as const;
 export const ROUTES = {
   home: "/",
   calendar: "/calendario",
+  notebook: "/cuaderno",
   configuration: "/configuracion",
   realEstateSettings: "/configuracion/inmuebles",
   reference: "/valuacion/referencia",

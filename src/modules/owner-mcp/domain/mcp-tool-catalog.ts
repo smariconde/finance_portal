@@ -25,7 +25,8 @@
  * agenda, y las cuatro herramientas de `1.2.0` se retiran: el motor responde
  * todo lo que respondían. Desde `F14-04`, `simulate` recalcula una valuación
  * o la lista de casas con otros supuestos, sin escribir, y `get_record` suma
- * la vista `drivers`.
+ * la vista `drivers`. Desde `F14-05`, `write_note` agrega una nota al cuaderno
+ * —lo único que el MCP escribe, con su propia cuota— y `notes` es un dataset.
  */
 export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
@@ -64,25 +65,31 @@ export const MCP_TOOLS = [
     name: "search",
     title: "Buscar",
     description:
-      "Encontrar una empresa (ticker o nombre), una casa (código o barrio), un trade (símbolo) o un tema de guía por texto, y obtener su referencia para get_record.",
+      "Encontrar una empresa (ticker o nombre), una casa (código o barrio), un trade (símbolo), una nota del cuaderno (texto o sujeto) o un tema de guía por texto, y obtener su referencia para get_record.",
   },
   {
     name: "query_data",
     title: "Consultar un dataset",
     description:
-      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, trades, trade_ideas, sector_risk, sector_divergence, argentina_series y calendar_events. Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events y notes (el cuaderno). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
   },
   {
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, sólo de company, dice cuánto mueve el valor cada supuesto y su rango simulable; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, sólo de company, dice cuánto mueve el valor cada supuesto y su rango simulable; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
   },
   {
     name: "simulate",
     title: "Simular con otros supuestos",
     description:
       "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation y simulate:property.",
+  },
+  {
+    name: "write_note",
+    title: "Anotar en el cuaderno",
+    description:
+      "Agregar una nota al cuaderno del owner, que sólo agrega: observation, hypothesis (con prediction opcional: un campo numérico del sujeto, above o below un valor y una fecha; el portal la califica al vencer), decision (sólo lo que el owner decidió) u open_question (lo que el portal no pudo responder). subject es company:<TICKER>, property:<portal>.<código>, trade:<ref> o topic:<tema>. Usalo para recordar entre conversaciones; el owner lo lee en /cuaderno.",
   },
 ] as const;
 

@@ -2079,8 +2079,23 @@ changes Configuración's numbers by key (`opportunitiesWith`, the preview's
 recomputation) and names the houses that enter, leave or change verdict.
 `get_record company:<ticker>` gained the `drivers` view
 (`driver-sensitivity-1.0.0`). `figure-backing-1.1.0` reads «175.000» in a
-question as 175000. Measured: 23/25, 4/5 held out, 0 wrong, 0 unbacked. The
-next slice is `F14-05`.
+question as 175000. Measured: 23/25, 4/5 held out, 0 wrong, 0 unbacked.
+
+Since `F14-05` (migration `0080`) the assistant has a notebook
+(`assistant-notebook-1.0.0`): `write_note`, the MCP's only write, appends an
+observation, hypothesis, owner decision or open question about a catalog ref
+or `topic:<tema>`; `assistant_notes` is insert-only and archiving is another
+row in `assistant_note_archives`, done only by the owner on `/cuaderno`
+(`setNoteArchived`: a number and a boolean). A hypothesis may predict a numeric
+field of its subject's dataset, `above`/`below`, for a future date; once due,
+**the code** grades it against what is stored (`prediction-resolution-1.0.0`,
+strict; a missing subject or value is `undecidable`, never refuted). `notes` is
+a dataset and `get_record note:<n>` opens one; its text always comes back as
+data (`textIsData`). A note is validated before it spends `portal-mcp-write`
+(40/day), whose kill switch leaves the MCP read-only (`writes_disabled`).
+`/cuaderno` sits next to Calendario and reads through `readAssistantNotebook`,
+the engine's own grading. Measured: 25/25, 5/5 held out. The next slice is
+`F14-06`.
 
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

@@ -1,6 +1,14 @@
 import { z } from "zod";
 
 import { BUSINESS_KINDS } from "@/modules/real-estate/domain/deal-kinds";
+import {
+  NOTE_EVIDENCE_LIMIT,
+  NOTE_KINDS,
+  NOTE_TEXT_LIMIT,
+  noteEvidenceSchema,
+  noteSubjectSchema,
+  PREDICTION_OPERATORS,
+} from "@/modules/assistant-notebook/domain/assistant-notebook";
 import { DEAL_PARAMETER_KEYS } from "@/modules/real-estate/domain/deal-settings";
 
 import { recordRefSchema } from "./record-ref";
@@ -23,7 +31,13 @@ export const getGuideInputSchema = z.strictObject({
     ),
 });
 
-export const SEARCH_KINDS = ["company", "property", "trade", "guide"] as const;
+export const SEARCH_KINDS = [
+  "company",
+  "property",
+  "trade",
+  "note",
+  "guide",
+] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export const searchInputSchema = z.strictObject({
@@ -122,6 +136,44 @@ export const simulateInputSchema = z.strictObject({
     .describe("De 1 a 8 escenarios, cada uno contra lo guardado."),
 });
 export type SimulateInput = z.output<typeof simulateInputSchema>;
+
+/**
+ * `write_note` (`F14-05`): una nota del asistente en el cuaderno. Sólo agrega;
+ * el autor lo pone el servidor.
+ */
+export const writeNoteInputSchema = z.strictObject({
+  kind: z
+    .enum(NOTE_KINDS)
+    .describe(
+      "observation, hypothesis (puede predecir), decision (sólo si el owner decidió) u open_question (lo que el portal no pudo responder).",
+    ),
+  subject: noteSubjectSchema,
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(NOTE_TEXT_LIMIT)
+    .describe("Texto plano, hasta 2.000 caracteres."),
+  evidence: z
+    .array(noteEvidenceSchema)
+    .max(NOTE_EVIDENCE_LIMIT)
+    .default([])
+    .describe("Hasta diez referencias con el valor que se leyó y su fecha."),
+  prediction: z
+    .strictObject({
+      field: z
+        .string()
+        .describe(
+          "<dataset>.<campo> numérico del sujeto, como companies.priceToValue.",
+        ),
+      operator: z.enum(PREDICTION_OPERATORS),
+      value: z.number().finite().describe("El umbral, en la unidad del campo."),
+      dueOn: z.iso.date().describe("Cuándo vence; después de hoy."),
+    })
+    .optional()
+    .describe("Sólo en una hipótesis: el código la resuelve al vencer."),
+});
+export type WriteNoteInput = z.output<typeof writeNoteInputSchema>;
 
 /**
  * Un rechazo del motor: qué pasó, lo que sí vale y el pedido que lo resuelve.

@@ -27,6 +27,8 @@ import type {
   AgendaPublication,
   CalendarEventsReading,
 } from "@/modules/owner-mcp/application/calendar-events-dataset";
+import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
+import type { ResolvedNote } from "@/modules/owner-mcp/application/notes-dataset";
 import type { PropertiesReading } from "@/modules/owner-mcp/application/properties-dataset";
 import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
 import { loadStoredSectorDivergenceMatrix } from "@/server/divergences/load-sector-fiscal-endpoints";
@@ -44,6 +46,7 @@ import {
   type EconomicAgendaRow,
 } from "@/server/persistence/read-economic-calendar";
 import { getPreMarketStore } from "@/server/persistence/trading/get-pre-market-store";
+import { getNotebookStore } from "@/server/persistence/get-notebook-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 import {
   loadRealEstate,
@@ -189,6 +192,8 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
   const trading = servesTradingData(health);
 
   return {
+    now: () => new Date().toISOString(),
+    notebook: () => getNotebookStore().list(),
     companies: readValuedCompaniesForRequest,
     valuation: readValuationResultForRequest,
     properties: readProperties,
@@ -244,6 +249,20 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
   };
 }
 
+/**
+ * `/cuaderno` (`F14-05`): las notas con sus predicciones vencidas resueltas por
+ * el mismo motor que las sirve al MCP, así la página y el asistente leen la
+ * misma calificación. Sólo lee lo guardado.
+ */
+export function readAssistantNotebook(
+  health: ConfigHealth,
+): Promise<readonly ResolvedNote[]> {
+  return createMcpEngine({
+    readers: pageReaders(health),
+    registry: DEMO_SOURCE_REGISTRY,
+  }).notes();
+}
+
 /** Un registro por línea, sin argumentos ni respuesta (`TM-16`). */
 function logLine(entry: object) {
   console.info(JSON.stringify({ scope: "owner-mcp", ...entry }));
@@ -263,6 +282,7 @@ export function serveOwnerMcp(
       consume: (sourceId, now) => getSourceBudgetStore().consume(sourceId, now),
     },
     readers: pageReaders,
+    notebook: () => getNotebookStore(),
     registry: DEMO_SOURCE_REGISTRY,
     requestId: randomUUID(),
     now: () => performance.now(),

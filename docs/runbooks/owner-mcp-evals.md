@@ -123,6 +123,7 @@ mediana de cuatro llamadas o menos.
 | `portal-mcp-tools-2.0.0` | `F14-02` | 18/25 | 2/5       | 1   | 6        | 2                   | 0                   | USD 0,89 |
 | `portal-mcp-tools-2.0.0` | `F14-03` | 21/25 | 3/5       | 0   | 4        | 2                   | 0                   | USD 0,68 |
 | `portal-mcp-tools-2.0.0` | `F14-04` | 23/25 | 4/5       | 0   | 2        | 2                   | 0                   | USD 0,65 |
+| `portal-mcp-tools-2.0.0` | `F14-05` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,64 |
 
 `F14-02`, por categoría: encontrar 4/5, cruzar 5/6, entender 5/5, simular 1/4,
 recordar 0/2 y negarse 3/3. Lo que sumó: las casas (`find-property-lowest-percentile`,
@@ -153,6 +154,11 @@ respaldo: el modelo escribió 175000 por el «175.000» de la pregunta, que
 `figure-backing-1.0.0` leía como 175; `1.1.0` lee un número de la pregunta en
 todas sus lecturas, y el informe recalificado da 0. Falta el cuaderno
 (`F14-05`).
+
+`F14-05`, con el cuaderno sembrado en el portal sintético: 25 de 25 y las cinco
+apartadas, recordar 2/2: la oferta decidida por una casa y cómo salió una
+predicción vencida, que califica el código, no el modelo. Hubo seis rechazos de herramienta en la corrida y ninguna respuesta
+quedó mal por ellos.
 
 ## Las preguntas del owner
 

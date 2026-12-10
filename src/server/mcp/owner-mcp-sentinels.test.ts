@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 import { getConfigHealth } from "@/modules/configuration/domain/config-health";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
@@ -99,7 +100,25 @@ describe("salidas del MCP", () => {
     const ref = tradeRefOf(tradeKeyOf(trades[0]!));
     const houses = await syntheticProperties(SYNTHETIC_NOW);
 
+    const notebook = createInMemoryNotebookStore([
+      {
+        kind: "hypothesis",
+        subject: "company:AAPL",
+        text: "AAPL sigue arriba de su valor.",
+        author: "assistant",
+        evidence: [],
+        prediction: {
+          field: "companies.priceToValue",
+          operator: "above",
+          value: "1",
+          dueOn: "2026-01-01",
+        },
+        writtenAt: "2025-12-01T12:00:00.000Z",
+      },
+    ]);
     const readers: OwnerMcpReaders = {
+      now: () => SYNTHETIC_NOW,
+      notebook: notebook.list,
       companies: async () => ({
         version: "valued-companies-1.0.0" as never,
         companies: [],
@@ -247,6 +266,16 @@ describe("salidas del MCP", () => {
       ["get_record", { ref: "company:AAPL", view: "full" }],
       ["get_record", { ref: "property:remax-ar.SYN-H001", view: "evidence" }],
       ["get_record", { ref: "company:AAPL", view: "drivers" }],
+      ["query_data", { dataset: "notes" }],
+      ["get_record", { ref: "note:1" }],
+      [
+        "write_note",
+        {
+          kind: "observation",
+          subject: "company:AAPL",
+          text: "Se miró la valuación.",
+        },
+      ],
       [
         "simulate",
         {
@@ -268,6 +297,7 @@ describe("salidas del MCP", () => {
           consume: async () => ({ status: "allowed", used: 1, remaining: 1 }),
         },
         readers: () => readers,
+        notebook: () => notebook,
         registry: DEMO_SOURCE_REGISTRY,
         requestId: "req-sentinel",
         now: () => 0,

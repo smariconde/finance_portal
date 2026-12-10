@@ -11,6 +11,7 @@ import {
   type OwnerMcpRequestDependencies,
 } from "./handle-owner-mcp-request";
 import type { OwnerMcpReaders } from "./owner-mcp-server";
+import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 
 const TOKEN = Buffer.alloc(32, 5).toString("base64url");
 const DIGEST = (() => {
@@ -43,6 +44,8 @@ const READERS: OwnerMcpReaders = {
   sectorDivergence: notRead,
   argentina: notRead,
   calendar: notRead,
+  notebook: null,
+  now: () => "2026-12-09T12:00:00.000Z",
 };
 
 function dependencies(
@@ -228,7 +231,7 @@ describe("handleOwnerMcpRequest", () => {
     expect(await response.text()).not.toContain("sentinel-budget-host");
   });
 
-  it("lista el catálogo, todas de sólo lectura", async () => {
+  it("lista el catálogo: sólo write_note escribe, y sólo agrega", async () => {
     const response = await handleOwnerMcpRequest(rpc(LIST), dependencies());
     const body = await rpcBody(response);
 
@@ -243,10 +246,11 @@ describe("handleOwnerMcpRequest", () => {
       "query_data",
       "search",
       "simulate",
+      "write_note",
     ]);
     for (const tool of body.result.tools) {
       expect(tool.annotations).toMatchObject({
-        readOnlyHint: true,
+        readOnlyHint: tool.name !== "write_note",
         destructiveHint: false,
         openWorldHint: false,
       });
@@ -281,6 +285,56 @@ describe("handleOwnerMcpRequest", () => {
       }),
     );
     expect(JSON.stringify(deps.logs)).not.toContain("aapl-sentinel");
+  });
+
+  it("anotar gasta portal-mcp-write; con su freno puesto el MCP sólo lee", async () => {
+    const consumed: string[] = [];
+    let writesOn = true;
+    const notebook = createInMemoryNotebookStore();
+    const deps = () =>
+      dependencies({
+        readers: () => ({ ...READERS, notebook: notebook.list }),
+        notebook: () => notebook,
+        budget: {
+          consume: async (sourceId): Promise<SourceRequestVerdict> => {
+            consumed.push(sourceId);
+            return sourceId === "portal-mcp-write" && !writesOn
+              ? { status: "source_disabled", reason: "owner" }
+              : { status: "allowed", used: 1, remaining: 1 };
+          },
+        },
+      });
+    const note = call("write_note", {
+      kind: "observation",
+      subject: "topic:prueba",
+      text: "Una nota.",
+    });
+
+    const read = await rpcBody(
+      await handleOwnerMcpRequest(
+        rpc(call("query_data", { dataset: "notes" })),
+        deps(),
+      ),
+    );
+    expect(read.result.isError).toBeFalsy();
+    expect(consumed).toEqual(["portal-mcp"]);
+
+    const written = await rpcBody(
+      await handleOwnerMcpRequest(rpc(note), deps()),
+    );
+    expect(written.result.isError).toBeFalsy();
+    expect(consumed).toEqual(["portal-mcp", "portal-mcp", "portal-mcp-write"]);
+    expect(await notebook.list()).toHaveLength(1);
+
+    writesOn = false;
+    const refused = await rpcBody(
+      await handleOwnerMcpRequest(rpc(note), deps()),
+    );
+    expect(JSON.parse(refused.result.content[0].text)).toMatchObject({
+      error: "writes_disabled",
+      code: "writes_disabled",
+    });
+    expect(await notebook.list()).toHaveLength(1);
   });
 
   it("rechaza argumentos fuera del schema cerrado (`TM-07`)", async () => {
