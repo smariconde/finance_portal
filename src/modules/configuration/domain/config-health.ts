@@ -3,7 +3,9 @@ import { z } from "zod";
 import { schwabCallbackForm } from "@/modules/trading/domain/schwab-callback-url";
 import {
   MCP_ACCESS_TOKEN_VARIABLE,
+  MCP_READ_TOKEN_VARIABLE,
   parseMcpAccessToken,
+  parseMcpTokens,
 } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { CAPTURE_TOKEN_VARIABLE } from "@/modules/real-estate/domain/capture-token";
 import { parseTradingSecretKey } from "@/modules/trading/domain/trading-secret-key";
@@ -457,54 +459,80 @@ function inspectMcp(
   runtime: RuntimeResolution,
 ): ConfigHealthItem {
   const label = "MCP del owner";
-  const configured = hasValue(environment[MCP_ACCESS_TOKEN_VARIABLE]);
+  const present = [MCP_ACCESS_TOKEN_VARIABLE, MCP_READ_TOKEN_VARIABLE].filter(
+    (name) => hasValue(environment[name]),
+  );
 
   if (runtime.mode === "locked") {
     return {
       id: "mcp",
       label,
       status: "disabled",
-      message: configured
-        ? "Hay un token del MCP, pero un runtime trabado no abre la ruta."
-        : "Bloqueado mientras el runtime esté trabado.",
+      message:
+        present.length > 0
+          ? "Hay un token del MCP, pero un runtime trabado no abre la ruta."
+          : "Bloqueado mientras el runtime esté trabado.",
       missingVariables: [],
     };
   }
 
-  // `TM-14`: el token vive sólo en local y en Production.
+  // `TM-14`: los tokens viven sólo en local y en Production.
   if (environment.VERCEL_ENV === "preview") {
     return {
       id: "mcp",
       label,
-      status: configured ? "degraded" : "disabled",
-      message: configured
-        ? "Preview no debe recibir el token del MCP; se ignora."
-        : "Preview no ofrece el MCP.",
-      missingVariables: configured ? [MCP_ACCESS_TOKEN_VARIABLE] : [],
+      status: present.length > 0 ? "degraded" : "disabled",
+      message:
+        present.length > 0
+          ? "Preview no debe recibir los tokens del MCP; se ignoran."
+          : "Preview no ofrece el MCP.",
+      missingVariables: present,
     };
   }
 
-  const token = parseMcpAccessToken(environment[MCP_ACCESS_TOKEN_VARIABLE]);
+  const tokens = parseMcpTokens(environment);
+  const missing = (resolution: typeof tokens.full) =>
+    !resolution.ok && resolution.problem === "missing";
 
-  if (!token.ok && token.problem === "missing") {
+  if (missing(tokens.full) && missing(tokens.read)) {
     return {
       id: "mcp",
       label,
       status: "disabled",
       message:
-        "Sin su token, la ruta /mcp no existe; el resto del portal no cambia.",
-      missingVariables: [MCP_ACCESS_TOKEN_VARIABLE],
+        "Sin sus tokens, la ruta /mcp no existe; el resto del portal no cambia.",
+      missingVariables: [MCP_ACCESS_TOKEN_VARIABLE, MCP_READ_TOKEN_VARIABLE],
     };
   }
 
-  if (!token.ok) {
+  const invalid = [
+    ...(!tokens.full.ok && !missing(tokens.full)
+      ? [MCP_ACCESS_TOKEN_VARIABLE]
+      : []),
+    ...(!tokens.read.ok && !missing(tokens.read)
+      ? [MCP_READ_TOKEN_VARIABLE]
+      : []),
+  ];
+
+  if (invalid.length > 0) {
     return {
       id: "mcp",
       label,
       status: "degraded",
       message:
-        "El token tiene que ser base64url de al menos 32 bytes aleatorios.",
-      missingVariables: [MCP_ACCESS_TOKEN_VARIABLE],
+        "Cada token tiene que ser base64url de al menos 32 bytes aleatorios.",
+      missingVariables: invalid,
+    };
+  }
+
+  if (tokens.identical) {
+    return {
+      id: "mcp",
+      label,
+      status: "degraded",
+      message:
+        "El token de lectura tiene que ser distinto del completo: si no, la URL escribiría.",
+      missingVariables: [MCP_READ_TOKEN_VARIABLE],
     };
   }
 
@@ -512,8 +540,11 @@ function inspectMcp(
     id: "mcp",
     label,
     status: "ready",
-    message:
-      "La ruta /mcp lee lo guardado con el token; nunca la cuenta en vivo ni la red.",
+    message: tokens.full.ok
+      ? tokens.read.ok
+        ? "La ruta /mcp lee lo guardado con el token completo o el de lectura; nunca la cuenta en vivo ni la red."
+        : "La ruta /mcp lee lo guardado con el token completo; sin token de lectura, no hay conexión por URL."
+      : "La ruta /mcp sólo lee, con el token de lectura; sin token completo, nadie anota ni cambia nada.",
     missingVariables: [],
   };
 }

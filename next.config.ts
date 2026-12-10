@@ -22,7 +22,10 @@ const nextConfig: NextConfig = {
   // esas visitas no se registran: el callback deja su propia línea con el
   // `request_id` y el resultado, sin el input.
   logging: {
-    incomingRequests: { ignore: [/[?&](code|state|session)=/u] },
+    // `token` y el bypass de Vercel viajan en la URL de `/mcp` (`F14-09`).
+    incomingRequests: {
+      ignore: [/[?&](code|state|session|token|x-vercel-protection-bypass)=/u],
+    },
   },
   poweredByHeader: false,
   typedRoutes: true,

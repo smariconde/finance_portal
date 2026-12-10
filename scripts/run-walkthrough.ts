@@ -110,6 +110,7 @@ const servers: readonly ServerSpec[] = [
       SCHWAB_APP_SECRET: "",
       TRADING_SECRET_KEY: "",
       MCP_ACCESS_TOKEN: "",
+      MCP_READ_TOKEN: "",
       VERCEL: "",
       VERCEL_ENV: "",
     },

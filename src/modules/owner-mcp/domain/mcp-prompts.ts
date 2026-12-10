@@ -17,13 +17,32 @@ export const CLOSING_SECTIONS = [
   "Lo que faltó",
 ] as const;
 
+/** La línea que nombra las escrituras; la conexión de lectura la cambia. */
+export const WRITE_GUIDANCE =
+  "Si algo vale la pena recordar, anotalo con write_note; no cambies nada sin que el owner lo pida y lo apruebe.";
+
+/** Lo mismo para una conexión de sólo lectura (`F14-09`). */
+export const READ_ONLY_GUIDANCE =
+  "Esta conexión es de sólo lectura: si algo vale la pena recordar, proponéselo al owner para que lo anote él.";
+
+/**
+ * El texto de un recorrido según el permiso de la conexión: con el token de
+ * lectura no se nombra una herramienta que el servidor no ofrece.
+ */
+export function promptTextFor(text: string, access: "full" | "read"): string {
+  return access === "read"
+    ? text.replace(WRITE_GUIDANCE, READ_ONLY_GUIDANCE)
+    : text;
+}
+
 const CLOSING = [
   "Cerrá con estas cuatro partes, con estos títulos y en este orden:",
   `1. **${CLOSING_SECTIONS[0]}**: una o dos oraciones que respondan.`,
   `2. **${CLOSING_SECTIONS[1]}**: cada cifra con la referencia de donde salió (company:…, property:…, trade:…, una serie o una nota) y su fecha.`,
   `3. **${CLOSING_SECTIONS[2]}**: qué dato o qué hecho daría vuelta la conclusión, en concreto.`,
   `4. **${CLOSING_SECTIONS[3]}**: lo que el portal no tenía o no dejó ver (withheld, null, sin dato). Si no faltó nada, decilo.`,
-  "Toda cifra sale de una respuesta del portal o de una cuenta sobre ellas que muestres; ninguna de memoria. Una simulación se dice simulación. Si algo vale la pena recordar, anotalo con write_note; no cambies nada sin que el owner lo pida y lo apruebe.",
+  "Toda cifra sale de una respuesta del portal o de una cuenta sobre ellas que muestres; ninguna de memoria. Una simulación se dice simulación.",
+  WRITE_GUIDANCE,
 ].join("\n");
 
 const COMMON = [

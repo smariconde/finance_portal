@@ -524,7 +524,7 @@ describe("getConfigHealth", () => {
     it("sin token está deshabilitado y nombra la variable, sin pedir atención", () => {
       expect(mcpItem(PRIVATE_LOCAL)).toMatchObject({
         status: "disabled",
-        missingVariables: ["MCP_ACCESS_TOKEN"],
+        missingVariables: ["MCP_ACCESS_TOKEN", "MCP_READ_TOKEN"],
       });
       expect(servesOwnerMcp(getConfigHealth(PRIVATE_LOCAL))).toBe(false);
     });
@@ -559,6 +559,45 @@ describe("getConfigHealth", () => {
       expect(JSON.stringify(health)).not.toContain(TOKEN);
     });
 
+    it("el token de lectura solo también abre la ruta (`F14-09`)", () => {
+      const environment = { ...PRIVATE_LOCAL, MCP_READ_TOKEN: TOKEN };
+
+      expect(mcpItem(environment)).toMatchObject({ status: "ready" });
+      expect(servesOwnerMcp(getConfigHealth(environment))).toBe(true);
+    });
+
+    it("dos tokens distintos quedan listos; iguales o uno roto, no", () => {
+      const other = Buffer.alloc(32, 8).toString("base64url");
+
+      expect(
+        mcpItem({
+          ...PRIVATE_LOCAL,
+          MCP_ACCESS_TOKEN: TOKEN,
+          MCP_READ_TOKEN: other,
+        }),
+      ).toMatchObject({ status: "ready", missingVariables: [] });
+      expect(
+        mcpItem({
+          ...PRIVATE_LOCAL,
+          MCP_ACCESS_TOKEN: TOKEN,
+          MCP_READ_TOKEN: TOKEN,
+        }),
+      ).toMatchObject({
+        status: "degraded",
+        missingVariables: ["MCP_READ_TOKEN"],
+      });
+      const broken = getConfigHealth({
+        ...PRIVATE_LOCAL,
+        MCP_ACCESS_TOKEN: TOKEN,
+        MCP_READ_TOKEN: "password123",
+      });
+      expect(broken.items.find((item) => item.id === "mcp")).toMatchObject({
+        status: "degraded",
+        missingVariables: ["MCP_READ_TOKEN"],
+      });
+      expect(servesOwnerMcp(broken)).toBe(false);
+    });
+
     it("Preview ignora el token y lo marca (`TM-14`)", () => {
       const preview = {
         APP_MODE: "personal",
@@ -570,6 +609,16 @@ describe("getConfigHealth", () => {
       };
 
       expect(mcpItem(preview)).toMatchObject({ status: "degraded" });
+      expect(
+        mcpItem({
+          ...preview,
+          MCP_ACCESS_TOKEN: "",
+          MCP_READ_TOKEN: TOKEN,
+        }),
+      ).toMatchObject({
+        status: "degraded",
+        missingVariables: ["MCP_READ_TOKEN"],
+      });
       expect(servesOwnerMcp(getConfigHealth(preview))).toBe(false);
     });
   });

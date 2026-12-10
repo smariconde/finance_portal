@@ -10,7 +10,11 @@ import {
   PORTAL_MCP_SOURCE_ID,
   type OwnerMcpRequestDependencies,
 } from "./handle-owner-mcp-request";
-import type { OwnerMcpReaders } from "./owner-mcp-server";
+import {
+  OWNER_MCP_INSTRUCTIONS,
+  OWNER_MCP_READ_ONLY_INSTRUCTIONS,
+  type OwnerMcpReaders,
+} from "./owner-mcp-server";
 import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 
 const TOKEN = Buffer.alloc(32, 5).toString("base64url");
@@ -54,7 +58,7 @@ function dependencies(
   const logs: unknown[] = [];
   return {
     health: PERSONAL,
-    tokenDigest: DIGEST,
+    tokenDigests: { full: DIGEST, read: null },
     allowedHostnames: ["localhost", "127.0.0.1"],
     budget: {
       consume: async (): Promise<SourceRequestVerdict> => ({
@@ -148,7 +152,7 @@ describe("handleOwnerMcpRequest", () => {
   it("sin token configurado la ruta no existe", async () => {
     const response = await handleOwnerMcpRequest(
       rpc(LIST),
-      dependencies({ tokenDigest: null }),
+      dependencies({ tokenDigests: { full: null, read: null } }),
     );
 
     expect(response.status).toBe(404);
@@ -460,5 +464,201 @@ describe("handleOwnerMcpRequest", () => {
     expect(text).toContain("read_failed");
     expect(text).not.toContain("sentinel-host");
     expect(text).not.toContain("ECONNREFUSED");
+  });
+
+  /** El token de lectura (`F14-09`): por header o por la URL, sin escribir. */
+  describe("token de lectura", () => {
+    const READ_TOKEN = Buffer.alloc(32, 6).toString("base64url");
+    const READ_DIGEST = (() => {
+      const parsed = parseMcpAccessToken(READ_TOKEN);
+      if (!parsed.ok) throw new Error("fixture token must parse");
+      return parsed.digest;
+    })();
+    const BOTH = { tokenDigests: { full: DIGEST, read: READ_DIGEST } };
+
+    function viaUrl(body: unknown, query: string): Request {
+      return new Request(`http://127.0.0.1:3000/mcp?${query}`, {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify(body),
+      });
+    }
+
+    const toolNames = async (response: Response) =>
+      (await rpcBody(response)).result.tools
+        .map((tool: { name: string }) => tool.name)
+        .sort();
+
+    const READ_TOOLS = [
+      "get_guide",
+      "get_overview",
+      "get_record",
+      "query_data",
+      "search",
+      "simulate",
+    ];
+
+    it("por header lista sólo las herramientas que leen y no construye escrituras", async () => {
+      const notebook = vi.fn(() => createInMemoryNotebookStore());
+      const propertyChanges = vi.fn(() => null);
+      const deps = dependencies({ ...BOTH, notebook, propertyChanges });
+      const response = await handleOwnerMcpRequest(
+        rpc(LIST, { authorization: `Bearer ${READ_TOKEN}` }),
+        deps,
+      );
+
+      expect(response.status).toBe(200);
+      expect(await toolNames(response)).toEqual(READ_TOOLS);
+      expect(notebook).not.toHaveBeenCalled();
+      expect(propertyChanges).not.toHaveBeenCalled();
+      expect(deps.logs).toContainEqual(
+        expect.objectContaining({ event: "mcp_request", access: "read" }),
+      );
+    });
+
+    it("por la URL entra el de lectura, y el completo no", async () => {
+      const read = await handleOwnerMcpRequest(
+        viaUrl(LIST, `token=${READ_TOKEN}&x-vercel-protection-bypass=x`),
+        dependencies(BOTH),
+      );
+      expect(read.status).toBe(200);
+      expect(await toolNames(read)).toEqual(READ_TOOLS);
+
+      const consume = vi.fn();
+      for (const query of [`token=${TOKEN}`, "token=", "token=otro"]) {
+        const refused = await handleOwnerMcpRequest(
+          viaUrl(LIST, query),
+          dependencies({ ...BOTH, budget: { consume } }),
+        );
+        expect(refused.status, query).toBe(401);
+      }
+      expect(consume).not.toHaveBeenCalled();
+    });
+
+    it("un header malo no cae a la URL", async () => {
+      const response = await handleOwnerMcpRequest(
+        new Request(`http://127.0.0.1:3000/mcp?token=${READ_TOKEN}`, {
+          method: "POST",
+          headers: {
+            host: "127.0.0.1:3000",
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: "Bearer otro",
+          },
+          body: JSON.stringify(LIST),
+        }),
+        dependencies(BOTH),
+      );
+
+      expect(response.status).toBe(401);
+    });
+
+    it("sin token completo, el de lectura abre la ruta y el header completo no", async () => {
+      const onlyRead = { tokenDigests: { full: null, read: READ_DIGEST } };
+
+      expect(
+        (await handleOwnerMcpRequest(rpc(LIST), dependencies(onlyRead))).status,
+      ).toBe(401);
+      expect(
+        (
+          await handleOwnerMcpRequest(
+            viaUrl(LIST, `token=${READ_TOKEN}`),
+            dependencies(onlyRead),
+          )
+        ).status,
+      ).toBe(200);
+    });
+
+    it("write_note no existe para él", async () => {
+      const append = vi.fn();
+      const body = await rpcBody(
+        await handleOwnerMcpRequest(
+          viaUrl(
+            call("write_note", {
+              kind: "observation",
+              subject: "topic:prueba",
+              text: "hola",
+            }),
+            `token=${READ_TOKEN}`,
+          ),
+          dependencies({
+            ...BOTH,
+            notebook: () => ({ append }),
+          }),
+        ),
+      );
+
+      expect(JSON.stringify(body)).toMatch(
+        /not found|no encontrad|write_note/iu,
+      );
+      expect(body.result?.isError ?? body.error !== undefined).toBe(true);
+      expect(append).not.toHaveBeenCalled();
+    });
+
+    it("las dos instrucciones tienen nueve renglones enteros", () => {
+      for (const text of [
+        OWNER_MCP_INSTRUCTIONS,
+        OWNER_MCP_READ_ONLY_INSTRUCTIONS,
+      ]) {
+        const lines = text.split("\n");
+        expect(lines).toHaveLength(9);
+        expect(lines.every((line) => line.length > 40)).toBe(true);
+      }
+      expect(OWNER_MCP_INSTRUCTIONS).toContain("write_note agrega una nota");
+    });
+
+    it("sus instrucciones y recorridos no nombran lo que no puede hacer", async () => {
+      const init = await rpcBody(
+        await handleOwnerMcpRequest(
+          viaUrl(
+            {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "initialize",
+              params: {
+                protocolVersion: "2025-06-18",
+                capabilities: {},
+                clientInfo: { name: "test", version: "0" },
+              },
+            },
+            `token=${READ_TOKEN}`,
+          ),
+          dependencies(BOTH),
+        ),
+      );
+      const instructions: string = init.result.instructions;
+      expect(instructions).toContain("sólo lectura");
+      // Las líneas compartidas llegan enteras, una por renglón.
+      expect(instructions.split("\n")[0]).toMatch(
+        /^Portal Financiero del owner: /u,
+      );
+      expect(instructions).toContain("Empezá por get_overview.");
+      expect(instructions.split("\n")).toHaveLength(9);
+      for (const name of ["write_note", "prepare_change", "apply_change"]) {
+        expect(instructions).not.toContain(name);
+      }
+
+      const prompt = await rpcBody(
+        await handleOwnerMcpRequest(
+          viaUrl(
+            {
+              jsonrpc: "2.0",
+              id: 2,
+              method: "prompts/get",
+              params: { name: "resumen-semanal", arguments: {} },
+            },
+            `token=${READ_TOKEN}`,
+          ),
+          dependencies(BOTH),
+        ),
+      );
+      const text: string = prompt.result.messages[0].content.text;
+      expect(text).toContain("sólo lectura");
+      expect(text).not.toContain("write_note");
+    });
   });
 });

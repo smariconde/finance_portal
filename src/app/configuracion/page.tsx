@@ -22,8 +22,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { servesOwnerMcp } from "@/modules/configuration/domain/config-health";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
+import { readMcpConnection } from "@/server/mcp/read-mcp-connection";
 
+import { AgentConnectionCard } from "./_components/agent-connection-card";
 import { SettingsNav } from "./_components/settings-nav";
 
 export const metadata: Metadata = {
@@ -69,6 +72,7 @@ export const instant = false;
 
 export default async function ConfigurationPage() {
   const health = await getRequestConfigHealth();
+  const mcp = await readMcpConnection(health);
 
   return (
     <PageContainer>
@@ -176,6 +180,8 @@ export default async function ConfigurationPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <AgentConnectionCard connection={mcp} served={servesOwnerMcp(health)} />
 
       <Card>
         <CardHeader>
