@@ -48,3 +48,6 @@ next-env.d.ts
 
 # Reportes de los evals de la capa IA (ADR 0035): salidas de los modelos.
 .ai-evals/
+
+# Evals del MCP del owner (ADR 0091): sus preguntas reales y lo que se midió.
+.owner-mcp-evals/

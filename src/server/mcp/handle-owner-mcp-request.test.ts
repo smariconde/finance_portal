@@ -11,6 +11,7 @@ import {
   type OwnerMcpRequestDependencies,
 } from "./handle-owner-mcp-request";
 import type { OwnerMcpReaders } from "./owner-mcp-server";
+import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 
 const TOKEN = Buffer.alloc(32, 5).toString("base64url");
 const DIGEST = (() => {
@@ -25,14 +26,26 @@ const PERSONAL = getConfigHealth({
   MCP_ACCESS_TOKEN: TOKEN,
 });
 
+const notRead = async (): Promise<never> => {
+  throw new Error("not read in these tests");
+};
+
 const READERS: OwnerMcpReaders = {
-  listValuations: async () => ({
+  companies: async () => ({
     version: "valued-companies-1.0.0" as never,
     companies: [],
   }),
-  getValuation: async (ticker) => ({ state: "not_requested", ticker }),
-  readJournal: null,
-  readTrade: null,
+  valuation: async (ticker) => ({ state: "not_requested", ticker }),
+  journal: null,
+  trade: null,
+  ideas: null,
+  properties: notRead,
+  sectorRisk: notRead,
+  sectorDivergence: notRead,
+  argentina: notRead,
+  calendar: notRead,
+  notebook: null,
+  now: () => "2026-12-09T12:00:00.000Z",
 };
 
 function dependencies(
@@ -218,7 +231,7 @@ describe("handleOwnerMcpRequest", () => {
     expect(await response.text()).not.toContain("sentinel-budget-host");
   });
 
-  it("lista el catálogo, todas de sólo lectura", async () => {
+  it("lista el catálogo: sólo write_note escribe, y sólo agrega", async () => {
     const response = await handleOwnerMcpRequest(rpc(LIST), dependencies());
     const body = await rpcBody(response);
 
@@ -226,10 +239,18 @@ describe("handleOwnerMcpRequest", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(
       body.result.tools.map((tool: { name: string }) => tool.name).sort(),
-    ).toEqual(["get_trade", "get_valuation", "list_trades", "list_valuations"]);
+    ).toEqual([
+      "get_guide",
+      "get_overview",
+      "get_record",
+      "query_data",
+      "search",
+      "simulate",
+      "write_note",
+    ]);
     for (const tool of body.result.tools) {
       expect(tool.annotations).toMatchObject({
-        readOnlyHint: true,
+        readOnlyHint: tool.name !== "write_note",
         destructiveHint: false,
         openWorldHint: false,
       });
@@ -239,7 +260,12 @@ describe("handleOwnerMcpRequest", () => {
   it("llama una herramienta y registra la llamada sin sus argumentos", async () => {
     const deps = dependencies();
     const response = await handleOwnerMcpRequest(
-      rpc(call("get_valuation", { ticker: "aapl" })),
+      rpc(
+        call("query_data", {
+          dataset: "companies",
+          filters: [{ field: "ticker", op: "eq", value: "aapl-sentinel" }],
+        }),
+      ),
       deps,
     );
     const body = await rpcBody(response);
@@ -247,27 +273,86 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-1.2.0",
-      ticker: "AAPL",
-      state: "not_requested",
+      catalogVersion: "portal-mcp-tools-2.0.0",
+      dataset: "companies",
+      total: 0,
     });
     expect(deps.logs).toContainEqual(
       expect.objectContaining({
         requestId: "req-1",
-        tool: "get_valuation",
+        tool: "query_data",
         outcome: "ok",
       }),
     );
-    expect(JSON.stringify(deps.logs)).not.toContain("aapl");
+    expect(JSON.stringify(deps.logs)).not.toContain("aapl-sentinel");
+  });
+
+  it("anotar gasta portal-mcp-write; con su freno puesto el MCP sólo lee", async () => {
+    const consumed: string[] = [];
+    let writesOn = true;
+    const notebook = createInMemoryNotebookStore();
+    const deps = () =>
+      dependencies({
+        readers: () => ({ ...READERS, notebook: notebook.list }),
+        notebook: () => notebook,
+        budget: {
+          consume: async (sourceId): Promise<SourceRequestVerdict> => {
+            consumed.push(sourceId);
+            return sourceId === "portal-mcp-write" && !writesOn
+              ? { status: "source_disabled", reason: "owner" }
+              : { status: "allowed", used: 1, remaining: 1 };
+          },
+        },
+      });
+    const note = call("write_note", {
+      kind: "observation",
+      subject: "topic:prueba",
+      text: "Una nota.",
+    });
+
+    const read = await rpcBody(
+      await handleOwnerMcpRequest(
+        rpc(call("query_data", { dataset: "notes" })),
+        deps(),
+      ),
+    );
+    expect(read.result.isError).toBeFalsy();
+    expect(consumed).toEqual(["portal-mcp"]);
+
+    const written = await rpcBody(
+      await handleOwnerMcpRequest(rpc(note), deps()),
+    );
+    expect(written.result.isError).toBeFalsy();
+    expect(consumed).toEqual(["portal-mcp", "portal-mcp", "portal-mcp-write"]);
+    expect(await notebook.list()).toHaveLength(1);
+
+    writesOn = false;
+    const refused = await rpcBody(
+      await handleOwnerMcpRequest(rpc(note), deps()),
+    );
+    expect(JSON.parse(refused.result.content[0].text)).toMatchObject({
+      error: "writes_disabled",
+      code: "writes_disabled",
+    });
+    expect(await notebook.list()).toHaveLength(1);
   });
 
   it("rechaza argumentos fuera del schema cerrado (`TM-07`)", async () => {
-    for (const args of [
-      { ticker: "AAPL; DROP TABLE" },
-      { ticker: "AAPL", sql: "select 1" },
-    ]) {
+    for (const [tool, args] of [
+      ["get_record", { ref: "company:AAPL; DROP TABLE" }],
+      ["query_data", { dataset: "companies", sql: "select 1" }],
+      ["query_data", { dataset: "pg_catalog.pg_user" }],
+      ["simulate", { model: "valuation", ref: "company:AAPL", scenarios: [] }],
+      [
+        "simulate",
+        {
+          model: "property",
+          scenarios: [{ parameters: { annualReturn: 10, sql: 1 } }],
+        },
+      ],
+    ] as const) {
       const response = await handleOwnerMcpRequest(
-        rpc(call("get_valuation", args)),
+        rpc(call(tool, args)),
         dependencies(),
       );
       const body = await rpcBody(response);
@@ -278,25 +363,33 @@ describe("handleOwnerMcpRequest", () => {
 
   it("sin base de trading el diario lo dice y el resto sirve", async () => {
     const response = await handleOwnerMcpRequest(
-      rpc(call("list_trades", {})),
+      rpc(call("query_data", { dataset: "trades" })),
       dependencies(),
     );
     const body = await rpcBody(response);
 
     expect(body.result.isError).toBe(true);
-    expect(JSON.parse(body.result.content[0].text)).toEqual({
+    expect(JSON.parse(body.result.content[0].text)).toMatchObject({
       error: "trading_unavailable",
+      code: "trading_unavailable",
       requestId: "req-1",
     });
+    const companies = await rpcBody(
+      await handleOwnerMcpRequest(
+        rpc(call("query_data", { dataset: "companies" })),
+        dependencies(),
+      ),
+    );
+    expect(companies.result.isError).not.toBe(true);
   });
 
   it("una lectura que falla devuelve su código, nunca el mensaje", async () => {
     const response = await handleOwnerMcpRequest(
-      rpc(call("list_valuations", {})),
+      rpc(call("query_data", { dataset: "companies" })),
       dependencies({
         readers: () => ({
           ...READERS,
-          listValuations: async () => {
+          companies: async () => {
             throw new Error("connect ECONNREFUSED 10.0.0.7:5432 sentinel-host");
           },
         }),

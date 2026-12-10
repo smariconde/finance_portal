@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 import { getConfigHealth } from "@/modules/configuration/domain/config-health";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
@@ -10,6 +11,13 @@ import {
   tradeKeyOf,
   tradeRefOf,
 } from "@/modules/trading/domain/trade-annotation";
+
+import {
+  SYNTHETIC_ARGENTINA,
+  SYNTHETIC_EARNINGS,
+  SYNTHETIC_NOW,
+} from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
+import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
 
 import { handleOwnerMcpRequest } from "./handle-owner-mcp-request";
 import type { OwnerMcpReaders } from "./owner-mcp-server";
@@ -90,14 +98,33 @@ describe("salidas del MCP", () => {
     expect(reading.state).toBe("run");
     const { trades, summary } = journal();
     const ref = tradeRefOf(tradeKeyOf(trades[0]!));
+    const houses = await syntheticProperties(SYNTHETIC_NOW);
 
+    const notebook = createInMemoryNotebookStore([
+      {
+        kind: "hypothesis",
+        subject: "company:AAPL",
+        text: "AAPL sigue arriba de su valor.",
+        author: "assistant",
+        evidence: [],
+        prediction: {
+          field: "companies.priceToValue",
+          operator: "above",
+          value: "1",
+          dueOn: "2026-01-01",
+        },
+        writtenAt: "2025-12-01T12:00:00.000Z",
+      },
+    ]);
     const readers: OwnerMcpReaders = {
-      listValuations: async () => ({
+      now: () => SYNTHETIC_NOW,
+      notebook: notebook.list,
+      companies: async () => ({
         version: "valued-companies-1.0.0" as never,
         companies: [],
       }),
-      getValuation: async () => reading,
-      readJournal: async () => ({
+      valuation: async () => reading,
+      journal: async () => ({
         account: { lastFour: "6789" },
         trades,
         summary,
@@ -121,7 +148,7 @@ describe("salidas del MCP", () => {
         historyFrom: "2025-11-16",
         unread: [],
       }),
-      readTrade: async (candidate) =>
+      trade: async (candidate) =>
         candidate !== ref
           ? null
           : {
@@ -139,16 +166,128 @@ describe("salidas del MCP", () => {
               },
               unread: [],
             },
+      ideas: async () => ({
+        ideas: [
+          {
+            ideaId: "idea-sentinel-id",
+            revisionId: "revision-sentinel-id",
+            accountKey: ACCOUNT_KEY,
+            revision: 1,
+            version: "pre-market-plan-1.1.0",
+            formulaVersion: "position-size-risk-2.0.0",
+            liquidationValue: "10000",
+            riskPercent: "1",
+            recordedAt: "2026-11-16T11:00:00.000Z",
+            symbol: "SYN",
+            setupCode: null,
+            book: "swing",
+            entry: "10",
+            quantity: "10",
+            manualStop: "9",
+            manualTarget: "12",
+            stopMode: "manual",
+            targetMode: "manual",
+            notes: "",
+            status: "active",
+          },
+        ],
+      }),
+      sectorRisk: async () => null,
+      sectorDivergence: async (sector) => ({
+        version: "sector-divergence-matrix-1.0.0",
+        sectorCode: sector,
+        knownAt: SYNTHETIC_NOW,
+        rows: [],
+        coverage: { issuers: 0, issuersWithFiscalYear: 0 },
+      }),
+      argentina: async () => SYNTHETIC_ARGENTINA,
+      calendar: async () => ({
+        at: SYNTHETIC_NOW,
+        earnings: SYNTHETIC_EARNINGS.map((report) => ({
+          ...report,
+          previousDate: null,
+        })),
+        publications: [],
+      }),
+      properties: async () => ({
+        now: houses.now,
+        opportunities: houses.opportunities(),
+        market: houses.market,
+        locations: houses.locations,
+        parameters: houses.parameters,
+        opportunitiesWith: houses.opportunitiesWith,
+      }),
     };
     const digest = parseMcpAccessToken(TOKEN);
     if (!digest.ok) throw new Error("fixture token must parse");
 
     const bodies: string[] = [];
     for (const [name, args] of [
-      ["list_valuations", {}],
-      ["get_valuation", { ticker: "AAPL" }],
-      ["list_trades", {}],
-      ["get_trade", { ref }],
+      ["get_overview", {}],
+      ["query_data", { dataset: "trades", limit: 200 }],
+      ["query_data", { dataset: "trade_ideas" }],
+      ["get_record", { ref: `trade:${ref}` }],
+      ["get_record", { ref: "stats:trading" }],
+      ["search", { text: "SYN", kinds: ["trade"] }],
+      [
+        "query_data",
+        {
+          dataset: "sector_divergence",
+          filters: [{ field: "sector", op: "eq", value: "energy" }],
+        },
+      ],
+      [
+        "query_data",
+        {
+          dataset: "argentina_series",
+          filters: [
+            {
+              field: "series",
+              op: "in",
+              value: ["usd_official", "country_risk"],
+            },
+            { field: "date", op: "gte", value: "2026-11-01" },
+          ],
+        },
+      ],
+      [
+        "query_data",
+        {
+          dataset: "calendar_events",
+          filters: [{ field: "date", op: "gte", value: "2026-12-01" }],
+        },
+      ],
+      ["get_guide", { topic: "dataset:argentina_series" }],
+      ["get_guide", { topic: "property:parameters" }],
+      ["get_guide", { topic: "dataset:companies" }],
+      ["search", { text: "sintetico" }],
+      ["query_data", { dataset: "properties", limit: 200 }],
+      ["get_record", { ref: "company:AAPL", view: "evidence" }],
+      ["get_record", { ref: "company:AAPL", view: "full" }],
+      ["get_record", { ref: "property:remax-ar.SYN-H001", view: "evidence" }],
+      ["get_record", { ref: "company:AAPL", view: "drivers" }],
+      ["query_data", { dataset: "notes" }],
+      ["get_record", { ref: "note:1" }],
+      [
+        "write_note",
+        {
+          kind: "observation",
+          subject: "company:AAPL",
+          text: "Se miró la valuación.",
+        },
+      ],
+      [
+        "simulate",
+        {
+          model: "valuation",
+          ref: "company:AAPL",
+          scenarios: [{ ebitMarginPct: 20 }, { discountRatePct: 10 }],
+        },
+      ],
+      [
+        "simulate",
+        { model: "property", scenarios: [{ parameters: { annualReturn: 5 } }] },
+      ],
     ] as const) {
       const response = await handleOwnerMcpRequest(request(name, args), {
         health: getConfigHealth(process.env),
@@ -158,6 +297,7 @@ describe("salidas del MCP", () => {
           consume: async () => ({ status: "allowed", used: 1, remaining: 1 }),
         },
         readers: () => readers,
+        notebook: () => notebook,
         registry: DEMO_SOURCE_REGISTRY,
         requestId: "req-sentinel",
         now: () => 0,
@@ -170,7 +310,7 @@ describe("salidas del MCP", () => {
     }
 
     const all = bodies.join("\n");
-    expect(all).toContain("SYN");
+    expect(all).toContain("SYN-H001");
     expect(all).toContain("6789");
     for (const [name, value] of Object.entries(SENTINELS)) {
       expect(all, name).not.toContain(value);
@@ -182,6 +322,8 @@ describe("salidas del MCP", () => {
       run.valuationRunId,
       run.subject.legalEntityId,
       run.subject.securityId,
+      "idea-sentinel-id",
+      "revision-sentinel-id",
     ]) {
       expect(all).not.toContain(forbidden);
     }

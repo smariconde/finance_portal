@@ -2014,6 +2014,89 @@ section whose source denies `ownerAssistant` is `withheld` with its reason,
 and a response above 256 KB is refused, never cut. The SDK's stateless 2025
 leg answers in SSE, which Claude Code reads; it connected with both headers.
 
+```bash
+pnpm mcp:eval                                  # the plan and what was measured; asks nothing
+pnpm mcp:eval --held-out --apply               # the 25 questions to Claude Code over the synthetic portal
+```
+
+Phase 14 ([ADR 0091](docs/architecture/adr/0091-owner-assistant-mcp-engine.md),
+accepted 2026-12-09, ahead of `F13-04`) turns the MCP into an analysis engine.
+`F14-01` ([runbook](docs/runbooks/owner-mcp-evals.md)) wrote its yardstick
+first: `owner-mcp-evals-1.0.0`, 25 questions (find, cross, understand,
+simulate, remember, refuse; five held out, whose output only says right or
+not) over a synthetic portal the size of the owner's (21 valued companies, 48
+trades, 36 houses) in `src/modules/owner-mcp-evals/`, every answer recomputed
+by a test with the portal's own engines. `pnpm mcp:eval` serves the real
+`handleOwnerMcpRequest` over it on `127.0.0.1` (`createSyntheticOwnerMcp`, no
+database, a per-run token) and runs `claude --print` per question in an empty
+folder with only `mcp__portal` and a closed answer schema; `figure-backing-1.0.0`
+flags any number not in a tool response or the question unless it is a
+declared calculation the code evaluates. Measurements and the owner's real
+questions (`--owner --mcp-config`) live in the ignored `.owner-mcp-evals/`.
+Baseline of `portal-mcp-tools-1.2.0` with Sonnet: 14/25, 0 wrong, 11 without
+data, median one call, 0 unbacked figures.
+
+Since `F14-02` the MCP is an engine (`portal-mcp-tools-2.0.0`, in
+`src/modules/owner-mcp/`): `get_overview`, `get_guide`, `search`, `query_data`
+and `get_record` (`summary`, `full`, `evidence`) over a declared catalog
+(`owner-mcp-datasets-1.0.0`: `companies` from `readValuedCompanies`,
+`properties` from `loadRealEstate` + `opportunitiesOf` with no baseline). Every
+field declares type, unit, decimals, data kind (`reported`, `computed`,
+`estimate`, `assumption`), sources and whether it filters, groups or sums;
+`owner-mcp-query-1.0.0` evaluates a closed request in memory —never SQL—, a
+missing value is never summed as zero, a request outside the catalog is
+rejected with `valid` and `fix`, and a field whose source denies
+`ownerAssistant` comes back `withheld`. Responses cap at 40,000 characters
+(Claude Code spills above 50,000) and each tool log line carries `dbBytes`. The
+four `1.2.0` tools stay until `F14-03`. The deal-setting labels moved to
+`real-estate/domain/deal-setting-fields.ts` so Configuración and the guides
+share them. Measured: 18/25.
+
+Since `F14-03` the catalog covers every area (`owner-mcp-datasets-1.1.0`):
+`trades` and `trade_ideas` (trading database; without it they answer
+`trading_unavailable` and the rest still serves), `sector_risk` and
+`sector_divergence` (one sector per query, `sector eq`), `argentina_series`
+(`series` plus a `date` range; a series whose source denies `ownerAssistant`
+—Ámbito's country risk— is named in `withheldRows`, never its value) and
+`calendar_events` (a `date` range). `get_record` also opens `trade:<ref>` and
+`stats:trading` (`trading-stats-1.0.0`). Each dataset is a provider in
+`mcp-engine.ts`, and `checkQuery` rejects a missing required filter **before**
+reading, because a matrix or a series costs transfer. The four `1.2.0` tools
+are retired. `owner-mcp-query-1.1.0`: averages carry two more decimals,
+`unit:<field>` refuses mixed units, and a grouped result carries `sharePct` and
+`matchedRows` so a share is never summed by hand. A slice that keeps the
+catalog version is measured under its own `--label`, or the runner rereads the
+previous report. Measured: 21/25, 0 wrong, 0 unbacked.
+
+Since `F14-04` `simulate` (`driver-scenario-1.0.0`) recomputes up to eight
+scenarios and writes nothing; every answer says it is a simulation
+(`stored: false`). A valuation moves, in percent, growth of years 1–5, EBIT
+margin, terminal ROIC or one discount rate with the reverse DCF's own
+application and bounds (`marketImpliedBounds`) through `computeFcff`: no change
+gives exactly the stored value, and a run the engine no longer reproduces, a
+rejected one or `excess_return` is `model_not_simulable`. A property scenario
+changes Configuración's numbers by key (`opportunitiesWith`, the preview's
+recomputation) and names the houses that enter, leave or change verdict.
+`get_record company:<ticker>` gained the `drivers` view
+(`driver-sensitivity-1.0.0`). `figure-backing-1.1.0` reads «175.000» in a
+question as 175000. Measured: 23/25, 4/5 held out, 0 wrong, 0 unbacked.
+
+Since `F14-05` (migration `0080`) the assistant has a notebook
+(`assistant-notebook-1.0.0`): `write_note`, the MCP's only write, appends an
+observation, hypothesis, owner decision or open question about a catalog ref
+or `topic:<tema>`; `assistant_notes` is insert-only and archiving is another
+row in `assistant_note_archives`, done only by the owner on `/cuaderno`
+(`setNoteArchived`: a number and a boolean). A hypothesis may predict a numeric
+field of its subject's dataset, `above`/`below`, for a future date; once due,
+**the code** grades it against what is stored (`prediction-resolution-1.0.0`,
+strict; a missing subject or value is `undecidable`, never refuted). `notes` is
+a dataset and `get_record note:<n>` opens one; its text always comes back as
+data (`textIsData`). A note is validated before it spends `portal-mcp-write`
+(40/day), whose kill switch leaves the MCP read-only (`writes_disabled`).
+`/cuaderno` sits next to Calendario and reads through `readAssistantNotebook`,
+the engine's own grading. Measured: 25/25, 5/5 held out. The next slice is
+`F14-06`.
+
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

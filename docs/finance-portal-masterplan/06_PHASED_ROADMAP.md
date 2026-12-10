@@ -34,6 +34,7 @@ Solo una fase puede estar `in_progress`. No marcar `done` por porcentaje, esfuer
 | Fase 12 - Calendario de mercado y agenda (se ejecuta en paralelo con las Fases 9 y 11, por pedido del owner) | in_progress | [ADR 0088](../architecture/adr/0088-market-calendar-agenda.md) aceptada el 2026-11-26 con las fuentes medidas y las decisiones del owner: sesiones de la NYSE declaradas y corroboradas por Schwab, sin feriados argentinos ni BYMA, resultados desde Alpha Vantage, agenda de Estados Unidos desde FRED y la Fed, y la argentina desde el BCRA y el INDEC. `F12-02` a `F12-05` hechos y en Production; `F12-01` espera la primera respuesta real de Schwab en Production para cerrar el gate |
 
 | Fase 13 - Inmuebles de Córdoba (fase especial, se ejecuta después de la Fase 12 y no comparte motor con la valuación de empresas) | in_progress | [ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md) aprobada por el owner el 2026-11-27, después de revisarla con él: extensión de uso personal en un perfil dedicado de Brave o Chrome —medido que cinco de los seis portales responden `403` o desafío a un cliente sin sesión—, captura al ver primero y barrido programado después, revisión sólo cuando algo cambia, ubicación por Georef, banda predictiva de comparables, cinco casos a grandes rasgos (cocheras con tinglado sobre el lote, flip, vivir, renta y desarrollo) y pesos al tipo de cambio oficial mayorista. `F13-01`, `F13-02`, `F13-06`, `F13-07` y `F13-11` hechos; `F13-03` y `F13-05` midiendo. Después de `F13-11` el owner pone los motores antes que la casa: `F13-08` → `F13-09` → `F13-10` → `F13-12` → `F13-04`, con `F13-13` (cercanía a villas) aparte. El 2026-11-30 el owner reordena para que la fase dé resultados antes de sumar portales: sólo Remax, `F13-05` → `F13-07` → `F13-11` (oportunidades) → `F13-12` (casa para vivir en Juniors, General Paz o Rogelio Martínez) → `F13-08` → `F13-09` → `F13-10`, y `F13-04` al final. Modelo en [`docs/real-estate/market-model.md`](../real-estate/market-model.md) |
+| Fase 14 - El asistente del owner | in_progress | [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md) aceptada el 2026-12-09; `F14-01` a `F14-05` entregados: del MCP de hoy (14 de 25) al motor con todas las áreas, la simulación y el cuaderno (25 de 25, 5 de 5 apartadas, 0 mal) sobre el portal sintético. Sigue `F14-06` |
 
 **Reordenamiento del 2026-09-04.** La [ADR 0007](../architecture/adr/0007-ticker-driven-valuation-pivot.md) reordena las fases alrededor del objetivo real del owner: escribir un ticker y obtener una valuacion rigurosa, persistida y refrescable. El orden anterior —capas de capacidad— dejaba ese resultado despues de la Fase 5 y la capa IA en la Fase 7, detras del bloque de Argentina. Nada se elimina: screener, divergencias, macro y soja conservan su alcance y sus gates, corridos hacia abajo. La [ADR 0008](../architecture/adr/0008-remote-personal-access.md) habilita el acceso remoto en produccion, que hoy el codigo niega.
 
@@ -263,7 +264,7 @@ Un bloque por sesion, empezando por catalogo/vintages.
 - [ ] Saved views, watchlists y preferencias del unico owner sin `user_id`.
 - [ ] Historial, exportacion, backup, restore drill y borrado manual.
 - [ ] Claves server-owned con health, rotacion manual y redaccion de logs.
-- [ ] Asistente con acciones acotadas y tool calls tipadas sin URL/SQL arbitrario.
+- [ ] Asistente con acciones acotadas y tool calls tipadas sin URL/SQL arbitrario. Pasa a la Fase 14 ([ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md), aceptada el 2026-12-09).
 - [ ] SLOs, alertas, load/cost tests, rate limits y circuit breakers.
 - [ ] Auditoria WCAG 2.2 AA y performance budgets, incluida la cobertura multi-motor diferida en la [ADR 0006](../architecture/adr/0006-e2e-accessibility-harness.md).
 - [ ] Runbooks, rollback y changelog de metodologia.
@@ -356,6 +357,33 @@ token y su tope diario; el barrido respeta su tope, retoma tras cerrar el
 navegador, se pausa desde el popup y se detiene ante un desafío sin
 reintentar; agregar un portal es un adapter y una línea en el registro; y
 ninguna captura guarda texto de descripción, fotos ni contacto.
+
+## Fase 14 - El asistente del owner
+
+Pedido del owner del 2026-12-09: mejorar el motor del MCP para que la IA que lo
+usa sepa más, entienda cómo se analiza cada cosa y ayude a decidir mejor
+([ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md), aceptada el 2026-12-09).
+Nueve herramientas generales para todo el portal, en lugar de una por pantalla.
+No hay un modelo adentro del portal: lo usa el asistente del owner, desde Claude
+Code.
+
+Va antes que `F13-04` (otros portales). Hasta el 2027-01-01, cuando se renueva
+la transferencia de Neon, se desarrolla y se prueba sobre la base local.
+
+- [x] Las 25 preguntas y la línea de base: qué contesta bien hoy el asistente (`F14-01`).
+- [x] El motor: catálogo, consulta, vistas, panorama y guías, con empresas e inmuebles (`F14-02`).
+- [x] Todas las áreas: trading, sectores, Argentina y calendario; se retiran las cuatro herramientas de hoy (`F14-03`).
+- [x] Simular y explicar, en valuaciones e inmuebles (`F14-04`).
+- [x] El cuaderno: hipótesis con fecha, y si se cumplieron (`F14-05`).
+- [ ] Cambios con vista previa y aprobación, empezando por inmuebles (`F14-06`).
+- [ ] Recorridos como comandos y medición final (`F14-07`).
+- [ ] Después, con decisión aparte: pedir una valuación, leer la obra de cada aviso y usarlo desde el celular (`F14-08`).
+
+**Gate:** al menos 22 de las 25 preguntas bien y cuatro de las cinco apartadas,
+con una mediana de cuatro llamadas o menos; ninguna cifra que no salga de una
+respuesta; ningún cambio sin aprobación; ninguna respuesta de más de 40.000
+caracteres; toda simulación sin cambios da lo mismo que lo guardado; todo cambio
+se puede deshacer; y ninguna herramienta abre la red ni llega a Schwab.
 
 ## Definicion global de terminado
 
@@ -719,3 +747,9 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-08 | Fase 13 / Neon y PR de `F13-30` y `F13-31` | El owner autoriza borrar los tres snapshots de noviembre —Free admite uno y Neon rechazaba otro—, migrar y mergear | done | Snapshot `f13-30-before-0076-2026-12-08` (`snap-winter-fog-b718boi8`, production, 20:05:36 UTC); `0076` y `0077` aplicadas, `db:status:neon` 78 de 78; PR #257 y #258 con Quality y E2E verdes | Recargar la extensión con el despliegue listo; `F13-04` |
 | 2026-12-08 | Fase 13 / `F13-32` | Alquilar deja de competir con los negocios: la lista se lee como Negocios o como Renta (5 % neto), y `/configuracion/inmuebles` cambia los números con que se calcula todo, mostrando antes de guardar cuántas unidades pasarían (`deal-settings-1.0.0`, migración `0078`). Con los valores del portal: Negocios 59 pasan y 80 se negocian; Renta 202 y 78 | done | Unitarios, integración de `0078` y su rollback, E2E, revisión renderizada sobre la réplica (0 axe, 0 desborde) | `F13-04` (otros portales) |
 | 2026-12-08 | Fase 13 / `F13-33` | Un aviso que ya no está: «Ya no está» en la ficha, con deshacer, y la baja que el barrido lee cuando Remax contesta que la propiedad no existe (`listing-removal-1.0.0`, migración `0079`). Sale de la lista, el mapa y los comparables sin borrarse, y vuelve solo si reaparece | done | Unitarios, integración de `0079` y su rollback, revisión renderizada sobre la réplica (0 axe, 0 desborde) | `F13-04` (otros portales) |
+| 2026-12-09 | Fase 14 / planificación | El owner pide mejorar el motor del MCP para que la IA le saque el mayor provecho. Revisión de otros MCP (Anthropic, Block, dbt, Cloudflare, Massive, GitHub, Supabase, Neon) y de los límites de Claude Code; ADR 0091 propuesta y fase en ocho slices. Sin código | not_started | [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md) | Aceptación del owner; después `F14-01`. `F13-04` sigue `ready` hasta entonces |
+| 2026-12-09 | Fase 14 / `F14-01` | El owner acepta la ADR 0091; la fase va antes que `F13-04`. 25 preguntas con respuesta verificable sobre un portal sintético del tamaño del real (21 empresas, 48 trades, 36 casas), recalculadas por un test con los motores del portal, y `pnpm mcp:eval`, que se las hace a Claude Code y anota aciertos, llamadas, caracteres, cifras sin respaldo y cambios sin aprobación. Línea de base de `portal-mcp-tools-1.2.0` con Sonnet: 14 de 25 (1 de 5 apartadas), 0 mal, 11 sin dato, mediana de una llamada, 0 cifras sin respaldo, igual en dos corridas | done | Unitarios del set, del puntaje y del MCP sintético; dos corridas de `pnpm mcp:eval --held-out --apply` (USD 0,74 y 0,76); [runbook](../runbooks/owner-mcp-evals.md) | `F14-02` (el motor: catálogo, consulta y vistas) |
+| 2026-12-09 | Fase 14 / `F14-02` | El motor del MCP (`portal-mcp-tools-2.0.0`): `get_overview`, `get_guide`, `search`, `query_data` y `get_record` sobre un catálogo con `companies` y `properties`, leído con los loaders de `/valuacion` y `/inmuebles`, filtrado y resumido en memoria; las cuatro herramientas de `1.2.0` siguen. Tope de 40.000 caracteres y `dbBytes` en el log. Medido con Sonnet: 18 de 25 (2 de 5 apartadas), 1 mal, 6 sin dato (agenda, cuaderno y simular), 0 cifras sin respaldo, mediana de dos llamadas | done | 5.907 unitarios + los del motor y la consulta; `pnpm mcp:eval --held-out --apply` (USD 0,89); [runbook](../runbooks/owner-mcp.md) | `F14-03` (todas las áreas; se retiran las cuatro de hoy) |
+| 2026-12-09 | Fase 14 / `F14-03` | Todas las áreas en el catálogo (`owner-mcp-datasets-1.1.0`): `trades`, `trade_ideas`, `sector_risk`, `sector_divergence`, `argentina_series` y `calendar_events`, más `get_record trade:<ref>` y `stats:trading` (`trading-stats-1.0.0`); se retiran las cuatro herramientas de `1.2.0`. Un filtro obligatorio (sector, serie, rango de fecha) se rechaza antes de leer; el riesgo país de Ámbito sale en `withheldRows`; sin base de trading el resto sirve. `owner-mcp-query-1.1.0`: promedios con dos decimales más, `mixed_unit`, y `sharePct` y `matchedRows` al agrupar. Medido con Sonnet: 21 de 25 (3 de 5 apartadas), 0 mal, 4 sin dato (simular y cuaderno), 0 cifras sin respaldo, mediana de dos llamadas, la respuesta más larga de 22.556 a 8.326 caracteres | done | 5.913 unitarios + los del motor; `pnpm mcp:eval --held-out --apply --label portal-mcp-tools-2.0.0--f14-03--sonnet` (USD 0,68) y la de `cross-swing-win-rate` de nuevo tras `sharePct`; `pnpm build`; [runbook](../runbooks/owner-mcp.md) | `F14-04` (simular y explicar) |
+| 2026-12-09 | Fase 14 / `F14-04` | `simulate` (`driver-scenario-1.0.0`): hasta ocho escenarios sin escribir. Valuación: crecimiento de años 1–5, margen EBIT, ROIC terminal o tasa única, en por ciento, con los rangos y la aplicación del DCF inverso y `computeFcff`; sin cambios da lo guardado y lo que el motor no reproduce es `model_not_simulable`. Inmuebles: los números de Configuración, con los conteos del preview y las casas que entran y salen. Vista `drivers` (`driver-sensitivity-1.0.0`) y guías `simulate:*`. `figure-backing-1.1.0` lee «175.000» de la pregunta como 175000. Medido con Sonnet: 23 de 25 (4 de 5 apartadas), simular 4/4, 0 mal, 2 sin dato (cuaderno), 0 cifras sin respaldo, mediana de dos llamadas | done | 5.932 unitarios; `pnpm mcp:eval --held-out --apply --label portal-mcp-tools-2.0.0--f14-04--sonnet` (USD 0,65) y recalificado; `pnpm build`; [runbook](../runbooks/owner-mcp.md) | `F14-05` (el cuaderno) |
+| 2026-12-09 | Fase 14 / `F14-05` | El cuaderno del asistente (`assistant-notebook-1.0.0`, migración `0080`): `write_note` sólo agrega; archivar es otra fila y lo hace el owner en `/cuaderno`. Una hipótesis predice un campo numérico con fecha y el código la califica al vencer (`prediction-resolution-1.0.0`: `undecidable` sin dato, nunca refutada). `notes` en el catálogo y `get_record note:<n>`. Escrituras con su cuota `portal-mcp-write` (40/día) y kill switch que deja el MCP de sólo lectura. | done | `pnpm mcp:eval` con Sonnet: 25/25, 5/5 apartadas, 0 mal, 0 cifras sin respaldo, USD 0,64; `/cuaderno` con 0 hallazgos de axe y 0 desborde; integración del store. | `F14-06`: cambios con vista previa y aprobación. |

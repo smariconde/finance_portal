@@ -1,0 +1,1043 @@
+import type { SectorDivergenceMatrix } from "@/modules/divergences/application/sector-divergence-matrix";
+import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
+import type { SectorRiskMatrixReading } from "@/modules/metrics/application/load-sector-risk-matrix";
+import { listSectors } from "@/modules/classification/domain/sector-taxonomy";
+import type { ValuationResultReading } from "@/modules/valuation/application/read-valuation-result";
+import type { ValuedCompaniesReading } from "@/modules/valuation/application/read-valued-companies";
+
+import type { DatasetSpec, FieldSpec, Row } from "../domain/dataset-catalog";
+import { OWNER_MCP_DATASETS_VERSION } from "../domain/dataset-catalog";
+import {
+  EngineError,
+  SEARCH_KINDS,
+  type RecordView,
+  type SimulateInput,
+  type WriteNoteInput,
+  type SearchKind,
+} from "../domain/engine-inputs";
+import { PORTAL_MCP_TOOLS_VERSION } from "../domain/mcp-tool-catalog";
+import {
+  OWNER_ASSISTANT_POLICY_VERSION,
+  withheldSources,
+  type WithheldSource,
+} from "../domain/owner-assistant-rights";
+import {
+  checkQuery,
+  foldText,
+  runQuery,
+  summaryLabel,
+  type QueryFilter,
+  type QueryRequest,
+} from "../domain/query-data";
+import { parseRecordRef } from "../domain/record-ref";
+import {
+  ARGENTINA_SERIES_DATASET,
+  argentinaRows,
+  argentinaSeriesGuide,
+  type ArgentinaSeriesReading,
+} from "./argentina-series-dataset";
+import {
+  CALENDAR_EVENTS_DATASET,
+  calendarRows,
+  type CalendarEventsReading,
+} from "./calendar-events-dataset";
+import {
+  COMPANIES_DATASET,
+  companyRecord,
+  companyRows,
+} from "./companies-dataset";
+import { guideIndex, guideOf, guideTopics } from "./guides";
+import type {
+  JournalProjectionInput,
+  TradeProjectionInput,
+} from "./journal-projection";
+import {
+  findProperty,
+  PROPERTIES_DATASET,
+  propertyRecord,
+  propertyRows,
+  type PropertiesReading,
+} from "./properties-dataset";
+import {
+  SECTOR_DIVERGENCE_DATASET,
+  sectorDivergenceContext,
+  sectorDivergenceRows,
+} from "./sector-divergence-dataset";
+import {
+  SECTOR_RISK_DATASET,
+  sectorRiskContext,
+  sectorRiskRows,
+} from "./sector-risk-dataset";
+import {
+  ASSISTANT_NOTEBOOK_VERSION,
+  noteDraftSchema,
+  type Note,
+  type NoteDraft,
+} from "@/modules/assistant-notebook/domain/assistant-notebook";
+
+import {
+  NOTES_DATASET,
+  noteRecord,
+  noteRows,
+  predictionFieldProblem,
+  resolveNotes,
+} from "./notes-dataset";
+import {
+  companyDrivers,
+  simulateProperties,
+  simulateValuation,
+} from "./simulation";
+import {
+  TRADE_IDEAS_DATASET,
+  tradeIdeaRows,
+  type TradeIdeasReading,
+} from "./trade-ideas-dataset";
+import {
+  TRADES_DATASET,
+  tradeRecord,
+  tradeRows,
+  tradingStatsRecord,
+} from "./trades-dataset";
+
+/**
+ * El motor del MCP del owner (`portal-mcp-tools-2.0.0`, ADR 0091): lee con
+ * las funciones de las páginas, una vez por pedido, y responde sobre el
+ * catálogo. No escribe, no abre la red y no recalcula una corrida.
+ */
+export type EngineReaders = {
+  readonly companies: () => Promise<ValuedCompaniesReading>;
+  readonly valuation: (ticker: string) => Promise<ValuationResultReading>;
+  readonly properties: () => Promise<PropertiesReading>;
+  /** `null` cuando el runtime no tiene la base de trading. */
+  readonly journal: (() => Promise<JournalProjectionInput>) | null;
+  readonly trade:
+    ((ref: string) => Promise<TradeProjectionInput | null>) | null;
+  readonly ideas: (() => Promise<TradeIdeasReading>) | null;
+  /** `null` si no hay serie de referencia guardada. */
+  readonly sectorRisk: (
+    sector: string,
+  ) => Promise<SectorRiskMatrixReading | null>;
+  readonly sectorDivergence: (
+    sector: string,
+  ) => Promise<SectorDivergenceMatrix>;
+  readonly argentina: () => Promise<ArgentinaSeriesReading>;
+  readonly calendar: () => Promise<CalendarEventsReading>;
+  /** El cuaderno (`F14-05`); `null` si el runtime no lo tiene. */
+  readonly notebook: (() => Promise<readonly Note[]>) | null;
+  /** El instante del pedido: decide qué predicción venció. */
+  readonly now: () => string;
+};
+
+/**
+ * Lo único que el motor escribe (`F14-05`): una nota del asistente, después
+ * de la cuota `portal-mcp-write` y su kill switch.
+ */
+export type EngineWriter = {
+  /** Gasta una escritura del día; se cuenta al intentar. */
+  readonly admit: () => Promise<"allowed" | "disabled" | "exhausted">;
+  readonly appendNote: (draft: NoteDraft, writtenAt: string) => Promise<Note>;
+};
+
+/** Lo que un dataset leyó para un pedido. */
+type DatasetRead = {
+  readonly rows: Row[];
+  readonly asOf?: string | null;
+  /** Lo que el dataset agrega y no es una fila (un ajuste, una cobertura). */
+  readonly context?: object;
+  /** Filas que no salen porque su fuente no lo admite, con el motivo. */
+  readonly withheldRows?: readonly object[];
+};
+
+type Provider = {
+  readonly spec: DatasetSpec;
+  readonly read: (filters: readonly QueryFilter[]) => Promise<DatasetRead>;
+};
+
+export const DATASETS: readonly DatasetSpec[] = [
+  COMPANIES_DATASET,
+  PROPERTIES_DATASET,
+  TRADES_DATASET,
+  TRADE_IDEAS_DATASET,
+  SECTOR_RISK_DATASET,
+  SECTOR_DIVERGENCE_DATASET,
+  ARGENTINA_SERIES_DATASET,
+  CALENDAR_EVENTS_DATASET,
+  NOTES_DATASET,
+];
+
+const envelope = {
+  catalogVersion: PORTAL_MCP_TOOLS_VERSION,
+  datasetsVersion: OWNER_MCP_DATASETS_VERSION,
+  rightsPolicy: OWNER_ASSISTANT_POLICY_VERSION,
+} as const;
+
+function once<T>(read: () => Promise<T>): () => Promise<T> {
+  let value: Promise<T> | null = null;
+  return () => (value ??= read());
+}
+
+/** Un número del asistente como decimal canónico, sin exponente. */
+function decimalText(value: number): string {
+  const text = value
+    .toFixed(10)
+    .replace(/(\.\d*?)0+$/u, "$1")
+    .replace(/\.$/u, "");
+  return text === "-0" ? "0" : text;
+}
+
+function memo<T>(
+  read: (key: string) => Promise<T>,
+): (key: string) => Promise<T> {
+  const values = new Map<string, Promise<T>>();
+  return (key) => {
+    let value = values.get(key);
+    if (value === undefined) values.set(key, (value = read(key)));
+    return value;
+  };
+}
+
+type WithheldField = {
+  readonly field: string;
+  readonly sources: readonly WithheldSource[];
+};
+
+/** Los campos de un dataset que una fuente no deja llegar al asistente. */
+function withheldFields(
+  dataset: DatasetSpec,
+  registry: readonly SourceRegistryEntry[],
+): WithheldField[] {
+  return dataset.fields.flatMap((field: FieldSpec) => {
+    const sources = withheldSources(field.sources, registry);
+    return sources.length > 0 ? [{ field: field.name, sources }] : [];
+  });
+}
+
+/** Los campos que un pedido nombra, en cualquier lugar. */
+function namedFields(request: QueryRequest): string[] {
+  return [
+    ...(request.fields ?? []),
+    ...request.filters.map((filter) => filter.field),
+    ...request.groupBy,
+    ...request.summaries.flatMap((summary) =>
+      summary.field === undefined ? [] : [summary.field],
+    ),
+    ...(request.orderBy === undefined ? [] : [request.orderBy.field]),
+  ];
+}
+
+const tradingUnavailable = () =>
+  new EngineError({
+    code: "trading_unavailable",
+    message: "Este portal no tiene la base de trading conectada.",
+    fix: "Decí que el diario no está disponible acá; el resto del portal responde igual.",
+  });
+
+/** El sector de un pedido: un filtro sector eq, el único alcance que se lee. */
+function sectorOf(filters: readonly QueryFilter[]): string {
+  const sector = filters.find(
+    (filter) => filter.field === "sector" && filter.op === "eq",
+  );
+  if (sector === undefined || typeof sector.value !== "string")
+    throw new EngineError({
+      code: "missing_required_filter",
+      message: "La matriz se lee de a un sector: filtro sector con eq.",
+      valid: listSectors().map((item) => item.code),
+      fix: 'Agregá {"field":"sector","op":"eq","value":"<código>"}.',
+    });
+  return sector.value;
+}
+
+/** Las series que un pedido nombra con eq o in; `null` si no las acota. */
+function seriesOf(filters: readonly QueryFilter[]): Set<string> | null {
+  const wanted = new Set<string>();
+  for (const filter of filters) {
+    if (filter.field !== "series") continue;
+    if (filter.op === "eq" && typeof filter.value === "string")
+      wanted.add(filter.value);
+    else if (filter.op === "in" && Array.isArray(filter.value))
+      for (const value of filter.value) wanted.add(String(value));
+    else return null;
+  }
+  return wanted.size === 0 ? null : wanted;
+}
+
+export function createMcpEngine(input: {
+  readonly readers: EngineReaders;
+  readonly registry: readonly SourceRegistryEntry[];
+  /** Sin él, el MCP sólo lee. */
+  readonly writer?: EngineWriter | null;
+}) {
+  const { registry, readers } = input;
+  const writer = input.writer ?? null;
+  const notebook = readers.notebook === null ? null : once(readers.notebook);
+  const today = () => readers.now().slice(0, 10);
+  const companies = once(readers.companies);
+  const properties = once(readers.properties);
+  const journal = readers.journal === null ? null : once(readers.journal);
+  const ideas = readers.ideas === null ? null : once(readers.ideas);
+  const sectorRisk = memo(readers.sectorRisk);
+  const sectorDivergence = memo(readers.sectorDivergence);
+  const argentina = once(readers.argentina);
+  const calendar = once(readers.calendar);
+
+  const requireJournal = () => {
+    if (journal === null) throw tradingUnavailable();
+    return journal();
+  };
+
+  const providers: readonly Provider[] = [
+    {
+      spec: COMPANIES_DATASET,
+      read: async () => ({ rows: companyRows(await companies()) }),
+    },
+    {
+      spec: PROPERTIES_DATASET,
+      read: async () => {
+        const reading = await properties();
+        return { rows: propertyRows(reading), asOf: reading.now };
+      },
+    },
+    {
+      spec: TRADES_DATASET,
+      read: async () => {
+        const reading = await requireJournal();
+        return {
+          rows: tradeRows(reading),
+          asOf: reading.lastSyncAt,
+          context: {
+            account: reading.account,
+            historyFrom: reading.historyFrom,
+            unread: reading.unread,
+          },
+        };
+      },
+    },
+    {
+      spec: TRADE_IDEAS_DATASET,
+      read: async () => {
+        if (ideas === null) throw tradingUnavailable();
+        return { rows: tradeIdeaRows(await ideas()) };
+      },
+    },
+    {
+      spec: SECTOR_RISK_DATASET,
+      read: async (filters) => {
+        const sector = sectorOf(filters);
+        const reading = await sectorRisk(sector);
+        if (reading === null)
+          throw new EngineError({
+            code: "no_reference_series",
+            message:
+              "No hay serie de referencia (^SP500TR) guardada: sin ella no hay matriz.",
+            fix: "Decí que la matriz no está disponible; se arma al abrir /sectores en el portal.",
+          });
+        return {
+          rows: sectorRiskRows(reading),
+          asOf: reading.matrix.asOf,
+          context: sectorRiskContext(reading),
+        };
+      },
+    },
+    {
+      spec: SECTOR_DIVERGENCE_DATASET,
+      read: async (filters) => {
+        const matrix = await sectorDivergence(sectorOf(filters));
+        return {
+          rows: sectorDivergenceRows(matrix),
+          asOf: matrix.knownAt,
+          context: sectorDivergenceContext(matrix),
+        };
+      },
+    },
+    {
+      spec: ARGENTINA_SERIES_DATASET,
+      read: async (filters) => {
+        const reading = await argentina();
+        const { rows, withheld } = argentinaRows(
+          reading,
+          seriesOf(filters),
+          registry,
+        );
+        return { rows, asOf: reading.readAt, withheldRows: withheld };
+      },
+    },
+    {
+      spec: CALENDAR_EVENTS_DATASET,
+      read: async () => {
+        const reading = await calendar();
+        const { rows, withheld } = calendarRows(reading, registry);
+        return {
+          rows,
+          asOf: reading.at,
+          withheldRows: withheld.map((source) => ({ sources: [source] })),
+        };
+      },
+    },
+    {
+      spec: NOTES_DATASET,
+      read: async () => ({
+        rows: noteRows(await resolvedNotes()),
+        asOf: readers.now(),
+      }),
+    },
+  ];
+
+  const notebookUnavailable = () =>
+    new EngineError({
+      code: "notebook_unavailable",
+      message: "Este portal no tiene el cuaderno disponible.",
+      fix: "Decí que el cuaderno no está disponible acá; el resto del portal responde igual.",
+    });
+
+  /** Las notas con sus predicciones vencidas resueltas contra lo guardado. */
+  async function resolvedNotes() {
+    if (notebook === null) throw notebookUnavailable();
+    return resolveNotes(
+      await notebook(),
+      async (dataset) => (await providerOf(dataset).read([])).rows,
+      today(),
+    );
+  }
+
+  function providerOf(name: string): Provider {
+    const provider = providers.find((item) => item.spec.name === name);
+    if (provider === undefined)
+      throw new EngineError({
+        code: "unknown_dataset",
+        message: `No hay un dataset ${name}.`,
+        valid: DATASETS.map((item) => item.name),
+        fix: "Usá uno de los datasets de valid; sus campos están en get_guide dataset:<nombre>.",
+      });
+    return provider;
+  }
+
+  async function overview() {
+    const area = async <T>(read: () => Promise<T>) => {
+      try {
+        return await read();
+      } catch (error) {
+        if (error instanceof EngineError)
+          return { status: "unavailable" as const, reason: error.code };
+        console.error(
+          "mcp overview area failed",
+          error instanceof Error ? error.name : typeof error,
+        );
+        return { status: "unavailable" as const, reason: "read_failed" };
+      }
+    };
+
+    const companyArea = await area(async () => {
+      const rows = companyRows(await companies());
+      const count = (predicate: (row: Row) => boolean) =>
+        rows.filter(predicate).length;
+      return {
+        status: "available" as const,
+        dataset: "companies",
+        rows: rows.length,
+        latestAsOf:
+          rows
+            .map((row) => String(row.asOf))
+            .sort()
+            .at(-1) ?? null,
+        toReview: {
+          rejected: count((row) => row.status === "rejected"),
+          requiresReview: count((row) => row.requiresReview === true),
+          experimental: count((row) => row.experimental === true),
+          withoutPriceComparison: count((row) => row.priceToValue === null),
+        },
+      };
+    });
+    const propertyArea = await area(async () => {
+      const reading = await properties();
+      const rows = propertyRows(reading);
+      const verdicts = Object.fromEntries(
+        ["passes", "almost", "no", "none"].map((verdict) => [
+          verdict,
+          rows.filter((row) => row.verdict === verdict).length,
+        ]),
+      );
+      const weekAgo = new Date(Date.parse(reading.now) - 7 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      return {
+        status: "available" as const,
+        dataset: "properties",
+        asOf: reading.now,
+        rows: rows.length,
+        withBand: rows.filter((row) => row.ranked === true).length,
+        verdicts,
+        priceCutsLast7Days: rows.filter(
+          (row) =>
+            row.lastPriceCutAt !== null &&
+            String(row.lastPriceCutAt) >= weekAgo,
+        ).length,
+      };
+    });
+    const tradingArea = await area(async () => {
+      const reading = await requireJournal();
+      const rows = tradeRows(reading);
+      return {
+        status: "available" as const,
+        dataset: "trades",
+        lastSyncAt: reading.lastSyncAt,
+        historyFrom: reading.historyFrom,
+        closed: rows.filter((row) => row.status === "closed").length,
+        open: rows
+          .filter((row) => row.status === "open")
+          .map((row) => row.symbol),
+        withoutStop: rows.filter((row) => row.rReason === "no_planned_stop")
+          .length,
+        statsRecord: "stats:trading",
+      };
+    });
+    const calendarArea = await area(async () => {
+      const reading = await calendar();
+      const today = reading.at.slice(0, 10);
+      const inWeek = new Date(Date.parse(reading.at) + 7 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const rows = calendarRows(reading, registry).rows.filter(
+        (row) => String(row.date) >= today && String(row.date) <= inWeek,
+      );
+      return {
+        status: "available" as const,
+        dataset: "calendar_events",
+        nextSevenDays: {
+          from: today,
+          to: inWeek,
+          earnings: rows.filter((row) => row.kind === "earnings").length,
+          macroImportant: rows.filter(
+            (row) => row.kind === "macro" && row.important === true,
+          ).length,
+          market: rows.filter((row) => row.kind === "market").length,
+        },
+      };
+    });
+
+    const notebookArea = await area(async () => {
+      const notes = await resolvedNotes();
+      const active = notes.filter((note) => !note.archived);
+      return {
+        status: "available" as const,
+        dataset: "notes",
+        rows: notes.length,
+        active: active.length,
+        openQuestions: active.filter((note) => note.kind === "open_question")
+          .length,
+        pendingPredictions: active.filter(
+          (note) => note.resolution?.status === "pending",
+        ).length,
+        duePredictions: active
+          .filter(
+            (note) =>
+              note.resolution !== null && note.resolution.status !== "pending",
+          )
+          .slice(0, 10)
+          .map((note) => ({
+            ref: `note:${note.number}`,
+            subject: note.subject,
+            resolution: note.resolution!.status,
+          })),
+      };
+    });
+
+    return {
+      ...envelope,
+      areas: {
+        companies: companyArea,
+        properties: propertyArea,
+        trading: tradingArea,
+        calendar: calendarArea,
+        notebook: notebookArea,
+        sectors: {
+          status: "on_request" as const,
+          datasets: ["sector_risk", "sector_divergence"],
+          sectors: listSectors(),
+          note: "Se leen de a un sector, con filtro sector eq.",
+        },
+        argentina: {
+          status: "on_request" as const,
+          dataset: "argentina_series",
+          note: "Se lee con series y un rango de date; la lista está en get_guide dataset:argentina_series.",
+        },
+      },
+      datasets: DATASETS.map((dataset) => ({
+        name: dataset.name,
+        rowIs: dataset.rowIs,
+        guide: dataset.guide,
+        requiredFilters: dataset.requiredFilters,
+        withheld: withheldFields(dataset, registry),
+      })),
+      guides: guideTopics(DATASETS),
+      nextSteps: [
+        "get_guide dataset:<nombre> para los campos antes de query_data.",
+        "search para pasar de un nombre a una referencia.",
+      ],
+    };
+  }
+
+  async function guide(topic: string | undefined) {
+    if (topic === undefined)
+      return { ...envelope, topics: guideIndex(DATASETS) };
+    let parameters: PropertiesReading["parameters"] | null = null;
+    if (topic === "property:parameters") {
+      try {
+        parameters = (await properties()).parameters;
+      } catch {
+        parameters = null;
+      }
+    }
+    const found = guideOf(topic, { datasets: DATASETS, parameters });
+    if (found === null)
+      throw new EngineError({
+        code: "unknown_topic",
+        message: `No hay una guía ${topic}.`,
+        valid: guideTopics(DATASETS),
+        fix: "Pedí get_guide sin topic para la lista con qué responde cada una.",
+      });
+    const extra =
+      topic === ARGENTINA_SERIES_DATASET.guide
+        ? { series: argentinaSeriesGuide(registry) }
+        : topic === SECTOR_RISK_DATASET.guide ||
+            topic === SECTOR_DIVERGENCE_DATASET.guide
+          ? { sectors: listSectors() }
+          : {};
+    return {
+      ...envelope,
+      ...(topic === "property:parameters" && parameters === null
+        ? { warnings: ["parameters_unread: se muestran los del portal"] }
+        : {}),
+      guide: { ...found, ...extra },
+    };
+  }
+
+  async function search(request: {
+    readonly text: string;
+    readonly kinds?: readonly SearchKind[];
+    readonly limit: number;
+  }) {
+    const needle = foldText(request.text);
+    const kinds = new Set(request.kinds ?? SEARCH_KINDS);
+    type Hit = {
+      readonly ref: string;
+      readonly kind: SearchKind;
+      readonly label: string;
+      readonly detail: string | null;
+      readonly score: number;
+    };
+    const hits: Hit[] = [];
+    const scoreOf = (values: readonly (string | null)[]) => {
+      let best = 0;
+      for (const value of values) {
+        if (value === null) continue;
+        const folded = foldText(value);
+        if (folded === needle) best = Math.max(best, 100);
+        else if (folded.startsWith(needle)) best = Math.max(best, 80);
+        else if (folded.includes(needle)) best = Math.max(best, 50);
+      }
+      return best;
+    };
+    const withheld: WithheldField[] = [];
+    const unavailable: string[] = [];
+
+    if (kinds.has("company")) {
+      for (const row of companyRows(await companies())) {
+        const score = scoreOf([
+          row.ticker as string,
+          row.legalName as string | null,
+        ]);
+        if (score > 0)
+          hits.push({
+            ref: String(row.ref),
+            kind: "company",
+            label: `${row.ticker} · ${row.legalName ?? ""}`.trim(),
+            detail: `${row.method} · ${row.status} · ${row.asOf}`,
+            score,
+          });
+      }
+    }
+    if (kinds.has("property")) {
+      const blocked = withheldSources(
+        PROPERTIES_DATASET.fields[0].sources,
+        registry,
+      );
+      if (blocked.length > 0)
+        withheld.push({ field: "properties", sources: blocked });
+      else
+        for (const row of propertyRows(await properties())) {
+          const score = scoreOf([
+            row.code as string,
+            row.barrioName as string | null,
+            row.barrio as string | null,
+          ]);
+          if (score > 0)
+            hits.push({
+              ref: String(row.ref),
+              kind: "property",
+              label: `${row.code} · ${row.propertyType} · ${row.barrioName ?? row.barrio ?? "sin barrio"}`,
+              detail:
+                row.priceUsd === null
+                  ? null
+                  : `USD ${row.priceUsd} · ${row.verdict ?? "sin veredicto"}`,
+              score: score === 50 ? 40 : score,
+            });
+        }
+    }
+    if (kinds.has("trade")) {
+      if (journal === null) unavailable.push("trade: trading_unavailable");
+      else
+        for (const row of tradeRows(await journal())) {
+          const score = scoreOf([row.symbol as string]);
+          if (score > 0 && row.ref !== null)
+            hits.push({
+              ref: String(row.ref),
+              kind: "trade",
+              label: `${row.symbol} · ${row.openedOn} · ${row.book}`,
+              detail: `${row.status}${row.realizedPnl === null ? "" : ` · ${Number(row.realizedPnl).toFixed(2)} ${row.currency}`}`,
+              score: Math.min(score, 70),
+            });
+        }
+    }
+    if (kinds.has("note")) {
+      if (notebook === null) unavailable.push("note: notebook_unavailable");
+      else
+        for (const note of await notebook()) {
+          const score = scoreOf([note.subject, note.text]);
+          if (score > 0)
+            hits.push({
+              ref: `note:${note.number}`,
+              kind: "note",
+              label: `note:${note.number} · ${note.kind} · ${note.subject}`,
+              detail: note.text.slice(0, 160),
+              score: Math.min(score, 75),
+            });
+        }
+    }
+    if (kinds.has("guide")) {
+      for (const entry of guideIndex(DATASETS)) {
+        const score = scoreOf([entry.topic, entry.title, entry.answers]);
+        if (score > 0)
+          hits.push({
+            ref: `guide:${entry.topic}`,
+            kind: "guide",
+            label: entry.title,
+            detail: entry.answers,
+            score: Math.min(score, 60),
+          });
+      }
+    }
+
+    const ordered = hits
+      .map((hit, index) => ({ hit, index }))
+      .sort((a, b) => b.hit.score - a.hit.score || a.index - b.index)
+      .map(({ hit }) => hit);
+    return {
+      ...envelope,
+      text: request.text,
+      total: ordered.length,
+      columns: ["ref", "kind", "label", "detail"],
+      rows: ordered
+        .slice(0, request.limit)
+        .map((hit) => [hit.ref, hit.kind, hit.label, hit.detail]),
+      withheld,
+      ...(unavailable.length > 0 ? { unavailable } : {}),
+      hint:
+        ordered.length === 0
+          ? "Sin resultados: probá con menos texto, el ticker o el código, o query_data con contains."
+          : "Abrí una ref con get_record; una guía con get_guide.",
+    };
+  }
+
+  async function query(request: QueryRequest) {
+    const provider = providerOf(request.dataset);
+    const dataset = provider.spec;
+    const withheld = withheldFields(dataset, registry);
+    const blocked = new Set(withheld.map((item) => item.field));
+    const used = namedFields(request)
+      .map((name) =>
+        name.includes("(") ? name.slice(name.indexOf("(") + 1, -1) : name,
+      )
+      .filter((name) => blocked.has(name));
+    if (used.length > 0)
+      throw new EngineError({
+        code: "withheld",
+        message: `${[...new Set(used)].join(", ")} no llega al asistente por los derechos de su fuente.`,
+        valid: dataset.fields
+          .map((field) => field.name)
+          .filter((name) => !blocked.has(name)),
+        fix: "Pedí sin esos campos; el motivo está en withheld de get_overview.",
+      });
+
+    const effective: QueryRequest =
+      request.fields === undefined && blocked.size > 0
+        ? {
+            ...request,
+            fields: dataset.defaultFields.filter((name) => !blocked.has(name)),
+          }
+        : request;
+    const fixOf = (code: string, field: string | null) =>
+      code === "cursor_stale" || code === "cursor_invalid"
+        ? "Repetí el pedido sin cursor."
+        : code === "missing_required_filter"
+          ? `Agregá el filtro que falta; los valores están en get_guide ${dataset.guide}.`
+          : `Corregí ${field ?? "el pedido"} con un valor de valid; los campos están en get_guide ${dataset.guide}.`;
+
+    // Validar antes de leer: un sector o una serie cuestan transferencia.
+    const invalid = checkQuery(dataset, effective);
+    if (invalid !== null)
+      throw new EngineError({
+        code: invalid.code,
+        message: invalid.message,
+        valid: invalid.valid,
+        fix: fixOf(invalid.code, invalid.field),
+      });
+
+    const read = await provider.read(effective.filters);
+    const outcome = runQuery(dataset, read.rows, effective);
+    if (!outcome.ok)
+      throw new EngineError({
+        code: outcome.error.code,
+        message: outcome.error.message,
+        valid: outcome.error.valid,
+        fix: fixOf(outcome.error.code, outcome.error.field),
+      });
+    return {
+      ...envelope,
+      ...outcome.result,
+      ...(read.asOf === undefined || read.asOf === null
+        ? {}
+        : { asOf: read.asOf }),
+      ...(read.context === undefined ? {} : { context: read.context }),
+      summaryLabels: request.summaries.map(summaryLabel),
+      withheld,
+      ...(read.withheldRows !== undefined && read.withheldRows.length > 0
+        ? {
+            withheldRows: read.withheldRows,
+            withheldNote:
+              "Esas filas existen en el portal pero su fuente no deja que lleguen al asistente: decilo así, sin estimarlas.",
+          }
+        : {}),
+    };
+  }
+
+  async function record(ref: string, view: RecordView) {
+    const parsed = parseRecordRef(ref);
+    if (parsed === null)
+      throw new EngineError({
+        code: "invalid_ref",
+        message: `${ref} no es una referencia que el portal sepa abrir.`,
+        valid: [
+          "company:<ticker>",
+          "property:<portal>.<código>",
+          "trade:<ref>",
+          "stats:trading",
+          "note:<número>",
+        ],
+        fix: "Buscala con search o query_data, que devuelven ref.",
+      });
+    if (view === "drivers" && parsed.kind !== "company")
+      throw new EngineError({
+        code: "view_not_applicable",
+        message: "La vista drivers es de una valuación.",
+        valid: ["summary", "full", "evidence"],
+        fix: "Pedí drivers sobre company:<ticker>; para una casa usá full.",
+      });
+    switch (parsed.kind) {
+      case "company": {
+        const reading = await readers.valuation(parsed.ticker);
+        if (reading.state === "not_requested")
+          throw new EngineError({
+            code: "not_found",
+            message: `El portal no tiene una valuación de ${parsed.ticker}.`,
+            fix: "No hay dato: decilo así. search con kinds company lista las valuadas.",
+          });
+        if (view === "drivers")
+          return { ...envelope, ...companyDrivers(reading, registry) };
+        return { ...envelope, ...companyRecord(reading, view, registry) };
+      }
+      case "property": {
+        const reading = await properties();
+        const item = findProperty(reading, parsed.key);
+        if (item === null)
+          throw new EngineError({
+            code: "not_found",
+            message: `El portal no tiene en venta ${parsed.key}.`,
+            fix: "Puede haberse vendido o no ser una venta; buscá por código con search.",
+          });
+        return {
+          ...envelope,
+          ...propertyRecord(
+            reading,
+            item,
+            view as Exclude<RecordView, "drivers">,
+            registry,
+          ),
+        };
+      }
+      case "trade": {
+        if (readers.trade === null) throw tradingUnavailable();
+        const reading = await readers.trade(parsed.ref);
+        if (reading === null)
+          throw new EngineError({
+            code: "not_found",
+            message: `El diario no tiene el trade ${parsed.ref}.`,
+            fix: "Buscalo con query_data sobre trades (filtro symbol), que devuelve ref.",
+          });
+        return { ...envelope, ...tradeRecord(reading, registry) };
+      }
+      case "note": {
+        const note = (await resolvedNotes()).find(
+          (item) => item.number === parsed.number,
+        );
+        if (note === undefined)
+          throw new EngineError({
+            code: "not_found",
+            message: `El cuaderno no tiene la nota ${parsed.number}.`,
+            fix: "Buscala con search kinds note o query_data sobre notes.",
+          });
+        return { ...envelope, ...noteRecord(note) };
+      }
+      case "stats":
+        return {
+          ...envelope,
+          ...tradingStatsRecord(await requireJournal(), registry),
+        };
+    }
+  }
+
+  /**
+   * `simulate` (`F14-04`): el motor de la página con otros supuestos. Lee lo
+   * mismo que get_record o query_data y no escribe.
+   */
+  async function simulate(request: SimulateInput) {
+    if (request.model === "valuation") {
+      const parsed =
+        request.ref === undefined ? null : parseRecordRef(request.ref);
+      if (parsed === null || parsed.kind !== "company")
+        throw new EngineError({
+          code: "invalid_ref",
+          message: "Una simulación de valuación necesita ref company:<ticker>.",
+          valid: ["company:<ticker>"],
+          fix: "Buscá la empresa con search y pasá su ref.",
+        });
+      return {
+        ...envelope,
+        ...simulateValuation(
+          await readers.valuation(parsed.ticker),
+          request.scenarios,
+          registry,
+        ),
+      };
+    }
+    if (request.ref !== undefined)
+      throw new EngineError({
+        code: "invalid_ref",
+        message:
+          "La simulación de inmuebles mueve los números de toda la lista: no lleva ref.",
+        fix: "Sacá ref; las casas que entran o salen vienen con la suya.",
+      });
+    return {
+      ...envelope,
+      ...simulateProperties(await properties(), request.scenarios, registry),
+    };
+  }
+
+  /**
+   * `write_note` (`F14-05`): agrega una nota del asistente. Valida antes de
+   * gastar la cuota; nunca edita ni borra.
+   */
+  async function writeNote(request: WriteNoteInput) {
+    if (writer === null || notebook === null) throw notebookUnavailable();
+    const prediction =
+      request.prediction === undefined
+        ? null
+        : {
+            field: request.prediction.field,
+            operator: request.prediction.operator,
+            value: decimalText(request.prediction.value),
+            dueOn: request.prediction.dueOn,
+          };
+    if (prediction !== null) {
+      if (request.kind !== "hypothesis")
+        throw new EngineError({
+          code: "prediction_needs_hypothesis",
+          message: "Sólo una hipótesis lleva predicción.",
+          valid: ["hypothesis"],
+          fix: "Escribila como kind hypothesis o sacá prediction.",
+        });
+      const problem = predictionFieldProblem(
+        request.subject,
+        prediction.field,
+        DATASETS,
+      );
+      if (problem !== null)
+        throw new EngineError({
+          code: "invalid_prediction",
+          message: problem,
+          fix: "Elegí un campo numérico del dataset del sujeto.",
+        });
+      if (prediction.dueOn <= today())
+        throw new EngineError({
+          code: "invalid_prediction",
+          message: `La predicción vence el ${prediction.dueOn}: tiene que ser después de hoy (${today()}).`,
+          fix: "Poné una fecha futura en dueOn.",
+        });
+    }
+    const draft = noteDraftSchema.safeParse({
+      kind: request.kind,
+      subject: request.subject,
+      text: request.text,
+      evidence: request.evidence,
+      author: "assistant",
+      prediction,
+    });
+    if (!draft.success)
+      throw new EngineError({
+        code: "invalid_note",
+        message: "La nota no cumple el formato del cuaderno.",
+        valid: draft.error.issues.map(
+          (issue) => `${issue.path.join(".") || "nota"}: ${issue.message}`,
+        ),
+        fix: "Texto plano sin caracteres de control; sujeto y evidencia como referencias.",
+      });
+
+    const verdict = await writer.admit();
+    if (verdict !== "allowed")
+      throw new EngineError({
+        code:
+          verdict === "disabled" ? "writes_disabled" : "write_budget_exhausted",
+        message:
+          verdict === "disabled"
+            ? "El owner apagó las escrituras del MCP: hoy sólo lee."
+            : "Se usaron las escrituras del día del MCP.",
+        fix: "No se anotó nada: decilo y seguí respondiendo sin anotar.",
+      });
+    const note = await writer.appendNote(draft.data, readers.now());
+    return {
+      ...envelope,
+      notebookVersion: ASSISTANT_NOTEBOOK_VERSION,
+      written: noteRecord({
+        ...note,
+        resolution:
+          note.prediction === null
+            ? null
+            : { status: "pending", dueOn: note.prediction.dueOn },
+      }),
+      notice: "Anotado en el cuaderno; el owner lo lee y archiva en /cuaderno.",
+    };
+  }
+
+  return {
+    overview,
+    guide,
+    search,
+    query,
+    record,
+    simulate,
+    writeNote,
+    /** Para `/cuaderno`: las notas con sus predicciones vencidas resueltas. */
+    notes: resolvedNotes,
+  };
+}
+
+export type McpEngine = ReturnType<typeof createMcpEngine>;

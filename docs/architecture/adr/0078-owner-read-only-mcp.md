@@ -2,6 +2,9 @@
 
 - Estado: aceptada por el owner el 2026-11-16.
 - Fecha: 2026-11-16.
+- Enmendada por la [ADR 0091](0091-owner-assistant-mcp-engine.md), aceptada
+  el 2026-12-09: las secciones 1, 3 y 8 cambian a medida que entran
+  `F14-02` a `F14-06`. Hasta entonces rige este texto.
 - Alcance: enmienda la sección 1 de la
   [ADR 0076](0076-schwab-read-only-account-trading-journal.md), que dejaba
   afuera «transferir datos de la cuenta a una IA, incluido un MCP de solo

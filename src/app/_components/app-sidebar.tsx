@@ -10,6 +10,7 @@ import {
   Landmark,
   ListChecks,
   NotebookPen,
+  NotebookTabs,
   Settings2,
   Wallet,
   type LucideIcon,
@@ -43,6 +44,7 @@ import {
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   "/": Home,
   "/calendario": CalendarDays,
+  "/cuaderno": NotebookTabs,
   "/valuacion": Calculator,
   "/sectores": ChartScatter,
   "/argentina": Landmark,

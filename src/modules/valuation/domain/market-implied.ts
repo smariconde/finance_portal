@@ -330,7 +330,7 @@ function valuePerShare(input: ValuationInput, override: FcffOverride): Dec {
   );
 }
 
-function withGrowth(input: ValuationInput, growth: Dec): ValuationInput {
+export function withGrowth(input: ValuationInput, growth: Dec): ValuationInput {
   const terminalGrowth = parseDecimal(input.terminal.growth, "terminal.growth");
 
   return {
@@ -351,7 +351,7 @@ function withGrowth(input: ValuationInput, growth: Dec): ValuationInput {
  * que el crecimiento implícito reemplaza: iguales en `2.0.0`, los dos del
  * consenso y la tendencia en `3.0.0`.
  */
-function hasDerivedGrowthShape(input: ValuationInput): boolean {
+export function hasDerivedGrowthShape(input: ValuationInput): boolean {
   if (
     input.derivedAssumptions === undefined ||
     input.periods.length !== DERIVED_EXPLICIT_YEARS
@@ -373,11 +373,49 @@ function hasDerivedGrowthShape(input: ValuationInput): boolean {
   );
 }
 
+/**
+ * El intervalo declarado de cada driver para esta corrida: el mismo en que el
+ * DCF inverso busca y el que acepta una simulación (`driver-scenario-1.0.0`).
+ * El piso del ROIC y de la tasa dependen del `g` terminal de la corrida.
+ */
+export function marketImpliedBounds(
+  driver: MarketImpliedDriver,
+  input: ValuationInput,
+): { readonly lower: Dec; readonly upper: Dec } {
+  const terminalGrowth = parseDecimal(input.terminal.growth, "terminal.growth");
+
+  switch (driver) {
+    case "revenue_growth":
+      return {
+        lower: parseDecimal(GROWTH_BOUNDS.lower, "bounds"),
+        upper: parseDecimal(GROWTH_BOUNDS.upper, "bounds"),
+      };
+    case "ebit_margin":
+      return {
+        lower: parseDecimal(MARGIN_BOUNDS.lower, "bounds"),
+        upper: parseDecimal(MARGIN_BOUNDS.upper, "bounds"),
+      };
+    case "terminal_return_on_capital":
+      // Con ROIC = g se reinvierte todo el NOPAT terminal; por debajo, más.
+      return {
+        lower: (terminalGrowth.greaterThan(ZERO) ? terminalGrowth : ZERO).plus(
+          "0.001",
+        ),
+        upper: parseDecimal(ROIC_UPPER, "bounds"),
+      };
+    case "discount_rate":
+      return {
+        lower: terminalGrowth.plus(DISCOUNT_RATE_BUFFER),
+        upper: parseDecimal(DISCOUNT_RATE_UPPER, "bounds"),
+      };
+  }
+}
+
 function planFor(
   driver: MarketImpliedDriver,
   input: ValuationInput,
 ): DriverPlan | "growth_shape_unsupported" {
-  const terminalGrowth = parseDecimal(input.terminal.growth, "terminal.growth");
+  const { lower, upper } = marketImpliedBounds(driver, input);
 
   switch (driver) {
     case "revenue_growth":
@@ -387,28 +425,25 @@ function planFor(
 
       return {
         runValue: input.periods[0]!.revenueGrowth,
-        lower: parseDecimal(GROWTH_BOUNDS.lower, "bounds"),
-        upper: parseDecimal(GROWTH_BOUNDS.upper, "bounds"),
+        lower,
+        upper,
         valueAt: (growth) => valuePerShare(withGrowth(input, growth), {}),
       };
     case "ebit_margin":
       return {
         runValue: input.terminal.ebitMargin,
-        lower: parseDecimal(MARGIN_BOUNDS.lower, "bounds"),
-        upper: parseDecimal(MARGIN_BOUNDS.upper, "bounds"),
+        lower,
+        upper,
         valueAt: (margin) =>
           valuePerShare(input, {
             ebitMargin: formatDecimal(margin, "ebitMargin"),
           }),
       };
-    case "terminal_return_on_capital": {
-      // Con ROIC = g se reinvierte todo el NOPAT terminal; por debajo, más.
-      const floor = terminalGrowth.greaterThan(ZERO) ? terminalGrowth : ZERO;
-
+    case "terminal_return_on_capital":
       return {
         runValue: input.terminal.returnOnCapital,
-        lower: floor.plus("0.001"),
-        upper: parseDecimal(ROIC_UPPER, "bounds"),
+        lower,
+        upper,
         valueAt: (roic) =>
           valuePerShare(
             {
@@ -421,12 +456,11 @@ function planFor(
             {},
           ),
       };
-    }
     case "discount_rate":
       return {
         runValue: input.periods[0]!.wacc,
-        lower: terminalGrowth.plus(DISCOUNT_RATE_BUFFER),
-        upper: parseDecimal(DISCOUNT_RATE_UPPER, "bounds"),
+        lower,
+        upper,
         valueAt: (rate) =>
           valuePerShare(input, { wacc: formatDecimal(rate, "wacc") }),
       };

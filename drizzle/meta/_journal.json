@@ -561,6 +561,13 @@
       "when": 1796783463707,
       "tag": "0079_real_estate_listing_removals",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796839122271,
+      "tag": "0080_assistant_notebook",
+      "breakpoints": true
     }
   ]
 }

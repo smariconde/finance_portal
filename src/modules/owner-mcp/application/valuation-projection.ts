@@ -1,6 +1,5 @@
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import type { ValuationResultReading } from "@/modules/valuation/application/read-valuation-result";
-import type { ValuedCompaniesReading } from "@/modules/valuation/application/read-valued-companies";
 import {
   RUN_CHECK_ORIGINS,
   reviewOfRun,
@@ -43,34 +42,6 @@ const envelope = {
   catalogVersion: PORTAL_MCP_TOOLS_VERSION,
   rightsPolicy: OWNER_ASSISTANT_POLICY_VERSION,
 } as const;
-
-export function projectValuedCompanies(
-  reading: ValuedCompaniesReading,
-  registry: readonly SourceRegistryEntry[],
-) {
-  const sources = [...VALUATION_RUN_SOURCES, ...VALUATION_MARKET_SOURCES];
-
-  return {
-    ...envelope,
-    readingVersion: reading.version,
-    sources: attributionsOf(sources, registry),
-    companies: gate(sources, registry, () => ({
-      items: reading.companies.map((company) => ({
-        ticker: company.ticker,
-        legalName: company.legalName,
-        method: company.method,
-        status: company.status,
-        review: reviewSection(company.review),
-        asOf: company.asOf,
-        currency: company.currency,
-        valuePerShare: company.valuePerShare,
-        close: company.close,
-        priceToValue: company.priceToValue,
-        comparisonGap: company.comparisonGap,
-      })),
-    })),
-  };
-}
 
 type RunRecord =
   | Extract<ValuationResultReading, { state: "run" }>["run"]

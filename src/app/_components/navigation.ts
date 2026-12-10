@@ -18,8 +18,18 @@ export const CALENDAR_ITEM: NavItem = {
   label: "Calendario",
 };
 
+/**
+ * También sin sección: lo que el asistente anota por el MCP cruza análisis,
+ * trading e inmuebles (`F14-05`, ADR 0091).
+ */
+export const NOTEBOOK_ITEM: NavItem = { href: "/cuaderno", label: "Cuaderno" };
+
 /** Las páginas sin sección, arriba de las secciones. */
-export const TOP_ITEMS: readonly NavItem[] = [HOME_ITEM, CALENDAR_ITEM];
+export const TOP_ITEMS: readonly NavItem[] = [
+  HOME_ITEM,
+  CALENDAR_ITEM,
+  NOTEBOOK_ITEM,
+];
 
 export const SETTINGS_ITEM: NavItem = {
   href: "/configuracion",
@@ -106,7 +116,7 @@ export function breadcrumbsFor(pathname: string): readonly Crumb[] {
       : pathname;
 
   if (path === HOME_ITEM.href) return [{ label: HOME_ITEM.label, href: null }];
-  for (const item of [CALENDAR_ITEM, SETTINGS_ITEM]) {
+  for (const item of [CALENDAR_ITEM, NOTEBOOK_ITEM, SETTINGS_ITEM]) {
     if (path === item.href) return [{ label: item.label, href: null }];
   }
   // Los parámetros de una sección (`/configuracion/inmuebles`) se llaman como ella.

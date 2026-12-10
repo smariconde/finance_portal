@@ -17,9 +17,43 @@ import {
   readValuationResultForRequest,
   readValuedCompaniesForRequest,
 } from "@/server/jobs/valuation-job";
+import { loadArgentinaDashboard } from "@/modules/argentina-dashboard/application/load-argentina-dashboard";
+import {
+  loadSectorRiskMatrix,
+  SectorRiskMatrixError,
+} from "@/modules/metrics/application/load-sector-risk-matrix";
+import { argentinaSeriesOf } from "@/modules/owner-mcp/application/argentina-series-dataset";
+import type {
+  AgendaPublication,
+  CalendarEventsReading,
+} from "@/modules/owner-mcp/application/calendar-events-dataset";
+import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
+import type { ResolvedNote } from "@/modules/owner-mcp/application/notes-dataset";
+import type { PropertiesReading } from "@/modules/owner-mcp/application/properties-dataset";
+import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
+import { loadStoredSectorDivergenceMatrix } from "@/server/divergences/load-sector-fiscal-endpoints";
+import { getAdrPairRepository } from "@/server/persistence/get-adr-pair-repository";
+import { getArgentinaIndicatorRepository } from "@/server/persistence/get-argentina-indicator-repository";
+import { getCedearRegistryRepository } from "@/server/persistence/get-cedear-registry-repository";
+import { getClassificationRepository } from "@/server/persistence/get-classification-repository";
+import { getMacroSeriesRepository } from "@/server/persistence/get-macro-series-repository";
+import { getPriceRepository } from "@/server/persistence/get-price-repository";
+import { getUniverseRepository } from "@/server/persistence/get-universe-repository";
+import { readEarningsCalendar } from "@/server/persistence/read-earnings-calendar";
+import {
+  readArgentinaCalendar,
+  readUnitedStatesCalendar,
+  type EconomicAgendaRow,
+} from "@/server/persistence/read-economic-calendar";
+import { getPreMarketStore } from "@/server/persistence/trading/get-pre-market-store";
+import { getNotebookStore } from "@/server/persistence/get-notebook-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
+import {
+  loadRealEstate,
+  opportunitiesOf,
+} from "@/server/real-estate/load-real-estate";
 import { readTradeEntry } from "@/server/trading/trade-entry";
-import { readJournal } from "@/server/trading/transactions";
+import { loadJournalState, readJournal } from "@/server/trading/transactions";
 
 import {
   handleOwnerMcpRequest,
@@ -47,16 +81,129 @@ export function mcpAllowedHostnames(environment: Environment): string[] {
 }
 
 /**
- * Las lecturas de las páginas. El diario y un trade sólo con la base de
- * trading: sin ella, sus herramientas lo dicen y el resto sirve igual.
+ * Las casas en venta como las lee `/inmuebles`, sin visita previa: el MCP no
+ * marca «nuevo desde tu visita».
+ */
+async function readProperties(): Promise<PropertiesReading> {
+  const data = await loadRealEstate(new Date().toISOString());
+  return {
+    now: data.now,
+    opportunities: opportunitiesOf(data, null),
+    market: data.market,
+    locations: data.locations,
+    parameters: data.parameters,
+    opportunitiesWith: (parameters) =>
+      opportunitiesOf({ ...data, parameters }, null),
+  };
+}
+
+/** La matriz de `/sectores/[sector]`; `null` sin serie de referencia. */
+async function readSectorRisk(sector: string) {
+  try {
+    return await loadSectorRiskMatrix(
+      { sectorCode: sector, asOf: null },
+      {
+        universe: getUniverseRepository(),
+        classifications: getClassificationRepository(),
+        prices: getPriceRepository(),
+        cedears: getCedearRegistryRepository(),
+        today: () => new Date().toISOString().slice(0, 10),
+      },
+    );
+  } catch (error) {
+    if (
+      error instanceof SectorRiskMatrixError &&
+      error.code === "no_reference_series"
+    )
+      return null;
+    throw error;
+  }
+}
+
+async function readArgentina() {
+  const readAt = new Date().toISOString();
+  return argentinaSeriesOf(
+    await loadArgentinaDashboard({
+      indicators: getArgentinaIndicatorRepository(),
+      macro: getMacroSeriesRepository(),
+      adrPairs: getAdrPairRepository(),
+      now: () => readAt,
+    }),
+  );
+}
+
+/** La fuente del registro de una fila de la agenda; `null` si es declarada. */
+function agendaSourceOf(row: EconomicAgendaRow): string | null {
+  if (row.source.startsWith("FRED")) return "fred";
+  if (row.source === "BCRA") return "bcra-calendario-informes";
+  return null;
+}
+
+function publicationOf(
+  region: AgendaPublication["region"],
+  row: EconomicAgendaRow,
+): AgendaPublication {
+  return {
+    region,
+    title: row.title,
+    date: row.date,
+    time: row.time,
+    important: row.important,
+    publisher: row.source,
+    sourceId: agendaSourceOf(row),
+    previousDate: row.previousDate,
+  };
+}
+
+/** La agenda de `/calendario`, como la ve el owner con datos reales. */
+async function readCalendar(): Promise<CalendarEventsReading> {
+  const at = new Date().toISOString();
+  const [earnings, unitedStates, argentina] = await Promise.all([
+    readEarningsCalendar(at, { includeMarket: true }),
+    readUnitedStatesCalendar(at, true),
+    readArgentinaCalendar(at, true),
+  ]);
+  return {
+    at,
+    earnings: earnings.reports,
+    publications: [
+      ...unitedStates.map((row) => publicationOf("us", row)),
+      ...argentina.map((row) => publicationOf("ar", row)),
+    ],
+  };
+}
+
+/** Las ideas de `/plan`, sin la clave de la cuenta. */
+async function readIdeas() {
+  const state = await loadJournalState();
+  return {
+    ideas:
+      state.account === null
+        ? []
+        : await getPreMarketStore().listCurrent(state.account.accountKey),
+  };
+}
+
+/**
+ * Las lecturas de las páginas. El diario, un trade y el plan sólo con la base
+ * de trading: sin ella, sus datasets lo dicen y el resto sirve igual.
  */
 function pageReaders(health: ConfigHealth): OwnerMcpReaders {
   const trading = servesTradingData(health);
 
   return {
-    listValuations: readValuedCompaniesForRequest,
-    getValuation: readValuationResultForRequest,
-    readJournal: trading
+    now: () => new Date().toISOString(),
+    notebook: () => getNotebookStore().list(),
+    companies: readValuedCompaniesForRequest,
+    valuation: readValuationResultForRequest,
+    properties: readProperties,
+    sectorRisk: readSectorRisk,
+    sectorDivergence: async (sector) =>
+      (await loadStoredSectorDivergenceMatrix(sector)).matrix,
+    argentina: readArgentina,
+    calendar: readCalendar,
+    ideas: trading ? readIdeas : null,
+    journal: trading
       ? async () => {
           const reading = await readJournal();
           return {
@@ -70,7 +217,7 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
           };
         }
       : null,
-    readTrade: trading
+    trade: trading
       ? async (ref) => {
           const reading = await readTradeEntry(ref);
           if (reading === null) return null;
@@ -102,6 +249,20 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
   };
 }
 
+/**
+ * `/cuaderno` (`F14-05`): las notas con sus predicciones vencidas resueltas por
+ * el mismo motor que las sirve al MCP, así la página y el asistente leen la
+ * misma calificación. Sólo lee lo guardado.
+ */
+export function readAssistantNotebook(
+  health: ConfigHealth,
+): Promise<readonly ResolvedNote[]> {
+  return createMcpEngine({
+    readers: pageReaders(health),
+    registry: DEMO_SOURCE_REGISTRY,
+  }).notes();
+}
+
 /** Un registro por línea, sin argumentos ni respuesta (`TM-16`). */
 function logLine(entry: object) {
   console.info(JSON.stringify({ scope: "owner-mcp", ...entry }));
@@ -121,11 +282,13 @@ export function serveOwnerMcp(
       consume: (sourceId, now) => getSourceBudgetStore().consume(sourceId, now),
     },
     readers: pageReaders,
+    notebook: () => getNotebookStore(),
     registry: DEMO_SOURCE_REGISTRY,
     requestId: randomUUID(),
     now: () => performance.now(),
     clock: () => new Date().toISOString(),
     log: logLine,
+    databaseBytesRead: runtimeDatabaseBytesRead,
   };
 
   return handleOwnerMcpRequest(request, dependencies);

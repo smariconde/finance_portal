@@ -21,7 +21,9 @@ test.describe("calendario", () => {
     const strip = page.getByRole("region", {
       name: "Bolsa de Nueva York, en hora de Buenos Aires",
     });
-    await expect(strip.getByText("Hoy", { exact: true })).toBeVisible();
+    // La etiqueta del día es un `span`; un día con publicaciones económicas
+    // también dice «Hoy» en su lista, así que no se busca el texto suelto.
+    await expect(strip.locator("span", { hasText: /^Hoy$/u })).toBeVisible();
 
     const month = page.getByRole("table", {
       name: /Horario regular de la bolsa/u,

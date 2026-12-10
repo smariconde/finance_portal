@@ -108,6 +108,10 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     // de Neon. Una sesión son unos pocos pedidos por pregunta; quinientos
     // cubren un día de uso intenso. Se revisa con la medición del slice.
     "portal-mcp": 500,
+    // Las escrituras del MCP (ADR 0091, sección 10): hoy las notas del
+    // cuaderno (`F14-05`). Cuarenta por día alcanzan para una semana de
+    // conversaciones; su kill switch deja el MCP de sólo lectura sin deploy.
+    "portal-mcp-write": 40,
     // La captura de inmuebles (ADR 0089) tampoco sale a la red: cuenta cada
     // pedido de la extensión a `/api/inmuebles/captura`. Un pedido trae hasta
     // 50 avisos (dos listados de Remax), así que 300 son 15.000 filas por día

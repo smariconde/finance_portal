@@ -94,52 +94,6 @@ function tradeSummary(trade: RoundTrip, entry: JournalEntry | undefined) {
   };
 }
 
-export function projectJournal(
-  reading: JournalProjectionInput,
-  filter: {
-    readonly from?: string | undefined;
-    readonly to?: string | undefined;
-    readonly limit: number;
-  },
-  registry: readonly SourceRegistryEntry[],
-) {
-  const selected = reading.trades
-    .filter(
-      (trade) =>
-        (filter.from === undefined || trade.openedSession >= filter.from) &&
-        (filter.to === undefined || trade.openedSession <= filter.to),
-    )
-    .toSorted((a, b) => b.openedAt.localeCompare(a.openedAt));
-
-  return {
-    ...envelope,
-    sources: JOURNAL_SOURCES.map((sourceId) => ({ sourceId })),
-    account: reading.account,
-    lastSyncAt: reading.lastSyncAt,
-    historyFrom: reading.historyFrom,
-    unread: reading.unread,
-    journal: gate(JOURNAL_SOURCES, registry, () => ({
-      summary: {
-        closed: reading.summary.closed,
-        open: reading.summary.open,
-        beforeHistory: reading.summary.beforeHistory,
-        winners: reading.summary.winners,
-        losers: reading.summary.losers,
-        breakeven: reading.summary.breakeven,
-        dayTrades: reading.summary.dayTrades,
-        swingTrades: reading.summary.swingTrades,
-        realizedPnl: reading.summary.realizedPnl,
-        fees: reading.summary.fees,
-      },
-      matching: selected.length,
-      truncatedToLimit: selected.length > filter.limit,
-      trades: selected
-        .slice(0, filter.limit)
-        .map((trade) => tradeSummary(trade, reading.entries[trade.tradeId])),
-    })),
-  };
-}
-
 export function projectTrade(
   reading: TradeProjectionInput,
   registry: readonly SourceRegistryEntry[],

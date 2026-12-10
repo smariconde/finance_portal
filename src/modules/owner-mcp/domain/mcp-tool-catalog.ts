@@ -1,8 +1,3 @@
-import { z } from "zod";
-
-import { tradeRefSchema } from "@/modules/trading/domain/trade-annotation";
-import { valuationTickerSchema } from "@/modules/valuation/domain/valuation-job";
-
 /**
  * El catálogo del MCP del owner
  * ([ADR 0078](../../../../docs/architecture/adr/0078-owner-read-only-mcp.md),
@@ -21,11 +16,25 @@ import { valuationTickerSchema } from "@/modules/valuation/domain/valuation-job"
  * `requires_review`— y los controles de revisión fallados con el caso donde
  * fallaron (`base`, `bear`, `bull`). `failedChecks` del detalle suma bear y
  * bull con su `origins`; `status` sigue siendo el guardado.
+ *
+ * `2.0.0` (`F14-02`, [ADR 0091](../../../../docs/architecture/adr/0091-owner-assistant-mcp-engine.md)):
+ * el motor —`get_overview`, `get_guide`, `search`, `query_data` y
+ * `get_record`— sobre un catálogo de datasets (`companies`, `properties`). El
+ * tope baja a 40.000 caracteres, debajo del corte de Claude Code. Desde
+ * `F14-03` el catálogo cubre trades, ideas, matrices de sector, Argentina y la
+ * agenda, y las cuatro herramientas de `1.2.0` se retiran: el motor responde
+ * todo lo que respondían. Desde `F14-04`, `simulate` recalcula una valuación
+ * o la lista de casas con otros supuestos, sin escribir, y `get_record` suma
+ * la vista `drivers`. Desde `F14-05`, `write_note` agrega una nota al cuaderno
+ * —lo único que el MCP escribe, con su propia cuota— y `notes` es un dataset.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-1.2.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
-/** Tope de cada respuesta. Una lectura más grande se acota, nunca se trunca. */
-export const MCP_RESPONSE_BYTE_LIMIT = 256 * 1024;
+/**
+ * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
+ * resultado de más de 50.000. Una lectura más grande se acota, nunca se trunca.
+ */
+export const MCP_RESPONSE_CHAR_LIMIT = 40_000;
 
 /** De dónde sale cada sección de una respuesta, para `ownerAssistant`. */
 export const VALUATION_RUN_SOURCES = [
@@ -39,70 +48,48 @@ export const VALUATION_CEDEAR_SOURCES = [
 ] as const;
 export const JOURNAL_SOURCES = ["schwab-trader"] as const;
 
-const isoDate = z.iso.date();
-
-export const listValuationsInputSchema = z.strictObject({});
-
-export const getValuationInputSchema = z.strictObject({
-  ticker: valuationTickerSchema.describe(
-    "Ticker del universo, por ejemplo AAPL o BRK.B.",
-  ),
-});
-
-export const listTradesInputSchema = z
-  .strictObject({
-    from: isoDate
-      .optional()
-      .describe("Primer día de apertura (YYYY-MM-DD, hora de Nueva York)."),
-    to: isoDate
-      .optional()
-      .describe("Último día de apertura (YYYY-MM-DD, hora de Nueva York)."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(500)
-      .default(100)
-      .describe("Máximo de trades, los más recientes primero."),
-  })
-  .refine(
-    (input) =>
-      input.from === undefined ||
-      input.to === undefined ||
-      input.from <= input.to,
-    { message: "from must not be after to", path: ["from"] },
-  );
-
-export const getTradeInputSchema = z.strictObject({
-  ref: tradeRefSchema.describe(
-    "Referencia del trade como la da list_trades (`<instrumento>-<fill>`).",
-  ),
-});
-
 export const MCP_TOOLS = [
   {
-    name: "list_valuations",
-    title: "Empresas valuadas",
+    name: "get_overview",
+    title: "Panorama del portal",
     description:
-      "La última valuación registrada de cada empresa: método, estado, valor por acción, cierre al día de la corrida y price/value. Sólo lo guardado.",
+      "Empezá acá: qué áreas tiene el portal, cuántas filas y de cuándo, qué quedó por revisar y qué datasets y guías hay.",
   },
   {
-    name: "get_valuation",
-    title: "Valuación de un ticker",
+    name: "get_guide",
+    title: "Guía",
     description:
-      "La última corrida registrada de un ticker con su procedencia: valor por acción con bear y bull, rigor, cierre al as_of, lo que exige el precio y el acceso por CEDEAR. Nunca recalcula ni encola.",
+      "Cómo se calcula algo, cómo se lee, con qué cruzarlo, sus trampas y qué no puede decir; los campos de cada dataset y los números de los negocios de inmuebles. Sin topic, la lista de temas.",
   },
   {
-    name: "list_trades",
-    title: "Trades del diario",
+    name: "search",
+    title: "Buscar",
     description:
-      "Los trades del diario de la cuenta Schwab guardados en el portal: entrada, salida, P&L realizado, R con el stop planeado, setup y revisión. Nunca lee la cuenta en vivo.",
+      "Encontrar una empresa (ticker o nombre), una casa (código o barrio), un trade (símbolo), una nota del cuaderno (texto o sujeto) o un tema de guía por texto, y obtener su referencia para get_record.",
   },
   {
-    name: "get_trade",
-    title: "Un trade del diario",
+    name: "query_data",
+    title: "Consultar un dataset",
     description:
-      "Un trade con sus ejecuciones, el plan, la adherencia, la emoción y las notas del owner, R y reward/risk planeado.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events y notes (el cuaderno). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+  },
+  {
+    name: "get_record",
+    title: "Abrir una referencia",
+    description:
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, sólo de company, dice cuánto mueve el valor cada supuesto y su rango simulable; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
+  },
+  {
+    name: "simulate",
+    title: "Simular con otros supuestos",
+    description:
+      "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation y simulate:property.",
+  },
+  {
+    name: "write_note",
+    title: "Anotar en el cuaderno",
+    description:
+      "Agregar una nota al cuaderno del owner, que sólo agrega: observation, hypothesis (con prediction opcional: un campo numérico del sujeto, above o below un valor y una fecha; el portal la califica al vencer), decision (sólo lo que el owner decidió) u open_question (lo que el portal no pudo responder). subject es company:<TICKER>, property:<portal>.<código>, trade:<ref> o topic:<tema>. Usalo para recordar entre conversaciones; el owner lo lee en /cuaderno.",
   },
 ] as const;
 
@@ -114,12 +101,12 @@ export function isMcpToolName(value: unknown): value is McpToolName {
 
 /** Una respuesta que excede el tope se rechaza con su tamaño, nunca se corta. */
 export class McpResponseTooLargeError extends Error {
-  readonly bytes: number;
+  readonly characters: number;
 
-  constructor(bytes: number) {
-    super(`The response weighs ${bytes} bytes, above the MCP limit.`);
+  constructor(characters: number) {
+    super(`The response has ${characters} characters, above the MCP limit.`);
     this.name = "McpResponseTooLargeError";
-    this.bytes = bytes;
+    this.characters = characters;
   }
 }
 
@@ -129,11 +116,10 @@ export function boundedJson(value: unknown): {
   readonly bytes: number;
 } {
   const text = JSON.stringify(value);
-  const bytes = Buffer.byteLength(text, "utf8");
 
-  if (bytes > MCP_RESPONSE_BYTE_LIMIT) {
-    throw new McpResponseTooLargeError(bytes);
+  if (text.length > MCP_RESPONSE_CHAR_LIMIT) {
+    throw new McpResponseTooLargeError(text.length);
   }
 
-  return { text, bytes };
+  return { text, bytes: Buffer.byteLength(text, "utf8") };
 }
