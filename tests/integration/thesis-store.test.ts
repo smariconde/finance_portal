@@ -52,6 +52,7 @@ describe("PostgreSQL owner theses (F13-17, migration 0068)", () => {
     expect(await store.append(id, { ...FIRST_THESIS_PROPOSAL }, AT)).toEqual({
       result: "unchanged",
       thesisId: id,
+      revision: 1,
     });
     expect(
       await store.append(
@@ -59,7 +60,7 @@ describe("PostgreSQL owner theses (F13-17, migration 0068)", () => {
         { ...FIRST_THESIS_PROPOSAL, priceMaxUsd: 180_000, almostWithin: 0.2 },
         AT,
       ),
-    ).toEqual({ result: "recorded", thesisId: id });
+    ).toEqual({ result: "recorded", thesisId: id, revision: 2 });
     expect(
       await store.append(
         "00000000-0000-4000-8000-000000000099",

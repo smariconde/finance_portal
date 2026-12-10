@@ -26,7 +26,11 @@
  * todo lo que respondían. Desde `F14-04`, `simulate` recalcula una valuación
  * o la lista de casas con otros supuestos, sin escribir, y `get_record` suma
  * la vista `drivers`. Desde `F14-05`, `write_note` agrega una nota al cuaderno
- * —lo único que el MCP escribe, con su propia cuota— y `notes` es un dataset.
+ * —con su propia cuota— y `notes` es un dataset. Desde `F14-06`,
+ * `prepare_change` muestra un cambio a los números de inmuebles o a una tesis
+ * sin guardarlo y `apply_change` lo guarda con el permiso del owner en cada
+ * llamada (`anthropic/requiresUserInteraction`), sólo si coincide con lo
+ * mostrado.
  */
 export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
@@ -90,6 +94,18 @@ export const MCP_TOOLS = [
     title: "Anotar en el cuaderno",
     description:
       "Agregar una nota al cuaderno del owner, que sólo agrega: observation, hypothesis (con prediction opcional: un campo numérico del sujeto, above o below un valor y una fecha; el portal la califica al vencer), decision (sólo lo que el owner decidió) u open_question (lo que el portal no pudo responder). subject es company:<TICKER>, property:<portal>.<código>, trade:<ref> o topic:<tema>. Usalo para recordar entre conversaciones; el owner lo lee en /cuaderno.",
+  },
+  {
+    name: "prepare_change",
+    title: "Preparar un cambio",
+    description:
+      "Ver, sin guardar, qué pasaría con un cambio a los números de los negocios de inmuebles (kind property_settings, con basis: en qué se apoya) o a una tesis de «Hoy» (kind property_thesis): el antes y el después, cuántas casas entran o salen, la revisión y previewHash. Es el paso previo obligatorio de apply_change. Guía: change:property.",
+  },
+  {
+    name: "apply_change",
+    title: "Guardar un cambio aprobado",
+    description:
+      "Guardar un cambio que prepare_change mostró y el owner aprobó: el mismo change entero, reason (por qué), revision y previewHash. Claude Code pide permiso al owner en cada llamada; sin nadie que apruebe, no se guarda. Si algo cambió desde la vista previa responde stale_preview y no guarda.",
   },
 ] as const;
 

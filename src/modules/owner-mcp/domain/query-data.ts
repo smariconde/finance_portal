@@ -214,7 +214,7 @@ const fail = (
   valid: readonly string[],
 ): QueryOutcome => ({ ok: false, error: { code, message, field, valid } });
 
-/** Minúsculas y sin acentos: «Sintético Norte» encuentra «sintetico-norte». */
+/** Minúsculas y sin acentos: «Sintético Norte» encuentra «sintetico norte». */
 export function foldText(value: string): string {
   return value
     .normalize("NFD")

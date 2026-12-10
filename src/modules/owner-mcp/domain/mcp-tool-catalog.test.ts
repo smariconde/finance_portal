@@ -8,7 +8,7 @@ import {
 } from "./mcp-tool-catalog";
 
 describe("portal-mcp-tools-2.0.0", () => {
-  it("sólo el motor: las cuatro de 1.2.0 se retiraron en F14-03, simulate entró en F14-04 y write_note en F14-05", () => {
+  it("sólo el motor: las cuatro de 1.2.0 se retiraron en F14-03, simulate entró en F14-04, write_note en F14-05 y los cambios en F14-06", () => {
     expect(MCP_TOOLS.map((tool) => tool.name)).toEqual([
       "get_overview",
       "get_guide",
@@ -17,6 +17,8 @@ describe("portal-mcp-tools-2.0.0", () => {
       "get_record",
       "simulate",
       "write_note",
+      "prepare_change",
+      "apply_change",
     ]);
   });
 

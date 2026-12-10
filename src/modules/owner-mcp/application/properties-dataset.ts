@@ -1,3 +1,4 @@
+import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import type { ListingMarketReading } from "@/modules/real-estate/application/listing-market";
 import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
@@ -45,6 +46,15 @@ export type PropertiesReading = {
   readonly opportunitiesWith: (
     parameters: DealParameters,
   ) => OpportunityReading;
+  /**
+   * Cuántas casas entran en una tesis, pasan y casi pasan, como «Hoy»
+   * (`prepare_change`, `F14-06`); ausente donde no se calcula.
+   */
+  readonly thesisCounts?: (thesis: ThesisDefinition) => {
+    readonly matching: number;
+    readonly passes: number;
+    readonly almost: number;
+  };
 };
 
 /** De dónde sale cada cosa: el aviso, el barrio, el tipo de cambio. */

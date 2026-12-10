@@ -28,6 +28,8 @@ import type {
   CalendarEventsReading,
 } from "@/modules/owner-mcp/application/calendar-events-dataset";
 import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
+import { loadBarrioCatalog } from "@/modules/real-estate/application/barrio-neighbors";
+import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ResolvedNote } from "@/modules/owner-mcp/application/notes-dataset";
 import type { PropertiesReading } from "@/modules/owner-mcp/application/properties-dataset";
 import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
@@ -47,6 +49,9 @@ import {
 } from "@/server/persistence/read-economic-calendar";
 import { getPreMarketStore } from "@/server/persistence/trading/get-pre-market-store";
 import { getNotebookStore } from "@/server/persistence/get-notebook-store";
+import { getDealSettingsStore } from "@/server/persistence/get-deal-settings-store";
+import { getLocationStore } from "@/server/persistence/get-location-store";
+import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 import {
   loadRealEstate,
@@ -94,6 +99,39 @@ async function readProperties(): Promise<PropertiesReading> {
     parameters: data.parameters,
     opportunitiesWith: (parameters) =>
       opportunitiesOf({ ...data, parameters }, null),
+    thesisCounts: (definition) => {
+      const [reading] = readThesesToday({
+        ...data,
+        theses: [
+          {
+            ...definition,
+            archived: false,
+            thesisId: "preview",
+            revision: 0,
+            recordedAt: data.now,
+          },
+        ],
+      });
+      return {
+        matching: reading?.today.counts.matching ?? 0,
+        passes: reading?.today.passes.length ?? 0,
+        almost: reading?.today.almost.length ?? 0,
+      };
+    },
+  };
+}
+
+/** Lo guardado contra lo que se prepara un cambio (`F14-06`). */
+async function readChangeState() {
+  const [settings, theses, catalog] = await Promise.all([
+    getDealSettingsStore().readLatest(),
+    getThesisStore().listLatest(),
+    loadBarrioCatalog(getLocationStore()),
+  ]);
+  return {
+    settings,
+    theses,
+    barrios: new Set(catalog.map((entry) => entry.barrioKey)),
   };
 }
 
@@ -194,6 +232,7 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
   return {
     now: () => new Date().toISOString(),
     notebook: () => getNotebookStore().list(),
+    propertyChanges: readChangeState,
     companies: readValuedCompaniesForRequest,
     valuation: readValuationResultForRequest,
     properties: readProperties,
@@ -283,6 +322,10 @@ export function serveOwnerMcp(
     },
     readers: pageReaders,
     notebook: () => getNotebookStore(),
+    propertyChanges: () => ({
+      settings: getDealSettingsStore(),
+      theses: getThesisStore(),
+    }),
     registry: DEMO_SOURCE_REGISTRY,
     requestId: randomUUID(),
     now: () => performance.now(),

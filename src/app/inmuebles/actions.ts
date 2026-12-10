@@ -435,7 +435,8 @@ export async function saveThesis(input: unknown): Promise<ThesisSaveResult> {
       new Date().toISOString(),
     );
     if (saved.result === "recorded") revalidatePath("/inmuebles", "layout");
-    return saved.result;
+    // Sin `baseRevision` la página no compite: `conflict` no llega acá.
+    return saved.result === "conflict" ? "unavailable" : saved.result;
   } catch (error) {
     console.error(
       "thesis save failed",

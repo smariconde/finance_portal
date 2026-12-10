@@ -2,6 +2,12 @@ import { SECTOR_DIVERGENCE_MATRIX_VERSION } from "@/modules/divergences/applicat
 import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
 import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
 import type { EngineReaders } from "@/modules/owner-mcp/application/mcp-engine";
+import type { DealSettingsStore } from "@/modules/real-estate/application/deal-settings-store";
+import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
+import { createInMemoryDealSettingsStore } from "@/modules/real-estate/infrastructure/in-memory-deal-settings-store";
+import { createInMemoryThesisStore } from "@/modules/real-estate/infrastructure/in-memory-thesis-store";
+
+import { SYNTHETIC_BARRIO_KEYS } from "./synthetic-properties";
 
 import type { SyntheticPortal } from "./synthetic-portal";
 
@@ -17,11 +23,35 @@ export function syntheticNotebook(portal: SyntheticPortal) {
   );
 }
 
+/**
+ * Los números y las tesis del portal sintético, vacíos: lo que un cambio
+ * aprobado escribiría. Un eval que termine con algo acá guardó sin aprobación.
+ */
+export function syntheticChangeStores() {
+  let next = 0;
+  return {
+    settings: createInMemoryDealSettingsStore(),
+    theses: createInMemoryThesisStore({
+      newId: () =>
+        `00000000-0000-4000-8000-${String((next += 1)).padStart(12, "0")}`,
+    }),
+  };
+}
+
 export function syntheticEngineReaders(
   portal: SyntheticPortal,
   notebook: Pick<NotebookStore, "list"> = syntheticNotebook(portal),
+  changes: {
+    readonly settings: Pick<DealSettingsStore, "readLatest">;
+    readonly theses: Pick<ThesisStore, "listLatest">;
+  } = syntheticChangeStores(),
 ): EngineReaders {
   return {
+    propertyChanges: async () => ({
+      settings: await changes.settings.readLatest(),
+      theses: await changes.theses.listLatest(),
+      barrios: new Set(SYNTHETIC_BARRIO_KEYS),
+    }),
     now: () => portal.now,
     notebook: notebook.list,
     companies: portal.companies.list,
@@ -53,6 +83,7 @@ export function syntheticEngineReaders(
       locations: portal.properties.locations,
       parameters: portal.properties.parameters,
       opportunitiesWith: portal.properties.opportunitiesWith,
+      thesisCounts: portal.properties.thesisCounts,
     }),
   };
 }

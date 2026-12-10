@@ -4573,9 +4573,29 @@ export const reTheses = pgTable(
     }).notNull(),
     archived: boolean("archived").notNull(),
     recordedAt: instant("recorded_at").notNull(),
+    /** Quién la escribió (`F14-06`): el owner en su página o el asistente con su permiso. */
+    author: varchar("author", { length: 9 }).notNull().default("owner"),
+    /** Por qué; obligatorio para el asistente, texto plano. */
+    reason: varchar("reason", { length: 500 }),
+    /** La revisión que ésta deshace, si es un «Deshacer». */
+    undoesRevision: integer("undoes_revision"),
   },
   (table) => [
     primaryKey({ columns: [table.thesisId, table.revision] }),
+    check(
+      "re_theses_author_check",
+      sql`${table.author} is not null and ${table.author} in ('owner', 'assistant')
+        and (${table.author} = 'owner' or ${table.reason} is not null)`,
+    ),
+    check(
+      "re_theses_reason_check",
+      sql`${table.reason} is null or length(btrim(${table.reason})) > 0`,
+    ),
+    check(
+      "re_theses_undoes_check",
+      sql`${table.undoesRevision} is null
+        or (${table.undoesRevision} > 0 and ${table.undoesRevision} < ${table.revision})`,
+    ),
     check("re_theses_revision_check", sql`${table.revision} > 0`),
     check(
       "re_theses_name_check",
@@ -4621,9 +4641,40 @@ export const reDealSettings = pgTable(
     ruleVersion: varchar("rule_version", { length: 32 }).notNull(),
     settings: jsonb("settings").notNull(),
     recordedAt: instant("recorded_at").notNull(),
+    /** Quién la escribió (`F14-06`): el owner en su página o el asistente con su permiso. */
+    author: varchar("author", { length: 9 }).notNull().default("owner"),
+    /** Por qué; obligatorio para el asistente, texto plano. */
+    reason: varchar("reason", { length: 500 }),
+    /** En qué se apoya un número del asistente (`change-provenance-1.0.0`). */
+    basis: jsonb("basis"),
+    /** La revisión que ésta deshace, si es un «Deshacer». */
+    undoesRevision: integer("undoes_revision"),
   },
   (table) => [
     check("re_deal_settings_revision_check", sql`${table.revision} > 0`),
+    check(
+      "re_deal_settings_author_check",
+      sql`${table.author} is not null and ${table.author} in ('owner', 'assistant')
+        and (${table.author} = 'owner'
+          or (${table.reason} is not null and ${table.basis} is not null))`,
+    ),
+    check(
+      "re_deal_settings_reason_check",
+      sql`${table.reason} is null or length(btrim(${table.reason})) > 0`,
+    ),
+    check(
+      "re_deal_settings_basis_check",
+      sql`${table.basis} is null
+        or (jsonb_typeof(${table.basis}) = 'object'
+          and ${table.basis} ->> 'kind' is not null
+          and ${table.basis} ->> 'kind' in ('quote', 'published_rent', 'closed_sale', 'official_index', 'owner_preference')
+          and length(btrim(coalesce(${table.basis} ->> 'detail', ''))) > 0)`,
+    ),
+    check(
+      "re_deal_settings_undoes_check",
+      sql`${table.undoesRevision} is null
+        or (${table.undoesRevision} > 0 and ${table.undoesRevision} < ${table.revision})`,
+    ),
     check(
       "re_deal_settings_settings_check",
       sql`${table.settings} is not null and jsonb_typeof(${table.settings}) = 'object'`,

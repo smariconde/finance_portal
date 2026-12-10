@@ -9,7 +9,14 @@ import {
   noteSubjectSchema,
   PREDICTION_OPERATORS,
 } from "@/modules/assistant-notebook/domain/assistant-notebook";
+import {
+  BASIS_DETAIL_LIMIT,
+  CHANGE_REASON_LIMIT,
+  SETTINGS_BASIS_KINDS,
+} from "@/modules/real-estate/domain/change-provenance";
 import { DEAL_PARAMETER_KEYS } from "@/modules/real-estate/domain/deal-settings";
+import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
+import { THESIS_DEAL_KINDS } from "@/modules/real-estate/domain/real-estate-thesis";
 
 import { recordRefSchema } from "./record-ref";
 
@@ -174,6 +181,109 @@ export const writeNoteInputSchema = z.strictObject({
     .describe("Sólo en una hipótesis: el código la resuelve al vencer."),
 });
 export type WriteNoteInput = z.output<typeof writeNoteInputSchema>;
+
+/**
+ * Un cambio de la lista cerrada (`F14-06`, ADR 0091 sección 7): los números de
+ * los negocios de inmuebles o una tesis. Se valida con el schema de su página
+ * en el servidor; acá sólo se cierra la forma.
+ */
+const settingsChangeSchema = z.strictObject({
+  kind: z.literal("property_settings"),
+  parameters: z
+    .strictObject(
+      Object.fromEntries(
+        DEAL_PARAMETER_KEYS.map((key) => [
+          key,
+          z.number().finite().nullable().optional(),
+        ]),
+      ) as Record<
+        (typeof DEAL_PARAMETER_KEYS)[number],
+        z.ZodOptional<z.ZodNullable<z.ZodNumber>>
+      >,
+    )
+    .optional()
+    .describe(
+      "Números por clave, en la unidad de get_guide property:parameters (por cientos en %: 10 es 10 %); null vuelve al valor del portal.",
+    ),
+  iccMonth: z
+    .string()
+    .regex(/^20\d{2}-(?:0[1-9]|1[0-2])$/u)
+    .nullable()
+    .optional()
+    .describe(
+      "El mes (AAAA-MM, ya terminado) del ICC propio; null, el del portal.",
+    ),
+  off: z
+    .array(z.enum(BUSINESS_KINDS))
+    .max(BUSINESS_KINDS.length)
+    .optional()
+    .describe("La lista entera de negocios apagados; [] los prende todos."),
+  basis: z
+    .strictObject({
+      kind: z.enum(SETTINGS_BASIS_KINDS),
+      detail: z.string().max(BASIS_DETAIL_LIMIT),
+    })
+    .optional()
+    .describe(
+      "Obligatorio: en qué se apoya (quote, published_rent, closed_sale, official_index u owner_preference) y el detalle: de quién, de cuándo, cuánto.",
+    ),
+});
+
+const thesisChangeSchema = z.strictObject({
+  kind: z.literal("property_thesis"),
+  thesis: z
+    .union([z.literal("new"), z.uuid()])
+    .describe("new para crear una, o el id de get_guide property:theses."),
+  name: z.string().max(60).optional(),
+  dealKind: z.enum(THESIS_DEAL_KINDS).optional(),
+  barrios: z
+    .array(z.string().max(64))
+    .max(30)
+    .optional()
+    .describe("Claves de barrio, como en get_guide property:theses."),
+  includeNeighbors: z.boolean().optional(),
+  propertyTypes: z
+    .array(z.enum(PROPERTY_TYPES))
+    .max(PROPERTY_TYPES.length)
+    .optional(),
+  priceMinUsd: z.number().int().nullable().optional(),
+  priceMaxUsd: z.number().int().nullable().optional(),
+  almostWithinPct: z
+    .number()
+    .finite()
+    .optional()
+    .describe("La baja máxima para «casi pasa», en % (15 es 15 %)."),
+  archived: z.boolean().optional(),
+});
+
+export const changeSchema = z.discriminatedUnion("kind", [
+  settingsChangeSchema,
+  thesisChangeSchema,
+]);
+export type ChangeInput = z.output<typeof changeSchema>;
+
+export const prepareChangeInputSchema = z.strictObject({
+  change: changeSchema,
+});
+
+export const applyChangeInputSchema = z.strictObject({
+  change: changeSchema.describe(
+    "El mismo cambio que devolvió prepare_change, entero: es lo que el owner aprueba.",
+  ),
+  reason: z
+    .string()
+    .max(CHANGE_REASON_LIMIT)
+    .describe("Por qué, en una o dos frases: queda guardado con el cambio."),
+  revision: z
+    .string()
+    .max(80)
+    .describe("La revisión que devolvió prepare_change."),
+  previewHash: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .describe("El hash que devolvió prepare_change."),
+});
+export type ApplyChangeInput = z.output<typeof applyChangeInputSchema>;
 
 /**
  * Un rechazo del motor: qué pasó, lo que sí vale y el pedido que lo resuelve.

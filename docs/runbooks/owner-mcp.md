@@ -14,15 +14,17 @@ Si el asistente le saca provecho se mide con los [evals del MCP](owner-mcp-evals
 
 Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 
-| Herramienta    | Para qué                                                                                    | Entrada                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `get_overview` | Áreas, filas, fecha, qué quedó por revisar, datasets y guías                                | nada                                                                                 |
-| `get_guide`    | Cómo se calcula y se lee algo, sus trampas y qué no puede decir; los campos de cada dataset | `topic` (sin él, la lista)                                                           |
-| `search`       | De un ticker, nombre, código de aviso, barrio o tema a su referencia                        | `text`, `kinds`, `limit` ≤ 20                                                        |
-| `query_data`   | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
-| `get_record`   | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
-| `simulate`     | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
-| `write_note`   | Agregar una nota al cuaderno (`F14-05`); lo único que el MCP escribe                        | `kind`, `subject`, `text` ≤ 2.000, ≤ 10 `evidence`, `prediction` (sólo hipótesis)    |
+| Herramienta      | Para qué                                                                                    | Entrada                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `get_overview`   | Áreas, filas, fecha, qué quedó por revisar, datasets y guías                                | nada                                                                                 |
+| `get_guide`      | Cómo se calcula y se lee algo, sus trampas y qué no puede decir; los campos de cada dataset | `topic` (sin él, la lista)                                                           |
+| `search`         | De un ticker, nombre, código de aviso, barrio o tema a su referencia                        | `text`, `kinds`, `limit` ≤ 20                                                        |
+| `query_data`     | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
+| `get_record`     | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
+| `simulate`       | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
+| `write_note`     | Agregar una nota al cuaderno (`F14-05`)                                                     | `kind`, `subject`, `text` ≤ 2.000, ≤ 10 `evidence`, `prediction` (sólo hipótesis)    |
+| `prepare_change` | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
+| `apply_change`   | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
 
 Los datasets (`owner-mcp-datasets-1.1.0`) son `companies` —la última valuación
 de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
@@ -84,6 +86,42 @@ compara con lo guardado (`prediction-resolution-1.0.0`, estricta): `confirmed`,
 refutada por falta. `notes` es un dataset de `query_data`, `search` encuentra
 notas y `get_record note:<n>` abre una con su evidencia y su resolución. Valida
 antes de gastar cuota.
+
+Desde `F14-06` (`property-change-1.0.0`, migración `0081`) el asistente puede
+**proponer y guardar** dos cosas, y nada más: los números de los negocios de
+inmuebles (`property_settings`) y una tesis de «Hoy» (`property_thesis`).
+
+1. `prepare_change` valida el cambio con el schema de su página
+   (`dealSettingsDraftSchema`, `thesisRequestSchema`, barrios de la capa),
+   devuelve el antes y el después (`diff`), el efecto —cuántas casas pasan y
+   casi pasan en Negocios y Renta y cuáles entran o salen, o cuántas entran en
+   la tesis—, la `revision` sobre la que se calculó y un `previewHash`. No
+   guarda.
+2. `apply_change` recibe el cambio **entero**, el motivo, la revisión y el
+   hash, y lleva `_meta["anthropic/requiresUserInteraction"]`: Claude Code le
+   muestra esos valores al owner y pide permiso **en cada llamada**, también en
+   modo `auto` y en `bypassPermissions`. El servidor vuelve a preparar contra
+   lo guardado en ese momento y guarda sólo si sale el mismo hash; si no,
+   `stale_preview` y nada se escribe. Gasta `portal-mcp-write` sólo después de
+   validar.
+
+Un número exige `basis`: `quote` (un presupuesto), `published_rent` (un alquiler
+publicado), `closed_sale` (una venta cerrada), `official_index` (un índice
+oficial) u `owner_preference` (algo que el owner dijo), con el detalle. Sin
+ella, `basis_required` antes de cualquier cuenta: bajar el costo de obra «para
+que aparezcan más negocios» siempre los encuentra. Cada revisión guarda autor
+(`owner` o `assistant`), motivo, base y, si es un «Deshacer», la revisión que
+deshace (`change-provenance-1.0.0`). `/configuracion/inmuebles` muestra el
+historial de los números y de las tesis con quién cambió qué y por qué, y un
+botón «Deshacer» en la última revisión de cada cosa, que escribe otra con los
+valores de antes; deshacer la creación de una tesis la archiva.
+
+Medido el 2026-12-10 con Claude Code 2.1.340 sobre el portal sintético, con
+`--allowedTools mcp__portal` y sin nadie que responda: en `auto` y en
+`bypassPermissions` el asistente preparó el cambio con su base, intentó
+`apply_change` y Claude Code lo negó antes de llamar al servidor («MCPTool
+requires permission», en `permission_denials`); el servidor no recibió ningún
+`apply_change`.
 
 Las instrucciones del servidor (`OWNER_MCP_INSTRUCTIONS`) dicen qué es el
 portal y por dónde empezar, sin fechas ni datos.
@@ -210,10 +248,11 @@ pnpm ingestion:sources --source portal-mcp --enable --reason "…" --apply
 Contra Production, con los dos archivos de entorno (el último gana):
 `node --env-file=.env.local --env-file=.env.neon.local --conditions=react-server --import tsx scripts/manage-source-budgets.ts --source portal-mcp`.
 
-Las escrituras tienen su propia fuente, `portal-mcp-write` (40 notas por día
-UTC, `F14-05`), que se consume sólo cuando una nota ya pasó la validación.
-Frenarla deja el MCP de sólo lectura sin deploy: `write_note` responde
-`writes_disabled` y no anota nada; el resto sigue igual.
+Las escrituras tienen su propia fuente, `portal-mcp-write` (40 por día UTC,
+notas y cambios juntos, `F14-05` y `F14-06`), que se consume sólo cuando lo que
+se escribe ya pasó la validación. Frenarla deja el MCP de sólo lectura sin
+deploy: `write_note` y `apply_change` responden `writes_disabled` y no escriben
+nada; `prepare_change` y el resto siguen igual.
 
 ```bash
 pnpm ingestion:sources --source portal-mcp-write --disable --reason "…" --apply   # el MCP sólo lee

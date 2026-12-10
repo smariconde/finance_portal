@@ -86,7 +86,7 @@ const DERIVED: Readonly<
     codeOf(
       portal.properties
         .opportunities()
-        .ranked.filter((item) => item.barrio === "sintetico-norte")
+        .ranked.filter((item) => item.barrio === "sintetico norte")
         .sort((a, b) => a.percentile - b.percentile)[0].key,
     ),
   "find-next-earnings": () =>

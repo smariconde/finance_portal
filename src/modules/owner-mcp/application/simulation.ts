@@ -514,3 +514,37 @@ export function simulateProperties(
     }),
   };
 }
+
+/**
+ * Qué le pasa a las listas Negocios y Renta con otros números: hoy y después,
+ * con las casas que entran, salen o cambian. Lo usan `simulate` y la vista
+ * previa de `prepare_change` (`F14-06`), con la misma cuenta.
+ */
+export function propertyListEffect(
+  reading: PropertiesReading,
+  parameters: DealParameters,
+) {
+  const simulated = reading.opportunitiesWith(parameters);
+  return Object.fromEntries(
+    OPPORTUNITY_READINGS.map((kind) => {
+      const before = closingIn(reading.opportunities, kind);
+      const after = closingIn(simulated, kind);
+      return [
+        kind,
+        {
+          before: before.counts,
+          after: after.counts,
+          ...moves(before.verdicts, after.verdicts),
+        },
+      ];
+    }),
+  ) as Record<
+    OpportunityReadingKind,
+    {
+      readonly before: { passes: number; almost: number };
+      readonly after: { passes: number; almost: number };
+    } & ReturnType<typeof moves>
+  >;
+}
+
+export { toShown as shownParameter, toStored as storedParameter };

@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
+import { OWNER_EDIT } from "@/modules/real-estate/domain/change-provenance";
 import {
   NO_SETTINGS,
   type DealSettings,
@@ -52,8 +53,13 @@ describe("PostgreSQL owner deal settings (F13-32, migration 0078)", () => {
     // Volver a los del portal es otra revisión, no un borrado.
     expect(await store.append(1, NO_SETTINGS, AT)).toBe("recorded");
     expect(await store.list(5)).toEqual([
-      { revision: 2, settings: NO_SETTINGS, recordedAt: AT },
-      { revision: 1, settings: own, recordedAt: AT },
+      {
+        revision: 2,
+        settings: NO_SETTINGS,
+        recordedAt: AT,
+        provenance: OWNER_EDIT,
+      },
+      { revision: 1, settings: own, recordedAt: AT, provenance: OWNER_EDIT },
     ]);
     expect(await store.list(1)).toHaveLength(1);
     expect(await store.readLatest()).toMatchObject({ revision: 2 });

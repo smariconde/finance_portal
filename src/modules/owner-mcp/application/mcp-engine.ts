@@ -2,6 +2,9 @@ import type { SectorDivergenceMatrix } from "@/modules/divergences/application/s
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import type { SectorRiskMatrixReading } from "@/modules/metrics/application/load-sector-risk-matrix";
 import { listSectors } from "@/modules/classification/domain/sector-taxonomy";
+import { buenosAiresDate } from "@/modules/macro-series/domain/bcra-fx-source";
+import type { DealSettingsStore } from "@/modules/real-estate/application/deal-settings-store";
+import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
 import type { ValuationResultReading } from "@/modules/valuation/application/read-valuation-result";
 import type { ValuedCompaniesReading } from "@/modules/valuation/application/read-valued-companies";
 
@@ -10,6 +13,8 @@ import { OWNER_MCP_DATASETS_VERSION } from "../domain/dataset-catalog";
 import {
   EngineError,
   SEARCH_KINDS,
+  type ApplyChangeInput,
+  type ChangeInput,
   type RecordView,
   type SimulateInput,
   type WriteNoteInput,
@@ -47,6 +52,13 @@ import {
   companyRows,
 } from "./companies-dataset";
 import { guideIndex, guideOf, guideTopics } from "./guides";
+import {
+  changeEffect,
+  CHANGE_VERSIONS,
+  prepareChange as prepareStoredChange,
+  reasonOf,
+  type ChangeState,
+} from "./property-changes";
 import type {
   JournalProjectionInput,
   TradeProjectionInput,
@@ -126,6 +138,11 @@ export type EngineReaders = {
   readonly notebook: (() => Promise<readonly Note[]>) | null;
   /** El instante del pedido: decide qué predicción venció. */
   readonly now: () => string;
+  /**
+   * Lo guardado contra lo que se prepara un cambio (`F14-06`): los números,
+   * las tesis y las claves de barrio. Ausente, no hay cambios.
+   */
+  readonly propertyChanges?: (() => Promise<Omit<ChangeState, "today">>) | null;
 };
 
 /**
@@ -136,6 +153,11 @@ export type EngineWriter = {
   /** Gasta una escritura del día; se cuenta al intentar. */
   readonly admit: () => Promise<"allowed" | "disabled" | "exhausted">;
   readonly appendNote: (draft: NoteDraft, writtenAt: string) => Promise<Note>;
+  /** Donde se guarda un cambio aprobado (`F14-06`); sin él, no se guarda. */
+  readonly changes?: {
+    readonly appendSettings: DealSettingsStore["append"];
+    readonly appendThesis: ThesisStore["append"];
+  } | null;
 };
 
 /** Lo que un dataset leyó para un pedido. */
@@ -279,6 +301,10 @@ export function createMcpEngine(input: {
   const sectorDivergence = memo(readers.sectorDivergence);
   const argentina = once(readers.argentina);
   const calendar = once(readers.calendar);
+  const changeState =
+    readers.propertyChanges === undefined || readers.propertyChanges === null
+      ? null
+      : once(readers.propertyChanges);
 
   const requireJournal = () => {
     if (journal === null) throw tradingUnavailable();
@@ -587,7 +613,17 @@ export function createMcpEngine(input: {
         parameters = null;
       }
     }
-    const found = guideOf(topic, { datasets: DATASETS, parameters });
+    let theses: { theses: ChangeState["theses"]; barrios: string[] } | null =
+      null;
+    if (topic === "property:theses" && changeState !== null) {
+      try {
+        const state = await changeState();
+        theses = { theses: state.theses, barrios: [...state.barrios].sort() };
+      } catch {
+        theses = null;
+      }
+    }
+    const found = guideOf(topic, { datasets: DATASETS, parameters, theses });
     if (found === null)
       throw new EngineError({
         code: "unknown_topic",
@@ -606,6 +642,9 @@ export function createMcpEngine(input: {
       ...envelope,
       ...(topic === "property:parameters" && parameters === null
         ? { warnings: ["parameters_unread: se muestran los del portal"] }
+        : {}),
+      ...(topic === "property:theses" && theses === null
+        ? { warnings: ["theses_unread: no se pudieron leer las tesis"] }
         : {}),
       guide: { ...found, ...extra },
     };
@@ -1027,6 +1066,136 @@ export function createMcpEngine(input: {
     };
   }
 
+  const changesUnavailable = () =>
+    new EngineError({
+      code: "changes_unavailable",
+      message: "Este portal no acepta cambios por el MCP.",
+      fix: "Decile al owner que lo cambie en /configuracion/inmuebles o en /inmuebles/hoy.",
+    });
+
+  /** Lo guardado ahora, con el día de Buenos Aires del pedido. */
+  async function currentChangeState(): Promise<ChangeState> {
+    if (changeState === null) throw changesUnavailable();
+    return { ...(await changeState()), today: buenosAiresDate(readers.now()) };
+  }
+
+  /**
+   * `prepare_change` (`F14-06`): valida y calcula, no guarda. Devuelve lo que
+   * `apply_change` tiene que recibir para guardar exactamente esto.
+   */
+  async function prepareChange(change: ChangeInput) {
+    const state = await currentChangeState();
+    const prepared = prepareStoredChange(change, state);
+    return {
+      ...envelope,
+      versions: CHANGE_VERSIONS,
+      stored: false,
+      change,
+      revision: prepared.revision,
+      previewHash: prepared.previewHash,
+      diff: prepared.diff,
+      effect: changeEffect(prepared, state, await properties(), registry),
+      nextStep:
+        "Mostrale al owner diff y effect. Si lo aprueba, apply_change con este mismo change, reason, revision y previewHash; Claude Code le va a pedir permiso. Sin el owner, no lo apliques.",
+    };
+  }
+
+  /**
+   * `apply_change` (`F14-06`): vuelve a preparar contra lo guardado ahora y
+   * guarda sólo si sale la misma vista previa. Valida antes de gastar la cuota.
+   */
+  async function applyChange(request: ApplyChangeInput) {
+    const sink = writer?.changes ?? null;
+    if (writer === null || sink === null) throw changesUnavailable();
+    const reason = reasonOf(request.reason);
+    const state = await currentChangeState();
+    const stale = () =>
+      new EngineError({
+        code: "stale_preview",
+        message:
+          "La vista previa ya no corresponde: cambió lo guardado o el cambio no es el que se mostró. No se guardó nada.",
+        fix: "Volvé a llamar prepare_change, mostrale al owner el resultado y aplicá ése.",
+      });
+    let prepared;
+    try {
+      prepared = prepareStoredChange(request.change, state);
+    } catch (error) {
+      if (error instanceof EngineError && error.code === "no_change")
+        throw stale();
+      throw error;
+    }
+    if (
+      prepared.revision !== request.revision ||
+      prepared.previewHash !== request.previewHash
+    )
+      throw stale();
+
+    const verdict = await writer.admit();
+    if (verdict !== "allowed")
+      throw new EngineError({
+        code:
+          verdict === "disabled" ? "writes_disabled" : "write_budget_exhausted",
+        message:
+          verdict === "disabled"
+            ? "El owner apagó las escrituras del MCP: hoy sólo lee."
+            : "Se usaron las escrituras del día del MCP.",
+        fix: "No se guardó nada: decilo y dejá la propuesta para que el owner la haga en su página.",
+      });
+
+    const at = readers.now();
+    const { write } = prepared;
+    if (write.kind === "property_settings") {
+      const result = await sink.appendSettings(
+        write.baseRevision,
+        write.settings,
+        at,
+        {
+          author: "assistant",
+          reason,
+          basis: write.basis,
+          undoesRevision: null,
+        },
+      );
+      if (result !== "recorded") throw stale();
+      return {
+        ...envelope,
+        versions: CHANGE_VERSIONS,
+        applied: {
+          kind: write.kind,
+          revision: `settings:${write.baseRevision + 1}`,
+          diff: prepared.diff,
+        },
+        undo: "El owner lo deshace con «Deshacer» en /configuracion/inmuebles, o se prepara otro cambio con los valores de antes.",
+      };
+    }
+    const result = await sink.appendThesis(
+      write.thesisId,
+      write.definition,
+      at,
+      {
+        provenance: {
+          author: "assistant",
+          reason,
+          basis: null,
+          undoesRevision: null,
+        },
+        baseRevision: write.baseRevision,
+      },
+    );
+    if (result.result !== "recorded") throw stale();
+    return {
+      ...envelope,
+      versions: CHANGE_VERSIONS,
+      applied: {
+        kind: write.kind,
+        thesis: result.thesisId,
+        revision: `thesis:${result.thesisId}:${result.revision}`,
+        diff: prepared.diff,
+      },
+      undo: "El owner lo deshace con «Deshacer» en /configuracion/inmuebles, o se prepara otro cambio con los valores de antes.",
+    };
+  }
+
   return {
     overview,
     guide,
@@ -1035,6 +1204,8 @@ export function createMcpEngine(input: {
     record,
     simulate,
     writeNote,
+    prepareChange,
+    applyChange,
     /** Para `/cuaderno`: las notas con sus predicciones vencidas resueltas. */
     notes: resolvedNotes,
   };

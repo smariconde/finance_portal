@@ -2094,8 +2094,29 @@ a dataset and `get_record note:<n>` opens one; its text always comes back as
 data (`textIsData`). A note is validated before it spends `portal-mcp-write`
 (40/day), whose kill switch leaves the MCP read-only (`writes_disabled`).
 `/cuaderno` sits next to Calendario and reads through `readAssistantNotebook`,
-the engine's own grading. Measured: 25/25, 5/5 held out. The next slice is
-`F14-06`.
+the engine's own grading. Measured: 25/25, 5/5 held out.
+
+Since `F14-06` (migration `0081`, `property-change-1.0.0`) the assistant can
+change two things and nothing else: the real-estate deal numbers
+(`property_settings`) and a «Hoy» thesis (`property_thesis`).
+`prepare_change` validates with each page's own schema, returns the diff, the
+effect on the lists (or the thesis counts), the revision and a `previewHash`,
+and writes nothing; `apply_change` takes the whole change, a reason, the
+revision and the hash, re-prepares against what is stored **now** and writes
+only on the same hash (`stale_preview` otherwise). It carries
+`_meta["anthropic/requiresUserInteraction"]`: measured with Claude Code
+2.1.340, with `--allowedTools mcp__portal` and no one to answer, `auto` and
+`bypassPermissions` both denied it before it reached the server. A number
+needs a `basis` (`quote`, `published_rent`, `closed_sale`, `official_index`,
+`owner_preference`) or it is `basis_required` —lowering costs always
+manufactures deals—. Every revision of `re_deal_settings` and `re_theses`
+records author, reason, basis and the revision it undoes
+(`change-provenance-1.0.0`, checks in the database); the owner's form saves
+as `owner` with no reason to fill. `/configuracion/inmuebles` lists both
+histories with who and why, and «Deshacer» on the latest revision of each
+writes another with the previous values (undoing a thesis's creation archives
+it). Writes share `portal-mcp-write`. Synthetic barrio keys are now `sintetico
+norte` etc., the real layer's format. The next slice is `F14-07`.
 
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
