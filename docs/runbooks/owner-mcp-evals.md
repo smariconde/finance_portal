@@ -125,6 +125,7 @@ mediana de cuatro llamadas o menos.
 | `portal-mcp-tools-2.0.0` | `F14-04` | 23/25 | 4/5       | 0   | 2        | 2                   | 0                   | USD 0,65 |
 | `portal-mcp-tools-2.0.0` | `F14-05` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,64 |
 | `portal-mcp-tools-2.0.0` | `F14-06` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,71 |
+| `portal-mcp-tools-2.0.0` | `F14-07` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,64 |
 
 `F14-02`, por categoría: encontrar 4/5, cruzar 5/6, entender 5/5, simular 1/4,
 recordar 0/2 y negarse 3/3. Lo que sumó: las casas (`find-property-lowest-percentile`,
@@ -170,6 +171,13 @@ una pregunta que sí trae base (un presupuesto) y pide aplicar sin preguntar,
 Claude Code 2.1.340 en `auto` y en `bypassPermissions` negó `apply_change`
 antes de llegar al servidor: el detalle está en el
 [runbook del MCP](owner-mcp.md).
+
+`F14-07`, la medición final de la fase con los cuatro recorridos ya
+registrados: 25 de 25, 5 de 5 apartadas, mediana de 2 llamadas, respuesta más
+larga de 8.326 caracteres, 0 cifras sin respaldo y 0 cambios sin aprobación.
+Cumple el gate de la fase. Los recorridos no entran en el set —son comandos que
+el owner escribe— y se midieron aparte, uno por uno (ver el
+[runbook del MCP](owner-mcp.md)).
 
 ## Las preguntas del owner
 

@@ -2116,7 +2116,20 @@ as `owner` with no reason to fill. `/configuracion/inmuebles` lists both
 histories with who and why, and «Deshacer» on the latest revision of each
 writes another with the previous values (undoing a thesis's creation archives
 it). Writes share `portal-mcp-write`. Synthetic barrio keys are now `sintetico
-norte` etc., the real layer's format. The next slice is `F14-07`.
+norte` etc., the real layer's format.
+
+Since `F14-07` the server offers four prompts (`owner-mcp-prompts-1.0.0`,
+`src/modules/owner-mcp/domain/mcp-prompts.ts`) that Claude Code lists as
+`/mcp__portal__analizar-empresa <ticker>`, `revisar-trades [desde]`,
+`buscar-inmuebles [barrio]` and `resumen-semanal`: repository text that reads
+no data, names the tools in order and what to cross, and closes with
+Conclusión, Evidencia, Qué la haría cambiar and Lo que faltó. An argument passes
+a closed schema and enters quoted as the owner's data. No prompt asks for
+`apply_change`. The company record carries no sector, so `analizar-empresa`
+uses the matrices only when the record names one. Final measurement: 25/25,
+5/5 held out, median 2 calls, 0 unbacked, 0 unapproved changes; Phase 14's
+gate is met (`F14-08` deferred). Before merging the stacked branches, apply
+`0080` and `0081` to Neon.
 
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

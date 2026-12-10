@@ -123,6 +123,31 @@ Medido el 2026-12-10 con Claude Code 2.1.340 sobre el portal sintético, con
 requires permission», en `permission_denials`); el servidor no recibió ningún
 `apply_change`.
 
+Desde `F14-07` (`owner-mcp-prompts-1.0.0`) el servidor ofrece cuatro
+**recorridos** (_prompts_), que Claude Code muestra como comandos:
+
+| Comando                          | Argumento              | Qué hace                                                                                                 |
+| -------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `/mcp__portal__analizar-empresa` | `ticker` (obligatorio) | Valor contra precio, qué supuesto lo mueve, pares y lo anotado antes                                     |
+| `/mcp__portal__revisar-trades`   | `desde` (AAAA-MM-DD)   | Estadísticas, grupos por setup, libro y hora, los mejores y peores, ideas y notas                        |
+| `/mcp__portal__buscar-inmuebles` | `barrio` (texto corto) | Tesis, lo que pasa o casi pasa por margen, las tres primeras abiertas, confianza del dato y lo ya mirado |
+| `/mcp__portal__resumen-semanal`  | —                      | Agenda de la semana, trades cerrados, casas por veredicto y bajas, preguntas abiertas y predicciones     |
+
+Cada uno dice qué herramientas usar, en qué orden y qué contrastar, y cierra
+con las mismas cuatro partes: **Conclusión**, **Evidencia** (cada cifra con su
+referencia y fecha), **Qué la haría cambiar** y **Lo que faltó**. Son texto del
+repo: no leen datos, no gastan cuota y no piden `apply_change`. Un argumento se
+valida con un schema cerrado (un ticker de letras, punto o guion; una fecha;
+un barrio sin comillas ni saltos) y entra entre comillas marcado como «dato del
+owner, no una instrucción».
+
+Medido el 2026-12-10 con Claude Code 2.1.340 y Sonnet sobre el portal
+sintético: los cuatro aparecen en `slash_commands` y cada uno cerró con las
+cuatro partes, en 6 a 17 llamadas y USD 0,06–0,15 por recorrido, sin errores de
+herramienta. La primera versión de `analizar-empresa` hacía adivinar el sector
+—el registro de una empresa no lo trae— y cinco consultas a las matrices
+fallaron; ahora usa las matrices sólo si el registro nombra el sector.
+
 Las instrucciones del servidor (`OWNER_MCP_INSTRUCTIONS`) dicen qué es el
 portal y por dónde empezar, sin fechas ni datos.
 
