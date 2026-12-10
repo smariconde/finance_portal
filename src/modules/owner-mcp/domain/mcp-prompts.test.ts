@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { CLOSING_SECTIONS, MCP_PROMPTS } from "./mcp-prompts";
+import {
+  CLOSING_SECTIONS,
+  MCP_PROMPTS,
+  promptTextFor,
+  READ_ONLY_GUIDANCE,
+  WRITE_GUIDANCE,
+} from "./mcp-prompts";
 
 describe("owner-mcp-prompts-1.0.0", () => {
   it("cada recorrido cierra con las cuatro partes, en orden", () => {
@@ -58,6 +64,17 @@ describe("owner-mcp-prompts-1.0.0", () => {
         expect(tools.has(name), `${prompt.name}: ${name}`).toBe(true);
       }
       expect(text).not.toContain("apply_change");
+    }
+  });
+
+  it("con el token de lectura ningún recorrido nombra write_note (`F14-09`)", () => {
+    for (const prompt of MCP_PROMPTS) {
+      const text = prompt.build({ ticker: "AAPL" });
+      expect(text).toContain(WRITE_GUIDANCE);
+      const readOnly = promptTextFor(text, "read");
+      expect(readOnly).toContain(READ_ONLY_GUIDANCE);
+      expect(readOnly).not.toContain("write_note");
+      expect(promptTextFor(text, "full")).toBe(text);
     }
   });
 });

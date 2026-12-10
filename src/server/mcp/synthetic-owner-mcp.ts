@@ -42,7 +42,7 @@ export function createSyntheticOwnerMcp(
     const changes = syntheticChangeStores();
     return handleOwnerMcpRequest(request, {
       health,
-      tokenDigest: token.digest,
+      tokenDigests: { full: token.digest, read: null },
       allowedHostnames: [options.hostname],
       budget: {
         consume: async () => ({ status: "allowed", used: 1, remaining: 1 }),

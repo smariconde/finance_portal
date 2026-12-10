@@ -9,10 +9,7 @@ import {
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
-import {
-  MCP_ACCESS_TOKEN_VARIABLE,
-  parseMcpAccessToken,
-} from "@/modules/owner-mcp/domain/mcp-access-token";
+import { parseMcpTokens } from "@/modules/owner-mcp/domain/mcp-access-token";
 import {
   readValuationResultForRequest,
   readValuedCompaniesForRequest,
@@ -312,10 +309,15 @@ export function serveOwnerMcp(
   request: Request,
   health: ConfigHealth,
 ): Promise<Response> {
-  const token = parseMcpAccessToken(process.env[MCP_ACCESS_TOKEN_VARIABLE]);
+  const tokens = parseMcpTokens(process.env);
   const dependencies: OwnerMcpRequestDependencies = {
     health,
-    tokenDigest: token.ok ? token.digest : null,
+    // Dos tokens iguales dejan el health `degraded` y la ruta en `404`; aun
+    // así, el de lectura no se usa para que nunca abra lo del completo.
+    tokenDigests: {
+      full: tokens.full.ok ? tokens.full.digest : null,
+      read: tokens.read.ok && !tokens.identical ? tokens.read.digest : null,
+    },
     allowedHostnames: mcpAllowedHostnames(process.env),
     budget: {
       consume: (sourceId, now) => getSourceBudgetStore().consume(sourceId, now),

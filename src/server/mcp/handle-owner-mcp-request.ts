@@ -15,7 +15,11 @@ import type { DealSettingsStore } from "@/modules/real-estate/application/deal-s
 import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import type { EngineWriter } from "@/modules/owner-mcp/application/mcp-engine";
-import { bearerMatches } from "@/modules/owner-mcp/domain/mcp-access-token";
+import {
+  MCP_TOKEN_QUERY_PARAMETER,
+  resolveMcpAccess,
+  type McpAccess,
+} from "@/modules/owner-mcp/domain/mcp-access-token";
 
 import {
   createOwnerMcpServer,
@@ -38,8 +42,14 @@ const MAX_REQUEST_BODY_BYTES = 64 * 1024;
 
 export type OwnerMcpRequestDependencies = {
   readonly health: ConfigHealth;
-  /** SHA-256 del token, o `null` si no hay uno válido. */
-  readonly tokenDigest: Buffer | null;
+  /**
+   * SHA-256 de cada token, o `null` si no hay uno válido: `full` abre todo,
+   * `read` sólo lee y es el único que entra por la URL (`F14-09`).
+   */
+  readonly tokenDigests: {
+    readonly full: Buffer | null;
+    readonly read: Buffer | null;
+  };
   readonly allowedHostnames: readonly string[];
   readonly budget: Pick<SourceBudgetStore, "consume">;
   /** Construye las lecturas sólo después de las dos puertas. */
@@ -67,6 +77,8 @@ export type RequestLog = {
   readonly event: "mcp_request";
   readonly status: number;
   readonly outcome: string;
+  /** El permiso con que entró, una vez pasada la puerta del token. */
+  readonly access?: McpAccess;
   readonly durationMs: number;
 };
 
@@ -89,7 +101,9 @@ function plain(status: number, body: string, headers: HeadersInit = {}) {
  *    base (`TM-01`) —la ruta no existe para él—;
  * 3. un header `Origin` es un navegador: `403` (CSRF, DNS rebinding);
  * 4. `Host` fuera de la lista: `403`;
- * 5. sin el token: `401`, comparado en tiempo constante;
+ * 5. sin un token: `401`, comparado en tiempo constante. El completo sólo
+ *    por header; el de lectura por header o por `?token=` (`F14-09`), y con
+ *    él no se registran las herramientas que escriben;
  * 6. el tope diario y el kill switch de `portal-mcp`;
  * 7. el SDK, sin estado: un servidor por pedido.
  *
@@ -100,12 +114,14 @@ export async function handleOwnerMcpRequest(
   dependencies: OwnerMcpRequestDependencies,
 ): Promise<Response> {
   const startedAt = dependencies.now();
+  let access: McpAccess | null = null;
   const finish = (response: Response, outcome: string) => {
     dependencies.log({
       requestId: dependencies.requestId,
       event: "mcp_request",
       status: response.status,
       outcome,
+      ...(access === null ? {} : { access }),
       durationMs: Math.max(0, Math.round(dependencies.now() - startedAt)),
     });
     response.headers.set("X-Request-Id", dependencies.requestId);
@@ -121,7 +137,8 @@ export async function handleOwnerMcpRequest(
 
   if (
     !servesOwnerMcp(dependencies.health) ||
-    dependencies.tokenDigest === null
+    (dependencies.tokenDigests.full === null &&
+      dependencies.tokenDigests.read === null)
   ) {
     return finish(plain(404, "Not found."), "not_served");
   }
@@ -137,12 +154,16 @@ export async function handleOwnerMcpRequest(
     return finish(plain(403, "Forbidden."), "host_rejected");
   }
 
-  if (
-    !bearerMatches(
-      request.headers.get("authorization"),
-      dependencies.tokenDigest,
-    )
-  ) {
+  access = resolveMcpAccess(
+    {
+      authorization: request.headers.get("authorization"),
+      queryToken: new URL(request.url).searchParams.get(
+        MCP_TOKEN_QUERY_PARAMETER,
+      ),
+    },
+    dependencies.tokenDigests,
+  );
+  if (access === null) {
     return finish(
       plain(401, "Unauthorized.", { "WWW-Authenticate": "Bearer" }),
       "unauthorized",
@@ -186,8 +207,16 @@ export async function handleOwnerMcpRequest(
   }
 
   const readers = dependencies.readers(dependencies.health);
-  const notebook = dependencies.notebook?.(dependencies.health) ?? null;
-  const changes = dependencies.propertyChanges?.(dependencies.health) ?? null;
+  // Con el token de lectura no se construye nada que escriba.
+  const notebook =
+    access === "full"
+      ? (dependencies.notebook?.(dependencies.health) ?? null)
+      : null;
+  const changes =
+    access === "full"
+      ? (dependencies.propertyChanges?.(dependencies.health) ?? null)
+      : null;
+  const servedAccess: McpAccess = access;
   const writer: EngineWriter | null =
     notebook === null
       ? null
@@ -215,6 +244,7 @@ export async function handleOwnerMcpRequest(
   const handler = createMcpHandler(
     () =>
       createOwnerMcpServer({
+        access: servedAccess,
         readers,
         writer,
         registry: dependencies.registry,

@@ -40,7 +40,26 @@ test("/mcp exige POST, rechaza navegadores y tokens ajenos, y no filtra la base"
   expect(owner.status()).toBe(503);
   expect(owner.headers()["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/u);
 
-  for (const response of [get, anonymous, browser, owner]) {
+  // `F14-09`: el token de lectura entra por la URL; el completo, no.
+  const readViaUrl = await request.post(
+    `/mcp?token=${SECRET_SENTINELS.MCP_READ_TOKEN}`,
+    { data: LIST, headers: { accept: "application/json, text/event-stream" } },
+  );
+  expect(readViaUrl.status()).toBe(503);
+  const fullViaUrl = await request.post(
+    `/mcp?token=${SECRET_SENTINELS.MCP_ACCESS_TOKEN}`,
+    { data: LIST, headers: { accept: "application/json, text/event-stream" } },
+  );
+  expect(fullViaUrl.status()).toBe(401);
+
+  for (const response of [
+    get,
+    anonymous,
+    browser,
+    owner,
+    readViaUrl,
+    fullViaUrl,
+  ]) {
     const body = await response.text();
     const headers = JSON.stringify(response.headers());
     for (const sentinel of SENTINEL_VALUES) {

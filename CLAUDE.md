@@ -2131,6 +2131,19 @@ uses the matrices only when the record names one. Final measurement: 25/25,
 gate is met (`F14-08` deferred). Before merging the stacked branches, apply
 `0080` and `0081` to Neon.
 
+Since `F14-09` (in progress until ChatGPT and an xAI bot are measured, ADR 0078
+amendment of 2026-12-10, no migration) any agent connects. `MCP_READ_TOKEN`
+(same rule as `MCP_ACCESS_TOKEN`, a different value: equal or broken is
+`degraded`) gets a server without `write_note`, `prepare_change` or
+`apply_change`, and it is the only token `/mcp` takes from the URL
+(`?token=`, `mcp-access-1.0.0`: a header decides and a bad one never falls
+back to the URL), for clients without custom headers such as ChatGPT. Vercel
+accepts the bypass as a query parameter on `POST /mcp` and its request log
+keeps only the path (measured); each client gets its own bypass secret.
+`/configuracion` carries «Conectar un agente» (`mcp-connection-1.0.0`): the
+URL, both tokens by name and a snippet per client with `<…>` holes, never a
+value.
+
 Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

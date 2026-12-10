@@ -330,7 +330,7 @@ describe("salidas del MCP", () => {
     ] as const) {
       const response = await handleOwnerMcpRequest(request(name, args), {
         health: getConfigHealth(process.env),
-        tokenDigest: digest.digest,
+        tokenDigests: { full: digest.digest, read: null },
         allowedHostnames: ["127.0.0.1"],
         budget: {
           consume: async () => ({ status: "allowed", used: 1, remaining: 1 }),

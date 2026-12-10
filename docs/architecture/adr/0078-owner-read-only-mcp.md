@@ -5,6 +5,8 @@
 - Enmendada por la [ADR 0091](0091-owner-assistant-mcp-engine.md), aceptada
   el 2026-12-09: las secciones 1, 3 y 8 cambian a medida que entran
   `F14-02` a `F14-06`. Hasta entonces rige este texto.
+- Enmendada el 2026-12-10 (`F14-09`): un segundo token, de sólo lectura, que
+  también entra por la URL. Ver «Enmienda del 2026-12-10».
 - Alcance: enmienda la sección 1 de la
   [ADR 0076](0076-schwab-read-only-account-trading-journal.md), que dejaba
   afuera «transferir datos de la cuenta a una IA, incluido un MCP de solo
@@ -219,6 +221,63 @@ Como el MCP no tiene herramientas que escriban ni que abran la red, una
 instrucción inyectada no puede hacer nada en el portal (`TM-09`). Lo que el
 asistente haga con otras herramientas suyas es responsabilidad de su
 cliente, y el runbook lo advierte.
+
+## Enmienda del 2026-12-10: cualquier agente, con un token de lectura (`F14-09`)
+
+**Problema.** El owner quiere usar el portal desde el agente que elija: un bot
+propio con la API de xAI, ChatGPT u otro. La sección 5 exige dos headers, y
+las apps de chat no mandan headers propios: según la documentación de OpenAI,
+ChatGPT ofrece OAuth o «No authentication» y «no puede presentar claves
+propias». Además el token único abre las escrituras de la ADR 0091, cuya
+aprobación (`anthropic/requiresUserInteraction`) la hace Claude Code, no el
+servidor: otro cliente no está obligado a pedirla.
+
+**Medido antes de decidir** (2026-12-10, contra Production, con los secretos de
+Claude Code sin mostrarlos):
+
+- Vercel acepta el bypass como parámetro de la URL
+  (`?x-vercel-protection-bypass=…`) también en un `POST` a `/mcp`: con el
+  bypass en la URL y el token en el header, `initialize` respondió 200; con el
+  bypass y sin token, el `401` lo dio el portal.
+- El log de requests de Vercel guarda `requestPath: "/mcp"`, sin la query.
+- Vercel deja varios secretos de bypass por proyecto, cada uno revocable, en
+  todos los planes.
+- `xai-sdk` 1.21.0: `mcp(server_url, server_label, authorization,
+extra_headers, allowed_tool_names)`.
+
+**Decisión 1 — un token de lectura.** `MCP_READ_TOKEN`, con la regla de
+`MCP_ACCESS_TOKEN` y distinto de él (iguales, o uno roto, dejan el health
+`degraded` y la ruta en `404`). Un pedido que entra con él recibe un servidor
+sin `write_note`, `prepare_change` ni `apply_change`: no se registran, no se
+construye nada que escriba, y las instrucciones y los recorridos no las
+nombran. Cualquiera de los dos tokens abre la ruta; el health sigue siendo un
+ítem, «MCP del owner».
+
+**Decisión 2 — sólo el de lectura por la URL.** `/mcp` acepta `?token=` además
+del header (`mcp-access-1.0.0`): con header decide el header y uno malo nunca
+cae a la URL; sin header, la URL sólo abre el de lectura. Una URL filtrada
+nunca escribe. `next.config.ts` deja de loguear pedidos con `token` o el bypass
+en la query.
+
+**Decisión 3 — un bypass por cliente.** Cada cliente que no es Claude Code
+lleva su propio secreto de bypass (por ejemplo «ChatGPT», «Bot Grok»), así
+uno filtrado se revoca sin tocar a los demás. Sigue valiendo la sección 5: un
+bypass abre todo el proyecto, no sólo `/mcp`.
+
+**Decisión 4 — Configuración lo dice.** `/configuracion` suma «Conectar un
+agente» (`mcp-connection-1.0.0`): la URL de `/mcp` (en Vercel, la del dominio
+de producción; fuera, sólo un `Host` local), los dos tokens por su nombre con
+su estado y qué pueden, y un ejemplo por cliente con huecos `<…>`. Nunca un
+valor: un test lo comprueba con centinelas.
+
+**Riesgo aceptado.** Para ChatGPT el bypass y el token de lectura viajan en la
+URL que guarda OpenAI. Quien la tenga lee todo el portal —las páginas, por el
+bypass— y nunca escribe por `/mcp`. Se corta revocando ese bypass en Vercel o,
+al instante, con el kill switch de `portal-mcp`.
+
+**Sigue afuera.** claude.ai y el celular exigen OAuth (`F14-08`). Si ChatGPT
+conserva la query en cada pedido y si manda `Origin` no está documentado: se
+mide al conectarlo, y un `Origin` de ChatGPT se decide con esa medición.
 
 ## Controles del threat model
 

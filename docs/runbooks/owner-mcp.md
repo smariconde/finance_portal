@@ -205,6 +205,25 @@ vercel env add MCP_ACCESS_TOKEN production
 Sin el token la ruta responde `404` y «MCP del owner» queda `disabled` en
 `/configuracion`; el resto del portal no cambia.
 
+### El token de lectura (`F14-09`)
+
+`MCP_READ_TOKEN` es un tercer secreto, con la misma regla y **distinto** del
+completo (iguales, o uno roto, dejan la ruta en `404` y el health en
+`degraded`). Abre un servidor sin `write_note`, `prepare_change` ni
+`apply_change`, y es el único que `/mcp` acepta en la URL (`?token=`). El
+completo sigue sólo por header: una URL filtrada nunca escribe.
+
+```bash
+openssl rand -base64 32 | tr '+/' '-_' | tr -d '='   # otro valor
+vercel env add MCP_READ_TOKEN production
+```
+
+Cualquiera de los dos tokens abre la ruta. Cada cliente que no es Claude Code
+lleva **su propio** bypass de Vercel (_Protection Bypass for Automation_, un
+secreto por cliente con su rótulo): si se filtra uno, se revoca sólo ése.
+`/configuracion` → «Conectar un agente» muestra la URL, el estado de los dos
+tokens y estos mismos ejemplos para copiar.
+
 ## Conectar Claude Code
 
 Cargar los dos valores en el shell sin mostrarlos ni dejarlos en el historial
@@ -235,6 +254,47 @@ Claude Code acepta los dos `--header` a la vez: medido el 2026-11-16 contra el
 servidor local («✔ Connected»). claude.ai y el celular no mandan headers
 propios; quedan para una ADR con OAuth.
 
+## Conectar otro agente (`F14-09`)
+
+Con el token de **lectura**. Lo que pueden leer es lo mismo que Claude Code;
+no anotan ni cambian nada.
+
+**Un bot con la API de xAI** (`xai-sdk` 1.21.0; los dos headers en
+`extra_headers`, así no depende de si `authorization` agrega `Bearer`):
+
+```python
+import os
+from xai_sdk.tools import mcp
+
+portal = mcp(
+    server_url="https://finance-portal-flame.vercel.app/mcp",
+    server_label="portal",
+    extra_headers={
+        "Authorization": f"Bearer {os.environ['MCP_READ_TOKEN']}",
+        "x-vercel-protection-bypass": os.environ["PORTAL_VERCEL_BYPASS"],
+    },
+)
+```
+
+xAI llama al MCP desde sus servidores: los dos valores pasan por xAI en cada
+pedido.
+
+**La API de OpenAI u otro cliente con headers:** una herramienta
+`{"type": "mcp", "server_url": …, "headers": {"Authorization": "Bearer …",
+"x-vercel-protection-bypass": "…"}}`.
+
+**ChatGPT** (modo desarrollador, «Add custom MCP server»): Authentication
+«No authentication» y como URL
+
+```text
+https://finance-portal-flame.vercel.app/mcp?x-vercel-protection-bypass=<bypass de ChatGPT>&token=<MCP_READ_TOKEN>
+```
+
+Esa URL es una llave: el bypass abre todo el portal. Vive en ChatGPT; el log
+de requests de Vercel guarda sólo la ruta (medido el 2026-12-10). Si ChatGPT
+manda `Origin`, `/mcp` responde `403` (`origin_present` en el log del MCP): se
+decide con esa medición.
+
 En local, contra `pnpm dev` o `pnpm walkthrough`, sin bypass:
 
 ```bash
@@ -244,14 +304,14 @@ claude mcp add --scope local --transport http portal-local http://127.0.0.1:3120
 
 ## Puertas, en orden
 
-| Respuesta | Cuándo                                                                   |
-| --------- | ------------------------------------------------------------------------ |
-| `405`     | Otro método que `POST`.                                                  |
-| `404`     | Runtime trabado o sin token válido: la ruta no existe (`TM-01`).         |
-| `403`     | El pedido trae `Origin` (un navegador) o un `Host` fuera de la lista.    |
-| `401`     | Falta el `Bearer` o no coincide (SHA-256 en tiempo constante).           |
-| `429`     | Se agotó el tope diario de `portal-mcp`; `Retry-After` hasta las 00:00Z. |
-| `503`     | El owner frenó `portal-mcp` con el kill switch.                          |
+| Respuesta | Cuándo                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `405`     | Otro método que `POST`.                                                                                           |
+| `404`     | Runtime trabado, sin token válido o con los dos iguales: la ruta no existe (`TM-01`).                             |
+| `403`     | El pedido trae `Origin` (un navegador) o un `Host` fuera de la lista.                                             |
+| `401`     | Ni el `Bearer` ni el `?token=` de lectura coinciden (SHA-256 en tiempo constante); el completo en la URL tampoco. |
+| `429`     | Se agotó el tope diario de `portal-mcp`; `Retry-After` hasta las 00:00Z.                                          |
+| `503`     | El owner frenó `portal-mcp` con el kill switch.                                                                   |
 
 `Host` válidos: en Vercel, los dominios que el deployment declara
 (`VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, `VERCEL_BRANCH_URL`); fuera,
@@ -311,5 +371,8 @@ herramientas que publiquen o envíen.
 - **Token filtrado:** generar otro, reemplazarlo en Vercel, redeployar y
   actualizar el cliente (`claude mcp remove portal` y volver a agregarlo).
 - **Bypass filtrado:** revocarlo en Vercel y crear otro; el token sigue.
+- **URL de ChatGPT o bot filtrado:** revocar **su** bypass en Vercel; si hace
+  falta, rotar `MCP_READ_TOKEN` y actualizar los clientes de lectura. Claude
+  Code no cambia.
 - **Cortar todo ya:** `--disable` de `portal-mcp` (efecto inmediato, sin
   deploy).
