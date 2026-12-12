@@ -4,7 +4,7 @@ import { listingFeatures } from "./listing-features";
 
 const none = { portalConditions: [], portalLegalFlags: [] } as const;
 
-describe("listing-features-1.0.0", () => {
+describe("listing-features-1.1.0", () => {
   it("lee el estado del texto con precedencia a reciclar > a estrenar > bueno", () => {
     expect(
       listingFeatures({
@@ -53,7 +53,11 @@ describe("listing-features-1.0.0", () => {
         portalConditions: ["good", "to_renovate"],
         portalLegalFlags: ["credit_eligible"],
       }),
-    ).toEqual({ condition: "to_renovate", legalFlags: ["credit_eligible"] });
+    ).toEqual({
+      condition: "to_renovate",
+      legalFlags: ["credit_eligible"],
+      sellerTags: [],
+    });
   });
 
   it("un terreno o una cochera no tienen estado", () => {
@@ -112,6 +116,41 @@ describe("listing-features-1.0.0", () => {
         propertyType: "house",
         texts: ["Posesión inmediata"],
       }).legalFlags,
+    ).toEqual([]);
+  });
+
+  it("a demoler, ideal constructora, lote con casa y valor lote son a reciclar", () => {
+    for (const text of [
+      "Casa a demoler en zona norte",
+      "Ideal constructora, excelente ubicación",
+      "Lote con casa antigua",
+      "Se vende a valor lote",
+      "Casa para demoler",
+    ]) {
+      expect(
+        listingFeatures({ ...none, propertyType: "house", texts: [text] })
+          .condition,
+        text,
+      ).toBe("to_renovate");
+    }
+  });
+
+  it("dueño directo, urgente y permuta son etiquetas sin peso sobre el estado", () => {
+    const features = listingFeatures({
+      ...none,
+      propertyType: "house",
+      texts: [
+        "Dueño directo, URGENTE. Acepto permuta. Casa de tres dormitorios",
+      ],
+    });
+    expect(features.sellerTags).toEqual(["owner_direct", "swap", "urgent"]);
+    expect(features.condition).toBe("unknown");
+    expect(
+      listingFeatures({
+        ...none,
+        propertyType: "house",
+        texts: ["Casa luminosa con patio"],
+      }).sellerTags,
     ).toEqual([]);
   });
 });

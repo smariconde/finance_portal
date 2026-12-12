@@ -1,0 +1,2 @@
+ALTER TABLE "re_listings" ADD COLUMN "seller_tags" text[];--> statement-breakpoint
+ALTER TABLE "re_listings" ADD CONSTRAINT "re_listings_seller_tags_check" CHECK ("re_listings"."seller_tags" is null or "re_listings"."seller_tags" <@ array['owner_direct', 'urgent', 'swap']::text[]);

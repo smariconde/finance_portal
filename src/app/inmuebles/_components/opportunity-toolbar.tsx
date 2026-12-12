@@ -13,6 +13,7 @@ import {
   type Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
 import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
+import { QUALITY_REASONS } from "@/modules/real-estate/domain/listing-quality";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
   clearedHref,
@@ -20,6 +21,7 @@ import {
   fixedParams,
   hasFilter,
   leadingSort,
+  LOCATION_TIER_CODES,
   opportunityHref,
   sortCode,
   viewPath,
@@ -36,7 +38,9 @@ import {
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
-import { VERDICT_STYLE } from "./verdict-card";
+import { REVIEW_REASON_LABELS, VERDICT_STYLE } from "./verdict-card";
+
+const ReviewIcon = VERDICT_STYLE.review.icon;
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
@@ -49,13 +53,13 @@ export function OpportunityToolbar({
   query,
   summary,
   reading,
-  hiddenFarBelow,
+  hiddenReview,
   barrios,
 }: {
   readonly query: OpportunityQuery;
   readonly summary: OpportunitySummary;
   readonly reading: OpportunityReading;
-  readonly hiddenFarBelow: number;
+  readonly hiddenReview: number;
   readonly barrios: readonly { readonly key: string; readonly name: string }[];
 }) {
   return (
@@ -97,7 +101,7 @@ export function OpportunityToolbar({
         summary={summary}
         reading={reading}
         query={query}
-        hiddenFarBelow={hiddenFarBelow}
+        hiddenReview={hiddenReview}
       />
       <Fold
         key={opportunityHref(query)}
@@ -186,12 +190,12 @@ function FocusChips({
   summary,
   reading,
   query,
-  hiddenFarBelow,
+  hiddenReview,
 }: {
   readonly summary: OpportunitySummary;
   readonly reading: OpportunityReading;
   readonly query: OpportunityQuery;
-  readonly hiddenFarBelow: number;
+  readonly hiddenReview: number;
 }) {
   const chips: readonly {
     readonly focus: FocusCode;
@@ -259,26 +263,35 @@ function FocusChips({
             </li>
           );
         })}
-        {query.review || hiddenFarBelow > 0 ? (
+        {query.review || hiddenReview > 0 ? (
           <li>
             <Link
               href={opportunityHref(query, { review: !query.review }) as Route}
               aria-current={query.review ? "true" : undefined}
               scroll={false}
               className={shape(query.review)}
+              title={reviewTitle(summary)}
             >
-              Precios a revisar
-              {query.review ? null : (
-                <span className="numeric text-muted-foreground">
-                  {integer.format(hiddenFarBelow)}
-                </span>
-              )}
+              <ReviewIcon aria-hidden="true" />A revisar
+              <span className="numeric text-muted-foreground">
+                {integer.format(summary.verdicts.review)}
+              </span>
             </Link>
           </li>
         ) : null}
       </ul>
     </nav>
   );
+}
+
+/** Cuántos van a «Revisar» por cada motivo, para el `title` de la pastilla. */
+function reviewTitle(summary: OpportunitySummary): string {
+  return QUALITY_REASONS.filter((reason) => summary.review[reason] > 0)
+    .map(
+      (reason) =>
+        `${REVIEW_REASON_LABELS[reason]}: ${integer.format(summary.review[reason])}`,
+    )
+    .join(" · ");
 }
 
 /** El orden de las tarjetas; la tabla se ordena desde sus encabezados. */
@@ -292,6 +305,7 @@ const SORT_LABELS: Readonly<Record<OpportunitySortKey, string>> = {
   baja: "Mayor baja",
   fecha: "Última baja",
   dias: "Más días publicado",
+  ubicacion: "Mejor ubicación",
 };
 
 /** Detrás de la cifra que manda en la lectura. */
@@ -302,7 +316,14 @@ const CARD_SORTS: readonly OpportunitySortKey[] = [
   "fecha",
   "baja",
   "dias",
+  "ubicacion",
 ];
+
+const TIER_OPTION_LABELS = {
+  high: "Alta",
+  mid: "Media",
+  low: "Baja",
+} as const;
 
 const FIELD =
   "flex flex-col gap-1 text-xs font-medium text-muted-foreground min-w-0";
@@ -368,6 +389,24 @@ function OpportunityFilters({
           {barrios.map((barrio) => (
             <option key={barrio.key} value={barrio.key}>
               {barrio.name}
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      <label className={cn(FIELD, "lg:w-32")}>
+        Ubicación
+        <NativeSelect
+          name="ubicacion"
+          defaultValue={
+            filter.locationTier === null
+              ? ""
+              : LOCATION_TIER_CODES[filter.locationTier]
+          }
+        >
+          <option value="">Todas</option>
+          {(["high", "mid", "low"] as const).map((tier) => (
+            <option key={tier} value={LOCATION_TIER_CODES[tier]}>
+              {TIER_OPTION_LABELS[tier]}
             </option>
           ))}
         </NativeSelect>

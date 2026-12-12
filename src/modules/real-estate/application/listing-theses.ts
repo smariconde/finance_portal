@@ -2,6 +2,10 @@ import type { BarrioNeighbors } from "../domain/avm-comparable";
 import type { HomeSearch } from "../domain/home-search";
 import type { DealParameters } from "../domain/deal-settings";
 import type { DealStress } from "../domain/deal-stress";
+import {
+  marketLandRatio,
+  type MarketLandRatio,
+} from "../domain/land-value-plausibility";
 import { listingConfidence } from "../domain/listing-confidence";
 import type { LocationReading } from "../domain/listing-location";
 import type { PortfolioEntry } from "../domain/listing-portfolio";
@@ -61,6 +65,7 @@ export function readThesesToday(input: {
   const unitsOf = active.map((): ThesisUnit[] => []);
   // La incidencia de los lotes se calcula una vez para todo el mercado.
   let incidences: ReturnType<typeof lotIncidences> | undefined;
+  let landRatio: MarketLandRatio | undefined;
 
   for (const [unitKey, members] of input.market.units.members) {
     const excluded = input.valuation.excludedUnits.get(unitKey);
@@ -82,8 +87,14 @@ export function readThesesToday(input: {
     if (matching.length === 0) continue;
 
     incidences ??= lotIncidences(input);
+    landRatio ??= marketLandRatio(new Set(input.valuation.units.values()));
     const key = unit.key;
-    const deals = readListingDeals({ ...input, listingKey: key, incidences });
+    const deals = readListingDeals({
+      ...input,
+      listingKey: key,
+      incidences,
+      landRatio,
+    });
     if (deals === null) continue;
     const listing = input.market.listings.get(key)!;
     const latest = listing.revisions.at(-1)!;
@@ -114,6 +125,8 @@ export function readThesesToday(input: {
         landAreaM2: facts.landAreaM2,
       }),
       ...ownerDecision(input.market, members, input.portfolio),
+      quality: deals.quality,
+      title: deals.title,
     };
     const { stresses } = deals;
     const best = bestUseOfDeals(deals);

@@ -1,21 +1,26 @@
 import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
-import type { ListingMarketReading } from "@/modules/real-estate/application/listing-market";
+import {
+  unitSellerTagsOf,
+  type ListingMarketReading,
+} from "@/modules/real-estate/application/listing-market";
 import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
 import {
-  bestUseVerdict,
+  LISTING_VERDICTS,
   stressVerdict,
   VERDICTS,
 } from "@/modules/real-estate/domain/best-use-verdict";
+import { LOCATION_TIERS } from "@/modules/real-estate/domain/location-tier";
 import type { DealParameters } from "@/modules/real-estate/domain/deal-settings";
 import {
   CONDITIONS,
   PROPERTY_TYPES,
 } from "@/modules/real-estate/domain/listing-capture";
 import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
-import type {
-  Opportunity,
-  OpportunityReading,
+import {
+  opportunityVerdict,
+  type Opportunity,
+  type OpportunityReading,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
 import {
@@ -36,7 +41,7 @@ import { propertyRef } from "../domain/record-ref";
 export type PropertiesReading = {
   readonly now: string;
   readonly opportunities: OpportunityReading;
-  readonly market: Pick<ListingMarketReading, "listings">;
+  readonly market: Pick<ListingMarketReading, "listings" | "units">;
   readonly locations: ReadonlyMap<string, LocationReading>;
   readonly parameters: DealParameters;
   /**
@@ -248,12 +253,84 @@ export const PROPERTIES_DATASET: DatasetSpec = {
     field({
       name: "verdict",
       type: "enum",
-      values: VERDICTS,
+      values: LISTING_VERDICTS,
       description:
-        "Veredicto del mejor negocio: passes (cierra en el escenario estricto), almost (cierra bajando hasta almostWithin), no, none (ningún negocio).",
+        "Veredicto, como en /inmuebles: review (el aviso no se puede creer todavía, ver reviewReasons; nunca cuenta como passes ni almost), passes (cierra en el escenario estricto), almost (cierra bajando hasta almostWithin), no, none (ningún negocio).",
       unit: null,
       kind: "computed",
       sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "reviewReasons",
+      type: "text",
+      description:
+        "Por qué está en review, separados por coma: far_below_band, bottom_percentile_unseen, surfaces_incoherent, below_land_value. Null si se puede creer.",
+      unit: null,
+      kind: "computed",
+      sources: [...MODEL, "idecor-geoserver"],
+      groupable: true,
+    }),
+    field({
+      name: "landValueRatio",
+      type: "decimal",
+      decimals: 2,
+      description:
+        "Precio sobre lo que el mercado paga por su tierra (relación mercado/VUT de los terrenos en venta × VUT del punto × lote); sólo parcelas enteras. Debajo de 0,33 va a review.",
+      unit: "veces",
+      kind: "computed",
+      sources: [...MODEL, "idecor-geoserver"],
+    }),
+    field({
+      name: "ifFullWorks",
+      type: "enum",
+      values: VERDICTS,
+      description:
+        "Veredicto si la obra fuera completa, sólo cuando no publica estado y hoy pasa o casi; si difiere de verdict, pasa sólo si está bien.",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+      groupable: true,
+    }),
+    field({
+      name: "titleRisk",
+      type: "enum",
+      values: ["boleto_only", "possession"],
+      description:
+        "Título que condiciona el veredicto: sólo boleto o posesión. Null si no lo dice.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    field({
+      name: "succession",
+      type: "boolean",
+      description: "El aviso dice que está en sucesión.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    field({
+      name: "sellerTags",
+      type: "text",
+      description:
+        "Lo que dice el vendedor, separado por coma: owner_direct, urgent, swap. Sin peso: no mueve ningún caso. Null si no dice nada.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    field({
+      name: "locationTier",
+      type: "enum",
+      values: LOCATION_TIERS,
+      description:
+        "Tercil del valor de la tierra de IDECOR de su punto entre los puntos guardados: high es la mejor ubicación. Null sin punto.",
+      unit: null,
+      kind: "computed",
+      sources: ["idecor-geoserver"],
       groupable: true,
     }),
     field({
@@ -414,6 +491,10 @@ function factsOf(reading: PropertiesReading, key: string) {
   return reading.market.listings.get(key)?.revisions.at(-1)?.facts ?? null;
 }
 
+function sellerTagsText(tags: readonly string[]): string | null {
+  return tags.length === 0 ? null : tags.join(",");
+}
+
 function rowOf(reading: PropertiesReading, item: Opportunity): Row {
   const facts = factsOf(reading, item.key);
   const location = reading.locations.get(item.key);
@@ -439,7 +520,21 @@ function rowOf(reading: PropertiesReading, item: Opportunity): Row {
     percentile: ranked?.percentile ?? null,
     zone: ranked?.zone ?? null,
     farBelowBand: ranked?.farBelowBand ?? null,
-    verdict: item.bestUse === null ? null : bestUseVerdict(item.bestUse),
+    verdict:
+      item.bestUse === null && item.quality.reasons.length === 0
+        ? null
+        : opportunityVerdict(item),
+    reviewReasons:
+      item.quality.reasons.length === 0 ? null : item.quality.reasons.join(","),
+    landValueRatio:
+      item.landPlausibility.status === "measured"
+        ? item.landPlausibility.ratio
+        : null,
+    ifFullWorks: item.ifFullWorks,
+    titleRisk: item.title.verdictMark,
+    succession: item.title.succession,
+    sellerTags: sellerTagsText(unitSellerTagsOf(reading.market, item.key)),
+    locationTier: item.locationTier,
     bestUse: best === null || best.kind === "rent" ? null : best.kind,
     bestMarginPct: percent(best?.margin),
     requiredDropPct: percent(best?.stress.requiredDrop),
@@ -473,8 +568,15 @@ export function propertyRows(reading: PropertiesReading): Row[] {
 function propertyWarnings(item: Opportunity): string[] {
   const warnings: string[] = [];
   if (item.status === "unranked") warnings.push(`no_band:${item.reason}`);
-  if (item.status === "ranked" && item.farBelowBand)
-    warnings.push("far_below_band");
+  for (const reason of item.quality.reasons) warnings.push(`review:${reason}`);
+  if (
+    item.ifFullWorks !== null &&
+    item.ifFullWorks !== opportunityVerdict(item)
+  )
+    warnings.push("passes_if_condition_good");
+  if (item.title.verdictMark !== null)
+    warnings.push(`title:${item.title.verdictMark}`);
+  if (item.title.succession) warnings.push("title:succession");
   if (item.bestUse === null || item.bestUse.best === null)
     warnings.push("no_business");
   if (item.daysListedAtMost === null) warnings.push("days_listed_lower_bound");

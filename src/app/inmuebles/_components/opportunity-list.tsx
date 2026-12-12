@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
+import type { SellerTag } from "@/modules/real-estate/domain/listing-capture";
 import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
@@ -34,10 +35,13 @@ import { ListingPhoto } from "./listing-photo";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import { PriceCutBadge, cutDay, cutPercent } from "./price-cut-badge";
 import { SaleObjectMark } from "./sale-object-mark";
+import { SellerTagBadges } from "./seller-tags";
 import {
   VERDICT_STYLE,
   VerdictCard,
   VerdictGrid,
+  flagsOf,
+  LocationTierMark,
   readBestUseVerdict,
 } from "./verdict-card";
 import { DEAL_KIND_ICONS, yieldText } from "./verdict-labels";
@@ -56,6 +60,8 @@ export type ListingLookup = {
   readonly photoOf: (key: string) => string | null;
   /** Lo que la regla cree que no es una venta (`F13-26`). */
   readonly proposalOf: (key: string) => ExclusionProposal | null;
+  /** Lo que dice el vendedor, sin peso (`listing-features-1.1.0`). */
+  readonly tagsOf: (key: string) => readonly SellerTag[];
 };
 
 function metaOf(
@@ -109,13 +115,20 @@ function Marks({
   item,
   proposal,
   rentYield,
+  tags,
 }: {
   readonly item: RankedOpportunity;
   readonly proposal: ExclusionProposal | null;
   /** Lo que rinde alquilada, si además pasa así; `null`, no se marca. */
   readonly rentYield: number | null;
+  readonly tags: readonly SellerTag[];
 }) {
-  if (item.alerts.length === 0 && proposal === null && rentYield === null)
+  if (
+    item.alerts.length === 0 &&
+    proposal === null &&
+    rentYield === null &&
+    tags.length === 0
+  )
     return null;
   return (
     <ul className="relative z-10 flex flex-wrap gap-1" aria-label="Marcas">
@@ -137,6 +150,7 @@ function Marks({
           </Badge>
         </li>
       )}
+      <SellerTagBadges tags={tags} />
     </ul>
   );
 }
@@ -159,15 +173,17 @@ export function OpportunityCards({
           listing={item.key}
           address={lookup.addressOf(item.key)}
           meta={metaOf(item, lookup)}
-          reading={readBestUseVerdict(item.bestUse, item.farBelowBand)}
+          reading={readBestUseVerdict(item.bestUse, flagsOf(item))}
           priceUsd={item.priceUsd}
           band={item.band}
           cut={item.lastPriceCut}
           photo={photos ? lookup.photoOf(item.key) : undefined}
+          tier={item.locationTier}
           marks={
             <Marks
               item={item}
               proposal={lookup.proposalOf(item.key)}
+              tags={lookup.tagsOf(item.key)}
               rentYield={
                 query.filter.reading === "business" &&
                 item.bestUse?.rent?.stress.passes
@@ -213,6 +229,11 @@ const COLUMNS: readonly Column[] = [
   { key: "baja", label: "Bajó" },
   { key: "fecha", label: "Cuándo", title: "Cuándo se vio la última baja" },
   { key: "dias", label: "Días", title: "Días publicado" },
+  {
+    key: "ubicacion",
+    label: "Ubicación",
+    title: "Tercil del valor de la tierra de IDECOR",
+  },
 ];
 
 /** La misma lista para comparar: cada columna se ordena desde su nombre. */
@@ -328,7 +349,7 @@ function OpportunityRow({
   /** Se lee alquilada: sin negocio ni margen. */
   readonly rent: boolean;
 }) {
-  const reading = readBestUseVerdict(item.bestUse, item.farBelowBand);
+  const reading = readBestUseVerdict(item.bestUse, flagsOf(item));
   const { icon: VerdictIcon, label, text } = VERDICT_STYLE[reading.verdict];
   const best = item.bestUse?.best ?? null;
   const KindIcon = reading.kind === null ? null : DEAL_KIND_ICONS[reading.kind];
@@ -422,6 +443,11 @@ function OpportunityRow({
         )}
       </Figure>
       <Figure>{daysListedLabel(item)}</Figure>
+      <Figure>
+        {item.locationTier === null ? null : (
+          <LocationTierMark tier={item.locationTier} compact />
+        )}
+      </Figure>
     </TableRow>
   );
 }

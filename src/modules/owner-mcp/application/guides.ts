@@ -171,14 +171,18 @@ const BUSINESSES: Guide = {
     DEAL_STRESS_VERSION,
   ],
   howToRead: [
-    "verdict: passes cierra en el estricto; almost cierra bajando hasta almostWithin; no pide más; none no tiene negocio.",
+    "verdict: passes cierra en el estricto; almost cierra bajando hasta almostWithin; no pide más; none no tiene negocio; review: el aviso no se puede creer todavía (reviewReasons) y no cuenta como passes ni almost.",
+    "reviewReasons: far_below_band (menos de la mitad del p25), bottom_percentile_unseen (percentil ≤ 5 sin ficha), surfaces_incoherent, below_land_value (menos de un tercio de lo que vale su tierra).",
+    "ifFullWorks: el veredicto si la obra fuera completa, cuando el aviso no publica estado; si difiere, pasa sólo si está bien.",
+    "titleRisk boleto_only o possession condiciona el veredicto; succession se escritura al terminar la sucesión.",
     "discarded dice por qué un negocio no se calculó (horizontal_property_unit, no_apartment_market, lot_too_large, zoning_unknown…).",
     "percentile bajo: pide poco contra sus comparables. farBelowBand: revisar el precio, no una oportunidad.",
+    "locationTier: tercil del valor de la tierra de IDECOR entre los puntos guardados (high es la mejor ubicación).",
   ],
   crossWith: ["dataset:properties", "property:parameters"],
   traps: [
     "Bajar un número (obra, retorno) siempre fabrica negocios: un cambio tiene que apoyarse en algo.",
-    "El estado de obra se supone el más barato cuando el aviso no lo publica.",
+    "El estado de obra se supone el más barato cuando el aviso no lo publica: mirá ifFullWorks.",
     "La banda es de comparables publicados, no de ventas cerradas.",
   ],
   cannotSay: [

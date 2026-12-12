@@ -134,7 +134,7 @@ async function ListingMap({
     "map",
   );
   const view = filterOpportunities(reading, query.filter, {
-    includeFarBelow: query.review,
+    includeReview: query.review,
   });
   const stages = new Map<string, PortfolioStage>();
   for (const [key, entries] of portfolio) {
@@ -193,7 +193,7 @@ async function ListingMap({
         query={query}
         summary={view.summary}
         reading={reading}
-        hiddenFarBelow={view.hiddenFarBelow}
+        hiddenReview={view.hiddenReview}
         barrios={barrioOptions(names)}
       />
       <ListingMapView points={points} bounds={map.bounds} />

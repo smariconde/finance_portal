@@ -69,8 +69,13 @@ import type {
  * `data` vacío y el mensaje «No se encuentra propiedad con slug …», y enseguida
  * la aplicación salta a la portada sin recargar. Sólo ese mensaje, con el slug
  * del propio pedido, es una baja: un error cualquiera de la API no lo es.
+ *
+ * `1.5.0` (`F15-01`) lee con `listing-features-1.1.0` —«a demoler», «ideal
+ * constructora», «lote con casa» y «valor lote» son a reciclar— y manda
+ * `sellerTags`: la ficha siempre (vacío borra), la tarjeta sólo si su título
+ * dice alguna.
  */
-export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.4.0";
+export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.5.0";
 
 const ORIGIN = "https://www.remax.com.ar";
 const DETAIL_API = "/api/listings/findBySlug/";
@@ -443,6 +448,9 @@ export function mapRemaxListing(
     // tarjeta sólo tiene el título y manda la señal únicamente si la hay.
     ...saleObjectOf(pageKind, raw.title ?? null, raw.description ?? null),
     ...coverPhotoOf(raw.photos ?? []),
+    ...(pageKind === "listing_detail" || features.sellerTags.length > 0
+      ? { sellerTags: [...features.sellerTags] }
+      : {}),
     capturedAt,
   };
 
@@ -760,6 +768,10 @@ export const remaxAdapter: PortalAdapter = {
     coverPhotoUrl: {
       basis: "embedded_state",
       path: "photos[0].rawValue → 360x200 .webp",
+    },
+    sellerTags: {
+      basis: "embedded_state",
+      path: "title + description (listing-features-1.1.0; la tarjeta, sólo title)",
     },
   },
   pageKindOf,

@@ -34,7 +34,11 @@ export {
  *    Viaja con el motivo `candidate_without_detail`: la extensión cargada
  *    valida un conjunto cerrado de motivos y uno nuevo la haría descartar
  *    toda la respuesta.
- * 3. **Candidatos sin ficha**: los avisos de las unidades mejor ubicadas en
+ * 3. **Revisar sin ficha** (`F15-01`): lo que pasaría o casi pasaría pero
+ *    está en «Revisar» sólo por un percentil ≤ 5 sin ficha
+ *    (`listing-quality-1.0.0`). No es un candidato: la ficha es lo único que
+ *    lo saca de «Revisar» o lo deja ahí, y enterarse antes es la meta.
+ * 4. **Candidatos sin ficha**: los avisos de las unidades mejor ubicadas en
  *    su banda cuya ficha nunca se leyó, en el orden del ranking: la tarjeta
  *    no trae cocheras, descripción ni la huella de la descripción, y la ficha
  *    confirma que siguen publicados.
@@ -65,6 +69,8 @@ export function sweepDirectives(input: {
   readonly rankedUnits: readonly (readonly string[])[];
   /** Los avisos de las tesis que piden su ficha, en el orden de «Hoy». */
   readonly verify?: readonly string[];
+  /** Las unidades en «Revisar» que la ficha resuelve, en el orden del ranking. */
+  readonly resolve?: readonly (readonly string[])[];
 }): SweepDirectives {
   const visits: DirectedVisit[] = [];
   const seen = new Set<string>();
@@ -97,7 +103,7 @@ export function sweepDirectives(input: {
       push(key, "candidate_without_detail");
   }
 
-  for (const members of input.rankedUnits) {
+  for (const members of [...(input.resolve ?? []), ...input.rankedUnits]) {
     for (const key of members) {
       const listing = input.listings.get(key);
       if (listing !== undefined && !listing.latest.detailSeen)

@@ -2,6 +2,7 @@ import type { CaptureOutcome } from "../domain/capture-request";
 import type {
   ListingCapture,
   RealEstatePortal,
+  SellerTag,
 } from "../domain/listing-capture";
 import type {
   PortalRemoval,
@@ -93,6 +94,8 @@ export type MarketListing = StoredListingHistory & {
   readonly portalSequence: number | null;
   /** La URL de su primera foto (`F13-18`), o `null` hasta que una página la trae. */
   readonly coverPhotoUrl: string | null;
+  /** Etiquetas sin peso (`F15-01`), o `null` si ninguna página las evaluó. */
+  readonly sellerTags: readonly SellerTag[] | null;
 };
 
 export type StoredMatchDecision = {

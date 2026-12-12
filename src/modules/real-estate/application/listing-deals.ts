@@ -24,9 +24,20 @@ import {
   type DealStress,
 } from "../domain/deal-stress";
 import { bestUse, type BestUse } from "../domain/best-use";
+import { bestUseVerdict, type Verdict } from "../domain/best-use-verdict";
+import { surfacesCoherent } from "../domain/listing-confidence";
+import {
+  marketLandRatio,
+  type LandValuePlausibility,
+  type MarketLandRatio,
+} from "../domain/land-value-plausibility";
+import { assessListing, type ListingQuality } from "../domain/listing-quality";
+import { titleMarks, type TitleMarks } from "../domain/listing-title";
+import type { CandidateSignals } from "../domain/opportunity-ranking";
 import { pointKey, type LocationReading } from "../domain/listing-location";
 import {
   foldPortfolio,
+  VISIT_REMODEL_SCOPE_VERSION,
   visitRemodelScope,
   type PortfolioEntry,
   type PortfolioState,
@@ -34,7 +45,7 @@ import {
 import { unitLimitOf } from "../domain/declared-unit-density";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
-import { purchasedObjectOf } from "../domain/purchased-object";
+import { ownsWholeParcel, purchasedObjectOf } from "../domain/purchased-object";
 import type { ListingMarketReading } from "./listing-market";
 import {
   rateOn,
@@ -54,6 +65,10 @@ export type ListingDeals = {
   readonly stresses: Readonly<Record<DealKind, DealStress>>;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
+  /** Con algún motivo, «Revisar» (`listing-quality-1.0.0`, `F15-01`). */
+  readonly quality: ListingQuality;
+  readonly landPlausibility: LandValuePlausibility;
+  readonly title: TitleMarks;
 };
 
 /** El mejor uso (`best-use-2.0.0`) de un aviso. */
@@ -62,6 +77,42 @@ export function bestUseOfDeals(deals: ListingDeals): BestUse {
     deals.cases,
     deals.stresses,
     deals.context.parameters.businesses,
+  );
+}
+
+/**
+ * El veredicto del mejor uso si la obra fuera completa (`F15-01`): sólo cuando
+ * el aviso no publica estado y ninguna visita eligió el alcance, que es cuando
+ * los casos presupuestan terminaciones sin saberlo. Se recalcula con otro
+ * contexto y no se guarda: el alcance por defecto y los hashes no se mueven.
+ */
+export function fullWorksVerdict(deals: ListingDeals): Verdict | null {
+  const { context } = deals;
+  if (context.condition !== "unknown" || context.visitScope !== undefined)
+    return null;
+  const full: DealContext = {
+    ...context,
+    visitScope: {
+      version: VISIT_REMODEL_SCOPE_VERSION,
+      scope: "full",
+      basis: "visit_rule",
+      visitedOn: "",
+      reasons: [],
+    },
+  };
+  // Sólo vivir y remodelar leen el alcance; los demás casos no cambian.
+  const cases: DealCases = {
+    ...deals.cases,
+    livein: liveInCase(full),
+    flip: flipCase(full),
+  };
+  const stresses = {
+    ...deals.stresses,
+    livein: dealStress({ kind: "livein", context: full, cases }),
+    flip: dealStress({ kind: "flip", context: full, cases }),
+  };
+  return bestUseVerdict(
+    bestUse(cases, stresses, context.parameters.businesses),
   );
 }
 
@@ -247,6 +298,8 @@ export function readListingDeals(input: {
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
   /** El valor de la tierra por punto (`land-value-index-1.0.0`). */
   readonly landValues?: ReadonlyMap<string, number>;
+  /** Precalculada para todo el mercado; sin ella se mide acá. */
+  readonly landRatio?: MarketLandRatio;
 }): ListingDeals | null {
   const { listingKey, market, valuation, locations } = input;
   const listing = market.listings.get(listingKey);
@@ -399,17 +452,31 @@ export function readListingDeals(input: {
       roofRequired: barrio === ROOFED_BARRIO,
     }),
   };
+  const farBelowBand =
+    unit !== undefined &&
+    reading !== undefined &&
+    Math.round(unit.priceUsd) <
+      reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction;
+  const assessed = assessListing({
+    farBelowBand,
+    percentile: reading?.percentile ?? null,
+    detailSeen: listing.revisions.at(-1)!.detailSeen,
+    surfacesCoherent: surfacesCoherent(facts),
+    wholeParcel: ownsWholeParcel(context.purchasedObject),
+    unit: unit ?? null,
+    landRatio:
+      input.landRatio ?? marketLandRatio(new Set(valuation.units.values())),
+  });
   return {
     context,
     cases,
     stresses: Object.fromEntries(
       DEAL_KINDS.map((kind) => [kind, dealStress({ kind, context, cases })]),
     ) as Record<DealKind, DealStress>,
-    farBelowBand:
-      unit !== undefined &&
-      reading !== undefined &&
-      Math.round(unit.priceUsd) <
-        reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
+    farBelowBand,
+    quality: assessed.quality,
+    landPlausibility: assessed.landPlausibility,
+    title: titleMarks(facts.legalFlags),
   };
 }
 
@@ -528,6 +595,7 @@ function* activeSaleDeals(input: MarketDealsInput): Generator<{
 }> {
   const incidences = lotIncidences(input);
   const rent = parkingRent(input);
+  const landRatio = marketLandRatio(new Set(input.valuation.units.values()));
   for (const [unitKey, members] of input.market.units.members) {
     const excluded = input.valuation.excludedUnits.get(unitKey);
     if (excluded === "not_for_sale" || excluded === "not_active") continue;
@@ -537,6 +605,7 @@ function* activeSaleDeals(input: MarketDealsInput): Generator<{
       listingKey: key,
       incidences,
       parkingRent: rent,
+      landRatio,
     });
     if (deals !== null) yield { unitKey, key, deals };
   }
@@ -553,4 +622,38 @@ export function readBestUses(
   for (const { unitKey, deals } of activeSaleDeals(input))
     uses.set(unitKey, bestUseOfDeals(deals));
   return uses;
+}
+
+export type UnitDealReading = {
+  readonly bestUse: BestUse;
+  readonly signals: CandidateSignals;
+};
+
+/**
+ * El mejor uso de cada unidad activa en venta con lo que la lista necesita
+ * para decidir si se puede creer (`F15-01`): superficies, parcela entera y el
+ * veredicto con la obra completa cuando el estado no se publica.
+ */
+export function readUnitDeals(
+  input: MarketDealsInput,
+): ReadonlyMap<string, UnitDealReading> {
+  const readings = new Map<string, UnitDealReading>();
+  for (const { unitKey, key, deals } of activeSaleDeals(input)) {
+    const facts = input.market.listings.get(key)!.revisions.at(-1)!.facts;
+    const use = bestUseOfDeals(deals);
+    const verdict = bestUseVerdict(use);
+    readings.set(unitKey, {
+      bestUse: use,
+      signals: {
+        surfacesCoherent: surfacesCoherent(facts),
+        wholeParcel: ownsWholeParcel(deals.context.purchasedObject),
+        // Sólo importa cuando hoy pasa o casi: es lo que la tarjeta avisa.
+        ifFullWorks:
+          verdict === "passes" || verdict === "almost"
+            ? fullWorksVerdict(deals)
+            : null,
+      },
+    });
+  }
+  return readings;
 }

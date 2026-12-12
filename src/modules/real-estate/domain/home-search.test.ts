@@ -4,6 +4,7 @@ import type { AvmBand } from "./avm-comparable";
 import { DEFAULT_DEAL_PARAMETERS } from "./deal-settings";
 import { homeCost, homeSearch, type HomeCandidate } from "./home-search";
 import type { UnitHistory } from "./listing-price-history";
+import { TRUSTED } from "./listing-quality";
 
 const NOW = "2026-12-08T12:00:00.000Z";
 
@@ -32,6 +33,7 @@ function home(
   return {
     key,
     unitKey: `u-${key}`,
+    quality: TRUSTED,
     propertyType: "house",
     barrio: "juniors",
     barrioBasis: "official",

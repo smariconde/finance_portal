@@ -13,10 +13,11 @@ import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   unitPhotoOf,
   unitProposalOf,
+  unitSellerTagsOf,
 } from "@/modules/real-estate/application/listing-market";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
-import { bestUseVerdict } from "@/modules/real-estate/domain/best-use-verdict";
+import { isCandidate } from "@/modules/real-estate/domain/best-use-verdict";
 import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import {
   effectiveSort,
@@ -28,6 +29,7 @@ import {
   OPPORTUNITY_PARAMETERS,
   OPPORTUNITY_RANKING_VERSION,
   filterOpportunities,
+  opportunityVerdict,
   sortOpportunities,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
@@ -169,15 +171,16 @@ async function Opportunities({
     new Set(names.keys()),
   );
   const view = filterOpportunities(reading, query.filter, {
-    includeFarBelow: query.review,
+    includeReview: query.review,
   });
   // Sin foco la vista abre con lo que decide: lo que pasa y lo que se negocia;
   // si nada llega, lo más cerca. «Todos» abre el resto.
   const deciding = query.filter.focus === null;
   const decided = deciding
     ? view.ranked.filter((item) => {
-        const verdict = bestUseVerdict(item.bestUse);
-        return verdict === "passes" || verdict === "almost";
+        const verdict = opportunityVerdict(item);
+        // Con «Revisar» pedido, lo que está en revisión también abre.
+        return isCandidate(verdict) || (query.review && verdict === "review");
       })
     : view.ranked;
   const nearest = deciding && decided.length === 0 && view.ranked.length > 0;
@@ -197,6 +200,7 @@ async function Opportunities({
     barrioNameOf: (key) => (key === null ? null : (names.get(key) ?? null)),
     photoOf: (key) => unitPhotoOf(market, key),
     proposalOf: (key) => unitProposalOf(market, key),
+    tagsOf: (key) => unitSellerTagsOf(market, key),
   };
 
   return (
@@ -206,7 +210,7 @@ async function Opportunities({
         query={query}
         summary={view.summary}
         reading={reading}
-        hiddenFarBelow={view.hiddenFarBelow}
+        hiddenReview={view.hiddenReview}
         barrios={barrioOptions(names)}
       />
 
