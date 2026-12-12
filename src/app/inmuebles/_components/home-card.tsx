@@ -15,7 +15,11 @@ import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view"
 
 import { SCOPE_LABELS } from "./portfolio-labels";
 import { PriceCutBadge } from "./price-cut-badge";
-import { CardPhoto, priceBeforeCut } from "./verdict-card";
+import {
+  CardPhoto,
+  priceBeforeCut,
+  REVIEW_REASON_LABELS,
+} from "./verdict-card";
 
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (value: number) => `USD ${integer.format(value)}`;
@@ -163,13 +167,18 @@ export function HomeCard({
             Oportunidad
           </Badge>
         ) : null}
-        {home.farBelowBand ? (
+        {home.review ? (
           <Badge
             variant="outline"
             className="border-warning-border bg-warning-surface text-warning"
           >
             <Eye aria-hidden="true" />
-            Revisar precio
+            Revisar
+            {home.quality.reasons.map((reason) => (
+              <span key={reason} className="font-normal">
+                · {REVIEW_REASON_LABELS[reason]}
+              </span>
+            ))}
           </Badge>
         ) : null}
         {home.enteredAt === null ? null : (

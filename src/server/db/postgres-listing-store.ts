@@ -28,9 +28,11 @@ import type { NotPropertyReason } from "@/modules/real-estate/domain/sale-object
 import {
   LISTING_CAPTURE_VERSION,
   type RealEstatePortal,
+  type SellerTag,
 } from "@/modules/real-estate/domain/listing-capture";
 import {
   LISTING_REVISION_VERSION,
+  nextSellerTags,
   planListingCapture,
   planPhotoFingerprint,
   type ListingRevision,
@@ -325,6 +327,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
               lastSeenAt: new Date(plan.listing.lastSeenAt),
               portalSequence: capture.portalSequence ?? null,
               coverPhotoUrl: capture.coverPhotoUrl ?? null,
+              sellerTags: nextSellerTags(null, capture)?.slice() ?? null,
             });
             await tx
               .insert(revisions)
@@ -391,6 +394,21 @@ export function createPostgresListingStore(database: Database): ListingStore {
             .update(listings)
             .set({ coverPhotoUrl: capture.coverPhotoUrl })
             .where(eq(listings.listingId, listing.listingId));
+        }
+
+        // Las etiquetas sin peso (`F15-01`): la ficha las dice todas, la
+        // tarjeta suma; una captura tardía no las mueve.
+        if (plan.kind !== "out_of_order" && listing !== undefined) {
+          const stored = (listing.sellerTags as SellerTag[] | null) ?? null;
+          const tags = nextSellerTags(stored, capture);
+          if (
+            tags !== null &&
+            (stored === null || tags.join(",") !== stored.join(","))
+          )
+            await tx
+              .update(listings)
+              .set({ sellerTags: [...tags] })
+              .where(eq(listings.listingId, listing.listingId));
         }
 
         // Lo que la regla propone sobre qué se vende (`F13-26`) va aparte de
@@ -524,6 +542,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
           photoDhashes: hashes.get(row.listingId) ?? [],
           portalSequence: row.portalSequence,
           coverPhotoUrl: row.coverPhotoUrl,
+          sellerTags: (row.sellerTags as SellerTag[] | null) ?? null,
         });
       }
       const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap(

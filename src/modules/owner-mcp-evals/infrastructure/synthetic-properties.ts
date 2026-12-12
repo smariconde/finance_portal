@@ -1,6 +1,6 @@
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
-import { readBestUses } from "@/modules/real-estate/application/listing-deals";
+import { readUnitDeals } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
@@ -178,7 +178,7 @@ export async function syntheticProperties(now: string) {
       ...data,
       valuation,
       baseline: null,
-      bestUses: readBestUses({ ...data, valuation, parameters }),
+      unitDeals: readUnitDeals({ ...data, valuation, parameters }),
     });
 
   return {

@@ -68,7 +68,8 @@ export type DeclaredField =
   | "canonicalUrl"
   | "portalSequence"
   | "saleObject"
-  | "coverPhotoUrl";
+  | "coverPhotoUrl"
+  | "sellerTags";
 
 export type PortalAdapter = {
   readonly sourceId: RealEstatePortal;

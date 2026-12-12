@@ -1,5 +1,6 @@
 import type { BestUse } from "./best-use";
 import type { DealStress } from "./deal-stress";
+import { needsReview, type ListingQuality } from "./listing-quality";
 
 /**
  * El veredicto de una unidad (`F13-21`): lo primero que se lee. **Pasa** si el
@@ -26,6 +27,27 @@ export function bestUseVerdict(
   return use === null || use.best === null
     ? "none"
     : stressVerdict(use.best.stress, almostWithin);
+}
+
+/**
+ * El veredicto de un aviso en la lista (`F15-01`): **revisar** antes que
+ * cualquier otro cuando el aviso tiene un motivo de `listing-quality-1.0.0`.
+ * «Revisar» nunca cuenta como «pasa» ni «casi».
+ */
+export const LISTING_VERDICTS = [...VERDICTS, "review"] as const;
+export type ListingVerdict = (typeof LISTING_VERDICTS)[number];
+
+export function listingVerdict(
+  use: BestUse | null,
+  quality: ListingQuality,
+  almostWithin?: number,
+): ListingVerdict {
+  return needsReview(quality) ? "review" : bestUseVerdict(use, almostWithin);
+}
+
+/** Pasa o casi: lo que la lista, «Hoy» y el barrido ponen primero. */
+export function isCandidate(verdict: ListingVerdict): boolean {
+  return verdict === "passes" || verdict === "almost";
 }
 
 /**

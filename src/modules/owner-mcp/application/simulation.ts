@@ -1,5 +1,4 @@
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
-import { bestUseVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 import { BUSINESS_KINDS } from "@/modules/real-estate/domain/deal-kinds";
 import { SETTING_FIELDS } from "@/modules/real-estate/domain/deal-setting-fields";
 import {
@@ -11,6 +10,7 @@ import {
 import {
   filterOpportunities,
   NO_FILTER,
+  opportunityVerdict,
   OPPORTUNITY_READINGS,
   type OpportunityReading,
   type OpportunityReadingKind,
@@ -400,7 +400,7 @@ function closingIn(
   });
   const verdicts = new Map<string, string>();
   for (const item of filtered.ranked) {
-    const verdict = bestUseVerdict(item.bestUse);
+    const verdict = opportunityVerdict(item);
     if (verdict === "passes" || verdict === "almost")
       verdicts.set(item.key, verdict);
   }

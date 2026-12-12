@@ -10,6 +10,7 @@ import {
   factsOf,
   listingContentHash,
   listingRevisionAt,
+  nextSellerTags,
   planListingCapture,
   planListingRemoval,
   type ListingRevision,
@@ -201,5 +202,46 @@ describe("listing-revision-1.0.0", () => {
       listingRevisionAt(revisions, "2026-10-12T13:00:00.000Z")?.facts
         .priceAmount,
     ).toBe("115000");
+  });
+});
+
+describe("nextSellerTags", () => {
+  const detail = "listing_detail" as const;
+  const card = "search_result" as const;
+
+  it("una ficha reemplaza lo guardado; una tarjeta suma", () => {
+    expect(
+      nextSellerTags(["urgent"], { pageKind: detail, sellerTags: ["swap"] }),
+    ).toEqual(["swap"]);
+    expect(
+      nextSellerTags(["urgent"], { pageKind: detail, sellerTags: [] }),
+    ).toEqual([]);
+    expect(
+      nextSellerTags(["urgent"], { pageKind: card, sellerTags: ["swap"] }),
+    ).toEqual(["swap", "urgent"]);
+    expect(
+      nextSellerTags(null, {
+        pageKind: card,
+        sellerTags: ["urgent", "urgent"],
+      }),
+    ).toEqual(["urgent"]);
+  });
+
+  it("una captura sin el campo no toca lo guardado", () => {
+    expect(nextSellerTags(["urgent"], { pageKind: detail })).toEqual([
+      "urgent",
+    ]);
+    expect(nextSellerTags(null, { pageKind: card })).toBeNull();
+  });
+
+  it("las etiquetas no entran en los hechos ni en el hash", () => {
+    const capture = parse({
+      ...PRICE_CUTS_TWICE.captures[0],
+      sellerTags: ["owner_direct"],
+    });
+    expect("sellerTags" in factsOf(capture)).toBe(false);
+    expect(listingContentHash(factsOf(capture))).toBe(
+      listingContentHash(factsOf(parse(PRICE_CUTS_TWICE.captures[0]))),
+    );
   });
 });

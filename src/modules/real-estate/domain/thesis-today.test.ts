@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { DealStress } from "./deal-stress";
 import { FIRST_THESIS_PROPOSAL } from "./real-estate-thesis";
 import { discardReturn, thesisToday, type ThesisUnit } from "./thesis-today";
+import { TRUSTED } from "./listing-quality";
+import { CLEAN_TITLE } from "./listing-title";
 
 function stress(strictMax: number, price: number): DealStress {
   const drop = Math.max(0, price - strictMax);
@@ -37,6 +39,8 @@ function unit(
     key,
     unitKey: `u-${key}`,
     members: [key],
+    quality: TRUSTED,
+    title: CLEAN_TITLE,
     propertyType: "house",
     barrio: "juniors",
     address: null,
@@ -116,6 +120,7 @@ describe("thesis-today-1.1.0", () => {
       beyond: 1,
       unavailable: { case_unavailable: 1 },
       discarded: 1,
+      review: 0,
     });
     expect(today.nearest.map((row) => row.key)).toEqual(["lejos"]);
     expect(today.verify).toEqual(["pasa-mucho"]);
