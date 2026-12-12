@@ -35,6 +35,7 @@ Solo una fase puede estar `in_progress`. No marcar `done` por porcentaje, esfuer
 
 | Fase 13 - Inmuebles de Córdoba (fase especial, se ejecuta después de la Fase 12 y no comparte motor con la valuación de empresas) | in_progress | [ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md) aprobada por el owner el 2026-11-27, después de revisarla con él: extensión de uso personal en un perfil dedicado de Brave o Chrome —medido que cinco de los seis portales responden `403` o desafío a un cliente sin sesión—, captura al ver primero y barrido programado después, revisión sólo cuando algo cambia, ubicación por Georef, banda predictiva de comparables, cinco casos a grandes rasgos (cocheras con tinglado sobre el lote, flip, vivir, renta y desarrollo) y pesos al tipo de cambio oficial mayorista. `F13-01`, `F13-02`, `F13-06`, `F13-07` y `F13-11` hechos; `F13-03` y `F13-05` midiendo. Después de `F13-11` el owner pone los motores antes que la casa: `F13-08` → `F13-09` → `F13-10` → `F13-12` → `F13-04`, con `F13-13` (cercanía a villas) aparte. El 2026-11-30 el owner reordena para que la fase dé resultados antes de sumar portales: sólo Remax, `F13-05` → `F13-07` → `F13-11` (oportunidades) → `F13-12` (casa para vivir en Juniors, General Paz o Rogelio Martínez) → `F13-08` → `F13-09` → `F13-10`, y `F13-04` al final. Modelo en [`docs/real-estate/market-model.md`](../real-estate/market-model.md) |
 | Fase 14 - El asistente del owner | done | [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md) aceptada el 2026-12-09; `F14-01` a `F14-07` entregados: del MCP de hoy (14 de 25) al motor con todas las áreas, la simulación, el cuaderno y los cambios con aprobación (25 de 25, 5 de 5 apartadas, 0 mal, 0 cambios sin aprobación) sobre el portal sintético. Gate cumplido el 2026-12-10 con los cuatro recorridos como comandos; `F14-08` diferido. Antes del merge: migraciones `0080` y `0081` en Neon |
+| Fase 15 - Negocios inmobiliarios: detectar antes y con menos errores (el primer tramo va antes de `F13-04`) | not_started | Plan del 2026-12-11 aprobado por el owner tras leer con él la auditoría de un agente por el MCP: `F15-01` a `F15-05` antes de sumar portales —veredicto confiable, qué tiene que salir bien, evaluación por barrido, alertas por Telegram y volver al free de Neon— y `F15-06` a `F15-10` después de `F13-04` |
 
 **Reordenamiento del 2026-09-04.** La [ADR 0007](../architecture/adr/0007-ticker-driven-valuation-pivot.md) reordena las fases alrededor del objetivo real del owner: escribir un ticker y obtener una valuacion rigurosa, persistida y refrescable. El orden anterior —capas de capacidad— dejaba ese resultado despues de la Fase 5 y la capa IA en la Fase 7, detras del bloque de Argentina. Nada se elimina: screener, divergencias, macro y soja conservan su alcance y sus gates, corridos hacia abajo. La [ADR 0008](../architecture/adr/0008-remote-personal-access.md) habilita el acceso remoto en produccion, que hoy el codigo niega.
 
@@ -340,7 +341,7 @@ responden `403`, `zonaprop.com.ar` redirige a un desafío de Cloudflare y sólo
 - [ ] Aparte: barrios filtrados por cercanía a villas y asentamientos (RENABAP) y la lista del owner (`F13-13`).
 - [ ] Registro de negociación y palancas con su cifra (`F13-09`).
 - [ ] `/inmuebles` completo: mapa, ficha completa, notas de visita, cartera, runbook y revisión del owner (`F13-10`).
-- [ ] Zonaprop, Argenprop y Mercado Libre, cada uno medido en el navegador y leído por datos estructurados primero; último de la fase por orden del owner (`F13-04`).
+- [ ] Zonaprop, Argenprop y Mercado Libre, cada uno medido en el navegador y leído por datos estructurados primero; último de la fase por orden del owner y después del primer tramo de la Fase 15 (`F13-04`).
 
 **Gate:** un aviso real de cada portal medido llega desde el navegador del
 owner a la base con su identidad y su fecha; volver a verlo sin cambios no
@@ -385,6 +386,37 @@ con una mediana de cuatro llamadas o menos; ninguna cifra que no salga de una
 respuesta; ningún cambio sin aprobación; ninguna respuesta de más de 40.000
 caracteres; toda simulación sin cambios da lo mismo que lo guardado; todo cambio
 se puede deshacer; y ninguna herramienta abre la red ni llega a Schwab.
+
+## Fase 15 - Negocios inmobiliarios: detectar antes y con menos errores
+
+Pedido del owner del 2026-12-11, después de que un agente conectado por el MCP
+auditara cómo se eligen las oportunidades: encontrar negocios lo antes posible
+—buena ubicación, una playa de cocheras de barrio sobre un terreno o una casa
+vieja, y los otros casos de la Fase 13— y que lo primero que se ve sea de verdad
+un negocio. Leída contra el código: ordenar por margen pone arriba los errores
+del modelo, el MCP cuenta como «pasa» lo que la página manda a revisar, el estado
+desconocido supone la obra más barata y el título no toca el veredicto. Lo
+medido y lo descartado de la auditoría están en el backlog.
+
+El primer tramo va antes de `F13-04` (decisión del owner): veredicto confiable,
+qué tiene que salir bien, evaluación por barrido, alertas por Telegram y volver
+al free de Neon, que se paga hasta el 2027-01-01. El segundo tramo, después de
+sumar portales, mira desde el lugar y no desde el aviso.
+
+- [ ] Veredicto confiable: «Revisar» antes del ranking e igual en el MCP, título y estado en la tarjeta, ubicación como filtro (`F15-01`).
+- [ ] Qué tiene que salir bien: el punto de quiebre de cada variable de cada negocio (`F15-02`).
+- [ ] Evaluación por barrido: una corrida guardada que leen la lista, «Hoy», el mapa, las tesis y el MCP (`F15-03`).
+- [ ] Alertas por Telegram, un mensaje por barrido, y una segunda pasada a la tarde (`F15-04`).
+- [ ] Volver al free de Neon: tope de bytes del MCP, contador del mes y una semana medida dentro del límite (`F15-05`).
+- [ ] Después de `F13-04`: potencial por parcela (`F15-06`), demanda de cocheras (`F15-07`), temporario de nicho (`F15-08`), remates judiciales (`F15-09`) y, con 90 días de historia, velocidad y cierres (`F15-10`).
+
+**Gate:** ningún aviso en «Revisar» cuenta como «pasa» o «casi» en ninguna
+superficie ni en el MCP; cada «pasa» dice qué variable lo decide y con cuánta
+holgura; una corrida a medias nunca se publica y la lista lee la última
+completa; un barrido manda a lo sumo un mensaje y repetirlo no repite alertas;
+el token del bot nunca aparece en un log ni en una respuesta; siete días
+seguidos con transferencia promedio × 30 ≤ 3,5 GB; y ninguna cifra de la
+operación propia del owner entra al repositorio.
 
 ## Definicion global de terminado
 
@@ -757,3 +789,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-10 | Fase 14 / `F14-06` | Cambios con vista previa y aprobación (`property-change-1.0.0`, migración `0081`): `prepare_change` valida con el schema de cada página y devuelve diff, efecto, revisión y hash sin guardar; `apply_change` vuelve a preparar contra lo guardado y guarda sólo con el mismo hash, con `anthropic/requiresUserInteraction`. Lista cerrada: números de inmuebles (con base obligatoria) y tesis. Cada revisión guarda autor, motivo, base y qué deshace (`change-provenance-1.0.0`); `/configuracion/inmuebles` muestra los dos historiales y «Deshacer». | done | Claude Code 2.1.340 en `auto` y `bypassPermissions` negó `apply_change` sin nadie que apruebe; `pnpm mcp:eval` con Sonnet: 25/25, 5/5, 0 sin respaldo, 0 cambios sin aprobación, USD 0,71; 5.959 unitarios e integración de `0081`; Configuración con 0 hallazgos de axe y 0 desborde. | `F14-07`: recorridos y medición final. |
 | 2026-12-10 | Fase 14 / `F14-07` | Cuatro recorridos como comandos de Claude Code (`owner-mcp-prompts-1.0.0`): `analizar-empresa`, `revisar-trades`, `buscar-inmuebles` y `resumen-semanal`, cada uno con orden de herramientas, qué contrastar y un cierre de cuatro partes (conclusión, evidencia, qué la haría cambiar, lo que faltó); argumentos con schema cerrado y marcados como dato. Medición final de la fase. | done | Los cuatro en `slash_commands` de Claude Code 2.1.340; cada uno cerró con las cuatro partes en 6 a 17 llamadas, sin errores de herramienta; `pnpm mcp:eval` con Sonnet: 25/25, 5/5, mediana 2, máximo 8.326 caracteres, 0 sin respaldo, 0 cambios sin aprobación, USD 0,64; 5.963 unitarios. | Fase 14 cerrada; aplicar `0080` y `0081` en Neon y mergear las ramas apiladas. |
 | 2026-12-10 | Fase 14 / `F14-09` | Conectar cualquier agente al MCP (enmienda de la ADR 0078): `MCP_READ_TOKEN` abre un servidor sin escrituras y es el único token aceptado en la URL (`?token=`), para clientes sin headers propios como ChatGPT; el completo sigue sólo por header. Un bypass de Vercel por cliente. Tarjeta «Conectar un agente» en `/configuracion` con la URL, los dos tokens por nombre y un ejemplo por cliente. | in_progress | Medido antes: Vercel acepta el bypass en la URL en un `POST` a `/mcp` y su log de requests no guarda la query; `xai-sdk` 1.21.0 tiene `extra_headers`. Tests de las puertas, del servidor de sólo lectura y de que la tarjeta no lleva valores; E2E del token en la URL. | Cargar `MCP_READ_TOKEN` y un bypass por cliente en Vercel, y medir ChatGPT y el bot de xAI contra Production. |
+| 2026-12-11 | Fase 15 / plan | Pedido del owner tras la auditoría de un agente conectado por el MCP: detectar negocios antes y con menos errores. Leída contra el código: ordenar por margen pone arriba los errores del modelo (43 de los 60 primeros «pasa» con percentil ≤ 5), el MCP cuenta `farBelowBand` como «pasa», el estado desconocido supone la obra más barata y el título no toca el veredicto. Decisiones del owner: alertas por Telegram y evaluación por barrido antes de otros portales; Neon pago hasta el 2027-01-01 y la meta de volver al free; el temporario como tesis cualitativa, después de `F13-04` | planificada | Neon con 5,57 GB de transferencia y el cómputo suspendido desde las 14:17 UTC (el MCP respondía 503); unos 60 MB por día entre el 5 y el 8 de diciembre. Backlog `F15-01` a `F15-10`; `F13-04` pasa a depender de `F15-05`. Sin código ni migraciones | `F15-01`: veredicto confiable |
