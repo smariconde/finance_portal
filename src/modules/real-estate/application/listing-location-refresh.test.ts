@@ -41,7 +41,7 @@ const listing = (overrides: Partial<LocationListing>): LocationListing => ({
 });
 
 function setup(options: { failParcels?: boolean } = {}) {
-  const store = createInMemoryLocationStore([
+  const listings: { listingId: string; listing: LocationListing }[] = [
     { listingId: "a", listing: listing({}) },
     {
       listingId: "b",
@@ -53,7 +53,8 @@ function setup(options: { failParcels?: boolean } = {}) {
         landAreaM2: null,
       }),
     },
-  ]);
+  ];
+  const store = createInMemoryLocationStore(listings);
   const jobs = createInMemoryIngestionJobStore({ newId: randomUUID });
   const budgets = createInMemorySourceBudgetStore();
   const calls: string[] = [];
@@ -142,7 +143,7 @@ function setup(options: { failParcels?: boolean } = {}) {
       { ...dependencies, workerActive: () => false },
     );
 
-  return { store, jobs, budgets, calls, runOpen, ensure };
+  return { store, jobs, budgets, calls, runOpen, ensure, listings };
 }
 
 describe("listing-location-refresh-1.0.0", () => {
@@ -235,5 +236,31 @@ describe("listing-location-refresh-1.0.0", () => {
     expect(retry.status).toMatchObject({ state: "running", pending: 2 });
     await runOpen();
     expect(calls.length).toBeGreaterThan(asked);
+  });
+
+  it("remembers a failure past the last job: failures split across two jobs never loop", async () => {
+    const { calls, runOpen, ensure, listings } = setup({ failParcels: true });
+    await ensure();
+    await runOpen();
+    // Otro punto que también falla entra después: su job es el último.
+    listings.push({
+      listingId: "c",
+      listing: listing({
+        addressDeclared: "Colón 900",
+        latitude: "-31.410",
+        longitude: "-64.200",
+      }),
+    });
+    await ensure();
+    await runOpen();
+    const asked = calls.filter((call) => call.startsWith("parcel:")).length;
+    for (let round = 0; round < 3; round += 1) {
+      const step = await ensure();
+      expect(step.status).toMatchObject({ state: "failed", failed: 3 });
+      await runOpen();
+    }
+    expect(calls.filter((call) => call.startsWith("parcel:"))).toHaveLength(
+      asked,
+    );
   });
 });

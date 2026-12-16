@@ -34,7 +34,10 @@ import {
   locationJobsOpen,
   startLocationRefreshWorker,
 } from "@/server/jobs/listing-location-refresh";
-import { requestEvaluation } from "@/server/jobs/real-estate-evaluation";
+import {
+  hasCurrentEvaluation,
+  requestEvaluation,
+} from "@/server/jobs/real-estate-evaluation";
 import type { EvaluationStatus } from "@/modules/real-estate/application/real-estate-evaluation-job";
 import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
@@ -93,15 +96,17 @@ export type EvaluationRefreshResult =
  * Pone al día la evaluación de inmuebles al abrir una superficie (`F15-03`,
  * enmienda del 2026-12-16 de la ADR 0089). Sin entrada: qué evaluar lo decide
  * el servidor comparando la versión de cada tabla con la de la última corrida.
- * Espera a que terminen las ubicaciones, que la mueven, y a que el barrido
- * quede quieto. La corrida va después de la respuesta, bajo el lease, el tope
+ * Espera a que terminen las ubicaciones, que la mueven, sólo si ya hay una
+ * corrida de esta versión que mostrar, y a que el barrido quede quieto. La corrida va después de la respuesta, bajo el lease, el tope
  * diario y el kill switch de `inmuebles-evaluacion`; la respuesta es un estado.
  */
 export async function refreshEvaluation(): Promise<EvaluationRefreshResult> {
   const health = await getRequestConfigHealth();
   if (!servesRealData(health)) return { state: "unavailable" };
   try {
-    if (await locationJobsOpen()) return { state: "waiting_locations" };
+    // Espera a las ubicaciones sólo si ya hay una corrida que mostrar.
+    if ((await locationJobsOpen()) && (await hasCurrentEvaluation()))
+      return { state: "waiting_locations" };
     return await requestEvaluation("surface_open", (task) => after(task));
   } catch (error) {
     console.error(

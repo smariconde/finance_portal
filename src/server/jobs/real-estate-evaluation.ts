@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { runIngestionJob } from "@/modules/ingestion/application/run-ingestion-job";
 import type { EvaluationTrigger } from "@/modules/real-estate/application/evaluation-store";
+import { REAL_ESTATE_EVALUATION_VERSION } from "@/modules/real-estate/application/real-estate-evaluation";
 import {
   createEvaluationAdmission,
   createEvaluationExecutor,
@@ -64,6 +65,16 @@ export function startEvaluationWorker(): Promise<void> {
       activeWorker = null;
     });
   return activeWorker;
+}
+
+/**
+ * Si hay una corrida de esta versión para mostrar. Sin ella la página no tiene
+ * nada que leer, así que la evaluación no espera a las ubicaciones: primero se
+ * ve algo y después se pone al día.
+ */
+export async function hasCurrentEvaluation(): Promise<boolean> {
+  const head = await getEvaluationStore().readHead();
+  return head?.ruleVersion === REAL_ESTATE_EVALUATION_VERSION;
 }
 
 /** Encola si hace falta y corre después de la respuesta, sin esperar. */
