@@ -2,7 +2,7 @@ import "server-only";
 
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import { loadLandValues } from "@/modules/real-estate/application/land-values";
-import { readBestUses } from "@/modules/real-estate/application/listing-deals";
+import { readUnitDeals } from "@/modules/real-estate/application/listing-deals";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
@@ -66,7 +66,7 @@ export function opportunitiesOf(
   return readListingOpportunities({
     ...data,
     baseline,
-    bestUses: readBestUses(data),
+    unitDeals: readUnitDeals(data),
   });
 }
 

@@ -438,6 +438,7 @@ function ThesisSection({
                   <Count label="Piden más baja" value={today.counts.beyond} />
                   <Count label="Sin caso" value={unavailable} />
                   <Count label="Descartadas" value={today.counts.discarded} />
+                  <Count label="A revisar" value={today.counts.review} />
                   <Count label="Sin ficha" value={today.verify.length} />
                 </>
               ) : (
@@ -500,6 +501,7 @@ function ThesisSection({
               ]}
               reading={readStressVerdict(row.stress, {
                 almostWithin: thesis.almostWithin,
+                title: row.title,
               })}
               priceUsd={row.priceUsd}
               band={null}

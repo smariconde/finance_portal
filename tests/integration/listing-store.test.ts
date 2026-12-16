@@ -359,6 +359,61 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     }
   });
 
+  it("guarda lo que dice el vendedor fuera de las revisiones, como el doble (F15-01)", async () => {
+    await cleanup();
+    const store = createPostgresListingStore(database);
+    const memory = createInMemoryListingStore();
+    const [house] = houses;
+    for (const target of [store, memory]) {
+      const read = async () =>
+        (await target.readMarket()).listings.find(
+          (entry) => entry.externalId === house.externalId,
+        )!;
+      await target.applyCapture(house, RECORDED_AT);
+      expect((await read()).sellerTags).toBeNull();
+      // Una tarjeta suma; una ficha dice todo lo que hay.
+      await target.applyCapture(
+        {
+          ...house,
+          pageKind: "search_result",
+          capturedAt: "2026-11-05T15:00:00.000Z",
+          sellerTags: ["urgent"],
+        },
+        RECORDED_AT,
+      );
+      await target.applyCapture(
+        {
+          ...house,
+          pageKind: "search_result",
+          capturedAt: "2026-11-06T15:00:00.000Z",
+          sellerTags: ["swap"],
+        },
+        RECORDED_AT,
+      );
+      expect((await read()).sellerTags).toEqual(["swap", "urgent"]);
+      await target.applyCapture(
+        {
+          ...house,
+          capturedAt: "2026-11-07T15:00:00.000Z",
+          sellerTags: ["owner_direct"],
+        },
+        RECORDED_AT,
+      );
+      expect((await read()).sellerTags).toEqual(["owner_direct"]);
+      // Una captura tardía no las mueve.
+      await target.applyCapture(
+        {
+          ...house,
+          capturedAt: "2020-01-01T15:00:00.000Z",
+          sellerTags: [],
+        },
+        RECORDED_AT,
+      );
+      expect((await read()).sellerTags).toEqual(["owner_direct"]);
+      expect((await read()).revisions).toHaveLength(1);
+    }
+  });
+
   it("guarda propuestas y decisiones de exclusión fuera de las revisiones, como el doble (F13-26)", async () => {
     await cleanup();
     const store = createPostgresListingStore(database);

@@ -2,6 +2,8 @@ import type { BestUse } from "./best-use";
 import type { DealStress } from "./deal-stress";
 import type { ListingCurrency, PropertyType } from "./listing-capture";
 import type { ListingConfidence } from "./listing-confidence";
+import { needsReview, type ListingQuality } from "./listing-quality";
+import type { TitleMarks } from "./listing-title";
 import type { DiscardReason, PortfolioStage } from "./listing-portfolio";
 import type { ThesisDefinition } from "./real-estate-thesis";
 
@@ -25,12 +27,16 @@ import type { ThesisDefinition } from "./real-estate-thesis";
  * - **Verificar**: lo que pasa o casi pasa sin la ficha leída. Es lo único
  *   que el barrido puede ir a buscar (`listing-sweep-directives`).
  *
+ * - **Revisar** (`1.2.0`, `F15-01`): una unidad con un motivo de
+ *   `listing-quality-1.0.0` no pasa ni casi pasa, no va a «lo más cerca» ni
+ *   se le pide al barrido como candidata: se cuenta.
+ *
  * - **Lo más cerca** (`1.1.0`, `F13-21`): hasta tres de las que piden más baja,
  *   de menor a mayor, para cuando nada pasa. No se le piden al barrido.
  *
  * Ordena y cuenta; no recomienda.
  */
-export const THESIS_TODAY_VERSION = "thesis-today-1.1.0";
+export const THESIS_TODAY_VERSION = "thesis-today-1.2.0";
 
 export type DiscardMark = {
   readonly reason: DiscardReason | null;
@@ -58,6 +64,9 @@ export type ThesisUnit = {
   /** El mejor uso de la unidad (`best-use-1.1.0`), sea cual sea la tesis. */
   readonly bestUse: BestUse;
   readonly confidence: ListingConfidence;
+  /** Con algún motivo, «Revisar» (`listing-quality-1.0.0`). */
+  readonly quality: ListingQuality;
+  readonly title: TitleMarks;
   /** La etapa en la cartera de algún aviso de la unidad, sin descartes. */
   readonly stage: Exclude<PortfolioStage, "discarded"> | null;
   readonly discard: DiscardMark | null;
@@ -90,6 +99,8 @@ export type ThesisToday = {
     >;
     /** Descartadas que no volvieron. */
     readonly discarded: number;
+    /** En «Revisar»: no compiten (`listing-quality-1.0.0`). */
+    readonly review: number;
   };
   /** Claves de aviso que pasan o casi pasan sin ficha, en el orden de la vista. */
   readonly verify: readonly string[];
@@ -131,9 +142,14 @@ export function thesisToday(input: {
   > = {};
   const beyond: ThesisRow[] = [];
   let discarded = 0;
+  let review = 0;
   for (const unit of input.units) {
     if (unit.discard !== null && !unit.discard.returned) {
       discarded += 1;
+      continue;
+    }
+    if (needsReview(unit.quality)) {
+      review += 1;
       continue;
     }
     const { stress } = unit;
@@ -167,6 +183,7 @@ export function thesisToday(input: {
       beyond: beyond.length,
       unavailable,
       discarded,
+      review,
     },
     verify: [...passes, ...almost]
       .filter((row) => row.confidence.missing.includes("detail_seen"))

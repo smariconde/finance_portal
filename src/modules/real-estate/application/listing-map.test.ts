@@ -9,6 +9,7 @@ import type {
 } from "../domain/opportunity-ranking";
 import type { ListingMarketReading } from "./listing-market";
 import { readListingMap } from "./listing-map";
+import { TRUSTED } from "../domain/listing-quality";
 
 /** Sólo lo que el mapa lee de una lectura de ubicación. */
 function reading(
@@ -52,6 +53,7 @@ const ranked = (
     barrio: "Alberdi",
     priceUsd: 100_000,
     bestUse,
+    quality: TRUSTED,
   }) as unknown as RankedOpportunity;
 
 const unranked = (key: string): UnrankedOpportunity =>
@@ -62,6 +64,7 @@ const unranked = (key: string): UnrankedOpportunity =>
     barrio: null,
     priceUsd: null,
     bestUse: null,
+    quality: TRUSTED,
   }) as unknown as UnrankedOpportunity;
 
 describe("listing-map-1.1.0", () => {

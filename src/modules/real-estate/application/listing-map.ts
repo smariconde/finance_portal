@@ -1,5 +1,5 @@
 import type { BestUse } from "../domain/best-use";
-import { bestUseVerdict, type Verdict } from "../domain/best-use-verdict";
+import type { ListingVerdict } from "../domain/best-use-verdict";
 import type { PropertyType } from "../domain/listing-capture";
 import type { LocationReading } from "../domain/listing-location";
 import type { PortfolioStage } from "../domain/listing-portfolio";
@@ -8,9 +8,10 @@ import {
   locatesParcel,
   type LocationPrecision,
 } from "../domain/location-precision";
-import type {
-  RankedOpportunity,
-  UnrankedOpportunity,
+import {
+  opportunityVerdict,
+  type RankedOpportunity,
+  type UnrankedOpportunity,
 } from "../domain/opportunity-ranking";
 import type { ListingMarketReading } from "./listing-market";
 
@@ -42,7 +43,7 @@ export type MapPoint = {
   readonly address: string | null;
   readonly barrio: string | null;
   readonly priceUsd: number | null;
-  readonly verdict: Verdict;
+  readonly verdict: ListingVerdict;
   readonly bestUse: BestUse | null;
   /** La etapa en la cartera del owner, o `null` si no la sigue. */
   readonly stage: PortfolioStage | null;
@@ -147,7 +148,7 @@ export function readListingMap(input: {
       address: facts?.addressDeclared ?? null,
       barrio: item.barrio,
       priceUsd: item.priceUsd,
-      verdict: bestUseVerdict(item.bestUse),
+      verdict: opportunityVerdict(item),
       bestUse: item.bestUse,
       stage,
     });

@@ -22,6 +22,7 @@ import {
   type OwnerMatchDecision,
 } from "../domain/listing-units";
 import { listingSlug } from "../domain/listing-view";
+import type { SellerTag } from "../domain/listing-capture";
 import type {
   ListingMarket,
   ListingStore,
@@ -204,6 +205,21 @@ export function unitProposalOf(
     if (state?.status === "proposed") return state.proposal;
   }
   return null;
+}
+
+/**
+ * Lo que dicen los vendedores de una casa (`listing-features-1.1.0`):
+ * dueño directo, urgente, permuta. Etiquetas sin peso: no mueven ningún caso.
+ */
+export function unitSellerTagsOf(
+  reading: Pick<ListingMarketReading, "units" | "listings">,
+  key: string,
+): readonly SellerTag[] {
+  const tags = new Set<SellerTag>();
+  for (const member of membersOf(reading, key))
+    for (const tag of reading.listings.get(member)?.sellerTags ?? [])
+      tags.add(tag);
+  return [...tags].sort();
 }
 
 export async function loadListingMarket(

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { AvmUnit, AvmUnitReading } from "./avm-comparable";
 import type { BestUse, BestUseOption } from "./best-use";
-import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
+import type { PriceCut } from "./listing-price-history";
 import {
   bandZone,
   barrioComparison,
@@ -10,77 +9,14 @@ import {
   NO_FILTER,
   rankOpportunities,
   sortOpportunities,
-  type OpportunityCandidate,
 } from "./opportunity-ranking";
-
-const NOW = "2026-11-30T12:00:00.000Z";
-const COVERAGE = "2026-11-01T00:00:00.000Z";
-
-function history(overrides: Partial<UnitHistory> = {}): UnitHistory {
-  return {
-    version: "listing-price-history-1.3.0",
-    operation: "sale",
-    propertyType: "apartment",
-    firstSeenAt: COVERAGE,
-    listedSince: COVERAGE,
-    listedAfter: null,
-    daysListed: 29,
-    daysListedAtMost: null,
-    seenSinceCoverageStart: true,
-    removed: false,
-    activeListings: 1,
-    currentPrice: { amount: "100000", currency: "USD" },
-    initialPrice: { amount: "100000", currency: "USD" },
-    priceCutCount: 0,
-    priceCutTotal: "0",
-    priceCutTotalGap: null,
-    lastPriceChangeAt: null,
-    lastPriceCut: null,
-    relistCount: 0,
-    agencies: 1,
-    duplicateSpread: null,
-    lastSeenAt: NOW,
-    notSeenSince: null,
-    ...overrides,
-  };
-}
-
-function avmUnit(key: string, overrides: Partial<AvmUnit> = {}): AvmUnit {
-  return {
-    key,
-    propertyType: "apartment",
-    usdPerM2: 1500,
-    priceUsd: 90_000,
-    areaM2: 60,
-    landAreaM2: null,
-    rooms: 2,
-    bathrooms: 1,
-    parkingSpaces: null,
-    ageYears: null,
-    floor: null,
-    amenities: [],
-    condition: "unknown",
-    legalFlags: [],
-    detailSeen: true,
-    barrio: "nueva-cordoba",
-    landValue: null,
-    month: "2026-11",
-    latitude: null,
-    longitude: null,
-    ...overrides,
-  };
-}
-
-function reading(key: string, percentile: number): AvmUnitReading {
-  return {
-    key,
-    bandPerM2: { p25: 1400, p50: 1600, p75: 1800 },
-    bandTotal: { p25: 84_000, p50: 96_000, p75: 108_000 },
-    percentile,
-    barrioUnits: 10,
-    barrioShrunk: true,
-  };
-}
+import {
+  avmUnit,
+  history,
+  NOW,
+  ranked,
+  UNDECIDED,
+} from "./opportunity-ranking.fixture";
 
 const CUT: PriceCut = {
   from: { amount: "110000", currency: "USD" },
@@ -88,36 +24,6 @@ const CUT: PriceCut = {
   fraction: "0.0909",
   at: "2026-11-29T10:00:00.000Z",
 };
-
-const UNDECIDED: Staleness = {
-  stale: null,
-  reason: "coverage_too_short",
-  n: 10,
-};
-
-function ranked(
-  key: string,
-  percentile: number,
-  options: {
-    unit?: Partial<AvmUnit>;
-    history?: Partial<UnitHistory>;
-    staleness?: Staleness;
-    bestUse?: BestUse;
-  } = {},
-): OpportunityCandidate {
-  return {
-    key,
-    unitKey: key,
-    history: history(options.history),
-    staleness: options.staleness ?? UNDECIDED,
-    bestUse: options.bestUse,
-    valuation: {
-      status: "ranked",
-      unit: avmUnit(key, options.unit),
-      reading: reading(key, percentile),
-    },
-  };
-}
 
 /** Un mejor uso con el margen dado sobre un precio de 100.000. */
 function bestUseOf(
@@ -163,7 +69,7 @@ function bestUseOf(
   };
 }
 
-describe("opportunity-ranking-1.6.0", () => {
+describe("opportunity-ranking-1.7.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
@@ -176,7 +82,7 @@ describe("opportunity-ranking-1.6.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.6.0");
+    expect(result.version).toBe("opportunity-ranking-1.7.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.
@@ -250,22 +156,31 @@ describe("opportunity-ranking-1.0.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.ranked.map((item) => [item.key, item.farBelowBand])).toEqual([
-      ["remax-ar.far", true],
-      ["remax-ar.edge", false],
+    // `1.7.0`: lo que está en «Revisar» va después de lo demás.
+    expect(
+      result.ranked.map((item) => [
+        item.key,
+        item.farBelowBand,
+        item.quality.reasons,
+      ]),
+    ).toEqual([
+      ["remax-ar.edge", false, []],
+      ["remax-ar.far", true, ["far_below_band"]],
     ]);
-    // `1.2.0`: fuera de la lista y de los conteos salvo que se pida.
+    // Fuera de la lista y de los conteos salvo que se pida.
     const hidden = filterOpportunities(result, NO_FILTER);
     expect(hidden.ranked.map((item) => item.key)).toEqual(["remax-ar.edge"]);
-    expect(hidden.hiddenFarBelow).toBe(1);
+    expect(hidden.hiddenReview).toBe(1);
+    expect(hidden.summary.verdicts.review).toBe(1);
+    expect(hidden.summary.review.far_below_band).toBe(1);
     const shown = filterOpportunities(result, NO_FILTER, {
-      includeFarBelow: true,
+      includeReview: true,
     });
     expect(shown.ranked.map((item) => item.key)).toEqual([
-      "remax-ar.far",
       "remax-ar.edge",
+      "remax-ar.far",
     ]);
-    expect(shown.hiddenFarBelow).toBe(0);
+    expect(shown.hiddenReview).toBe(0);
   });
 
   it("una unidad sin banda no se ordena y dice por qué, con lo que falta", () => {
@@ -498,7 +413,13 @@ describe("opportunity-ranking-1.0.0", () => {
     expect(all.ranked).toHaveLength(2);
     expect(all.unranked).toHaveLength(1);
     expect(all.summary).toEqual({
-      verdicts: { passes: 0, almost: 0, no: 0, none: 2 },
+      verdicts: { passes: 0, almost: 0, no: 0, none: 3, review: 0 },
+      review: {
+        far_below_band: 0,
+        bottom_percentile_unseen: 0,
+        surfaces_incoherent: 0,
+        below_land_value: 0,
+      },
       sinceVisit: 0,
       alerts: { price_cut: 1, stale: 0, new: 0, relist: 0 },
     });
@@ -580,6 +501,7 @@ describe("un solo negocio y el orden (`F13-31`)", () => {
       almost: 1,
       no: 0,
       none: 0,
+      review: 0,
     });
   });
 
@@ -626,6 +548,7 @@ describe("negocios y renta (`F13-32`)", () => {
       almost: 0,
       no: 1,
       none: 1,
+      review: 0,
     });
   });
 
@@ -639,6 +562,7 @@ describe("negocios y renta (`F13-32`)", () => {
       almost: 1,
       no: 0,
       none: 0,
+      review: 0,
     });
     expect(
       keys(sortOpportunities(view.ranked, { key: "renta", direction: "desc" })),

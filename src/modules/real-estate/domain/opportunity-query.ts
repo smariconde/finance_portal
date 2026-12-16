@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { BEST_USE_KINDS } from "./best-use";
 import { PROPERTY_TYPES } from "./listing-capture";
+import { LOCATION_TIERS, type LocationTier } from "./location-tier";
 import {
   NO_FILTER,
   OPPORTUNITY_SORT_KEYS,
@@ -65,9 +66,22 @@ export type OpportunityQuery = {
   readonly sort: OpportunitySort | null;
   /** Lista entera en vez de las primeras. */
   readonly showAll: boolean;
-  /** Incluye los precios a revisar: menos de la mitad del p25 (`revisar=1`). */
+  /** Incluye lo que está en «Revisar» (`revisar=1`, `listing-quality-1.0.0`). */
   readonly review: boolean;
 };
+
+/** El tercil de ubicación como se escribe en la URL (`ubicacion=`). */
+export const LOCATION_TIER_CODES: Readonly<Record<LocationTier, string>> = {
+  high: "alta",
+  mid: "media",
+  low: "baja",
+};
+
+function tierOf(code: unknown): LocationTier | null {
+  return (
+    LOCATION_TIERS.find((tier) => LOCATION_TIER_CODES[tier] === code) ?? null
+  );
+}
 
 export function parseOpportunityQuery(
   params: Readonly<Record<string, string | string[] | undefined>>,
@@ -106,6 +120,7 @@ export function parseOpportunityQuery(
         barrio.success && knownBarrios.has(barrio.data) ? barrio.data : null,
       minUsd,
       maxUsd,
+      locationTier: tierOf(single(params.ubicacion)),
       focus: focus.success ? focus.data : null,
     },
     sort: sort.success ? sort.data : null,
@@ -160,7 +175,7 @@ export function fixedParams(
   return params;
 }
 
-/** La misma vista sin tipo, negocio, barrio ni precio. */
+/** La misma vista sin tipo, negocio, barrio, ubicación ni precio. */
 export function clearedHref(query: OpportunityQuery): string {
   const search = new URLSearchParams(
     fixedParams(query).map(([name, value]) => [name, value]),
@@ -175,6 +190,7 @@ export function hasFilter({ filter }: OpportunityQuery): boolean {
     filter.propertyType !== null ||
     filter.business !== null ||
     filter.barrio !== null ||
+    filter.locationTier !== null ||
     filter.minUsd !== null ||
     filter.maxUsd !== null
   );
@@ -209,6 +225,8 @@ export function opportunityHref(
   if (filter.propertyType !== null) search.set("tipo", filter.propertyType);
   if (kept && filter.business !== null) search.set("negocio", filter.business);
   if (filter.barrio !== null) search.set("barrio", filter.barrio);
+  if (filter.locationTier !== null)
+    search.set("ubicacion", LOCATION_TIER_CODES[filter.locationTier]);
   if (filter.minUsd !== null) search.set("desde", String(filter.minUsd));
   if (filter.maxUsd !== null) search.set("hasta", String(filter.maxUsd));
   if (focus !== null) search.set("foco", focus);

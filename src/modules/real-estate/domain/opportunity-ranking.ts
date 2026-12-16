@@ -5,9 +5,32 @@ import type {
   BarrioNeighbors,
 } from "./avm-comparable";
 import type { BestUse, BestUseKind } from "./best-use";
-import { bestUseVerdict, type Verdict } from "./best-use-verdict";
+import {
+  listingVerdict,
+  LISTING_VERDICTS,
+  type ListingVerdict,
+  type Verdict,
+} from "./best-use-verdict";
+import type {
+  LandValuePlausibility,
+  MarketLandRatio,
+} from "./land-value-plausibility";
 import type { PropertyType } from "./listing-capture";
 import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
+import {
+  assessListing,
+  needsReview,
+  QUALITY_REASONS,
+  type ListingQuality,
+  type QualityReason,
+} from "./listing-quality";
+import { CLEAN_TITLE, titleMarks, type TitleMarks } from "./listing-title";
+import {
+  locationTierOf,
+  locationTierRank,
+  type LocationTier,
+  type LocationTierCuts,
+} from "./location-tier";
 
 /**
  * Las oportunidades de `/inmuebles` (`opportunity-ranking-1.0.0`, `F13-11`,
@@ -69,13 +92,23 @@ import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
  * por lo que rinden al año. Alquilar ya no compite con los negocios
  * (`best-use-2.0.0`).
  *
+ * Desde `1.7.0` (`F15-01`) cada unidad lleva su **calidad**
+ * (`listing-quality-1.0.0`): con algún motivo —lejos de la banda, percentil
+ * ≤ 5 sin ficha, superficies que se contradicen o un precio debajo de su
+ * tierra (`land-value-plausibility-1.0.0`)— su veredicto es **«Revisar»**,
+ * va después de todo lo demás y queda fuera de la lista y de sus conteos
+ * salvo que se pida (`includeReview`, como antes `includeFarBelow`). También
+ * lleva el **título** (`listing-title-1.0.0`), el veredicto con la **obra
+ * completa** cuando no publica estado (`ifFullWorks`) y el **tercil de su
+ * ubicación** (`location-tier-1.0.0`), por el que se filtra y ordena.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.6.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.7.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -92,6 +125,25 @@ export type UnrankedReason =
   | "fx_unavailable"
   | "comparable_band_unavailable";
 
+/** Lo que dice el aviso más allá de su banda (`F15-01`). */
+export type CandidateSignals = {
+  /** `listing-confidence-1.0.0`: las superficies no se contradicen. */
+  readonly surfacesCoherent: boolean;
+  /** `purchased-object-1.0.0`: se compra la parcela entera. */
+  readonly wholeParcel: boolean;
+  /**
+   * El veredicto del mejor uso con la obra completa, sólo cuando el aviso no
+   * publica estado y ninguna visita eligió el alcance; si no, `null`.
+   */
+  readonly ifFullWorks: Verdict | null;
+};
+
+const NO_SIGNALS: CandidateSignals = {
+  surfacesCoherent: true,
+  wholeParcel: false,
+  ifFullWorks: null,
+};
+
 export type OpportunityCandidate = {
   /** El aviso que representa a la unidad (`portal.id`). */
   readonly key: string;
@@ -100,6 +152,7 @@ export type OpportunityCandidate = {
   readonly staleness: Staleness;
   /** El mejor uso de la unidad (`F13-20`); sin él, sólo el percentil ordena. */
   readonly bestUse?: BestUse;
+  readonly signals?: CandidateSignals;
   readonly valuation:
     | {
         readonly status: "ranked";
@@ -160,6 +213,14 @@ type OpportunityBase = {
   readonly sinceVisit: readonly SinceVisitMark[];
   /** `null` cuando no se calculó (la lectura no trajo los casos). */
   readonly bestUse: BestUse | null;
+  /** Con algún motivo, el veredicto es «Revisar» (`listing-quality-1.0.0`). */
+  readonly quality: ListingQuality;
+  readonly landPlausibility: LandValuePlausibility;
+  readonly title: TitleMarks;
+  /** El veredicto con la obra completa, si el estado no se publica. */
+  readonly ifFullWorks: Verdict | null;
+  /** El tercil de su valor de la tierra entre los puntos guardados. */
+  readonly locationTier: LocationTier | null;
 };
 
 export type RankedOpportunity = OpportunityBase & {
@@ -285,9 +346,21 @@ function sinceVisitOf(
   return marks;
 }
 
+type Measures = {
+  readonly percentile: number | null;
+  readonly farBelowBand: boolean;
+  readonly unit: AvmUnit | null;
+};
+
 function baseOf(
   candidate: OpportunityCandidate,
-  input: { readonly now: string; readonly baseline: string | null },
+  input: {
+    readonly now: string;
+    readonly baseline: string | null;
+    readonly landRatio: MarketLandRatio;
+    readonly tierCuts: LocationTierCuts;
+  },
+  measures: Measures,
 ): OpportunityBase {
   const { history, staleness } = candidate;
   const alerts: OpportunityAlert[] = [];
@@ -303,6 +376,17 @@ function baseOf(
     alerts.push({ kind: "new", firstSeenAt: history.firstSeenAt });
   if (history.relistCount > 0)
     alerts.push({ kind: "relist", count: history.relistCount });
+  const signals = candidate.signals ?? NO_SIGNALS;
+  const { unit } = measures;
+  const { quality, landPlausibility } = assessListing({
+    farBelowBand: measures.farBelowBand,
+    percentile: measures.percentile,
+    detailSeen: unit?.detailSeen ?? false,
+    surfacesCoherent: signals.surfacesCoherent,
+    wholeParcel: signals.wholeParcel,
+    unit,
+    landRatio: input.landRatio,
+  });
   return {
     key: candidate.key,
     unitKey: candidate.unitKey,
@@ -314,7 +398,24 @@ function baseOf(
     alerts,
     sinceVisit: sinceVisitOf(history, input.baseline),
     bestUse: candidate.bestUse ?? null,
+    quality,
+    landPlausibility,
+    title: unit === null ? CLEAN_TITLE : titleMarks(unit.legalFlags),
+    ifFullWorks: signals.ifFullWorks,
+    locationTier: locationTierOf(unit?.landValue ?? null, input.tierCuts),
   };
+}
+
+/** El veredicto de una casa en la lista: «Revisar» antes que el negocio. */
+export function opportunityVerdict(
+  item: Pick<OpportunityBase, "bestUse" | "quality">,
+): ListingVerdict {
+  return listingVerdict(item.bestUse, item.quality);
+}
+
+/** Lo que se puede creer primero; «Revisar» después. */
+function compareReview(a: OpportunityBase, b: OpportunityBase): number {
+  return Number(needsReview(a.quality)) - Number(needsReview(b.quality));
 }
 
 /** El margen del mejor uso, de mayor a menor; sin negocio, después. */
@@ -333,7 +434,17 @@ export function rankOpportunities(input: {
   readonly baseline: string | null;
   /** Los barrios que se tocan, para comparar con la zona. */
   readonly neighbors?: BarrioNeighbors;
+  /** La relación mercado/VUT de los terrenos (`land-value-plausibility`). */
+  readonly landRatio?: MarketLandRatio;
+  /** Los terciles del valor de la tierra (`location-tier-1.0.0`). */
+  readonly tierCuts?: LocationTierCuts;
 }): OpportunityReading {
+  const context = {
+    now: input.now,
+    baseline: input.baseline,
+    landRatio: input.landRatio ?? ({ status: "insufficient", n: 0 } as const),
+    tierCuts: input.tierCuts ?? ({ status: "insufficient", n: 0 } as const),
+  };
   const valued = input.candidates.flatMap((candidate) =>
     candidate.valuation.status === "excluded" ? [] : [candidate.valuation.unit],
   );
@@ -351,8 +462,15 @@ export function rankOpportunities(input: {
       const { unit, reading } = valuation;
       const priceUsd = Math.round(unit.priceUsd);
       const zone = bandZone(priceUsd, reading.bandTotal);
+      const farBelowBand =
+        priceUsd <
+        reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction;
       ranked.push({
-        ...baseOf(candidate, input),
+        ...baseOf(candidate, context, {
+          percentile: reading.percentile,
+          farBelowBand,
+          unit,
+        }),
         status: "ranked",
         barrio: unit.barrio,
         priceUsd,
@@ -362,14 +480,16 @@ export function rankOpportunities(input: {
         bandPerM2: reading.bandPerM2,
         percentile: reading.percentile,
         zone,
-        farBelowBand:
-          priceUsd <
-          reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
+        farBelowBand,
         barrioComparison: barrioComparison(unit, valued, input.neighbors),
       });
     } else {
       unranked.push({
-        ...baseOf(candidate, input),
+        ...baseOf(candidate, context, {
+          percentile: null,
+          farBelowBand: false,
+          unit: valuation.status === "excluded" ? null : valuation.unit,
+        }),
         status: "unranked",
         reason:
           valuation.status === "excluded"
@@ -390,6 +510,7 @@ export function rankOpportunities(input: {
 
   ranked.sort(
     (a, b) =>
+      compareReview(a, b) ||
       compareMargin(a, b) ||
       a.percentile - b.percentile ||
       (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
@@ -429,10 +550,12 @@ export type OpportunityFilter = {
   readonly maxUsd: number | null;
   /** Sólo este negocio, con su propio margen; `null`: el mejor de cada casa. */
   readonly business: BestUseKind | null;
+  /** Sólo las casas de ese tercil de ubicación (`location-tier-1.0.0`). */
+  readonly locationTier: LocationTier | null;
   /** `all` no filtra: la vista que abre con lo que decide la usa para todo. */
   readonly focus:
     | Exclude<AlertKind, "relist">
-    | `best_use_${Verdict}`
+    | `best_use_${ListingVerdict}`
     | "since_visit"
     | "all"
     | null;
@@ -445,6 +568,7 @@ export const NO_FILTER: OpportunityFilter = {
   minUsd: null,
   maxUsd: null,
   business: null,
+  locationTier: null,
   focus: null,
 };
 
@@ -458,13 +582,20 @@ function matchesListingScope(
     readonly propertyType: PropertyType;
     readonly barrio: string | null;
     readonly priceUsd: number | null;
+    readonly locationTier?: LocationTier | null;
   },
   filter: Pick<
     OpportunityFilter,
     "propertyType" | "barrio" | "minUsd" | "maxUsd"
-  >,
+  > &
+    Partial<Pick<OpportunityFilter, "locationTier">>,
 ): boolean {
   if (filter.propertyType !== null && item.propertyType !== filter.propertyType)
+    return false;
+  if (
+    filter.locationTier != null &&
+    (item.locationTier ?? null) !== filter.locationTier
+  )
     return false;
   if (filter.barrio !== null && item.barrio !== filter.barrio) return false;
   if (filter.minUsd !== null || filter.maxUsd !== null) {
@@ -480,13 +611,8 @@ function matchesFocus(
   focus: OpportunityFilter["focus"],
 ): boolean {
   if (focus === null || focus === "all") return true;
-  if (
-    focus === "best_use_passes" ||
-    focus === "best_use_almost" ||
-    focus === "best_use_no" ||
-    focus === "best_use_none"
-  )
-    return focus === `best_use_${bestUseVerdict(item.bestUse)}`;
+  if (focus.startsWith("best_use_"))
+    return focus === `best_use_${opportunityVerdict(item)}`;
   if (focus === "since_visit") return item.sinceVisit.length > 0;
   return item.alerts.some((alert) => alert.kind === focus);
 }
@@ -520,8 +646,13 @@ function asRead<T extends Opportunity>(
 const present = <T>(item: T | null): item is T => item !== null;
 
 export type OpportunitySummary = {
-  /** Las ordenadas, por el veredicto de su mejor uso (`F13-21`). */
-  readonly verdicts: Readonly<Record<Verdict, number>>;
+  /**
+   * Por veredicto (`F13-21`), en lo elegido. `review` cuenta lo que está en
+   * «Revisar», se muestre o no.
+   */
+  readonly verdicts: Readonly<Record<ListingVerdict, number>>;
+  /** Lo que está en «Revisar», por motivo; una casa cuenta en cada uno. */
+  readonly review: Readonly<Record<QualityReason, number>>;
   readonly sinceVisit: number;
   readonly alerts: Readonly<Record<AlertKind, number>>;
 };
@@ -529,42 +660,49 @@ export type OpportunitySummary = {
 export function filterOpportunities(
   reading: OpportunityReading,
   filter: OpportunityFilter,
-  options: { readonly includeFarBelow?: boolean } = {},
+  options: { readonly includeReview?: boolean } = {},
 ): {
   readonly ranked: readonly RankedOpportunity[];
   readonly unranked: readonly UnrankedOpportunity[];
   /** Conteos dentro de lo elegido, sin el foco. */
   readonly summary: OpportunitySummary;
-  /** Precios a revisar dentro del alcance que quedaron fuera. */
-  readonly hiddenFarBelow: number;
+  /** Lo que está en «Revisar» dentro del alcance y quedó fuera. */
+  readonly hiddenReview: number;
 } {
-  const inScope = reading.ranked
-    .filter((item) => matchesListingScope(item, filter))
-    .map((item) => asRead(item, filter))
-    .filter(present);
-  const scopedRanked = options.includeFarBelow
-    ? inScope
-    : inScope.filter((item) => !item.farBelowBand);
-  const scopedUnranked = reading.unranked
-    .filter((item) => matchesListingScope(item, filter))
-    .map((item) => asRead(item, filter))
-    .filter(present);
+  const keep = <T extends Opportunity>(items: readonly T[]) =>
+    items
+      .filter((item) => matchesListingScope(item, filter))
+      .map((item) => asRead(item, filter))
+      .filter(present);
+  const inScopeRanked = keep(reading.ranked);
+  const inScopeUnranked = keep(reading.unranked);
+  const shown = <T extends Opportunity>(items: readonly T[]) =>
+    options.includeReview
+      ? items
+      : items.filter((item) => !needsReview(item.quality));
+  const scopedRanked = shown(inScopeRanked);
+  const scopedUnranked = shown(inScopeUnranked);
   const all: Opportunity[] = [...scopedRanked, ...scopedUnranked];
   const count = (kind: AlertKind) =>
     all.filter((item) => item.alerts.some((alert) => alert.kind === kind))
       .length;
-  const verdicts: Record<Verdict, number> = {
-    passes: 0,
-    almost: 0,
-    no: 0,
-    none: 0,
-  };
-  for (const item of scopedRanked) verdicts[bestUseVerdict(item.bestUse)] += 1;
+  const verdicts = Object.fromEntries(
+    LISTING_VERDICTS.map((verdict) => [verdict, 0]),
+  ) as Record<ListingVerdict, number>;
+  const review = Object.fromEntries(
+    QUALITY_REASONS.map((reason) => [reason, 0]),
+  ) as Record<QualityReason, number>;
+  const everything: Opportunity[] = [...inScopeRanked, ...inScopeUnranked];
+  for (const item of everything) {
+    verdicts[opportunityVerdict(item)] += 1;
+    for (const reason of item.quality.reasons) review[reason] += 1;
+  }
   return {
     ranked: scopedRanked.filter((item) => matchesFocus(item, filter.focus)),
     unranked: scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
     summary: {
       verdicts,
+      review,
       sinceVisit: all.filter((item) => item.sinceVisit.length > 0).length,
       alerts: {
         price_cut: count("price_cut"),
@@ -573,7 +711,7 @@ export function filterOpportunities(
         relist: count("relist"),
       },
     },
-    hiddenFarBelow: inScope.length - scopedRanked.length,
+    hiddenReview: everything.length - all.length,
   };
 }
 
@@ -590,6 +728,7 @@ export const OPPORTUNITY_SORT_KEYS = [
   "baja",
   "fecha",
   "dias",
+  "ubicacion",
 ] as const;
 export type OpportunitySortKey = (typeof OPPORTUNITY_SORT_KEYS)[number];
 
@@ -611,6 +750,7 @@ export const SORT_FIRST_DIRECTION: Readonly<
   baja: "desc",
   fecha: "desc",
   dias: "desc",
+  ubicacion: "desc",
 };
 
 /** Lo que pide contra el p50 de su banda: `−0,1` es 10 % abajo. */
@@ -650,6 +790,8 @@ function sortValue(
         : Date.parse(item.lastPriceCut.at);
     case "dias":
       return item.daysListed;
+    case "ubicacion":
+      return locationTierRank(item.locationTier);
   }
 }
 

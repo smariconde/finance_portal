@@ -9,13 +9,14 @@ import {
 } from "./deal-settings";
 import type { PropertyType } from "./listing-capture";
 import type { ListingConfidence } from "./listing-confidence";
+import { needsReview, type ListingQuality } from "./listing-quality";
 import type { PortfolioStage } from "./listing-portfolio";
 import type { UnitHistory } from "./listing-price-history";
 import { OPPORTUNITY_PARAMETERS } from "./opportunity-ranking";
 import type { DiscardMark } from "./thesis-today";
 
 /**
- * La casa para vivir (`home-search-1.1.0`, `F13-12`). Una tesis del owner con
+ * La casa para vivir (`home-search-1.2.0`, `F13-12`). Una tesis del owner con
  * el caso «vivir» declara tipos y barrios, y acá salen **todas** las casas en
  * venta que entran, sean oportunidad o no: vivir no es un negocio que pasa o no
  * pasa. La casa la evalúa el owner; esto dice cuánto sale y qué cambió.
@@ -32,8 +33,11 @@ import type { DiscardMark } from "./thesis-today";
  * - **Barrio**: el de la capa municipal por punto; sin él, el que declara el
  *   aviso, marcado.
  * - **Descartadas**: se cuentan y no se listan, salvo que hayan bajado.
+ * - **Revisar** (`1.2.0`, `F15-01`): lo que tiene un motivo de
+ *   `listing-quality-1.0.0` —no sólo un precio lejos de la banda— nunca es
+ *   oportunidad y va con los precios a revisar.
  */
-export const HOME_SEARCH_VERSION = "home-search-1.1.0";
+export const HOME_SEARCH_VERSION = "home-search-1.2.0";
 
 /** Días que una casa nueva o una baja quedan marcadas. */
 export const HOME_ALERT_DAYS = 7;
@@ -121,6 +125,8 @@ export type HomeCandidate = {
   readonly cost: HomeCost;
   readonly history: UnitHistory;
   readonly confidence: ListingConfidence;
+  /** Con algún motivo, «Revisar» (`listing-quality-1.0.0`, `F15-01`). */
+  readonly quality: ListingQuality;
   readonly stage: Exclude<PortfolioStage, "discarded"> | null;
   readonly discard: DiscardMark | null;
 };
@@ -129,6 +135,8 @@ export type HomeRow = HomeCandidate & {
   readonly opportunity: boolean;
   /** Pide menos de la mitad del p25: el precio se revisa antes que nada. */
   readonly farBelowBand: boolean;
+  /** En «Revisar»: nunca es oportunidad (`F15-01`). */
+  readonly review: boolean;
   /** Cuándo entró, si fue en la ventana de alertas. */
   readonly enteredAt: string | null;
   /** Cuándo bajó, si fue en la ventana de alertas. */
@@ -172,14 +180,13 @@ export function homeSearch(input: {
       band !== null &&
       priceUsd !== null &&
       priceUsd < band.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction;
+    const review = farBelowBand || needsReview(home.quality);
     rows.push({
       ...home,
       farBelowBand,
+      review,
       opportunity:
-        band !== null &&
-        priceUsd !== null &&
-        priceUsd < band.p25 &&
-        !farBelowBand,
+        band !== null && priceUsd !== null && priceUsd < band.p25 && !review,
       // Lo que ya estaba cuando el barrido empezó no entró: se lo encontró.
       enteredAt: history.seenSinceCoverageStart
         ? null
@@ -188,7 +195,7 @@ export function homeSearch(input: {
     });
   }
   const group = (row: HomeRow) =>
-    row.percentile === null ? 2 : row.farBelowBand ? 1 : 0;
+    row.percentile === null ? 2 : row.review ? 1 : 0;
   rows.sort(
     (a, b) =>
       group(a) - group(b) ||

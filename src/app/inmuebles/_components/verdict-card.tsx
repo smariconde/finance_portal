@@ -1,6 +1,12 @@
 import {
   Check,
   CircleAlert,
+  FileWarning,
+  HardHat,
+  Scale,
+  SignalHigh,
+  SignalLow,
+  SignalMedium,
   CircleCheck,
   CircleMinus,
   CircleX,
@@ -18,10 +24,19 @@ import type { AvmBand } from "@/modules/real-estate/domain/avm-comparable";
 import type { BestUse } from "@/modules/real-estate/domain/best-use";
 import {
   bestUseVerdict,
+  isCandidate,
   priceGauge,
   stressVerdict,
+  type ListingVerdict,
   type Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
+import type { QualityReason } from "@/modules/real-estate/domain/listing-quality";
+import {
+  CLEAN_TITLE,
+  type TitleMarks,
+  type TitleRisk,
+} from "@/modules/real-estate/domain/listing-title";
+import type { LocationTier } from "@/modules/real-estate/domain/location-tier";
 import {
   STRESS_VALUE_QUANTILES,
   type DealStress,
@@ -42,8 +57,8 @@ const money = (value: number) => `USD ${integer.format(value)}`;
 
 type ComputedStress = Extract<DealStress, { status: "computed" }>;
 
-/** `review`: pide menos de la mitad del p25; el precio se mira antes que nada. */
-type ShownVerdict = Verdict | "review";
+/** `review`: el aviso no se puede creer todavía (`listing-quality-1.0.0`). */
+type ShownVerdict = ListingVerdict;
 
 export const VERDICT_STYLE: Readonly<
   Record<
@@ -87,12 +102,34 @@ export const VERDICT_STYLE: Readonly<
     gap: "bg-muted-foreground/45",
   },
   review: {
-    label: "Revisar precio",
+    label: "Revisar",
     icon: Eye,
     pill: "border-warning-border bg-warning-surface text-warning",
     text: "text-foreground",
     gap: "bg-muted-foreground/45",
   },
+};
+
+/** Por qué un aviso está en «Revisar», en pocas palabras. */
+export const REVIEW_REASON_LABELS: Readonly<Record<QualityReason, string>> = {
+  far_below_band: "Lejos de los parecidos",
+  bottom_percentile_unseen: "Muy barato, sin ficha",
+  surfaces_incoherent: "Superficies que no cierran",
+  below_land_value: "Debajo de su tierra",
+};
+
+export const TITLE_RISK_LABELS: Readonly<Record<TitleRisk, string>> = {
+  boleto_only: "Sólo boleto",
+  possession: "Posesión",
+};
+
+/** Lo que el aviso le suma al veredicto (`F15-01`). */
+export type ListingFlags = {
+  readonly reasons?: readonly QualityReason[];
+  /** El veredicto con la obra completa cuando el estado no se publica. */
+  readonly ifFullWorks?: Verdict | null;
+  readonly title?: TitleMarks;
+  readonly almostWithin?: number;
 };
 
 /** Lo que una tarjeta necesita para decir su veredicto. */
@@ -101,34 +138,70 @@ export type VerdictReading = {
   readonly kind: DealKind | null;
   readonly headline: string;
   readonly stress: ComputedStress | null;
+  readonly reasons: readonly QualityReason[];
+  /** Pasa o casi sólo si la obra no es completa: «si está bien». */
+  readonly ifGood: boolean;
+  readonly title: TitleMarks;
 };
+
+function flagged(
+  base: Pick<VerdictReading, "kind" | "headline" | "stress">,
+  verdict: Verdict,
+  flags: ListingFlags,
+): VerdictReading {
+  const reasons = flags.reasons ?? [];
+  const review = reasons.length > 0;
+  return {
+    ...base,
+    verdict: review ? "review" : verdict,
+    headline: review
+      ? reasons.map((reason) => REVIEW_REASON_LABELS[reason]).join(" · ")
+      : base.headline,
+    reasons,
+    ifGood:
+      !review &&
+      isCandidate(verdict) &&
+      flags.ifFullWorks != null &&
+      flags.ifFullWorks !== verdict,
+    title: flags.title ?? CLEAN_TITLE,
+  };
+}
 
 export function readStressVerdict(
   stress: ComputedStress,
-  options: { almostWithin?: number; farBelowBand?: boolean } = {},
+  flags: ListingFlags = {},
 ): VerdictReading {
-  return {
-    verdict: options.farBelowBand
-      ? "review"
-      : stressVerdict(stress, options.almostWithin),
-    kind: stress.kind,
-    headline: stressHeadline(stress),
-    stress,
-  };
+  return flagged(
+    { kind: stress.kind, headline: stressHeadline(stress), stress },
+    stressVerdict(stress, flags.almostWithin),
+    flags,
+  );
 }
 
 export function readBestUseVerdict(
   use: BestUse | null,
-  farBelowBand = false,
+  flags: ListingFlags = {},
 ): VerdictReading {
   if (use === null || use.best === null)
-    return {
-      verdict: farBelowBand ? "review" : bestUseVerdict(use),
-      kind: null,
-      headline: noBusinessText(use),
-      stress: null,
-    };
-  return readStressVerdict(use.best.stress, { farBelowBand });
+    return flagged(
+      { kind: null, headline: noBusinessText(use), stress: null },
+      bestUseVerdict(use),
+      flags,
+    );
+  return readStressVerdict(use.best.stress, flags);
+}
+
+/** Las señales de una casa de la lista, como las lee la tarjeta. */
+export function flagsOf(item: {
+  readonly quality: { readonly reasons: readonly QualityReason[] };
+  readonly ifFullWorks: Verdict | null;
+  readonly title: TitleMarks;
+}): ListingFlags {
+  return {
+    reasons: item.quality.reasons,
+    ifFullWorks: item.ifFullWorks,
+    title: item.title,
+  };
 }
 
 function VerdictPill({ verdict }: { readonly verdict: ShownVerdict }) {
@@ -138,6 +211,84 @@ function VerdictPill({ verdict }: { readonly verdict: ShownVerdict }) {
       <Icon aria-hidden="true" />
       {label}
     </Badge>
+  );
+}
+
+/** Lo que condiciona el veredicto: el título y el estado sin publicar. */
+function VerdictQualifiers({ reading }: { readonly reading: VerdictReading }) {
+  const { title, ifGood } = reading;
+  if (title.verdictMark === null && !title.succession && !ifGood) return null;
+  return (
+    <ul aria-label="Condiciones" className="flex flex-wrap gap-1">
+      {title.verdictMark === null ? null : (
+        <li>
+          <Badge
+            variant="outline"
+            className="border-warning-border text-warning"
+          >
+            <FileWarning aria-hidden="true" />
+            {TITLE_RISK_LABELS[title.verdictMark]}
+          </Badge>
+        </li>
+      )}
+      {ifGood ? (
+        <li>
+          <Badge
+            variant="outline"
+            title="No publica estado: con obra completa no pasa"
+          >
+            <HardHat aria-hidden="true" />
+            Si está bien
+          </Badge>
+        </li>
+      ) : null}
+      {title.succession ? (
+        <li>
+          <Badge variant="outline" className="text-muted-foreground">
+            <Scale aria-hidden="true" />
+            Sucesión
+          </Badge>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+const TIER_ICONS: Readonly<Record<LocationTier, LucideIcon>> = {
+  high: SignalHigh,
+  mid: SignalMedium,
+  low: SignalLow,
+};
+
+export const LOCATION_TIER_LABELS: Readonly<Record<LocationTier, string>> = {
+  high: "Ubicación alta",
+  mid: "Ubicación media",
+  low: "Ubicación baja",
+};
+
+/** El tercil del valor de la tierra (`location-tier-1.0.0`), con ícono. */
+export function LocationTierMark({
+  tier,
+  compact = false,
+}: {
+  readonly tier: LocationTier | null;
+  readonly compact?: boolean;
+}) {
+  if (tier === null) return null;
+  const Icon = TIER_ICONS[tier];
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+      title={`${LOCATION_TIER_LABELS[tier]}: tercil del valor de la tierra de IDECOR`}
+    >
+      <Icon
+        aria-hidden={compact ? undefined : true}
+        role={compact ? "img" : undefined}
+        aria-label={compact ? LOCATION_TIER_LABELS[tier] : undefined}
+        className={cn("size-3.5", tier === "high" && "text-foreground")}
+      />
+      {compact ? null : LOCATION_TIER_LABELS[tier]}
+    </span>
   );
 }
 
@@ -347,6 +498,7 @@ export function VerdictHeadline({
         <VerdictPill verdict={reading.verdict} />
         {reading.kind === null ? null : <KindMark kind={reading.kind} />}
       </div>
+      <VerdictQualifiers reading={reading} />
       <p
         className={cn(
           "numeric leading-tight font-semibold tracking-tight",
@@ -363,12 +515,12 @@ export function VerdictHeadline({
 /** Aparte del negocio: qué deja si se alquila, en un renglón. */
 export function RentVerdict({
   stress,
-  farBelowBand,
+  reasons,
 }: {
   readonly stress: ComputedStress;
-  readonly farBelowBand: boolean;
+  readonly reasons: readonly QualityReason[];
 }) {
-  const reading = readStressVerdict(stress, { farBelowBand });
+  const reading = readStressVerdict(stress, { reasons });
   const { icon: Icon, label, text } = VERDICT_STYLE[reading.verdict];
   const max = stress.strict.maxPurchaseUsd;
   return (
@@ -432,6 +584,7 @@ export function VerdictCard({
   photo,
   marks,
   actions,
+  tier,
 }: {
   readonly listing: string;
   readonly address: string | null;
@@ -444,6 +597,8 @@ export function VerdictCard({
   readonly photo?: string | null;
   readonly marks?: ReactNode;
   readonly actions?: ReactNode;
+  /** El tercil de ubicación; ausente donde no se mide. */
+  readonly tier?: LocationTier | null;
 }) {
   return (
     <li className="relative flex min-w-0 flex-col gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 transition-shadow focus-within:ring-ring hover:ring-foreground/30 motion-reduce:transition-none">
@@ -456,9 +611,12 @@ export function VerdictCard({
         >
           {address ?? "Sin dirección publicada"}
         </Link>
-        <p className="numeric truncate text-xs text-muted-foreground">
-          {meta.filter((part) => part !== null).join(" · ")}
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          {tier === undefined ? null : <LocationTierMark tier={tier} compact />}
+          <p className="numeric truncate text-xs text-muted-foreground">
+            {meta.filter((part) => part !== null).join(" · ")}
+          </p>
+        </div>
       </div>
       <div className="mt-auto">
         <VerdictGauge

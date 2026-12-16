@@ -6,6 +6,7 @@ import {
   type PageKind,
   type ParseBasis,
   type RealEstatePortal,
+  type SellerTag,
 } from "./listing-capture";
 
 /**
@@ -38,6 +39,7 @@ export type ListingFacts = Omit<
   | "portalSequence"
   | "saleObject"
   | "coverPhotoUrl"
+  | "sellerTags"
 >;
 
 export type ListingStatus = "active" | "removed";
@@ -150,10 +152,11 @@ export function factsOf(capture: ListingCapture): ListingFacts {
     portalSequence: _portalSequence,
     saleObject: _saleObject,
     coverPhotoUrl: _coverPhotoUrl,
+    sellerTags: _sellerTags,
     ...facts
   } = capture;
   void [_source, _externalId, _canonicalUrl, _pageKind, _parseBasis];
-  void [_capturedAt, _portalSequence, _saleObject, _coverPhotoUrl];
+  void [_capturedAt, _portalSequence, _saleObject, _coverPhotoUrl, _sellerTags];
   return {
     ...facts,
     amenities: [...facts.amenities].sort(),
@@ -378,4 +381,21 @@ export function planPhotoFingerprint(
   )
     return null;
   return [...next];
+}
+
+/**
+ * Las etiquetas sin peso que quedan después de una captura (`F15-01`): una
+ * ficha dice todas las que lee —vacío borra—, una tarjeta sólo suma las de su
+ * título, y una captura sin ellas no mueve nada. `null`: nunca se evaluaron.
+ */
+export function nextSellerTags(
+  stored: readonly SellerTag[] | null,
+  capture: Pick<ListingCapture, "pageKind" | "sellerTags">,
+): readonly SellerTag[] | null {
+  if (capture.sellerTags === undefined) return stored;
+  const tags =
+    capture.pageKind === "listing_detail"
+      ? capture.sellerTags
+      : [...(stored ?? []), ...capture.sellerTags];
+  return [...new Set(tags)].sort();
 }

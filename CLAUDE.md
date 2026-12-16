@@ -2682,6 +2682,30 @@ not import the `@` alias, hence `listing-removal-contract.ts`: `pnpm test` does 
 catch it, `pnpm extension:build` does. Deploy the server and `0079` before reloading
 the extension.
 
+Since `F15-01` (in progress until the owner reviews the top 20 of each side,
+ADR 0089 amendment of 2026-12-11, migration `0082`) a verdict can be **review**
+before it can pass. `listing-quality-1.0.0` names why with one code each:
+`far_below_band`, `bottom_percentile_unseen` (percentile ≤ 5, detail not seen),
+`surfaces_incoherent`, and `below_land_value`
+(`land-value-plausibility-1.0.0`: on a whole parcel, the price against IDECOR's
+land value × lot at the market/VUT ratio of land for sale, below a third). Review
+is never `passes` or `almost` anywhere —`opportunity-ranking-1.7.0` (last, out of
+the focuses unless `revisar=1`), `thesis-today-1.2.0`, `home-search-1.2.0`, the
+map, the MCP (`verdict = review`, `reviewReasons`) and the sweep, which asks only
+for a review whose sole reason is the missing detail and that would pass
+(`candidate_without_detail`)—; a test matches the page's counts with
+`properties`. `listing-title-1.0.0` marks boleto or possession on the verdict
+and succession apart; with no published condition the card says «Si está bien»
+when full works change the verdict (`fullWorksVerdict`, no hash moves).
+`listing-features-1.1.0` reads demolition phrases as `to_renovate` and seller
+tags (`owner_direct`, `urgent`, `swap`) with no weight, outside the facts and
+the hash (`re_listings.seller_tags`, `remax-ng-state-1.5.0`, `nextSellerTags`).
+`location-tier-1.0.0` is the land-value tercile among stored points, a filter
+(`ubicacion=`) and a sort. Measured on the replica: 65 passes and 80 almost →
+40 and 77, 28 to review; 115 of 145 change with full works, which reopens
+`F14-08`'s «leer la obra». Deploy the server and `0082` before reloading the
+extension.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

@@ -9,7 +9,10 @@ import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CORDOBA_BASEMAP } from "@/modules/real-estate/domain/cordoba-basemap";
-import type { Verdict } from "@/modules/real-estate/domain/best-use-verdict";
+import type {
+  ListingVerdict,
+  Verdict,
+} from "@/modules/real-estate/domain/best-use-verdict";
 
 /** Un punto ya formateado por el servidor: el cliente no conoce reglas. */
 export type MapViewPoint = {
@@ -18,7 +21,7 @@ export type MapViewPoint = {
   readonly latitude: number;
   readonly longitude: number;
   readonly drawn: "exact" | "block";
-  readonly verdict: Verdict;
+  readonly verdict: ListingVerdict;
   readonly followed: boolean;
   readonly title: string;
   readonly lines: readonly string[];
@@ -258,11 +261,13 @@ async function styleFor(
   } as import("maplibre-gl").StyleSpecification;
 }
 
-const VERDICT_RANK: Readonly<Record<Verdict, number>> = {
+const VERDICT_RANK: Readonly<Record<ListingVerdict, number>> = {
   passes: 3,
   almost: 2,
   no: 1,
   none: 0,
+  // «Revisar» se dibuja como lo que no tiene negocio: no compite (`F15-01`).
+  review: 0,
 };
 
 type MapState = "loading" | "ready" | "failed";

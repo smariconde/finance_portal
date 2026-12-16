@@ -1514,3 +1514,53 @@ mientras haya bajas con las evidencias nuevas. La extensión vieja sigue andando
 con el servidor nuevo; la nueva necesita al servidor desplegado antes. Si Remax
 cambia el slug de un aviso, el viejo se lee como baja hasta que una página de
 búsqueda lo muestre, unos seis días.
+
+### Enmienda del 2026-12-11: un veredicto que se pueda creer (`F15-01`)
+
+Un agente conectado por el MCP auditó la lista y tenía razón: ordenar por margen
+con un modelo de 20–40 % de error pone arriba los avisos donde el modelo más se
+equivoca. En la réplica, el primero era una casa a US$803 con 4.129 % de margen,
+y 9 de los 20 primeros por margen eran precios, tipos o superficies mal cargados.
+Además la UI dejaba afuera `farBelowBand` y el MCP lo contaba como «pasa».
+
+Decisiones:
+
+1. **«Revisar» va antes del ranking** (`listing-quality-1.0.0`), con un código
+   por motivo: `far_below_band`; `bottom_percentile_unseen` (percentil ≤ 5 sin
+   la ficha vista); `surfaces_incoherent` (`listing-confidence`); y
+   `below_land_value`, el único que no depende del AVM. En una parcela entera,
+   el precio se compara con el valor de la tierra de IDECOR del punto por el
+   lote, a la relación mercado/VUT de los terrenos en venta
+   (`land-value-plausibility-1.0.0`: mediana de 0,000802 USD por peso, n = 101,
+   con 30 terrenos como mínimo). Marca lo que pide menos de un tercio de su
+   tierra: 11 de 592, y una casa en parcela entera pide p05 0,83× su tierra.
+2. **«Revisar» no es «pasa» ni «casi» en ningún lado.** La lista
+   (`opportunity-ranking-1.7.0`, «Revisar» último y fuera de los focos salvo
+   `revisar=1`), «Hoy» (`thesis-today-1.2.0`, `home-search-1.2.0`), el mapa, el
+   MCP (`verdict = review`, `reviewReasons`) y el barrido. Un test compara las
+   cuentas de la página con las del dataset `properties`. Si lo único que falta
+   es la ficha y la casa pasaría, el barrido la pide como
+   `candidate_without_detail`, después de cartera y tesis. El resto de «Revisar»
+   no se barre.
+3. **El título marca el veredicto sin moverlo** (`listing-title-1.0.0`). Sólo
+   boleto o posesión es una advertencia sobre el veredicto (posesión gana);
+   sucesión lleva su propia marca.
+4. **Si no publica estado, se dice qué pasa con la obra completa.** El caso
+   sigue presupuestando terminaciones, sin que se mueva ningún alcance ni hash.
+   Si con la obra completa el veredicto es otro, la tarjeta dice «Si está bien».
+   Medido: 116 de las 145 que pasaban o casi no publican estado, y en 115 el
+   veredicto cambia. Por eso se reabre «leer la obra» de `F14-08`.
+5. **Frases nuevas en el navegador** (`listing-features-1.1.0`). «A demoler»,
+   «ideal constructora», «lote con casa» y «valor lote» se leen como estado a
+   reciclar. «Dueño directo», «urgente» y «permuta» son etiquetas sin peso:
+   viajan fuera de los hechos y del hash, como `portalSequence`
+   (`remax-ng-state-1.5.0`, `re_listings.seller_tags`, migración `0082`). Una
+   ficha las reemplaza, una tarjeta las suma y una captura tardía no las mueve.
+6. **Ubicación como filtro y como orden** (`location-tier-1.0.0`). Es el tercil
+   del valor de la tierra entre los puntos guardados, con 30 como mínimo.
+   Medido: 178.555 y 466.990 ARS/m². No pesa en el margen.
+
+Consecuencias: de 65 «pasa» y 80 «casi» quedan 40 y 77, y 28 van a «Revisar».
+Ningún hash de un caso se movió. Una captura sin etiquetas sigue valiendo, así
+que la extensión vieja anda con el servidor nuevo. La nueva necesita al servidor
+desplegado y la `0082` aplicada.

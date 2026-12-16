@@ -98,6 +98,13 @@ export const LEGAL_FLAGS = [
   "possession",
 ] as const;
 
+/**
+ * Lo que el aviso dice del vendedor y no pesa en nada (`listing-features-1.1.0`):
+ * se muestra, nunca se calcula con ello.
+ */
+export const SELLER_TAGS = ["owner_direct", "urgent", "swap"] as const;
+export type SellerTag = (typeof SELLER_TAGS)[number];
+
 export type PageKind = (typeof PAGE_KINDS)[number];
 export type ParseBasis = (typeof PARSE_BASES)[number];
 export type Operation = (typeof OPERATIONS)[number];
@@ -233,6 +240,13 @@ export const listingCaptureSchema = z
      * owner y acá no se guarda la imagen. Tampoco es un hecho. Ausente: la
      * página no la trajo, y queda la que hubiera.
      */
+    /**
+     * Etiquetas sin peso (`F15-01`, `listing-features-1.1.0`). Como
+     * `saleObject`, fuera de los hechos y del hash: una ficha manda las que
+     * lee (vacío borra), una tarjeta sólo si su título dice alguna (se suman).
+     * Ausente: no se evaluó.
+     */
+    sellerTags: closedSet(SELLER_TAGS, SELLER_TAGS.length).optional(),
     coverPhotoUrl: z
       .string()
       .max(256)

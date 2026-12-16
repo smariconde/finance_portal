@@ -1,5 +1,7 @@
 import type { RealEstatePortal } from "../domain/listing-capture";
 import type { PortfolioEntry } from "../domain/listing-portfolio";
+import { bestUseVerdict, isCandidate } from "../domain/best-use-verdict";
+import { needsReview, resolvableBySweep } from "../domain/listing-quality";
 import {
   sortOpportunities,
   type OpportunityReading,
@@ -26,6 +28,8 @@ export function readSweepDirectives(input: {
   /** Lo que «Hoy» manda a verificar (`F13-17`), tesis por tesis. */
   readonly theses?: readonly ThesisReading[];
 }): SweepDirectives {
+  const membersOf = (item: RankedOpportunity) =>
+    input.market.units.members.get(item.unitKey) ?? [item.key];
   const listings = new Map<string, DirectiveListing>();
   for (const [key, listing] of input.market.listings) {
     const latest = listing.revisions.at(-1);
@@ -44,9 +48,17 @@ export function readSweepDirectives(input: {
       // Una tesis de vivir pide la ficha de todas sus casas (`F13-12`).
       (reading) => reading.homes?.verify ?? reading.today.verify,
     ),
-    rankedUnits: bothReadings(input.opportunities).map(
-      (item) => input.market.units.members.get(item.unitKey) ?? [item.key],
-    ),
+    // «Revisar» no es candidato (`F15-01`): sólo vuelve lo que la ficha resuelve.
+    resolve: input.opportunities.ranked
+      .filter(
+        (item) =>
+          resolvableBySweep(item.quality) &&
+          isCandidate(bestUseVerdict(item.bestUse)),
+      )
+      .map(membersOf),
+    rankedUnits: bothReadings(input.opportunities)
+      .filter((item) => !needsReview(item.quality))
+      .map(membersOf),
   });
 }
 

@@ -10,7 +10,9 @@ import type { LocationPrecision } from "./location-precision";
  *   aviso (`location-precision-1.0.0`); una cuadra, un pin compartido o sólo
  *   el barrio no alcanzan.
  * - **Estado conocido**: el aviso publica si está a estrenar, bueno o a
- *   reciclar; sin estado, los casos suponen reciclaje.
+ *   reciclar; sin estado, los casos presupuestan el alcance más barato
+ *   —terminaciones— (`publishedConditionScope`), y desde `F15-01` la tarjeta
+ *   dice si el veredicto cambia con la obra completa.
  * - **Ficha vista**: la extensión leyó la ficha además de la tarjeta.
  * - **Fotos**: al menos dos con huella (`photo-dhash-1.0.0`), lo que la
  *   deduplicación pide para afirmar que dos avisos son la misma casa.
@@ -47,6 +49,27 @@ export type ListingConfidence = {
   readonly missing: readonly ConfidenceCheck[];
 };
 
+/** Las superficies publicadas no se contradicen (el quinto control). */
+export function surfacesCoherent(input: {
+  readonly propertyType: PropertyType;
+  readonly coveredAreaM2: string | null;
+  readonly totalAreaM2: string | null;
+  readonly landAreaM2: string | null;
+}): boolean {
+  const covered =
+    input.coveredAreaM2 === null ? null : Number(input.coveredAreaM2);
+  const total = input.totalAreaM2 === null ? null : Number(input.totalAreaM2);
+  const land = input.landAreaM2 === null ? null : Number(input.landAreaM2);
+  return input.propertyType === "land"
+    ? land !== null && land > 0
+    : covered !== null &&
+        covered > 0 &&
+        (total === null || total >= covered) &&
+        (!OWN_LOT.has(input.propertyType) ||
+          land === null ||
+          covered <= land * MAX_FLOORS_ON_LAND);
+}
+
 export function listingConfidence(input: {
   readonly precision: LocationPrecision | null;
   readonly condition: Condition;
@@ -57,20 +80,7 @@ export function listingConfidence(input: {
   readonly totalAreaM2: string | null;
   readonly landAreaM2: string | null;
 }): ListingConfidence {
-  const covered =
-    input.coveredAreaM2 === null ? null : Number(input.coveredAreaM2);
-  const total = input.totalAreaM2 === null ? null : Number(input.totalAreaM2);
-  const land = input.landAreaM2 === null ? null : Number(input.landAreaM2);
-  const surfaces =
-    input.propertyType === "land"
-      ? land !== null && land > 0
-      : covered !== null &&
-        covered > 0 &&
-        (total === null || total >= covered) &&
-        (!OWN_LOT.has(input.propertyType) ||
-          land === null ||
-          covered <= land * MAX_FLOORS_ON_LAND);
-
+  const surfaces = surfacesCoherent(input);
   const results: Record<ConfidenceCheck, boolean> = {
     location_precise: input.precision !== null && PRECISE.has(input.precision),
     condition_known: input.condition !== "unknown",

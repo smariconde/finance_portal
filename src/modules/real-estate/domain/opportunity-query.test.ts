@@ -34,6 +34,7 @@ describe("parseOpportunityQuery", () => {
         barrio: "general-paz",
         minUsd: 50_000,
         maxUsd: 150_000,
+        locationTier: null,
         focus: "price_cut",
       },
       sort: { key: "precio", direction: "asc" },
@@ -158,6 +159,7 @@ describe("parseOpportunityQuery", () => {
       barrio: null,
       minUsd: 100_000,
       maxUsd: null,
+      locationTier: null,
       focus: null,
     });
     expect(query.showAll).toBe(true);

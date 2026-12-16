@@ -40,10 +40,12 @@ import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   unitPhotoOf,
+  unitSellerTagsOf,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
 import {
   bestUseOfDeals,
+  fullWorksVerdict,
   readListingDeals,
   unitVisits,
   type ListingDeals,
@@ -102,6 +104,7 @@ import { ExclusionControl } from "../_components/exclusion-control";
 import { ListingStatusControl } from "../_components/listing-status-control";
 import { PortfolioSection } from "../_components/portfolio-section";
 import { PriceCutBadge } from "../_components/price-cut-badge";
+import { SellerTagBadges } from "../_components/seller-tags";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
   MarketSignals,
@@ -244,7 +247,13 @@ async function ListingSheet({
   const unitBand = unitReading?.bandTotal ?? null;
   const best = deals === null ? null : bestUseOfDeals(deals);
   const verdict =
-    deals === null ? null : readBestUseVerdict(best, deals.farBelowBand);
+    deals === null
+      ? null
+      : readBestUseVerdict(best, {
+          reasons: deals.quality.reasons,
+          ifFullWorks: fullWorksVerdict(deals),
+          title: deals.title,
+        });
   const rent = best?.rent ?? null;
   const usesFigure =
     best === null
@@ -257,6 +266,8 @@ async function ListingSheet({
           .join(" · ") || null;
   const portal = PORTAL_LABELS[listing.source];
   const photo = market === null ? null : unitPhotoOf(market, listingKey);
+  const sellerTags =
+    market === null ? [] : unitSellerTagsOf(market, listingKey);
   const lastCut = unitHistory?.lastPriceCut ?? null;
   const scenarios = offMarket ? null : (verdict?.stress ?? null);
 
@@ -353,13 +364,21 @@ async function ListingSheet({
                 {rent === null ? null : (
                   <RentVerdict
                     stress={rent.stress}
-                    farBelowBand={deals.farBelowBand}
+                    reasons={deals.quality.reasons}
                   />
                 )}
               </>
             )}
             {lastCut === null ? null : (
               <PriceCutBadge fraction={lastCut.fraction} at={lastCut.at} />
+            )}
+            {sellerTags.length === 0 ? null : (
+              <ul
+                aria-label="Dice el vendedor"
+                className="flex flex-wrap gap-1"
+              >
+                <SellerTagBadges tags={sellerTags} />
+              </ul>
             )}
           </div>
           {scenarios === null ? null : (

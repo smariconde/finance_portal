@@ -7,7 +7,14 @@ import {
   type HomeCandidate,
   type HomeSearch,
 } from "../domain/home-search";
-import { listingConfidence } from "../domain/listing-confidence";
+import { marketLandRatio } from "../domain/land-value-plausibility";
+import {
+  listingConfidence,
+  surfacesCoherent,
+} from "../domain/listing-confidence";
+import { assessListing } from "../domain/listing-quality";
+import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
+import { ownsWholeParcel, purchasedObjectOf } from "../domain/purchased-object";
 import type { LocationReading } from "../domain/listing-location";
 import {
   visitRemodelScope,
@@ -44,6 +51,7 @@ export function readHomeSearch(input: {
   const icc = iccInUsd(input.rates, input.parameters);
   const unpriced = thesis.priceMinUsd === null && thesis.priceMaxUsd === null;
   const homes: HomeCandidate[] = [];
+  const landRatio = marketLandRatio(new Set(valuation.units.values()));
 
   for (const [unitKey, members] of market.units.members) {
     const unit = valuation.units.get(members[0]);
@@ -130,6 +138,25 @@ export function readHomeSearch(input: {
         landAreaM2: facts.landAreaM2,
       }),
       ...ownerDecision(market, members, input.portfolio),
+      // La misma calidad que la lista (`listing-quality-1.0.0`, `F15-01`).
+      quality: assessListing({
+        farBelowBand:
+          reading !== undefined &&
+          priceUsd !== null &&
+          priceUsd <
+            reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
+        percentile: reading?.percentile ?? null,
+        detailSeen: latest.detailSeen,
+        surfacesCoherent: surfacesCoherent(facts),
+        wholeParcel: ownsWholeParcel(
+          purchasedObjectOf({
+            propertyType: facts.propertyType,
+            location: location ?? null,
+          }),
+        ),
+        unit: unit ?? null,
+        landRatio,
+      }).quality,
     });
   }
   return homeSearch({ homes, now: input.now });

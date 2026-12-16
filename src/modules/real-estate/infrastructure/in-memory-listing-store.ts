@@ -9,7 +9,9 @@ import {
   type LatestExclusionEntries,
 } from "../domain/listing-exclusion";
 import { planOwnerStatus, planPortalRemoval } from "../domain/listing-removal";
+import type { SellerTag } from "../domain/listing-capture";
 import {
+  nextSellerTags,
   planListingCapture,
   planPhotoFingerprint,
   type StoredListing,
@@ -25,6 +27,7 @@ export function createInMemoryListingStore(): ListingStore & {
   const decisions = new Map<string, StoredMatchDecision>();
   const exclusions = new Map<string, LatestExclusionEntries>();
   const photos = new Map<string, string>();
+  const sellerTags = new Map<string, readonly SellerTag[]>();
   const keyOf = (source: string, externalId: string) =>
     `${source}\u0000${externalId}`;
 
@@ -51,6 +54,8 @@ export function createInMemoryListingStore(): ListingStore & {
       if (plan.kind !== "out_of_order") {
         if (capture.coverPhotoUrl !== undefined)
           photos.set(key, capture.coverPhotoUrl);
+        const tags = nextSellerTags(sellerTags.get(key) ?? null, capture);
+        if (tags !== null) sellerTags.set(key, tags);
         const fingerprint = planPhotoFingerprint(
           fingerprints.get(key) ?? null,
           capture,
@@ -137,6 +142,7 @@ export function createInMemoryListingStore(): ListingStore & {
           photoDhashes: fingerprints.get(key) ?? [],
           portalSequence: sequences.get(key) ?? null,
           coverPhotoUrl: photos.get(key) ?? null,
+          sellerTags: sellerTags.get(key) ?? null,
         })),
         decisions: [...decisions.values()],
         exclusions: [...exclusions.entries()].map(([key, latest]) => {

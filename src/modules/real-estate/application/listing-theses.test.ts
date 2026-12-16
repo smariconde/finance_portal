@@ -104,6 +104,7 @@ describe("readThesesToday", () => {
       beyond: 0,
       unavailable: { case_unavailable: 1 },
       discarded: 0,
+      review: 0,
     });
     expect(readings[1].today.counts.matching).toBe(0);
   });

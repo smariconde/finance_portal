@@ -3926,8 +3926,18 @@ export const reListings = pgTable(
      * desde la CDN del portal y nunca pasa por esta base.
      */
     coverPhotoUrl: varchar("cover_photo_url", { length: 256 }),
+    /**
+     * Lo que el aviso dice del vendedor y no pesa (`F15-01`,
+     * `listing-features-1.1.0`): «dueño directo», «urgente», «permuta».
+     * `null` hasta que una página lo evalúa; no es un hecho ni una revisión.
+     */
+    sellerTags: text("seller_tags").array(),
   },
   (table) => [
+    check(
+      "re_listings_seller_tags_check",
+      sql`${table.sellerTags} is null or ${table.sellerTags} <@ array['owner_direct', 'urgent', 'swap']::text[]`,
+    ),
     check(
       "re_listings_cover_photo_check",
       sql`${table.coverPhotoUrl} is null or (${table.coverPhotoUrl} like 'https://%' and position('?' in ${table.coverPhotoUrl}) = 0 and position('#' in ${table.coverPhotoUrl}) = 0)`,
