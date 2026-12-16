@@ -58,7 +58,7 @@ export function OpportunityToolbar({
 }: {
   readonly query: OpportunityQuery;
   readonly summary: OpportunitySummary;
-  readonly reading: OpportunityReading;
+  readonly reading: Pick<OpportunityReading, "baseline" | "staleGap">;
   readonly hiddenReview: number;
   readonly barrios: readonly { readonly key: string; readonly name: string }[];
 }) {
@@ -193,7 +193,7 @@ function FocusChips({
   hiddenReview,
 }: {
   readonly summary: OpportunitySummary;
-  readonly reading: OpportunityReading;
+  readonly reading: Pick<OpportunityReading, "baseline" | "staleGap">;
   readonly query: OpportunityQuery;
   readonly hiddenReview: number;
 }) {

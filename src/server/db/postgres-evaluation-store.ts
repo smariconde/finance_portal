@@ -1,6 +1,8 @@
 import "server-only";
 
-import { asc, desc, eq, max, notInArray, sql } from "drizzle-orm";
+import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
+
+import { and, asc, desc, eq, inArray, max, notInArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
@@ -15,13 +17,18 @@ import {
   type EvaluationStore,
 } from "@/modules/real-estate/application/evaluation-store";
 import {
+  evaluationIndexOf,
   REAL_ESTATE_EVALUATION_VERSION,
+  type EvaluationIndex,
   type EvaluationSummary,
   type UnitEvaluation,
 } from "@/modules/real-estate/application/real-estate-evaluation";
 import {
   packBestUse,
+  packIndexBestUse,
   unpackBestUse,
+  unpackIndexBestUse,
+  type PackedIndexBestUse,
   type LeanBestUse,
   type PackedBestUse,
 } from "@/modules/real-estate/domain/best-use";
@@ -66,6 +73,66 @@ function unpacked(value: unknown): StoredReading {
     display: reading.display,
     opportunity: { ...reading.opportunity, bestUse },
   } as StoredReading;
+}
+
+/**
+ * El índice viaja comprimido (`F15-03`): 1.248 casas son ~800 KB de JSON y
+ * ~95 KB en brotli. Lo que se cobra es la transferencia, no el CPU.
+ */
+export function compressIndex(index: EvaluationIndex): string {
+  const packedIndex = {
+    entries: index.entries.map((entry) => {
+      const { bestUse } = entry.opportunity;
+      return {
+        ...entry,
+        opportunity: {
+          ...entry.opportunity,
+          bestUse: bestUse === null ? null : packIndexBestUse(bestUse),
+        },
+      };
+    }),
+  };
+  return brotliCompressSync(Buffer.from(JSON.stringify(packedIndex), "utf8"), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).toString("base64");
+}
+
+export function decompressIndex(stored: string): EvaluationIndex {
+  const packedIndex = JSON.parse(
+    brotliDecompressSync(Buffer.from(stored, "base64")).toString("utf8"),
+  ) as {
+    entries: (Omit<EvaluationIndex["entries"][number], "opportunity"> & {
+      opportunity: { bestUse: PackedIndexBestUse | null };
+    })[];
+  };
+  return {
+    entries: packedIndex.entries.map((entry) => {
+      const { bestUse } = entry.opportunity;
+      return {
+        ...entry,
+        opportunity: {
+          ...entry.opportunity,
+          bestUse: bestUse === null ? null : unpackIndexBestUse(bestUse),
+        },
+      };
+    }),
+  } as unknown as EvaluationIndex;
+}
+
+function unitOf(row: {
+  unitKey: string;
+  verdict: string;
+  passingSince: Date | null;
+  reading: unknown;
+}): UnitEvaluation {
+  const reading = unpacked(row.reading);
+  return {
+    unitKey: row.unitKey,
+    opportunity: reading.opportunity,
+    display: reading.display,
+    verdict: row.verdict as ListingVerdict,
+    passingSince: row.passingSince?.toISOString() ?? null,
+  };
 }
 
 function versionsOf(value: unknown): EvaluationInputVersions {
@@ -161,17 +228,48 @@ export function createPostgresEvaluationStore(
         evaluatedAt: run.evaluatedAt.toISOString(),
         inputHash: run.contentHash,
         summary: run.summary as EvaluationSummary,
-        units: rows.map((row) => {
-          const reading = unpacked(row.reading);
-          return {
-            unitKey: row.unitKey,
-            opportunity: reading.opportunity,
-            display: reading.display,
-            verdict: row.verdict as ListingVerdict,
-            passingSince: row.passingSince?.toISOString() ?? null,
-          };
-        }),
+        units: rows.map(unitOf),
       };
+    },
+
+    async readIndex() {
+      const [run] = await database
+        .select({
+          runId: runs.runId,
+          evaluatedAt: runs.evaluatedAt,
+          summary: runs.summary,
+          index: runs.indexBrotli,
+        })
+        .from(runs)
+        .orderBy(desc(runs.publishedAt))
+        .limit(1);
+      if (run === undefined || run.index === null) return null;
+      return {
+        runId: run.runId,
+        evaluatedAt: run.evaluatedAt.toISOString(),
+        summary: run.summary as EvaluationSummary,
+        index: decompressIndex(run.index),
+      };
+    },
+
+    async readUnits(runId, listingKeys) {
+      if (listingKeys.length === 0) return new Map();
+      const rows = await database
+        .select({
+          unitKey: units.unitKey,
+          listingKey: units.listingKey,
+          verdict: units.verdict,
+          passingSince: units.passingSince,
+          reading: units.reading,
+        })
+        .from(units)
+        .where(
+          and(
+            eq(units.runId, runId),
+            inArray(units.listingKey, [...listingKeys]),
+          ),
+        );
+      return new Map(rows.map((row) => [row.listingKey, unitOf(row)]));
     },
 
     async readVerdicts(runId) {
@@ -269,6 +367,7 @@ export function createPostgresEvaluationStore(
           summary: payload.summary,
           unitCount: payload.units.length,
           today: payload.today,
+          indexBrotli: compressIndex(evaluationIndexOf(payload.units)),
         });
         for (let start = 0; start < payload.units.length; start += INSERT_BATCH)
           await tx.insert(units).values(

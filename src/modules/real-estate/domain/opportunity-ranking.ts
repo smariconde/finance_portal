@@ -4,7 +4,12 @@ import type {
   AvmUnitReading,
   BarrioNeighbors,
 } from "./avm-comparable";
-import type { BestUse, BestUseKind, LeanBestUse } from "./best-use";
+import type {
+  BestUse,
+  BestUseKind,
+  IndexBestUse,
+  LeanBestUse,
+} from "./best-use";
 import {
   listingVerdict,
   LISTING_VERDICTS,
@@ -250,6 +255,53 @@ export type UnrankedOpportunity = OpportunityBase & {
 
 export type Opportunity = RankedOpportunity | UnrankedOpportunity;
 
+/**
+ * Lo que el veredicto, el filtro, los conteos, el orden y «desde tu visita»
+ * leen de una casa (`F15-03`): el índice que la corrida guarda comprimido. Una
+ * `Opportunity` completa también lo cumple, así que hay una sola lógica.
+ */
+type IndexedBase = Pick<
+  OpportunityBase,
+  | "key"
+  | "unitKey"
+  | "propertyType"
+  | "firstSeenAt"
+  | "daysListed"
+  | "daysListedAtMost"
+  | "lastPriceCut"
+  | "sinceVisit"
+  | "locationTier"
+> & {
+  readonly alerts: readonly Pick<OpportunityAlert, "kind">[];
+  readonly bestUse: IndexBestUse | null;
+  readonly quality: Pick<ListingQuality, "reasons">;
+};
+
+export type IndexedRanked = IndexedBase & {
+  readonly status: "ranked";
+  readonly barrio: string | null;
+  readonly priceUsd: number;
+  readonly usdPerM2: number;
+  readonly band: Pick<AvmBand, "p50">;
+};
+
+export type IndexedUnranked = IndexedBase & {
+  readonly status: "unranked";
+  readonly barrio: string | null;
+  readonly priceUsd: number | null;
+};
+
+export type IndexedOpportunity = IndexedRanked | IndexedUnranked;
+
+/** Lo que el filtro lee de una lectura, completa o del índice. */
+export type IndexedReading<
+  R extends IndexedRanked = IndexedRanked,
+  U extends IndexedUnranked = IndexedUnranked,
+> = {
+  readonly ranked: readonly R[];
+  readonly unranked: readonly U[];
+};
+
 export type OpportunityReading = {
   readonly version: typeof OPPORTUNITY_RANKING_VERSION;
   readonly baseline: string | null;
@@ -420,18 +472,24 @@ function baseOf(
 
 /** El veredicto de una casa en la lista: «Revisar» antes que el negocio. */
 export function opportunityVerdict(
-  item: Pick<OpportunityBase, "bestUse" | "quality">,
+  item: Pick<IndexedBase, "bestUse" | "quality">,
 ): ListingVerdict {
   return listingVerdict(item.bestUse, item.quality);
 }
 
 /** Lo que se puede creer primero; «Revisar» después. */
-function compareReview(a: OpportunityBase, b: OpportunityBase): number {
+function compareReview(
+  a: Pick<IndexedBase, "quality">,
+  b: Pick<IndexedBase, "quality">,
+): number {
   return Number(needsReview(a.quality)) - Number(needsReview(b.quality));
 }
 
 /** El margen del mejor uso, de mayor a menor; sin negocio, después. */
-function compareMargin(a: OpportunityBase, b: OpportunityBase): number {
+function compareMargin(
+  a: Pick<IndexedBase, "bestUse">,
+  b: Pick<IndexedBase, "bestUse">,
+): number {
   const left = a.bestUse?.best?.margin ?? null;
   const right = b.bestUse?.best?.margin ?? null;
   if (left === null || right === null)
@@ -619,7 +677,7 @@ function matchesListingScope(
 }
 
 function matchesFocus(
-  item: Opportunity,
+  item: IndexedOpportunity,
   focus: OpportunityFilter["focus"],
 ): boolean {
   if (focus === null || focus === "all") return true;
@@ -633,7 +691,7 @@ function matchesFocus(
  * La misma casa leída con lo que se pide —su renta o un solo negocio—, o `null`
  * si no lo tiene.
  */
-function asRead<T extends Opportunity>(
+function asRead<T extends IndexedOpportunity>(
   item: T,
   { reading, business }: OpportunityFilter,
 ): T | null {
@@ -669,32 +727,35 @@ export type OpportunitySummary = {
   readonly alerts: Readonly<Record<AlertKind, number>>;
 };
 
-export function filterOpportunities(
-  reading: OpportunityReading,
+export function filterOpportunities<
+  R extends IndexedRanked,
+  U extends IndexedUnranked,
+>(
+  reading: IndexedReading<R, U>,
   filter: OpportunityFilter,
   options: { readonly includeReview?: boolean } = {},
 ): {
-  readonly ranked: readonly RankedOpportunity[];
-  readonly unranked: readonly UnrankedOpportunity[];
+  readonly ranked: readonly R[];
+  readonly unranked: readonly U[];
   /** Conteos dentro de lo elegido, sin el foco. */
   readonly summary: OpportunitySummary;
   /** Lo que está en «Revisar» dentro del alcance y quedó fuera. */
   readonly hiddenReview: number;
 } {
-  const keep = <T extends Opportunity>(items: readonly T[]) =>
+  const keep = <T extends IndexedOpportunity>(items: readonly T[]) =>
     items
       .filter((item) => matchesListingScope(item, filter))
       .map((item) => asRead(item, filter))
       .filter(present);
   const inScopeRanked = keep(reading.ranked);
   const inScopeUnranked = keep(reading.unranked);
-  const shown = <T extends Opportunity>(items: readonly T[]) =>
+  const shown = <T extends IndexedOpportunity>(items: readonly T[]) =>
     options.includeReview
       ? items
       : items.filter((item) => !needsReview(item.quality));
   const scopedRanked = shown(inScopeRanked);
   const scopedUnranked = shown(inScopeUnranked);
-  const all: Opportunity[] = [...scopedRanked, ...scopedUnranked];
+  const all: IndexedOpportunity[] = [...scopedRanked, ...scopedUnranked];
   const count = (kind: AlertKind) =>
     all.filter((item) => item.alerts.some((alert) => alert.kind === kind))
       .length;
@@ -704,7 +765,10 @@ export function filterOpportunities(
   const review = Object.fromEntries(
     QUALITY_REASONS.map((reason) => [reason, 0]),
   ) as Record<QualityReason, number>;
-  const everything: Opportunity[] = [...inScopeRanked, ...inScopeUnranked];
+  const everything: IndexedOpportunity[] = [
+    ...inScopeRanked,
+    ...inScopeUnranked,
+  ];
   for (const item of everything) {
     verdicts[opportunityVerdict(item)] += 1;
     for (const reason of item.quality.reasons) review[reason] += 1;
@@ -766,17 +830,21 @@ export const SORT_FIRST_DIRECTION: Readonly<
 };
 
 /** Lo que pide contra el p50 de su banda: `−0,1` es 10 % abajo. */
-export function bandGap(item: RankedOpportunity): number {
+export function bandGap(
+  item: Pick<IndexedRanked, "priceUsd" | "band">,
+): number {
   return item.priceUsd / item.band.p50 - 1;
 }
 
 /** Lo que rinde alquilada por año, en el escenario que decide. */
-export function rentYieldOfItem(item: Opportunity): number | null {
+export function rentYieldOfItem(
+  item: Pick<IndexedBase, "bestUse">,
+): number | null {
   return item.bestUse?.rent?.stress.rentYield ?? null;
 }
 
 function sortValue(
-  item: RankedOpportunity,
+  item: IndexedRanked,
   key: OpportunitySortKey,
 ): number | null {
   switch (key) {
@@ -808,10 +876,10 @@ function sortValue(
 }
 
 /** Estable: a igual cifra queda el orden que traía. Lo que falta va último. */
-export function sortOpportunities(
-  items: readonly RankedOpportunity[],
+export function sortOpportunities<R extends IndexedRanked>(
+  items: readonly R[],
   { key, direction }: OpportunitySort,
-): RankedOpportunity[] {
+): R[] {
   const sign = direction === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
     const left = sortValue(a, key);

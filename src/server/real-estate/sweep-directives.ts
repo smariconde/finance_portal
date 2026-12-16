@@ -28,7 +28,8 @@ function logLine(entry: SweepDirectivesLog) {
  * mercado leído ahora.
  */
 async function directivesFor(source: RealEstatePortal) {
-  const evaluation = await getEvaluationStore().readLatest();
+  // El índice trae el resumen: decenas de KB en vez de las filas enteras.
+  const evaluation = await getEvaluationStore().readIndex();
   const stored = evaluation?.summary.directives[source];
   if (stored !== undefined) return stored;
   return liveDirectivesFor(source);

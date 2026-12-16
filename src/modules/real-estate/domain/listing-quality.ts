@@ -78,7 +78,7 @@ export function listingQuality(input: {
   };
 }
 
-export function needsReview(quality: ListingQuality): boolean {
+export function needsReview(quality: Pick<ListingQuality, "reasons">): boolean {
   return quality.reasons.length > 0;
 }
 
@@ -87,7 +87,9 @@ export function needsReview(quality: ListingQuality): boolean {
  * precio lejos de la banda o una tierra que no cierra no se arreglan leyendo
  * la ficha.
  */
-export function resolvableBySweep(quality: ListingQuality): boolean {
+export function resolvableBySweep(
+  quality: Pick<ListingQuality, "reasons">,
+): boolean {
   return (
     quality.reasons.length > 0 &&
     quality.reasons.every((reason) => reason === "bottom_percentile_unseen")

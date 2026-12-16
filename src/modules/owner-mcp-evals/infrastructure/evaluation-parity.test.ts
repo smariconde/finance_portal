@@ -5,16 +5,27 @@ import { readPortfolioView } from "@/modules/real-estate/application/portfolio-v
 import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
 import {
   displaysByKey,
+  evaluationIndexOf,
   evaluationPayloadOf,
+  indexReadingOf,
   opportunityReadingOf,
   passingSinceOf,
 } from "@/modules/real-estate/application/real-estate-evaluation";
+import { listingMapOf } from "@/modules/real-estate/application/listing-map";
 import {
+  indexBestUse,
   leanBestUse,
   packBestUse,
   unpackBestUse,
 } from "@/modules/real-estate/domain/best-use";
-import { opportunityVerdict } from "@/modules/real-estate/domain/opportunity-ranking";
+import {
+  filterOpportunities,
+  NO_FILTER,
+  OPPORTUNITY_SORT_KEYS,
+  opportunityVerdict,
+  sortOpportunities,
+  type OpportunityFilter,
+} from "@/modules/real-estate/domain/opportunity-ranking";
 
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import { FIRST_THESIS_PROPOSAL } from "@/modules/real-estate/domain/real-estate-thesis";
@@ -103,6 +114,99 @@ describe("real-estate-evaluation-1.0.0 sobre el portal sintético", () => {
     }
     expect(stored.summary.listingCount).toBe(houses.market.listings.size);
     expect(stored.summary.barrios.length).toBeGreaterThan(0);
+  });
+});
+
+describe("real-estate-evaluation-1.2.0: el índice de la lista y el mapa", () => {
+  const BASELINE = "2026-11-01T00:00:00.000Z";
+  const filters: readonly OpportunityFilter[] = [
+    NO_FILTER,
+    { ...NO_FILTER, reading: "rent" },
+    { ...NO_FILTER, focus: "best_use_passes" },
+    { ...NO_FILTER, focus: "best_use_almost" },
+    { ...NO_FILTER, focus: "since_visit" },
+    { ...NO_FILTER, focus: "all" },
+    { ...NO_FILTER, business: "flip" },
+    { ...NO_FILTER, business: "develop" },
+    { ...NO_FILTER, propertyType: "house" },
+    { ...NO_FILTER, barrio: SYNTHETIC_BARRIO_KEYS[0]! },
+    { ...NO_FILTER, minUsd: 50_000, maxUsd: 150_000 },
+    { ...NO_FILTER, locationTier: "high" },
+  ];
+
+  it("filtra, cuenta, ordena y da el veredicto igual que las filas enteras", () => {
+    // Ida y vuelta por JSON, como lo guarda la columna.
+    const stored = JSON.parse(JSON.stringify(payload()));
+    const index = JSON.parse(JSON.stringify(evaluationIndexOf(stored.units)));
+    for (const baseline of [null, BASELINE]) {
+      const full = opportunityReadingOf(stored, baseline);
+      const lean = indexReadingOf(index, baseline);
+      for (const filter of filters)
+        for (const includeReview of [false, true]) {
+          const a = filterOpportunities(full, filter, { includeReview });
+          const b = filterOpportunities(lean, filter, { includeReview });
+          expect(b.summary).toEqual(a.summary);
+          expect(b.hiddenReview).toBe(a.hiddenReview);
+          expect(b.unranked.map((item) => item.key)).toEqual(
+            a.unranked.map((item) => item.key),
+          );
+          expect(b.ranked.map(opportunityVerdict)).toEqual(
+            a.ranked.map(opportunityVerdict),
+          );
+          for (const key of OPPORTUNITY_SORT_KEYS)
+            for (const direction of ["asc", "desc"] as const)
+              expect(
+                sortOpportunities(b.ranked, { key, direction }).map(
+                  (item) => item.key,
+                ),
+              ).toEqual(
+                sortOpportunities(a.ranked, { key, direction }).map(
+                  (item) => item.key,
+                ),
+              );
+        }
+    }
+  });
+
+  it("dibuja el mismo mapa", () => {
+    const stored = JSON.parse(JSON.stringify(payload()));
+    const index = evaluationIndexOf(stored.units);
+    const displays = displaysByKey(stored);
+    const entries = new Map(
+      index.entries.map((entry) => [entry.opportunity.key, entry]),
+    );
+    const full = opportunityReadingOf(stored, null);
+    const lean = indexReadingOf(index, null);
+    const fromFull = listingMapOf({
+      opportunities: [...full.ranked, ...full.unranked],
+      placementOf: (key) => displays.get(key)!.placement,
+      addressOf: (key) => displays.get(key)!.address,
+      membersOf: (key) => displays.get(key)!.members,
+      stages: new Map(),
+    });
+    const fromIndex = listingMapOf({
+      opportunities: [...lean.ranked, ...lean.unranked],
+      placementOf: (key) => entries.get(key)!.placement,
+      addressOf: (key) => entries.get(key)!.address,
+      membersOf: (key) => entries.get(key)!.members ?? [key],
+      stages: new Map(),
+    });
+    const shape = (map: typeof fromFull) => ({
+      ...map,
+      points: map.points.map(({ bestUse, ...point }) => ({
+        ...point,
+        bestUse: bestUse === null ? null : indexBestUse(bestUse),
+      })),
+    });
+    expect(fromIndex.points.length).toBeGreaterThan(0);
+    expect(shape(fromIndex)).toEqual(shape(fromFull));
+  });
+
+  it("pesa una fracción de las filas enteras", () => {
+    const stored = payload();
+    const index = JSON.stringify(evaluationIndexOf(stored.units));
+    expect(index).not.toContain('"scenarios"');
+    expect(index.length).toBeLessThan(JSON.stringify(stored.units).length / 2);
   });
 });
 

@@ -240,7 +240,11 @@ decisión está en la enmienda del 2026-12-16 de la ADR 0089: una corrida por
 cambio publica una fila por unidad, y la lista, el mapa, «Hoy», la cartera, el
 barrido y el MCP leen esa fila. `re_evaluation_runs` y `re_unit_evaluations`
 entran a `DATA_VERSIONED_TABLES` y su lectura va por la caché: cambian sólo
-cuando se publica una corrida.
+cuando se publica una corrida. Desde el tramo 3 la lista y el mapa leen un índice
+comprimido de la corrida (153 KB en frío) y las filas enteras sólo de las casas
+que se muestran (72 KB para 30); el planeo de ubicaciones que abre la página
+(`readState`, 1,76 MB en frío por cada versión nueva) queda como el mayor costo
+de abrir `/inmuebles`.
 
 ## Alternativas descartadas
 

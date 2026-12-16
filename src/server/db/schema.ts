@@ -4784,6 +4784,8 @@ export const reEvaluationRuns = pgTable(
      * esas páginas lean KB y no la corrida entera. `null` en las de `1.0.0`.
      */
     today: jsonb("today"),
+    /** El índice de la lista y el mapa (`EvaluationIndex`), JSON en brotli y base64. */
+    indexBrotli: text("index_brotli"),
   },
   (table) => [
     index("re_evaluation_runs_published_idx").on(table.publishedAt),
@@ -4803,6 +4805,10 @@ export const reEvaluationRuns = pgTable(
     check(
       "re_evaluation_runs_today_check",
       sql`${table.today} is null or jsonb_typeof(${table.today}) = 'object'`,
+    ),
+    check(
+      "re_evaluation_runs_index_check",
+      sql`${table.indexBrotli} is null or length(${table.indexBrotli}) > 0`,
     ),
     check(
       "re_evaluation_runs_timeline_check",

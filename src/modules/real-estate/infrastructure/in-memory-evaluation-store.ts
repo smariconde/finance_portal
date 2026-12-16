@@ -1,4 +1,7 @@
-import { REAL_ESTATE_EVALUATION_VERSION } from "../application/real-estate-evaluation";
+import {
+  evaluationIndexOf,
+  REAL_ESTATE_EVALUATION_VERSION,
+} from "../application/real-estate-evaluation";
 import {
   EVALUATION_INPUT_TABLES,
   EVALUATION_RUNS_KEPT,
@@ -60,6 +63,26 @@ export function createInMemoryEvaluationStore(
             evaluatedAt: run.evaluatedAt,
             today: run.payload.today,
           };
+    },
+    async readIndex() {
+      const run = latest();
+      return run === null
+        ? null
+        : {
+            runId: run.runId,
+            evaluatedAt: run.evaluatedAt,
+            summary: run.payload.summary,
+            index: evaluationIndexOf(run.payload.units),
+          };
+    },
+    async readUnits(runId, listingKeys) {
+      const run = runs.find((candidate) => candidate.runId === runId);
+      const wanted = new Set(listingKeys);
+      return new Map(
+        (run?.payload.units ?? [])
+          .filter((unit) => wanted.has(unit.opportunity.key))
+          .map((unit) => [unit.opportunity.key, unit]),
+      );
     },
     async readHead() {
       const run = latest();

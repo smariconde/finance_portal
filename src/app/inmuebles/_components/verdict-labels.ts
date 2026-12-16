@@ -10,8 +10,8 @@ import {
 
 import type {
   BestUseDiscardReason,
-  LeanBestUse,
-  LeanStress,
+  IndexBestUse,
+  IndexStress,
 } from "@/modules/real-estate/domain/best-use";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
 
@@ -59,7 +59,9 @@ export function gapLabel(reason: BestUseDiscardReason): string {
 }
 
 /** Por qué no hay negocio: el primer motivo que dice algo del inmueble. */
-export function noBusinessText(use: LeanBestUse | null): string {
+export function noBusinessText(
+  use: Pick<IndexBestUse, "discarded"> | null,
+): string {
   const discarded = use?.discarded ?? [];
   const reason =
     discarded.find((item) => item.reason !== "not_applicable") ?? discarded[0];
@@ -83,10 +85,25 @@ export function marginHeadline(margin: number): string {
 }
 
 /** Lo primero que dice un caso: alquilar, lo que rinde; los demás, su margen. */
-export function stressHeadline(stress: LeanStress): string {
+export function stressHeadline(
+  stress: Pick<IndexStress, "rentYield" | "priceUsd" | "strict">,
+): string {
   return stress.rentYield === null
     ? marginHeadline(
         (stress.strict.maxPurchaseUsd - stress.priceUsd) / stress.priceUsd,
       )
     : `Rinde ${yieldText(stress.rentYield)} neto`;
+}
+
+/**
+ * El negocio y su titular sin el estrés completo, como los lee la línea del
+ * mapa desde el índice de la corrida (`F15-03`): lo mismo que
+ * `readBestUseVerdict` sin señales.
+ */
+export function bestUseLine(
+  use: Pick<IndexBestUse, "best" | "discarded"> | null,
+): { readonly kind: DealKind | null; readonly headline: string } {
+  if (use === null || use.best === null)
+    return { kind: null, headline: noBusinessText(use) };
+  return { kind: use.best.kind, headline: stressHeadline(use.best.stress) };
 }

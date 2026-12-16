@@ -1,6 +1,6 @@
 import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
 
-import { leanBestUse } from "../domain/best-use";
+import { indexBestUse, leanBestUse } from "../domain/best-use";
 import { isCandidate, type ListingVerdict } from "../domain/best-use-verdict";
 import type { Condition, RealEstatePortal } from "../domain/listing-capture";
 import type { ExclusionProposal } from "../domain/listing-exclusion";
@@ -9,6 +9,9 @@ import type { LocationReading } from "../domain/listing-location";
 import {
   opportunityVerdict,
   sinceVisitMarks,
+  type IndexedRanked,
+  type IndexedReading,
+  type IndexedUnranked,
   type Opportunity,
   type OpportunityReading,
   type RankedOpportunity,
@@ -39,7 +42,7 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * lo que la tarjeta y el mapa toman de los avisos: dirección, foto, propuesta
  * de exclusión, etiquetas del vendedor, hechos y dónde se dibuja.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.1.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.2.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -272,4 +275,90 @@ export function evaluationContentHash(payload: EvaluationPayload): string {
     })),
     today: payload.today,
   });
+}
+
+// ── Índice (`real-estate-evaluation-1.2.0`) ─────────────────────────────────
+
+/** Una casa del índice como la guarda la corrida: sin marcas de visita. */
+export type StoredIndexed =
+  Omit<IndexedRanked, "sinceVisit"> | Omit<IndexedUnranked, "sinceVisit">;
+
+/**
+ * Lo que la lista y el mapa leen de **todas** las casas: lo que filtra,
+ * ordena y cuenta, y dónde se dibuja. Las tarjetas que se muestran traen su
+ * fila completa aparte.
+ */
+export type IndexEntry = {
+  readonly opportunity: StoredIndexed;
+  readonly placement: MapPlacement;
+  readonly address: string | null;
+  /** Los avisos de la casa, sólo si son más de uno. */
+  readonly members?: readonly string[];
+};
+
+export type EvaluationIndex = {
+  readonly entries: readonly IndexEntry[];
+};
+
+/** Lo que la lista y el mapa leen de una corrida: decenas de KB. */
+export type PublishedIndex = {
+  readonly runId: string;
+  readonly evaluatedAt: string;
+  readonly summary: EvaluationSummary;
+  readonly index: EvaluationIndex;
+};
+
+function indexedOf(item: StoredOpportunity): StoredIndexed {
+  const base = {
+    key: item.key,
+    unitKey: item.unitKey,
+    propertyType: item.propertyType,
+    firstSeenAt: item.firstSeenAt,
+    daysListed: item.daysListed,
+    daysListedAtMost: item.daysListedAtMost,
+    lastPriceCut: item.lastPriceCut,
+    locationTier: item.locationTier,
+    alerts: item.alerts.map((alert) => ({ kind: alert.kind })),
+    bestUse: item.bestUse === null ? null : indexBestUse(item.bestUse),
+    quality: { reasons: item.quality.reasons },
+    barrio: item.barrio,
+  };
+  return item.status === "ranked"
+    ? {
+        ...base,
+        status: "ranked",
+        priceUsd: item.priceUsd,
+        usdPerM2: item.usdPerM2,
+        band: { p50: item.band.p50 },
+      }
+    : { ...base, status: "unranked", priceUsd: item.priceUsd };
+}
+
+export function evaluationIndexOf(
+  units: readonly Pick<UnitEvaluation, "opportunity" | "display">[],
+): EvaluationIndex {
+  return {
+    entries: units.map(({ opportunity, display }) => ({
+      opportunity: indexedOf(opportunity),
+      placement: display.placement,
+      address: display.address,
+      ...(display.members.length > 1 ? { members: display.members } : {}),
+    })),
+  };
+}
+
+/** El índice con «desde tu visita» calculado para quien mira. */
+export function indexReadingOf(
+  index: EvaluationIndex,
+  baseline: string | null,
+): IndexedReading {
+  const ranked: IndexedRanked[] = [];
+  const unranked: IndexedUnranked[] = [];
+  for (const { opportunity } of index.entries) {
+    const sinceVisit = sinceVisitMarks(opportunity, baseline);
+    if (opportunity.status === "ranked")
+      ranked.push({ ...opportunity, sinceVisit });
+    else unranked.push({ ...opportunity, sinceVisit });
+  }
+  return { ranked, unranked };
 }

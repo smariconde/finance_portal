@@ -2733,7 +2733,14 @@ address, photo, proposal and last cut of only the houses those pages name),
 which «Hoy» and the portfolio read through `readToday` (26 KB on the replica);
 a run of another version is not current and reruns on open without waiting for
 the sweep, and `EvaluationRefresh` asks again on every server render
-(`renderedAt`), so an owner action on the page shows its new run when done.
+(`renderedAt`), so an owner action on the page shows its new run when done. Since the third
+increment (`real-estate-evaluation-1.2.0`, migration `0085`) the list and the
+map read `re_evaluation_runs.index_brotli` —per unit only what filters, sorts,
+counts and draws, JSON in brotli and base64, `best`/`second` by kind— through
+`readIndex` (153 KB on the replica against 2.8 MB), and the list reads whole
+rows only for what it shows (`readUnits`); filter, sort, verdict and map are
+the same functions, generic over that minimal shape. The MCP's `properties`
+still reads the whole run.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings

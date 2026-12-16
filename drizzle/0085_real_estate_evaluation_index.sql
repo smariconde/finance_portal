@@ -1,0 +1,2 @@
+ALTER TABLE "re_evaluation_runs" ADD COLUMN "index_brotli" text;--> statement-breakpoint
+ALTER TABLE "re_evaluation_runs" ADD CONSTRAINT "re_evaluation_runs_index_check" CHECK ("re_evaluation_runs"."index_brotli" is null or length("re_evaluation_runs"."index_brotli") > 0);

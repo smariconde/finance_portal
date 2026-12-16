@@ -1635,3 +1635,22 @@ página vuelve a preguntar en cada render hasta mostrarla. Medido en la réplica
 «Hoy» lee 26 KB contra 6,7 MB, la corrida sigue en 2,3 s, y las tesis, la
 cartera y las bajas guardadas son iguales a las leídas en vivo; de «Seguir» a la
 página con la corrida nueva, 10,5 s.
+
+**Tramo 3** (`real-estate-evaluation-1.2.0`, migración `0085`). La lista y el
+mapa no necesitan la fila entera de cada casa para filtrar, contar, ordenar y
+dibujar: veredicto, mejor uso con sólo lo que decide (`passes`, la baja pedida,
+el margen de cada negocio, la renta y el máximo), alertas por tipo, motivos de
+«Revisar», p50, fechas, tercil y punto. La corrida publica ese índice en su
+propia columna (`re_evaluation_runs.index_brotli`), JSON en brotli y base64
+—`best` y `second` van por su tipo, porque siempre son opciones de `options`—,
+y la lista trae las filas enteras sólo de las casas que muestra (`readUnits`).
+Filtro, orden, veredicto y mapa son las mismas funciones, genéricas sobre la
+forma mínima, así que no hay dos implementaciones. El índice entra en la
+corrida pero no en su hash: se deriva entero de las filas, que sí están. Las
+directivas del barrido toman el resumen del índice. Medido en la réplica (1.248
+unidades): la lista en frío lee 153 KB de índice más 72 KB de las 30 casas
+mostradas, contra 2,8 MB; el mapa, sólo el índice. Paridad sobre los datos
+reales: 704 de 704 combinaciones de visita, filtro, «Revisar» y orden dan los
+mismos conteos, veredictos y orden que las filas enteras. Comprimir cuesta
+~2 s dentro del job y descomprimir 8 ms. El MCP (`properties`) sigue leyendo
+la corrida entera.
