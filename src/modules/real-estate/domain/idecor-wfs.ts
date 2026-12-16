@@ -317,30 +317,75 @@ export function landValuesNearUrl(point: GeoPoint): string {
 }
 
 /**
+ * `idecor-wfs-land-value-1.1.0`. La capa del valor de la tierra publica las
+ * unidades de una propiedad horizontal con su nomenclatura de 21 dígitos (un
+ * barrio cerrado: un lote por unidad, a veces con valores distintos), y
+ * `1.0.0` rechazaba la respuesta entera (medido en Production el 2026-12-16:
+ * 13 puntos). Una PH cuenta como **una** parcela, la de sus 16 dígitos, con la
+ * mediana de sus unidades con valor (decisión del owner): un barrio de 40
+ * lotes no pesa más que el resto de la cuadra, como en el parcelario, donde la
+ * PH también se une a sus 16.
+ */
+export const LAND_VALUE_PARSER_VERSION = "idecor-wfs-land-value-1.1.0";
+
+const positiveValue = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
+
+function medianOf(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+/**
  * Las parcelas distintas de la caja con su valor. Un valor que no es un número
  * positivo es `null` («no publicado»), nunca cero; una columna que dejó de
- * venir o una nomenclatura que no son 16 dígitos rechazan la respuesta.
+ * venir o una nomenclatura que no son 16 ni 21 dígitos rechazan la respuesta.
+ * Las unidades de 21 dígitos se juntan en su parcela de 16; si la caja trae la
+ * parcela de 16 con valor propio, ese valor gana.
  */
 export function parseLandValuesNear(text: string): LandValueParcel[] {
   const features = readCollection(text);
   if (features.length > LAND_VALUE_MAX_PARCELS)
     throw new IdecorParseError("wfs_too_many_features");
   const byNomenclature = new Map<string, LandValueParcel>();
+  const units = new Map<string, Map<string, number | null>>();
   for (const feature of features) {
     for (const column of LAND_VALUE_COLUMNS)
       if (!(column in feature.properties))
         throw new IdecorParseError("wfs_columns_changed");
     const nomenclature = feature.properties.nomenclatura;
-    if (typeof nomenclature !== "string" || !/^\d{16}$/u.test(nomenclature))
+    if (
+      typeof nomenclature !== "string" ||
+      !/^(\d{16}|\d{21})$/u.test(nomenclature)
+    )
       throw new IdecorParseError("wfs_body_invalid");
+    const value = positiveValue(feature.properties.vut_pesos);
+    if (nomenclature.length === 21) {
+      const parent = nomenclature.slice(0, 16);
+      const ofParent = units.get(parent) ?? new Map<string, number | null>();
+      if (!ofParent.has(nomenclature)) ofParent.set(nomenclature, value);
+      units.set(parent, ofParent);
+      continue;
+    }
     if (byNomenclature.has(nomenclature)) continue;
-    const value = feature.properties.vut_pesos;
-    byNomenclature.set(nomenclature, {
-      nomenclature,
-      arsPerM2:
-        typeof value === "number" && Number.isFinite(value) && value > 0
-          ? value
-          : null,
+    byNomenclature.set(nomenclature, { nomenclature, arsPerM2: value });
+  }
+  for (const [parent, ofParent] of units) {
+    const own = byNomenclature.get(parent);
+    if (own?.arsPerM2 != null) continue;
+    byNomenclature.set(parent, {
+      nomenclature: parent,
+      arsPerM2: medianOf(
+        [...ofParent.values()].filter(
+          (value): value is number => value !== null,
+        ),
+      ),
     });
   }
   return [...byNomenclature.values()].sort((a, b) =>

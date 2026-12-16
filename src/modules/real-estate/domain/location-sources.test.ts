@@ -293,10 +293,37 @@ describe("idecor-wfs-geojson-1.0.0", () => {
     expect(() =>
       parseLandValuesNear(
         syntheticLandValuesNear([
-          { nomenclature: "110101040901406500001", value: 1 },
+          { nomenclature: "11010104090140650", value: 1 },
         ]),
       ),
     ).toThrow("wfs_body_invalid");
+  });
+
+  it("joins horizontal-property units into their 16-digit parcel at their median (idecor-wfs-land-value-1.1.0)", () => {
+    expect(
+      parseLandValuesNear(
+        syntheticLandValuesNear([
+          // Un barrio cerrado: tres lotes, uno repetido y uno sin valor.
+          { nomenclature: "110101340700400898946", value: 57687 },
+          { nomenclature: "110101340700400898945", value: 43952 },
+          { nomenclature: "110101340700400898945", value: 43952 },
+          { nomenclature: "110101340700400898871", value: 49446 },
+          { nomenclature: "110101340700400898872", value: null },
+          // Una parcela común en la misma caja.
+          { nomenclature: "1101013407004009", value: 60000 },
+          // Una PH cuya parcela de 16 trae valor propio: ese gana.
+          { nomenclature: "110101340700401000001", value: 1 },
+          { nomenclature: "1101013407004010", value: 70000 },
+          // Una PH sin ningún valor: la parcela sin valor, nunca cero.
+          { nomenclature: "110101340700401100001", value: 0 },
+        ]),
+      ),
+    ).toEqual([
+      { nomenclature: "1101013407004008", arsPerM2: 49446 },
+      { nomenclature: "1101013407004009", arsPerM2: 60000 },
+      { nomenclature: "1101013407004010", arsPerM2: 70000 },
+      { nomenclature: "1101013407004011", arsPerM2: null },
+    ]);
   });
 
   it("asks a box of about 66 m around the point, without geometry", () => {
