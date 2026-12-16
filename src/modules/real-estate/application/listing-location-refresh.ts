@@ -575,34 +575,51 @@ async function openLocationJobs(
     .filter((job) => job.kind === LOCATION_REFRESH_KIND);
 }
 
-/** Los sujetos que fallaron en el último job terminado de cada dataset. */
+/** Cuántos jobs terminados mira cada dataset para recordar un fallo. */
+export const FAILURE_MEMORY_JOBS = 20;
+
+/**
+ * Los sujetos cuyo intento más reciente falló, mirando los últimos jobs
+ * terminados de cada dataset. Mirar sólo el último no alcanza: si lo pendiente
+ * se reparte en dos jobs, cada uno olvida los fallos del otro y los vuelve a
+ * pedir para siempre (medido en Production el 2026-12-16: 13 puntos que IDECOR
+ * rechaza, 53 jobs en 20 minutos).
+ */
 async function failedSubjects(
   jobs: IngestionJobStore,
 ): Promise<Map<DatasetId, Set<string>>> {
   const failed = new Map<DatasetId, Set<string>>();
   for (const dataset of LOCATION_REFRESH_DATASETS) {
-    const [latest] = (
+    const recent = (
       await jobs.listJobs({
         sourceId: dataset.sourceId,
         statuses: ["completed"],
-        limit: 25,
+        // El tope del store; una fuente con varios datasets reparte sus jobs.
+        limit: 100,
       })
-    ).filter(
-      (job) =>
-        job.kind === LOCATION_REFRESH_KIND &&
-        job.datasetId === dataset.datasetId,
-    );
-    if (latest === undefined) continue;
-    const items = await jobs.listItems({
-      jobId: latest.jobId,
-      statuses: ["failed", "poisoned"],
-      limit: 1000,
-    });
-    if (items.length > 0)
-      failed.set(
-        dataset.datasetId,
-        new Set(items.map((item) => item.subjectKey)),
-      );
+    )
+      .filter(
+        (job) =>
+          job.kind === LOCATION_REFRESH_KIND &&
+          job.datasetId === dataset.datasetId,
+      )
+      .slice(0, FAILURE_MEMORY_JOBS);
+    // Del más nuevo al más viejo: el primer intento visto de cada sujeto decide.
+    const seen = new Set<string>();
+    const subjects = new Set<string>();
+    for (const job of recent) {
+      const items = await jobs.listItems({
+        jobId: job.jobId,
+        statuses: ["completed", "failed", "poisoned"],
+        limit: 1000,
+      });
+      for (const item of items) {
+        if (seen.has(item.subjectKey)) continue;
+        seen.add(item.subjectKey);
+        if (item.status !== "completed") subjects.add(item.subjectKey);
+      }
+    }
+    if (subjects.size > 0) failed.set(dataset.datasetId, subjects);
   }
   return failed;
 }

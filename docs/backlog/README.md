@@ -9306,7 +9306,16 @@ sigue pasando y se borra al dejar de pasar— con la fila entera que la lista ya
 trae; en la réplica, 30 de 30 tarjetas que pasan con la marca, 0 violaciones de
 axe y 0 desborde a 1440 y 390 px. Con eso se cumple la aceptación: paridad de
 veredicto, corrida atómica, lista, mapa, «Hoy» y `properties` en KB, y
-rollbacks probados de `0083` a `0086`. `done`.
+rollbacks probados de `0083` a `0086`. `done`. **Corrección del mismo día**: en
+Production nunca se había publicado una corrida. La evaluación esperaba a que no
+hubiera jobs de ubicación abiertos, y el planeo de ubicaciones recordaba sólo los
+fallos del último job de cada dataset: 13 puntos que IDECOR rechaza
+(`schema_changed:wfs_body_invalid`) se repartían en dos jobs (8 y 5) que se
+olvidaban mutuamente, 53 jobs en 20 minutos y 460 pedidos a IDECOR. Ahora un
+fallo se recuerda por sujeto según su intento más reciente en los últimos 20 jobs
+del dataset (test que reproduce el bucle y falla con el código anterior), y la
+evaluación espera a las ubicaciones sólo si ya hay una corrida de esta versión
+para mostrar.
 
 ## Cobertura de deuda transversal
 
