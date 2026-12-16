@@ -203,13 +203,14 @@ async function Opportunities({
     );
     return <ListingsUnavailable />;
   }
-  const { items: shown, displayOf } = shownRows;
+  const { items: shown, displayOf, passingSinceOf } = shownRows;
   const lookup: ListingLookup = {
     addressOf: (key) => displayOf(key)?.address ?? null,
     barrioNameOf: (key) => (key === null ? null : (names.get(key) ?? null)),
     photoOf: (key) => displayOf(key)?.photoUrl ?? null,
     proposalOf: (key) => displayOf(key)?.proposal ?? null,
     tagsOf: (key) => displayOf(key)?.sellerTags ?? [],
+    passingSinceOf,
   };
 
   return (

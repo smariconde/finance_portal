@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, KeyRound } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarCheck, KeyRound } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -62,6 +62,8 @@ export type ListingLookup = {
   readonly proposalOf: (key: string) => ExclusionProposal | null;
   /** Lo que dice el vendedor, sin peso (`listing-features-1.1.0`). */
   readonly tagsOf: (key: string) => readonly SellerTag[];
+  /** Desde cuándo pasa, según las corridas de evaluación (`F15-03`). */
+  readonly passingSinceOf?: (key: string) => string | null;
 };
 
 function metaOf(
@@ -111,20 +113,36 @@ function AlertBadge({ alert }: { readonly alert: OpportunityAlert }) {
   }
 }
 
+/** «Pasa desde 3/12»: la primera corrida que la dio por buena, sin cortes. */
+function PassingSinceBadge({ at }: { readonly at: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className="numeric border-positive-border bg-positive-surface text-positive"
+    >
+      <CalendarCheck aria-hidden="true" />
+      Pasa desde <time dateTime={at}>{cutDay(at)}</time>
+    </Badge>
+  );
+}
+
 function Marks({
   item,
   proposal,
+  passingSince = null,
   rentYield,
   tags,
 }: {
   readonly item: RankedOpportunity;
   readonly proposal: ExclusionProposal | null;
+  readonly passingSince?: string | null;
   /** Lo que rinde alquilada, si además pasa así; `null`, no se marca. */
   readonly rentYield: number | null;
   readonly tags: readonly SellerTag[];
 }) {
   if (
     item.alerts.length === 0 &&
+    passingSince === null &&
     proposal === null &&
     rentYield === null &&
     tags.length === 0
@@ -132,6 +150,11 @@ function Marks({
     return null;
   return (
     <ul className="relative z-10 flex flex-wrap gap-1" aria-label="Marcas">
+      {passingSince === null ? null : (
+        <li>
+          <PassingSinceBadge at={passingSince} />
+        </li>
+      )}
       {proposal === null ? null : (
         <li>
           <SaleObjectMark proposal={proposal} listing={item.key} />
@@ -183,6 +206,7 @@ export function OpportunityCards({
             <Marks
               item={item}
               proposal={lookup.proposalOf(item.key)}
+              passingSince={lookup.passingSinceOf?.(item.key) ?? null}
               tags={lookup.tagsOf(item.key)}
               rentYield={
                 query.filter.reading === "business" &&
