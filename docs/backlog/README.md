@@ -9293,8 +9293,14 @@ contra 2,8 MB, el mapa sólo el índice; 704 de 704 combinaciones de visita,
 filtro, «Revisar» y orden iguales a las filas enteras, y tests de paridad sobre
 el portal sintético (incluido el mapa). Revisión renderizada de la lista
 (tarjetas y tabla), un filtro por negocio y el mapa a 1440 y 390 px: 0
-violaciones de axe, 0 desborde. Falta: `properties` del MCP sigue leyendo la
-corrida entera (2,8 MB) y la tarjeta todavía no dice desde cuándo pasa.
+violaciones de axe, 0 desborde. **Tramo 4** (`real-estate-evaluation-1.3.0`,
+migración `0086` con rollback probado): la corrida publica las filas del dataset
+`properties` ya armadas y comprimidas (`re_evaluation_runs.assistant_brotli`), con
+los nombres de sus campos para no leer filas de otra forma; `get_record` trae la
+fila entera de una sola casa. Medido en la réplica: una consulta 135 KB contra
+2,8 MB y un registro 2,7 KB más; las 1.248 filas y el registro en sus tres vistas
+iguales a los de la corrida entera, y lo mismo en tests sobre el portal
+sintético. Falta: la tarjeta todavía no dice desde cuándo pasa.
 
 ## Cobertura de deuda transversal
 

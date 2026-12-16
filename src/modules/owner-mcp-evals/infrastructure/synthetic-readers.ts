@@ -1,3 +1,4 @@
+import { propertiesTableOf } from "@/modules/owner-mcp/application/properties-dataset";
 import { SECTOR_DIVERGENCE_MATRIX_VERSION } from "@/modules/divergences/application/sector-divergence-matrix";
 import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
 import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
@@ -76,7 +77,7 @@ export function syntheticEngineReaders(
       })),
       publications: [],
     }),
-    properties: async () => portal.properties.model,
+    properties: async () => propertiesTableOf(portal.properties.model),
     propertiesModel: async () => portal.properties.model,
   };
 }

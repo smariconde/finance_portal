@@ -29,9 +29,11 @@ import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
 import { loadBarrioCatalog } from "@/modules/real-estate/application/barrio-neighbors";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ResolvedNote } from "@/modules/owner-mcp/application/notes-dataset";
-import type {
-  PropertiesModel,
-  PropertiesReading,
+import {
+  propertiesTableOf,
+  readableAssistantRows,
+  type PropertiesModel,
+  type PropertiesTable,
 } from "@/modules/owner-mcp/application/properties-dataset";
 import {
   displaysByKey,
@@ -101,23 +103,48 @@ export function mcpAllowedHostnames(environment: Environment): string[] {
  * Las casas en venta como las lee `/inmuebles`, sin visita previa: el MCP no
  * marca «nuevo desde tu visita». Desde `F15-03` salen de la última corrida de
  * evaluación —una consulta no relee el mercado— y preguntar es abrir la
- * superficie: si la corrida quedó atrás, se encola otra. Sin ninguna corrida
- * todavía, el modelo vivo.
+ * superficie: si la corrida quedó atrás, se encola otra. Las filas vienen
+ * armadas y comprimidas; `get_record` trae sólo la fila entera de esa casa.
+ * Sin filas de la forma de hoy, la corrida entera; sin corrida, el modelo vivo.
  */
-async function readProperties(): Promise<PropertiesReading> {
+async function readProperties(): Promise<PropertiesTable> {
   await requestEvaluation("surface_open", (task) => after(task));
-  const [evaluation, settings] = await Promise.all([
-    getEvaluationStore().readLatest(),
+  const store = getEvaluationStore();
+  const [stored, settings] = await Promise.all([
+    store.readAssistantRows(),
     getDealSettingsStore().readLatest(),
   ]);
-  if (evaluation === null) return readPropertiesModel();
+  const parameters = dealParameters(settings?.settings ?? NO_SETTINGS);
+  if (stored !== null && readableAssistantRows(stored.assistantRows))
+    return {
+      now: stored.evaluatedAt,
+      parameters,
+      rows: stored.assistantRows.rows,
+      record: async (key) => {
+        const units = await store.readUnits(stored.runId, [key]);
+        const unit = units.get(key);
+        if (unit === undefined) return null;
+        return {
+          now: stored.evaluatedAt,
+          opportunities: opportunityReadingOf(
+            { summary: stored.summary, units: [unit] },
+            null,
+          ),
+          displayOf: (other) => units.get(other)?.display ?? null,
+          parameters,
+        };
+      },
+    };
+  const evaluation = await store.readLatest();
+  if (evaluation === null)
+    return propertiesTableOf(await readPropertiesModel());
   const displays = displaysByKey(evaluation);
-  return {
+  return propertiesTableOf({
     now: evaluation.evaluatedAt,
     opportunities: opportunityReadingOf(evaluation, null),
     displayOf: (key) => displays.get(key) ?? null,
-    parameters: dealParameters(settings?.settings ?? NO_SETTINGS),
-  };
+    parameters,
+  });
 }
 
 /** Las casas con el modelo vivo: lo que `simulate` y `prepare_change` recalculan. */

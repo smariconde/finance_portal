@@ -1,5 +1,6 @@
 import "server-only";
 
+import { assistantRowsOf } from "@/modules/owner-mcp/application/properties-dataset";
 import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
@@ -44,7 +45,7 @@ export const evaluateMarket: EvaluationInputs = async ({
       portfolio: data.portfolio,
       theses: thesesToday,
     });
-  return evaluationPayloadOf({
+  const payload = evaluationPayloadOf({
     evaluatedAt,
     market: data.market,
     locations: data.locations,
@@ -58,4 +59,6 @@ export const evaluateMarket: EvaluationInputs = async ({
     }),
     previous,
   });
+  // Las filas de `properties` del asistente, de la misma lectura (`1.3.0`).
+  return { ...payload, assistantRows: assistantRowsOf(payload) };
 };

@@ -336,6 +336,12 @@ export function cachedEvaluationStore(
         tables: ["re_evaluation_runs"],
         load: () => store.readIndex(),
       }),
+    readAssistantRows: () =>
+      cache.read({
+        dataset: "evaluation-store.readAssistantRows",
+        tables: ["re_evaluation_runs"],
+        load: () => store.readAssistantRows(),
+      }),
     readUnits: (runId, listingKeys) =>
       cache.read({
         dataset: "evaluation-store.readUnits",

@@ -75,6 +75,20 @@ export function createInMemoryEvaluationStore(
             index: evaluationIndexOf(run.payload.units),
           };
     },
+    async readAssistantRows() {
+      const run = latest();
+      return run === null || run.payload.assistantRows === undefined
+        ? null
+        : {
+            runId: run.runId,
+            evaluatedAt: run.evaluatedAt,
+            summary: {
+              rankingVersion: run.payload.summary.rankingVersion,
+              staleGap: run.payload.summary.staleGap,
+            },
+            assistantRows: run.payload.assistantRows,
+          };
+    },
     async readUnits(runId, listingKeys) {
       const run = runs.find((candidate) => candidate.runId === runId);
       const wanted = new Set(listingKeys);

@@ -2739,8 +2739,13 @@ map read `re_evaluation_runs.index_brotli` —per unit only what filters, sorts,
 counts and draws, JSON in brotli and base64, `best`/`second` by kind— through
 `readIndex` (153 KB on the replica against 2.8 MB), and the list reads whole
 rows only for what it shows (`readUnits`); filter, sort, verdict and map are
-the same functions, generic over that minimal shape. The MCP's `properties`
-still reads the whole run.
+the same functions, generic over that minimal shape. Since the fourth
+(`real-estate-evaluation-1.3.0`, migration `0086`) the run also publishes the
+MCP's `properties` rows, built by `assistantRowsOf` and compressed in
+`re_evaluation_runs.assistant_brotli` with their field names (rows of another
+shape are not read: the MCP falls back to the whole run); the engine reads a
+`PropertiesTable` and `get_record` reads only that house's row (135 KB and
+2.7 KB against 2.8 MB).
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings

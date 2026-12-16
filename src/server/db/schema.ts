@@ -4786,6 +4786,8 @@ export const reEvaluationRuns = pgTable(
     today: jsonb("today"),
     /** El índice de la lista y el mapa (`EvaluationIndex`), JSON en brotli y base64. */
     indexBrotli: text("index_brotli"),
+    /** Las filas de `properties` del asistente (`AssistantRows`), JSON en brotli y base64. */
+    assistantBrotli: text("assistant_brotli"),
   },
   (table) => [
     index("re_evaluation_runs_published_idx").on(table.publishedAt),
@@ -4809,6 +4811,10 @@ export const reEvaluationRuns = pgTable(
     check(
       "re_evaluation_runs_index_check",
       sql`${table.indexBrotli} is null or length(${table.indexBrotli}) > 0`,
+    ),
+    check(
+      "re_evaluation_runs_assistant_check",
+      sql`${table.assistantBrotli} is null or length(${table.assistantBrotli}) > 0`,
     ),
     check(
       "re_evaluation_runs_timeline_check",

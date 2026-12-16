@@ -67,9 +67,9 @@ import {
   findProperty,
   PROPERTIES_DATASET,
   propertyRecord,
-  propertyRows,
   type PropertiesModel,
   type PropertiesReading,
+  type PropertiesTable,
 } from "./properties-dataset";
 import {
   SECTOR_DIVERGENCE_DATASET,
@@ -120,7 +120,7 @@ import {
 export type EngineReaders = {
   readonly companies: () => Promise<ValuedCompaniesReading>;
   readonly valuation: (ticker: string) => Promise<ValuationResultReading>;
-  readonly properties: () => Promise<PropertiesReading>;
+  readonly properties: () => Promise<PropertiesTable>;
   /**
    * Las casas con el modelo vivo (`F15-03`): sólo lo que recalcula —`simulate`
    * y el efecto de `prepare_change`— relee el mercado entero.
@@ -326,8 +326,8 @@ export function createMcpEngine(input: {
     {
       spec: PROPERTIES_DATASET,
       read: async () => {
-        const reading = await properties();
-        return { rows: propertyRows(reading), asOf: reading.now };
+        const table = await properties();
+        return { rows: [...table.rows], asOf: table.now };
       },
     },
     {
@@ -482,7 +482,7 @@ export function createMcpEngine(input: {
     });
     const propertyArea = await area(async () => {
       const reading = await properties();
-      const rows = propertyRows(reading);
+      const { rows } = reading;
       const verdicts = Object.fromEntries(
         ["passes", "almost", "no", "none"].map((verdict) => [
           verdict,
@@ -710,7 +710,7 @@ export function createMcpEngine(input: {
       if (blocked.length > 0)
         withheld.push({ field: "properties", sources: blocked });
       else
-        for (const row of propertyRows(await properties())) {
+        for (const row of (await properties()).rows) {
           const score = scoreOf([
             row.code as string,
             row.barrioName as string | null,
@@ -902,9 +902,10 @@ export function createMcpEngine(input: {
         return { ...envelope, ...companyRecord(reading, view, registry) };
       }
       case "property": {
-        const reading = await properties();
-        const item = findProperty(reading, parsed.key);
-        if (item === null)
+        const reading = await (await properties()).record(parsed.key);
+        const item =
+          reading === null ? null : findProperty(reading, parsed.key);
+        if (reading === null || item === null)
           throw new EngineError({
             code: "not_found",
             message: `El portal no tiene en venta ${parsed.key}.`,

@@ -1,3 +1,4 @@
+import { propertiesTableOf } from "@/modules/owner-mcp/application/properties-dataset";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createInMemoryNotebookStore } from "@/modules/assistant-notebook/infrastructure/in-memory-notebook-store";
@@ -226,7 +227,7 @@ describe("salidas del MCP", () => {
         })),
         publications: [],
       }),
-      properties: async () => houses.model,
+      properties: async () => propertiesTableOf(houses.model),
       propertiesModel: async () => houses.model,
       propertyChanges: async () => ({
         settings: await changes.settings.readLatest(),

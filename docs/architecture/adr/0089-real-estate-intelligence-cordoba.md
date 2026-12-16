@@ -1652,5 +1652,15 @@ unidades): la lista en frío lee 153 KB de índice más 72 KB de las 30 casas
 mostradas, contra 2,8 MB; el mapa, sólo el índice. Paridad sobre los datos
 reales: 704 de 704 combinaciones de visita, filtro, «Revisar» y orden dan los
 mismos conteos, veredictos y orden que las filas enteras. Comprimir cuesta
-~2 s dentro del job y descomprimir 8 ms. El MCP (`properties`) sigue leyendo
-la corrida entera.
+~2 s dentro del job y descomprimir 8 ms.
+
+**Tramo 4** (`real-estate-evaluation-1.3.0`, migración `0086`). El dataset
+`properties` del asistente pide más que la lista —banda entera, percentil,
+título, ambientes, estado—, así que la corrida publica sus filas ya armadas en
+otra columna (`re_evaluation_runs.assistant_brotli`), con los nombres de sus
+campos: si el catálogo cambia de forma, las filas guardadas no se leen y el MCP
+vuelve a la corrida entera hasta la próxima. `get_record` trae la fila entera
+de esa sola casa. Las filas se derivan de las unidades y no entran en el hash.
+Medido en la réplica: una consulta a `properties` lee 135 KB contra 2,8 MB y un
+registro suma 2,7 KB; las 1.248 filas y el registro de una casa en sus tres
+vistas son iguales a los armados desde la corrida entera.

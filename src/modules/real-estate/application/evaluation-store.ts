@@ -2,6 +2,7 @@ import type { ListingVerdict } from "../domain/best-use-verdict";
 import type {
   EvaluationPayload,
   PublishedEvaluation,
+  PublishedAssistantRows,
   PublishedIndex,
   PublishedToday,
   UnitEvaluation,
@@ -83,6 +84,11 @@ export type EvaluationStore = {
    * corrida o es anterior a `real-estate-evaluation-1.2.0`.
    */
   readIndex(): Promise<PublishedIndex | null>;
+  /**
+   * Las filas de `properties` de la última corrida, o `null` si no hay
+   * corrida o no las publicó.
+   */
+  readAssistantRows(): Promise<PublishedAssistantRows | null>;
   /**
    * Las filas enteras de esas casas en esa corrida, por la clave de su aviso
    * principal: lo que las tarjetas que se muestran necesitan.

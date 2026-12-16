@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
 import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
 import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
+import { assistantRowsOf } from "@/modules/owner-mcp/application/properties-dataset";
 import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
 import {
   EVALUATION_INPUT_TABLES,
@@ -43,7 +44,7 @@ let payload: EvaluationPayload;
 
 beforeAll(async () => {
   const houses = await syntheticProperties(NOW);
-  payload = evaluationPayloadOf({
+  const base = evaluationPayloadOf({
     evaluatedAt: NOW,
     market: houses.market,
     locations: houses.locations,
@@ -57,6 +58,7 @@ beforeAll(async () => {
     }),
     previous: new Map(),
   });
+  payload = { ...base, assistantRows: assistantRowsOf(base) };
 });
 
 async function clean() {
@@ -98,6 +100,7 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     expect(await store.readHead()).toBeNull();
     expect(await store.readToday()).toBeNull();
     expect(await store.readIndex()).toBeNull();
+    expect(await store.readAssistantRows()).toBeNull();
     const first = publication(1);
     await store.publish(first);
 
@@ -143,6 +146,16 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
       evaluatedAt: first.evaluatedAt,
       summary: JSON.parse(JSON.stringify(payload.summary)),
       index: JSON.parse(JSON.stringify(evaluationIndexOf(payload.units))),
+    });
+    // Las filas del asistente, enteras, con lo que arma la lectura de una casa.
+    expect(await store.readAssistantRows()).toEqual({
+      runId: first.runId,
+      evaluatedAt: first.evaluatedAt,
+      summary: {
+        rankingVersion: payload.summary.rankingVersion,
+        staleGap: payload.summary.staleGap,
+      },
+      assistantRows: JSON.parse(JSON.stringify(payload.assistantRows)),
     });
     // Y las filas de lo que se muestra, sólo esas.
     const shown = payload.units.slice(0, 3).map((unit) => unit.opportunity.key);
@@ -197,6 +210,34 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     expect(Object.keys(versions).sort()).toEqual(
       [...EVALUATION_INPUT_TABLES].sort(),
     );
+  });
+
+  it("rolls 0086 back and reapplies it", async () => {
+    const strip = (text: string) => text.replace(/^(BEGIN|COMMIT);$/gm, "");
+    const column = sql`select count(*)::int as n from information_schema.columns
+      where table_name = 're_evaluation_runs' and column_name = 'assistant_brotli'`;
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql.raw(
+            strip(
+              readFileSync(
+                "drizzle/rollback/0086_real_estate_evaluation_assistant.down.sql",
+                "utf8",
+              ),
+            ),
+          ),
+        );
+        expect(await transaction.execute(column)).toEqual([{ n: 0 }]);
+        for (const statement of readFileSync(
+          "drizzle/0086_real_estate_evaluation_assistant.sql",
+          "utf8",
+        ).split("--> statement-breakpoint"))
+          await transaction.execute(sql.raw(statement));
+        expect(await transaction.execute(column)).toEqual([{ n: 1 }]);
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
   });
 
   it("rolls 0085 back and reapplies it", async () => {

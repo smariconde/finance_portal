@@ -35,6 +35,15 @@ import {
 } from "@/modules/real-estate/domain/deal-settings";
 
 import {
+  assistantRowsOf,
+  findProperty,
+  PROPERTY_ROW_FIELDS,
+  propertyRecord,
+  propertyRows,
+  readableAssistantRows,
+} from "@/modules/owner-mcp/application/properties-dataset";
+
+import {
   SYNTHETIC_BARRIO_KEYS,
   syntheticProperties,
 } from "./synthetic-properties";
@@ -207,6 +216,45 @@ describe("real-estate-evaluation-1.2.0: el índice de la lista y el mapa", () =>
     const index = JSON.stringify(evaluationIndexOf(stored.units));
     expect(index).not.toContain('"scenarios"');
     expect(index.length).toBeLessThan(JSON.stringify(stored.units).length / 2);
+  });
+});
+
+describe("real-estate-evaluation-1.3.0: las filas de properties", () => {
+  it("las filas guardadas son las del modelo vivo, y una casa sola da el mismo registro", async () => {
+    const stored = JSON.parse(JSON.stringify(payload()));
+    const rows = JSON.parse(JSON.stringify(assistantRowsOf(stored)));
+    expect(readableAssistantRows(rows)).toBe(true);
+    expect(rows.rows).toEqual(propertyRows(houses.model));
+
+    const [unit] = stored.units;
+    const alone = {
+      now: houses.model.now,
+      opportunities: opportunityReadingOf(
+        { summary: stored.summary, units: [unit] },
+        null,
+      ),
+      displayOf: (key: string) =>
+        key === unit.opportunity.key ? unit.display : null,
+      parameters: houses.model.parameters,
+    };
+    const key = unit.opportunity.key;
+    for (const view of ["summary", "full", "evidence"] as const)
+      expect(
+        propertyRecord(alone, findProperty(alone, key)!, view, []),
+      ).toEqual(
+        propertyRecord(
+          houses.model,
+          findProperty(houses.model, key)!,
+          view,
+          [],
+        ),
+      );
+  });
+
+  it("no lee filas de otra forma", () => {
+    expect(
+      readableAssistantRows({ fields: PROPERTY_ROW_FIELDS.slice(1), rows: [] }),
+    ).toBe(false);
   });
 });
 
