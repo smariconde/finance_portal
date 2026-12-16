@@ -25,6 +25,7 @@ import {
   type LeanBestUse,
   type PackedBestUse,
 } from "@/modules/real-estate/domain/best-use";
+import type { EvaluationToday } from "@/modules/real-estate/application/evaluation-today";
 import type { ListingVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 
 import { readDataVersions } from "./postgres-data-versions";
@@ -87,6 +88,7 @@ export function createPostgresEvaluationStore(
     const [row] = await database
       .select({
         runId: runs.runId,
+        ruleVersion: runs.ruleVersion,
         evaluatedAt: runs.evaluatedAt,
         publishedAt: runs.publishedAt,
         inputVersions: runs.inputVersions,
@@ -104,15 +106,40 @@ export function createPostgresEvaluationStore(
         ? null
         : {
             runId: row.runId,
+            ruleVersion: row.ruleVersion,
             evaluatedAt: row.evaluatedAt.toISOString(),
             publishedAt: row.publishedAt.toISOString(),
             inputVersions: versionsOf(row.inputVersions),
           };
     },
 
+    async readToday() {
+      // Sólo la columna de «Hoy» de la última corrida: unos KB.
+      const [run] = await database
+        .select({
+          runId: runs.runId,
+          evaluatedAt: runs.evaluatedAt,
+          today: runs.today,
+        })
+        .from(runs)
+        .orderBy(desc(runs.publishedAt))
+        .limit(1);
+      if (run === undefined || run.today === null) return null;
+      return {
+        runId: run.runId,
+        evaluatedAt: run.evaluatedAt.toISOString(),
+        today: run.today as EvaluationToday,
+      };
+    },
+
     async readLatest() {
       const [run] = await database
-        .select()
+        .select({
+          runId: runs.runId,
+          evaluatedAt: runs.evaluatedAt,
+          contentHash: runs.contentHash,
+          summary: runs.summary,
+        })
         .from(runs)
         .orderBy(desc(runs.publishedAt))
         .limit(1);
@@ -241,6 +268,7 @@ export function createPostgresEvaluationStore(
           inputVersions: publication.inputVersions,
           summary: payload.summary,
           unitCount: payload.units.length,
+          today: payload.today,
         });
         for (let start = 0; start < payload.units.length; start += INSERT_BATCH)
           await tx.insert(units).values(

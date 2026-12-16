@@ -2725,8 +2725,15 @@ the evaluation enqueues one right away. Every finished run publishes, even an
 identical one, because it records the versions read. The list, the map, the
 sweep directives and the MCP's `properties` read the latest run; «desde tu
 visita» is computed at read time (`sinceVisitMarks`), the sheet stays live, and
-`simulate`/`prepare_change` use the live `propertiesModel`. «Hoy» and the
-portfolio are the second increment.
+`simulate`/`prepare_change` use the live `propertiesModel`. Since the second
+increment (`real-estate-evaluation-1.1.0`, migration `0084`) the run also
+publishes `re_evaluation_runs.today` (`EvaluationToday`: theses with stress and
+best use without scenarios, the portfolio view, the week's price cuts, and
+address, photo, proposal and last cut of only the houses those pages name),
+which «Hoy» and the portfolio read through `readToday` (26 KB on the replica);
+a run of another version is not current and reruns on open without waiting for
+the sweep, and `EvaluationRefresh` asks again on every server render
+(`renderedAt`), so an owner action on the page shows its new run when done.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings

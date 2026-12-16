@@ -144,7 +144,8 @@ async function Opportunities({
     return <ListingsUnavailable />;
   }
 
-  if (evaluated === null) return <EvaluationRefresh evaluatedAt={null} />;
+  if (evaluated === null)
+    return <EvaluationRefresh evaluatedAt={null} renderedAt={readAt} />;
   const { evaluation, reading, displayOf } = evaluated;
   const { summary } = evaluation;
 
@@ -197,7 +198,10 @@ async function Opportunities({
   return (
     <div className="flex flex-col gap-5">
       <VisitRecorder readAt={readAt} />
-      <EvaluationRefresh evaluatedAt={evaluation.evaluatedAt} />
+      <EvaluationRefresh
+        evaluatedAt={evaluation.evaluatedAt}
+        renderedAt={readAt}
+      />
       <OpportunityToolbar
         query={query}
         summary={view.summary}

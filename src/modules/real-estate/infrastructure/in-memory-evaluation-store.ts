@@ -1,3 +1,4 @@
+import { REAL_ESTATE_EVALUATION_VERSION } from "../application/real-estate-evaluation";
 import {
   EVALUATION_INPUT_TABLES,
   EVALUATION_RUNS_KEPT,
@@ -43,11 +44,22 @@ export function createInMemoryEvaluationStore(
       const run = latest();
       if (run === null) return null;
       return {
-        ...run.payload,
+        summary: run.payload.summary,
+        units: run.payload.units,
         runId: run.runId,
         evaluatedAt: run.evaluatedAt,
         inputHash: run.contentHash,
       };
+    },
+    async readToday() {
+      const run = latest();
+      return run === null
+        ? null
+        : {
+            runId: run.runId,
+            evaluatedAt: run.evaluatedAt,
+            today: run.payload.today,
+          };
     },
     async readHead() {
       const run = latest();
@@ -55,6 +67,7 @@ export function createInMemoryEvaluationStore(
         ? null
         : {
             runId: run.runId,
+            ruleVersion: REAL_ESTATE_EVALUATION_VERSION,
             evaluatedAt: run.evaluatedAt,
             publishedAt: run.publishedAt,
             inputVersions: run.inputVersions,

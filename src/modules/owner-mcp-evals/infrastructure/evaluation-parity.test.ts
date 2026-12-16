@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
+import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
+import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
 import {
   displaysByKey,
   evaluationPayloadOf,
@@ -13,7 +16,17 @@ import {
 } from "@/modules/real-estate/domain/best-use";
 import { opportunityVerdict } from "@/modules/real-estate/domain/opportunity-ranking";
 
-import { syntheticProperties } from "./synthetic-properties";
+import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
+import { FIRST_THESIS_PROPOSAL } from "@/modules/real-estate/domain/real-estate-thesis";
+import {
+  dealParameters,
+  NO_SETTINGS,
+} from "@/modules/real-estate/domain/deal-settings";
+
+import {
+  SYNTHETIC_BARRIO_KEYS,
+  syntheticProperties,
+} from "./synthetic-properties";
 
 const NOW = "2026-12-01T12:00:00.000Z";
 
@@ -30,6 +43,12 @@ function payload() {
     locations: houses.locations,
     opportunities: houses.opportunities(),
     directives: {},
+    today: evaluationTodayOf({
+      market: houses.market,
+      theses: [],
+      portfolio: readPortfolioView({ ...houses, portfolio: new Map() }),
+      recentCuts: readRecentPriceCuts(houses),
+    }),
     previous: new Map(),
   });
 }
@@ -104,5 +123,55 @@ describe("passingSinceOf", () => {
     expect(
       passingSinceOf({ verdict: "passes", passingSince: before }, "no", NOW),
     ).toBeNull();
+  });
+});
+
+describe("evaluationTodayOf", () => {
+  it("guarda las tesis sin escenarios y sólo las casas que nombra", () => {
+    const theses = readThesesToday({
+      ...houses,
+      neighbors: new Map(),
+      portfolio: new Map(),
+      parameters: dealParameters(NO_SETTINGS),
+      theses: (["best_use", "livein"] as const).map((dealKind, index) => ({
+        ...FIRST_THESIS_PROPOSAL,
+        dealKind,
+        barrios: [...SYNTHETIC_BARRIO_KEYS],
+        propertyTypes: ["house", "ph", "apartment", "land"],
+        almostWithin: 0.5,
+        thesisId: `synthetic-${index}`,
+        revision: 0,
+        recordedAt: NOW,
+      })),
+    });
+    const today = evaluationTodayOf({
+      market: houses.market,
+      theses,
+      portfolio: readPortfolioView({ ...houses, portfolio: new Map() }),
+      recentCuts: readRecentPriceCuts(houses),
+    });
+    const [business, home] = today.theses;
+    const rows = [
+      ...business!.today.passes,
+      ...business!.today.almost,
+      ...business!.today.nearest,
+    ];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(home!.homes?.rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(today)).not.toContain('"scenarios"');
+    // La lectura sin escenarios dice lo mismo que la viva.
+    const live = theses[0]!.today.passes.map((row) => row.stress.closing);
+    expect(business!.today.passes.map((row) => row.stress.closing)).toEqual(
+      live,
+    );
+    const named = new Set([
+      ...rows.map((row) => row.key),
+      ...home!.homes!.rows.map((row) => row.key),
+      ...today.recentCuts.map((row) => row.key),
+    ]);
+    expect(new Set(Object.keys(today.listings))).toEqual(named);
+    expect(new Set(Object.keys(today.cuts))).toEqual(
+      new Set(rows.map((row) => row.unitKey)),
+    );
   });
 });

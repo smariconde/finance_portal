@@ -7,6 +7,7 @@ import { InfoTip } from "@/app/_components/info-tip";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RouteLoading } from "@/app/_components/route-loading";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
+import { formatDateTime } from "@/app/_components/trading-format";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
@@ -15,13 +16,12 @@ import {
   type BarrioCatalogEntry,
 } from "@/modules/real-estate/application/barrio-neighbors";
 import {
-  unitPhotoOf,
-  unitProposalOf,
-  type ListingMarketReading,
-} from "@/modules/real-estate/application/listing-market";
+  NO_TODAY_LISTING,
+  type EvaluationToday,
+  type StoredThesisReading,
+} from "@/modules/real-estate/application/evaluation-today";
 import {
   RECENT_CUT_DAYS,
-  readRecentPriceCuts,
   type RecentPriceCut,
 } from "@/modules/real-estate/application/recent-price-cuts";
 import {
@@ -30,14 +30,7 @@ import {
   type HomeSearch,
 } from "@/modules/real-estate/domain/home-search";
 import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
-import {
-  readThesesToday,
-  type ThesisReading,
-} from "@/modules/real-estate/application/listing-theses";
-import {
-  readPortfolioView,
-  type PortfolioRow,
-} from "@/modules/real-estate/application/portfolio-view";
+import type { PortfolioRow } from "@/modules/real-estate/application/portfolio-view";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
 import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import {
@@ -58,9 +51,10 @@ import {
 } from "@/modules/real-estate/domain/thesis-today";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getLocationStore } from "@/server/persistence/get-location-store";
+import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
-import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
+import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { HomeCard } from "../_components/home-card";
 import { barrioLabel, formatListingPrice } from "../_components/listing-format";
 import { ListingPhoto } from "../_components/listing-photo";
@@ -108,8 +102,9 @@ const CHECK_LABELS: Readonly<Record<ConfidenceCheck, string>> = {
 /**
  * «Hoy» (`F13-17`): las tesis del owner contra el mercado de hoy. Primero lo
  * que cambió en lo que sigue; después, por tesis, lo que pasa el caso con un
- * mercado peor y lo que casi pasa, con la baja que necesita. Sólo lee lo
- * guardado; seguir, descartar y las tesis se escriben con sus acciones.
+ * mercado peor y lo que casi pasa, con la baja que necesita. Lee lo que
+ * publicó la última corrida de evaluación (`F15-03`, tramo 2), unos KB; seguir,
+ * descartar y las tesis se escriben con sus acciones y encolan otra corrida.
  */
 export default async function TodayPage() {
   const health = await getRequestConfigHealth();
@@ -162,33 +157,35 @@ export default async function TodayPage() {
   );
 }
 
+/** Lo que las tarjetas de «Hoy» buscan de un aviso o una casa. */
+type TodayLookup = {
+  readonly listing: (key: string) => EvaluationToday["listings"][string];
+  readonly cutOf: (unitKey: string) => PriceCut | null;
+};
+
+function todayLookup(today: EvaluationToday): TodayLookup {
+  return {
+    listing: (key) => today.listings[key] ?? NO_TODAY_LISTING,
+    cutOf: (unitKey) => today.cuts[unitKey] ?? null,
+  };
+}
+
 async function Today() {
-  const readAt = new Date().toISOString();
-  let readings: ThesisReading[];
-  let changes: PortfolioRow[];
+  const renderedAt = new Date().toISOString();
+  let published;
   let catalog: readonly BarrioCatalogEntry[];
   let archived: number;
-  let market: ListingMarketReading;
-  let cuts: RecentPriceCut[];
+  let active: number;
   try {
-    const [data, theses, barrios] = await Promise.all([
-      loadRealEstate(readAt),
+    const [stored, theses, barrios] = await Promise.all([
+      getEvaluationStore().readToday(),
       getThesisStore().listLatest(),
       loadBarrioCatalog(getLocationStore()),
     ]);
-    market = data.market;
-    readings = readThesesToday({ ...data, theses });
-    changes = readPortfolioView(data).rows.filter(
-      (row) =>
-        row.alerts.length > 0 &&
-        row.stage !== "discarded" &&
-        row.stage !== "purchased",
-    );
-    // Lo que ya sigue se cuenta arriba, con su etapa.
-    const followed = new Set(changes.map((row) => row.key));
-    cuts = readRecentPriceCuts(data).filter((row) => !followed.has(row.key));
+    published = stored;
     catalog = barrios;
     archived = theses.filter((thesis) => thesis.archived).length;
+    active = theses.length - archived;
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -197,16 +194,36 @@ async function Today() {
     );
     return <ListingsUnavailable />;
   }
+  if (published === null)
+    return <EvaluationRefresh evaluatedAt={null} renderedAt={renderedAt} />;
 
+  const { today } = published;
+  const lookup = todayLookup(today);
+  const readings = today.theses;
+  const changes = today.portfolio.rows.filter(
+    (row) =>
+      row.alerts.length > 0 &&
+      row.stage !== "discarded" &&
+      row.stage !== "purchased",
+  );
+  // Lo que ya sigue se cuenta arriba, con su etapa.
+  const followed = new Set(changes.map((row) => row.key));
+  const cuts = today.recentCuts.filter((row) => !followed.has(row.key));
   const nameOf = new Map(
     catalog.map((entry) => [entry.barrioKey, barrioLabel(entry.name)]),
   );
+  // Una tesis recién creada aparece con la corrida que la evalúa.
+  const firstThesis = readings.length === 0 && active === 0;
   return (
     <div className="flex flex-col gap-8">
+      <EvaluationRefresh
+        evaluatedAt={published.evaluatedAt}
+        renderedAt={renderedAt}
+      />
       {changes.length === 0 ? null : <FollowedChanges rows={changes} />}
-      {cuts.length === 0 ? null : <RecentCuts rows={cuts} market={market} />}
+      {cuts.length === 0 ? null : <RecentCuts rows={cuts} lookup={lookup} />}
 
-      {readings.length === 0 ? (
+      {firstThesis ? (
         <section
           aria-labelledby="nueva-tesis-title"
           className="flex flex-col gap-3"
@@ -233,12 +250,12 @@ async function Today() {
             reading={reading}
             nameOf={nameOf}
             catalog={catalog}
-            market={market}
+            lookup={lookup}
           />
         ))
       )}
 
-      {readings.length === 0 ? null : (
+      {firstThesis ? null : (
         <Fold
           summary={<span className="text-sm font-medium">Nueva tesis</span>}
         >
@@ -256,6 +273,12 @@ async function Today() {
             : `${archived} tesis archivadas`}
         </p>
       )}
+      <p className="numeric text-xs text-muted-foreground">
+        Evaluado{" "}
+        <time dateTime={published.evaluatedAt}>
+          {formatDateTime(published.evaluatedAt)}
+        </time>
+      </p>
     </div>
   );
 }
@@ -302,13 +325,13 @@ const FIRST_CUTS = 6;
 /** Lo que bajó en la semana, en todo el mercado: antes, ahora y cuánto. */
 function RecentCuts({
   rows,
-  market,
+  lookup,
 }: {
   readonly rows: readonly RecentPriceCut[];
-  readonly market: ListingMarketReading;
+  readonly lookup: TodayLookup;
 }) {
   const shown = rows.slice(0, FIRST_CUTS);
-  const photos = shown.some((row) => unitPhotoOf(market, row.key) !== null);
+  const photos = shown.some((row) => lookup.listing(row.key).photoUrl !== null);
   return (
     <section aria-labelledby="bajaron-title" className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
@@ -327,7 +350,7 @@ function RecentCuts({
       </div>
       <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((row, index) => {
-          const facts = market.listings.get(row.key)?.revisions.at(-1)?.facts;
+          const listing = lookup.listing(row.key);
           return (
             <li
               key={row.unitKey}
@@ -339,7 +362,7 @@ function RecentCuts({
             >
               {photos ? (
                 <ListingPhoto
-                  url={unitPhotoOf(market, row.key)}
+                  url={listing.photoUrl}
                   className="h-14 w-20 rounded-md"
                 />
               ) : null}
@@ -348,8 +371,7 @@ function RecentCuts({
                   href={`/inmuebles/${row.key}` as Route}
                   className="max-w-full truncate font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                 >
-                  {facts?.addressDeclared ??
-                    PROPERTY_TYPE_LABELS[row.propertyType]}
+                  {listing.address ?? PROPERTY_TYPE_LABELS[row.propertyType]}
                 </Link>
                 <p className="numeric flex flex-wrap items-baseline gap-x-1.5">
                   <del className="text-muted-foreground">
@@ -374,12 +396,12 @@ function ThesisSection({
   reading,
   nameOf,
   catalog,
-  market,
+  lookup,
 }: {
-  readonly reading: ThesisReading;
+  readonly reading: StoredThesisReading;
   readonly nameOf: ReadonlyMap<string, string>;
   readonly catalog: readonly BarrioCatalogEntry[];
-  readonly market: ListingMarketReading;
+  readonly lookup: TodayLookup;
 }) {
   const { thesis, today, homes } = reading;
   const titleId = `tesis-${thesis.thesisId}`;
@@ -387,7 +409,7 @@ function ThesisSection({
     (total, count) => total + (count ?? 0),
     0,
   );
-  const photoOf = (key: string) => unitPhotoOf(market, key);
+  const photoOf = (key: string) => lookup.listing(key).photoUrl;
   const decided = [...today.passes, ...today.almost];
   // Si nada pasa, lo más cerca: el «No» de cada tarjeta dice cuánto le falta.
   const rows = decided.length > 0 ? decided : today.nearest;
@@ -474,7 +496,7 @@ function ThesisSection({
               marks={
                 <RowMarks
                   row={home}
-                  proposal={unitProposalOf(market, home.key)}
+                  proposal={lookup.listing(home.key).proposal}
                 />
               }
               actions={
@@ -505,13 +527,13 @@ function ThesisSection({
               })}
               priceUsd={row.priceUsd}
               band={null}
-              cut={cutOf(market, row.unitKey)}
+              cut={lookup.cutOf(row.unitKey)}
               photo={photos ? photoOf(row.key) : undefined}
               marks={
                 <RowMarks
                   row={row}
-                  proposal={unitProposalOf(market, row.key)}
-                  cut={cutOf(market, row.unitKey)}
+                  proposal={lookup.listing(row.key).proposal}
+                  cut={lookup.cutOf(row.unitKey)}
                 />
               }
               actions={<ThesisRowActions listing={row.key} stage={row.stage} />}
@@ -529,11 +551,6 @@ function ThesisSection({
       </Fold>
     </section>
   );
-}
-
-/** La última baja de una casa. */
-function cutOf(market: ListingMarketReading, unitKey: string) {
-  return market.histories.get(unitKey)?.lastPriceCut ?? null;
 }
 
 function Count({

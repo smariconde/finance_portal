@@ -1622,3 +1622,16 @@ Va en dos tramos. Primero la lista, el mapa, las directivas y el MCP, que es lo
 que más se lee; después «Hoy» y la cartera, cuyas tesis y etapas la corrida
 también publica. La ficha queda en vivo. Las alertas de `F15-04` van a leer la diferencia entre dos
 corridas.
+
+**Tramo 2** (`real-estate-evaluation-1.1.0`, migración `0084`). La corrida
+publica en su propia columna (`re_evaluation_runs.today`) lo que «Hoy» y la
+cartera muestran: las tesis con su estrés y su mejor uso sin escenarios, la
+vista de la cartera, las bajas de la semana y, sólo de las casas que esas
+páginas nombran, dirección, foto, propuesta de exclusión y última baja. Las dos
+páginas leen esa columna y nada más del mercado. Una corrida de otra versión no
+cuenta como al día: se rehace al abrir, sin esperar al barrido. Una acción del
+owner en la página (seguir, descartar, una tesis) encola otra corrida y la
+página vuelve a preguntar en cada render hasta mostrarla. Medido en la réplica:
+«Hoy» lee 26 KB contra 6,7 MB, la corrida sigue en 2,3 s, y las tesis, la
+cartera y las bajas guardadas son iguales a las leídas en vivo; de «Seguir» a la
+página con la corrida nueva, 10,5 s.

@@ -2,6 +2,7 @@ import type { ListingVerdict } from "../domain/best-use-verdict";
 import type {
   EvaluationPayload,
   PublishedEvaluation,
+  PublishedToday,
 } from "./real-estate-evaluation";
 
 /**
@@ -41,6 +42,8 @@ export type EvaluationTrigger = (typeof EVALUATION_TRIGGERS)[number];
 /** Lo poco que hace falta para decidir si hay que evaluar de nuevo. */
 export type EvaluationHead = {
   readonly runId: string;
+  /** Una corrida de otra versión no está al día, aunque nada haya cambiado. */
+  readonly ruleVersion: string;
   readonly evaluatedAt: string;
   readonly publishedAt: string;
   readonly inputVersions: EvaluationInputVersions;
@@ -68,6 +71,11 @@ export const EVALUATION_RUNS_KEPT = 7;
 export type EvaluationStore = {
   /** La última corrida publicada, entera, o `null` si todavía no hubo. */
   readLatest(): Promise<PublishedEvaluation | null>;
+  /**
+   * Lo de «Hoy» y la cartera de la última corrida, o `null` si no hay corrida
+   * o es anterior a `real-estate-evaluation-1.1.0`.
+   */
+  readToday(): Promise<PublishedToday | null>;
   readHead(): Promise<EvaluationHead | null>;
   /** Veredicto y `passingSince` de cada casa en esa corrida. */
   readVerdicts(

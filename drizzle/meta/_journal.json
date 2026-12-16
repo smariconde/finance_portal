@@ -589,6 +589,13 @@
       "when": 1797426719080,
       "tag": "0083_real_estate_evaluation",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797432631355,
+      "tag": "0084_real_estate_evaluation_today",
+      "breakpoints": true
     }
   ]
 }

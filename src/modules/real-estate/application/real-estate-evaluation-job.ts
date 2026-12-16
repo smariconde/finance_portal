@@ -9,6 +9,7 @@ import type { IngestionJob } from "@/modules/ingestion/domain/ingestion-job";
 
 import {
   sameInputVersions,
+  type EvaluationHead,
   type EvaluationInputVersions,
   type EvaluationStore,
   type EvaluationTrigger,
@@ -64,6 +65,16 @@ export type EvaluationPlanDependencies = {
   readonly now: () => string;
 };
 
+function isCurrent(
+  head: EvaluationHead,
+  versions: EvaluationInputVersions,
+): boolean {
+  return (
+    head.ruleVersion === REAL_ESTATE_EVALUATION_VERSION &&
+    sameInputVersions(head.inputVersions, versions)
+  );
+}
+
 async function openEvaluationJobs(
   jobs: IngestionJobStore,
 ): Promise<IngestionJob[]> {
@@ -92,10 +103,16 @@ export async function ensureEvaluation(
     store.readHead(),
     store.readInputVersions(),
   ]);
-  if (head !== null && sameInputVersions(head.inputVersions, versions))
+  if (head !== null && isCurrent(head, versions))
     return { status: { state: "fresh" }, runWorker: false };
 
-  if (trigger === "surface_open" && head !== null) {
+  // Una corrida de otra versión se rehace sin esperar al barrido: lo que le
+  // falta no depende de él.
+  if (
+    trigger === "surface_open" &&
+    head !== null &&
+    head.ruleVersion === REAL_ESTATE_EVALUATION_VERSION
+  ) {
     const lastSighting = await store.readLastSighting();
     if (
       lastSighting !== null &&
@@ -148,7 +165,7 @@ export async function evaluationStatus(
     dependencies.store.readHead(),
     dependencies.store.readInputVersions(),
   ]);
-  return head !== null && sameInputVersions(head.inputVersions, versions)
+  return head !== null && isCurrent(head, versions)
     ? { state: "fresh" }
     : { state: "settling" };
 }
