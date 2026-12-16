@@ -603,6 +603,13 @@
       "when": 1797435749857,
       "tag": "0085_real_estate_evaluation_index",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797440597727,
+      "tag": "0086_real_estate_evaluation_assistant",
+      "breakpoints": true
     }
   ]
 }

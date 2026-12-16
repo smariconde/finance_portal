@@ -1,6 +1,12 @@
 import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
-import type { UnitDisplay } from "@/modules/real-estate/application/real-estate-evaluation";
+import {
+  displaysByKey,
+  opportunityReadingOf,
+  type AssistantRows,
+  type EvaluationPayload,
+  type UnitDisplay,
+} from "@/modules/real-estate/application/real-estate-evaluation";
 import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
 import {
   LISTING_VERDICTS,
@@ -498,7 +504,10 @@ function sellerTagsText(tags: readonly string[]): string | null {
   return tags.length === 0 ? null : tags.join(",");
 }
 
-function rowOf(reading: PropertiesReading, item: Opportunity): Row {
+function rowOf(
+  reading: Pick<PropertiesReading, "displayOf">,
+  item: Opportunity,
+): Row {
   const display = reading.displayOf(item.key);
   const best = item.bestUse?.best ?? null;
   const rent = item.bestUse?.rent ?? null;
@@ -559,11 +568,65 @@ function rowOf(reading: PropertiesReading, item: Opportunity): Row {
   };
 }
 
-export function propertyRows(reading: PropertiesReading): Row[] {
+export function propertyRows(
+  reading: Pick<PropertiesReading, "opportunities" | "displayOf">,
+): Row[] {
   return [
     ...reading.opportunities.ranked,
     ...reading.opportunities.unranked,
   ].map((item) => rowOf(reading, item));
+}
+
+/**
+ * Lo que el motor lee de `properties` (`F15-03`): las filas ya armadas —la
+ * corrida de evaluación las publica, así consultar baja decenas de KB— y la
+ * lectura entera de una sola casa para `get_record`.
+ */
+export type PropertiesTable = {
+  readonly now: string;
+  readonly parameters: DealParameters;
+  readonly rows: readonly Row[];
+  /** La lectura con sólo esa casa, por la clave de su aviso; `null` si no está. */
+  readonly record: (key: string) => Promise<PropertiesReading | null>;
+};
+
+/** Los campos de una fila, en orden: si cambian, las filas guardadas no sirven. */
+export const PROPERTY_ROW_FIELDS: readonly string[] =
+  PROPERTIES_DATASET.fields.map((spec) => spec.name);
+
+export function propertiesTableOf(reading: PropertiesReading): PropertiesTable {
+  return {
+    now: reading.now,
+    parameters: reading.parameters,
+    rows: propertyRows(reading),
+    record: async (key) =>
+      findProperty(reading, key) === null ? null : reading,
+  };
+}
+
+/**
+ * Las filas que publica una corrida de evaluación: las mismas que
+ * `propertyRows` sobre la lectura de esa corrida sin visita previa.
+ */
+export function assistantRowsOf(
+  evaluation: Pick<EvaluationPayload, "summary" | "units">,
+): AssistantRows {
+  const displays = displaysByKey(evaluation);
+  return {
+    fields: PROPERTY_ROW_FIELDS,
+    rows: propertyRows({
+      opportunities: opportunityReadingOf(evaluation, null),
+      displayOf: (key) => displays.get(key) ?? null,
+    }),
+  };
+}
+
+/** Si las filas guardadas tienen la forma de las de hoy. */
+export function readableAssistantRows(rows: AssistantRows): boolean {
+  return (
+    rows.fields.length === PROPERTY_ROW_FIELDS.length &&
+    rows.fields.every((name, index) => name === PROPERTY_ROW_FIELDS[index])
+  );
 }
 
 /** Lo que cambia cómo leer una casa, en códigos que la guía explica. */

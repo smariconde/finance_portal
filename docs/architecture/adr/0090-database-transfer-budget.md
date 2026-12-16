@@ -242,7 +242,8 @@ barrido y el MCP leen esa fila. `re_evaluation_runs` y `re_unit_evaluations`
 entran a `DATA_VERSIONED_TABLES` y su lectura va por la caché: cambian sólo
 cuando se publica una corrida. Desde el tramo 3 la lista y el mapa leen un índice
 comprimido de la corrida (153 KB en frío) y las filas enteras sólo de las casas
-que se muestran (72 KB para 30); el planeo de ubicaciones que abre la página
+que se muestran (72 KB para 30), y desde el tramo 4 el asistente lee las filas
+de `properties` ya armadas (135 KB); el planeo de ubicaciones que abre la página
 (`readState`, 1,76 MB en frío por cada versión nueva) queda como el mayor costo
 de abrir `/inmuebles`.
 

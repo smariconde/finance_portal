@@ -42,7 +42,7 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * lo que la tarjeta y el mapa toman de los avisos: dirección, foto, propuesta
  * de exclusión, etiquetas del vendedor, hechos y dónde se dibuja.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.2.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.3.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -94,14 +94,31 @@ export type EvaluationSummary = {
   >;
 };
 
+/**
+ * Las filas del dataset `properties` del asistente, ya armadas por quien
+ * publica (`F15-03`, desde `1.3.0`): la corrida sólo las guarda, comprimidas,
+ * con los nombres de sus campos para que una fila de otra forma no se lea.
+ * Se derivan enteras de las unidades, así que no entran en el hash.
+ */
+export type AssistantRows = {
+  readonly fields: readonly string[];
+  readonly rows: readonly Readonly<
+    Record<string, string | number | boolean | null>
+  >[];
+};
+
 export type EvaluationPayload = {
   readonly summary: EvaluationSummary;
   readonly units: readonly UnitEvaluation[];
   readonly today: EvaluationToday;
+  readonly assistantRows?: AssistantRows;
 };
 
 /** La lista de una corrida, sin lo de «Hoy», que se lee aparte. */
-export type PublishedEvaluation = Omit<EvaluationPayload, "today"> & {
+export type PublishedEvaluation = Omit<
+  EvaluationPayload,
+  "today" | "assistantRows"
+> & {
   readonly runId: string;
   /** El corte: el «ahora» con el que se leyó el mercado. */
   readonly evaluatedAt: string;
@@ -225,7 +242,10 @@ export function evaluationPayloadOf(input: {
  * orden guardado, con «desde tu visita» calculado ahora.
  */
 export function opportunityReadingOf(
-  evaluation: Pick<EvaluationPayload, "summary" | "units">,
+  evaluation: {
+    readonly summary: Pick<EvaluationSummary, "rankingVersion" | "staleGap">;
+    readonly units: EvaluationPayload["units"];
+  },
   baseline: string | null,
 ): OpportunityReading {
   const ranked: RankedOpportunity[] = [];
@@ -298,6 +318,14 @@ export type IndexEntry = {
 
 export type EvaluationIndex = {
   readonly entries: readonly IndexEntry[];
+};
+
+/** Las filas del asistente de una corrida, con lo que arma la lectura de una casa. */
+export type PublishedAssistantRows = {
+  readonly runId: string;
+  readonly evaluatedAt: string;
+  readonly summary: Pick<EvaluationSummary, "rankingVersion" | "staleGap">;
+  readonly assistantRows: AssistantRows;
 };
 
 /** Lo que la lista y el mapa leen de una corrida: decenas de KB. */

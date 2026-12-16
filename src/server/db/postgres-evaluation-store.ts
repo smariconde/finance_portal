@@ -19,6 +19,7 @@ import {
 import {
   evaluationIndexOf,
   REAL_ESTATE_EVALUATION_VERSION,
+  type AssistantRows,
   type EvaluationIndex,
   type EvaluationSummary,
   type UnitEvaluation,
@@ -92,15 +93,11 @@ export function compressIndex(index: EvaluationIndex): string {
       };
     }),
   };
-  return brotliCompressSync(Buffer.from(JSON.stringify(packedIndex), "utf8"), {
-    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
-  }).toString("base64");
+  return compressed(packedIndex);
 }
 
 export function decompressIndex(stored: string): EvaluationIndex {
-  const packedIndex = JSON.parse(
-    brotliDecompressSync(Buffer.from(stored, "base64")).toString("utf8"),
-  ) as {
+  const packedIndex = decompressed(stored) as {
     entries: (Omit<EvaluationIndex["entries"][number], "opportunity"> & {
       opportunity: { bestUse: PackedIndexBestUse | null };
     })[];
@@ -117,6 +114,18 @@ export function decompressIndex(stored: string): EvaluationIndex {
       };
     }),
   } as unknown as EvaluationIndex;
+}
+
+function compressed(value: unknown): string {
+  return brotliCompressSync(Buffer.from(JSON.stringify(value), "utf8"), {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).toString("base64");
+}
+
+function decompressed(stored: string): unknown {
+  return JSON.parse(
+    brotliDecompressSync(Buffer.from(stored, "base64")).toString("utf8"),
+  );
 }
 
 function unitOf(row: {
@@ -252,6 +261,31 @@ export function createPostgresEvaluationStore(
       };
     },
 
+    async readAssistantRows() {
+      const [run] = await database
+        .select({
+          runId: runs.runId,
+          evaluatedAt: runs.evaluatedAt,
+          rankingVersion: sql<string>`${runs.summary}->>'rankingVersion'`,
+          staleGap: sql<unknown>`${runs.summary}->'staleGap'`,
+          assistant: runs.assistantBrotli,
+        })
+        .from(runs)
+        .orderBy(desc(runs.publishedAt))
+        .limit(1);
+      if (run === undefined || run.assistant === null) return null;
+      return {
+        runId: run.runId,
+        evaluatedAt: run.evaluatedAt.toISOString(),
+        summary: {
+          rankingVersion:
+            run.rankingVersion as EvaluationSummary["rankingVersion"],
+          staleGap: run.staleGap as EvaluationSummary["staleGap"],
+        },
+        assistantRows: decompressed(run.assistant) as AssistantRows,
+      };
+    },
+
     async readUnits(runId, listingKeys) {
       if (listingKeys.length === 0) return new Map();
       const rows = await database
@@ -368,6 +402,10 @@ export function createPostgresEvaluationStore(
           unitCount: payload.units.length,
           today: payload.today,
           indexBrotli: compressIndex(evaluationIndexOf(payload.units)),
+          assistantBrotli:
+            payload.assistantRows === undefined
+              ? null
+              : compressed(payload.assistantRows),
         });
         for (let start = 0; start < payload.units.length; start += INSERT_BATCH)
           await tx.insert(units).values(
