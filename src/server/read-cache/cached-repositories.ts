@@ -324,5 +324,11 @@ export function cachedEvaluationStore(
         tables: ["re_evaluation_runs", "re_unit_evaluations"],
         load: () => store.readLatest(),
       }),
+    readToday: () =>
+      cache.read({
+        dataset: "evaluation-store.readToday",
+        tables: ["re_evaluation_runs"],
+        load: () => store.readToday(),
+      }),
   };
 }

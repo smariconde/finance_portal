@@ -1,0 +1,2 @@
+ALTER TABLE "re_evaluation_runs" ADD COLUMN "today" jsonb;--> statement-breakpoint
+ALTER TABLE "re_evaluation_runs" ADD CONSTRAINT "re_evaluation_runs_today_check" CHECK ("re_evaluation_runs"."today" is null or jsonb_typeof("re_evaluation_runs"."today") = 'object');

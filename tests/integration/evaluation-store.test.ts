@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
+import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
+import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
 import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
 import {
   EVALUATION_INPUT_TABLES,
@@ -15,6 +19,7 @@ import {
   evaluationContentHash,
   evaluationPayloadOf,
   opportunityReadingOf,
+  REAL_ESTATE_EVALUATION_VERSION,
   type EvaluationPayload,
 } from "@/modules/real-estate/application/real-estate-evaluation";
 import {
@@ -43,6 +48,12 @@ beforeAll(async () => {
     locations: houses.locations,
     opportunities: houses.opportunities(),
     directives: {},
+    today: evaluationTodayOf({
+      market: houses.market,
+      theses: [],
+      portfolio: readPortfolioView({ ...houses, portfolio: new Map() }),
+      recentCuts: readRecentPriceCuts(houses),
+    }),
     previous: new Map(),
   });
 });
@@ -84,12 +95,14 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
   it("starts empty and reads back the published run in its order", async () => {
     expect(await store.readLatest()).toBeNull();
     expect(await store.readHead()).toBeNull();
+    expect(await store.readToday()).toBeNull();
     const first = publication(1);
     await store.publish(first);
 
     const head = await store.readHead();
     expect(head).toEqual({
       runId: first.runId,
+      ruleVersion: REAL_ESTATE_EVALUATION_VERSION,
       evaluatedAt: first.evaluatedAt,
       publishedAt: first.publishedAt,
       inputVersions: first.inputVersions,
@@ -100,7 +113,7 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
       payload.units.map((unit) => unit.unitKey),
     );
     // Lo guardado y desempacado lee igual que lo publicado.
-    const shape = (evaluation: EvaluationPayload) =>
+    const shape = (evaluation: Pick<EvaluationPayload, "summary" | "units">) =>
       [
         ...opportunityReadingOf(evaluation, null).ranked,
         ...opportunityReadingOf(evaluation, null).unranked,
@@ -114,6 +127,13 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     expect(latest?.units.map((unit) => unit.display)).toEqual(
       payload.units.map((unit) => unit.display),
     );
+
+    // «Hoy» se lee aparte y entero.
+    expect(await store.readToday()).toEqual({
+      runId: first.runId,
+      evaluatedAt: first.evaluatedAt,
+      today: JSON.parse(JSON.stringify(payload.today)),
+    });
 
     const verdicts = await store.readVerdicts(first.runId);
     expect(verdicts.size).toBe(payload.units.length);
@@ -161,5 +181,33 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     expect(Object.keys(versions).sort()).toEqual(
       [...EVALUATION_INPUT_TABLES].sort(),
     );
+  });
+
+  it("rolls 0084 back and reapplies it", async () => {
+    const strip = (text: string) => text.replace(/^(BEGIN|COMMIT);$/gm, "");
+    const column = sql`select count(*)::int as n from information_schema.columns
+      where table_name = 're_evaluation_runs' and column_name = 'today'`;
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql.raw(
+            strip(
+              readFileSync(
+                "drizzle/rollback/0084_real_estate_evaluation_today.down.sql",
+                "utf8",
+              ),
+            ),
+          ),
+        );
+        expect(await transaction.execute(column)).toEqual([{ n: 0 }]);
+        for (const statement of readFileSync(
+          "drizzle/0084_real_estate_evaluation_today.sql",
+          "utf8",
+        ).split("--> statement-breakpoint"))
+          await transaction.execute(sql.raw(statement));
+        expect(await transaction.execute(column)).toEqual([{ n: 1 }]);
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
   });
 });

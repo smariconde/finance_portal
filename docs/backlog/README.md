@@ -9275,8 +9275,15 @@ cada captura sino con cada corrida; 0 diferencias de veredicto, mejor uso o
 margen entre la corrida y la lectura viva. Tests: paridad sobre el portal
 sintético (ida y vuelta por JSON), planificación (al día, barrido en curso, tope,
 job abierto), ejecutor, siete corridas, y el store en PostgreSQL (publicación
-atómica, orden, desempaque). Falta: «Hoy» y la cartera (segundo tramo), y bajar
-la lectura en frío de MB a KB.
+atómica, orden, desempaque). **Tramo 2** (`real-estate-evaluation-1.1.0`,
+migración `0084` con rollback probado): «Hoy» y la cartera leen la columna
+`today` de la última corrida —tesis y mejor uso sin escenarios, cartera, bajas
+de la semana y lo que las tarjetas toman de las casas nombradas—, 26 KB en la
+réplica contra 6,7 MB, iguales a la lectura en vivo (tesis, cartera y bajas). Una
+corrida de otra versión se rehace al abrir; tras «Seguir» la página muestra la
+corrida nueva en 10,5 s. Revisión renderizada de «Hoy», la cartera (vacía y con
+una fila) y la lista a 1440 y 390 px: 0 violaciones de axe, 0 desborde. Falta:
+la lista y el mapa siguen leyendo 2,8 MB en frío.
 
 ## Cobertura de deuda transversal
 

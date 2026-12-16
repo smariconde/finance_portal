@@ -4779,6 +4779,11 @@ export const reEvaluationRuns = pgTable(
     inputVersions: jsonb("input_versions").notNull(),
     summary: jsonb("summary").notNull(),
     unitCount: integer("unit_count").notNull(),
+    /**
+     * Lo que «Hoy» y la cartera muestran (`F15-03`, tramo 2), aparte para que
+     * esas páginas lean KB y no la corrida entera. `null` en las de `1.0.0`.
+     */
+    today: jsonb("today"),
   },
   (table) => [
     index("re_evaluation_runs_published_idx").on(table.publishedAt),
@@ -4795,6 +4800,10 @@ export const reEvaluationRuns = pgTable(
       sql`jsonb_typeof(${table.summary}) = 'object'`,
     ),
     check("re_evaluation_runs_count_check", sql`${table.unitCount} >= 0`),
+    check(
+      "re_evaluation_runs_today_check",
+      sql`${table.today} is null or jsonb_typeof(${table.today}) = 'object'`,
+    ),
     check(
       "re_evaluation_runs_timeline_check",
       sql`${table.publishedAt} >= ${table.evaluatedAt}`,

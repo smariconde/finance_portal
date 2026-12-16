@@ -71,18 +71,27 @@ export type BestUse = BestUseOf<ComputedStress>;
 /** El mejor uso como lo guarda la corrida de evaluación: sin escenarios. */
 export type LeanBestUse = BestUseOf<LeanStress>;
 
+/** Un estrés sin sus seis escenarios: sólo los lee la ficha (`F15-03`). */
+export function leanStress(stress: LeanStress): LeanStress {
+  // El estrés vivo trae los escenarios aunque el tipo los esconda.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { scenarios: _scenarios, ...lean } = stress as LeanStress & {
+    readonly scenarios?: unknown;
+  };
+  return lean;
+}
+
 function leanOption(option: LeanBestUseOption): LeanBestUseOption;
 function leanOption(option: LeanBestUseOption | null): LeanBestUseOption | null;
 function leanOption(
   option: LeanBestUseOption | null,
 ): LeanBestUseOption | null {
   if (option === null) return null;
-  // El estrés vivo trae los escenarios aunque el tipo los esconda.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { scenarios: _scenarios, ...stress } = option.stress as LeanStress & {
-    readonly scenarios?: unknown;
+  return {
+    kind: option.kind,
+    margin: option.margin,
+    stress: leanStress(option.stress),
   };
-  return { kind: option.kind, margin: option.margin, stress };
 }
 
 /** El mejor uso sin los escenarios de cada negocio (`F15-03`). */

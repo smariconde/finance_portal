@@ -31,6 +31,17 @@ const EMPTY_PAYLOAD: EvaluationPayload = {
     directives: {},
   },
   units: [],
+  today: {
+    theses: [],
+    portfolio: {
+      version: "portfolio-view-1.0.0" as never,
+      rows: [],
+      counts: {} as never,
+    },
+    recentCuts: [],
+    listings: {},
+    cuts: {},
+  },
 };
 
 function setup(limit = 24) {
@@ -99,6 +110,26 @@ describe("real-estate-evaluation-1.0.0: cuándo se evalúa", () => {
     expect((await context.plan("surface_open")).status).toEqual({
       state: "running",
     });
+  });
+
+  it("una corrida de otra versión se rehace aunque nada cambió y sin esperar al barrido", async () => {
+    const context = setup();
+    await publishOnce(context);
+    context.store.setLastSighting(NOW);
+    const head = (await context.store.readHead())!;
+    const planned = await ensureEvaluation("surface_open", {
+      jobs: context.jobs,
+      store: {
+        ...context.store,
+        readHead: async () => ({
+          ...head,
+          ruleVersion: "real-estate-evaluation-1.0.0",
+        }),
+      },
+      budgets: context.budgets,
+      now: () => NOW,
+    });
+    expect(planned.status).toEqual({ state: "running" });
   });
 
   it("con un job abierto no encola otro", async () => {

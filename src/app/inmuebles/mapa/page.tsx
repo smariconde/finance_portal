@@ -125,7 +125,8 @@ async function ListingMap({
     return <ListingsUnavailable />;
   }
   const { evaluated, portfolio } = loaded;
-  if (evaluated === null) return <EvaluationRefresh evaluatedAt={null} />;
+  if (evaluated === null)
+    return <EvaluationRefresh evaluatedAt={null} renderedAt={readAt} />;
   const { evaluation, reading, displayOf } = evaluated;
 
   const names = labelledBarrios(evaluated.barrios);
@@ -192,7 +193,10 @@ async function ListingMap({
 
   return (
     <div className="flex flex-col gap-4">
-      <EvaluationRefresh evaluatedAt={evaluation.evaluatedAt} />
+      <EvaluationRefresh
+        evaluatedAt={evaluation.evaluatedAt}
+        renderedAt={readAt}
+      />
       <OpportunityToolbar
         query={query}
         summary={view.summary}

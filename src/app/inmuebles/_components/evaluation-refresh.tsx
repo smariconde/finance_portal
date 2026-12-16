@@ -32,9 +32,15 @@ const BLOCKED_COPY: Readonly<
  */
 export function EvaluationRefresh({
   evaluatedAt,
+  renderedAt,
 }: {
   /** El corte de la corrida que la página muestra, o `null` si no hay. */
   readonly evaluatedAt: string | null;
+  /**
+   * Cuándo la renderizó el servidor: una acción del owner relee la página y
+   * encola otra corrida, así que cada render vuelve a preguntar.
+   */
+  readonly renderedAt: string;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<EvaluationRefreshResult | null>(null);
@@ -65,8 +71,7 @@ export function EvaluationRefresh({
       cancelled = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-    // Se relee con cada corrida nueva: la siguiente vuelve a preguntar.
-  }, [router, evaluatedAt]);
+  }, [router, evaluatedAt, renderedAt]);
 
   if (status === null || status.state === "unavailable") return null;
   if (status.state === "fresh") return null;

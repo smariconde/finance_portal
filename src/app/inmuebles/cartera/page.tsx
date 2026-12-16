@@ -19,7 +19,6 @@ import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   PORTFOLIO_VIEW_VERSION,
-  readPortfolioView,
   type PortfolioRow,
 } from "@/modules/real-estate/application/portfolio-view";
 import {
@@ -28,8 +27,9 @@ import {
 } from "@/modules/real-estate/domain/listing-portfolio";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import { loadRealEstate } from "@/server/real-estate/load-real-estate";
+import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 
+import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { formatListingPrice } from "../_components/listing-format";
 import { PortfolioAlertBadge as AlertBadge } from "../_components/portfolio-alert-badge";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
@@ -215,10 +215,11 @@ async function Portfolio({
 }) {
   const params = await searchParams;
   const showDiscarded = single(params.ver) === "todos";
-  const readAt = new Date().toISOString();
-  let view;
+  const renderedAt = new Date().toISOString();
+  let published;
   try {
-    view = readPortfolioView(await loadRealEstate(readAt));
+    // La cartera de la última corrida de evaluación (`F15-03`, tramo 2).
+    published = await getEvaluationStore().readToday();
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -227,19 +228,28 @@ async function Portfolio({
     );
     return <ListingsUnavailable />;
   }
+  if (published === null)
+    return <EvaluationRefresh evaluatedAt={null} renderedAt={renderedAt} />;
+  const view = published.today.portfolio;
 
   if (view.rows.length === 0)
     return (
-      <p className="text-sm text-muted-foreground">
-        La cartera está vacía. Un aviso entra con «Seguir» o al anotar una
-        visita en su ficha.{" "}
-        <Link
-          href="/inmuebles"
-          className="font-medium text-primary underline-offset-4 hover:underline"
-        >
-          Ver oportunidades
-        </Link>
-      </p>
+      <>
+        <EvaluationRefresh
+          evaluatedAt={published.evaluatedAt}
+          renderedAt={renderedAt}
+        />
+        <p className="text-sm text-muted-foreground">
+          La cartera está vacía. Un aviso entra con «Seguir» o al anotar una
+          visita en su ficha.{" "}
+          <Link
+            href="/inmuebles"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Ver oportunidades
+          </Link>
+        </p>
+      </>
     );
 
   const shown = showDiscarded
@@ -247,6 +257,10 @@ async function Portfolio({
     : view.rows.filter((row) => row.stage !== "discarded");
   return (
     <div className="flex flex-col gap-4">
+      <EvaluationRefresh
+        evaluatedAt={published.evaluatedAt}
+        renderedAt={renderedAt}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {PORTFOLIO_STAGES.map((stage) => (

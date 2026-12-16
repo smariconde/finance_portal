@@ -21,6 +21,7 @@ import {
   unitSellerTagsOf,
   type ListingMarketReading,
 } from "./listing-market";
+import type { EvaluationToday } from "./evaluation-today";
 import { mapPlacementOf, type MapPlacement } from "./listing-map";
 
 /**
@@ -28,7 +29,9 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * `F15-03`, enmienda del 2026-12-16 de la ADR 0089): el mercado leído **una
  * vez**, con las mismas funciones que el render, y publicado como una fila por
  * casa. La lista, el mapa, las directivas del barrido y el MCP leen la última
- * corrida en vez de releer el mercado entero en cada render.
+ * corrida en vez de releer el mercado entero en cada render. Desde `1.1.0`
+ * (tramo 2) publica también lo que «Hoy» y la cartera muestran
+ * (`EvaluationToday`), en su propia columna.
  *
  * Cada fila guarda la lectura de la casa tal como la arma el ranking, con el
  * mejor uso sin sus escenarios (sólo los muestra la ficha) y sin las marcas de
@@ -36,7 +39,7 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * lo que la tarjeta y el mapa toman de los avisos: dirección, foto, propuesta
  * de exclusión, etiquetas del vendedor, hechos y dónde se dibuja.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.0.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.1.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -91,13 +94,22 @@ export type EvaluationSummary = {
 export type EvaluationPayload = {
   readonly summary: EvaluationSummary;
   readonly units: readonly UnitEvaluation[];
+  readonly today: EvaluationToday;
 };
 
-export type PublishedEvaluation = EvaluationPayload & {
+/** La lista de una corrida, sin lo de «Hoy», que se lee aparte. */
+export type PublishedEvaluation = Omit<EvaluationPayload, "today"> & {
   readonly runId: string;
   /** El corte: el «ahora» con el que se leyó el mercado. */
   readonly evaluatedAt: string;
   readonly inputHash: string;
+};
+
+/** Lo de «Hoy» y la cartera de una corrida: unos KB. */
+export type PublishedToday = {
+  readonly runId: string;
+  readonly evaluatedAt: string;
+  readonly today: EvaluationToday;
 };
 
 function stored(item: Opportunity): StoredOpportunity {
@@ -161,6 +173,7 @@ export function evaluationPayloadOf(input: {
   /** La lectura del ranking sin visita previa. */
   readonly opportunities: OpportunityReading;
   readonly directives: EvaluationSummary["directives"];
+  readonly today: EvaluationToday;
   /** Veredicto y `passingSince` de la corrida anterior, por casa. */
   readonly previous: ReadonlyMap<
     string,
@@ -200,6 +213,7 @@ export function evaluationPayloadOf(input: {
       directives: input.directives,
     },
     units,
+    today: input.today,
   };
 }
 
@@ -208,7 +222,7 @@ export function evaluationPayloadOf(input: {
  * orden guardado, con «desde tu visita» calculado ahora.
  */
 export function opportunityReadingOf(
-  evaluation: EvaluationPayload,
+  evaluation: Pick<EvaluationPayload, "summary" | "units">,
   baseline: string | null,
 ): OpportunityReading {
   const ranked: RankedOpportunity[] = [];
@@ -230,7 +244,7 @@ export function opportunityReadingOf(
 
 /** Lo que la tarjeta y el mapa buscan por la clave del aviso principal. */
 export function displaysByKey(
-  evaluation: EvaluationPayload,
+  evaluation: Pick<EvaluationPayload, "units">,
 ): ReadonlyMap<string, UnitDisplay> {
   return new Map(
     evaluation.units.map((unit) => [unit.opportunity.key, unit.display]),
@@ -256,5 +270,6 @@ export function evaluationContentHash(payload: EvaluationPayload): string {
       display: unit.display,
       verdict: unit.verdict,
     })),
+    today: payload.today,
   });
 }
