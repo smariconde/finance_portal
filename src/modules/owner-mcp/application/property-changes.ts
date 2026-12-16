@@ -36,7 +36,7 @@ import {
 
 import { EngineError, type ChangeInput } from "../domain/engine-inputs";
 import { gate } from "../domain/owner-assistant-rights";
-import { PROPERTY_SOURCES, type PropertiesReading } from "./properties-dataset";
+import { PROPERTY_SOURCES, type PropertiesModel } from "./properties-dataset";
 import {
   propertyListEffect,
   shownParameter,
@@ -406,7 +406,7 @@ export type ThesisCounts = {
 export function changeEffect(
   prepared: PreparedChange,
   state: ChangeState,
-  properties: PropertiesReading,
+  properties: PropertiesModel,
   registry: readonly SourceRegistryEntry[],
 ) {
   const { write } = prepared;

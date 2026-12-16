@@ -1,0 +1,260 @@
+import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
+
+import { leanBestUse } from "../domain/best-use";
+import { isCandidate, type ListingVerdict } from "../domain/best-use-verdict";
+import type { Condition, RealEstatePortal } from "../domain/listing-capture";
+import type { ExclusionProposal } from "../domain/listing-exclusion";
+import type { SellerTag } from "../domain/listing-capture";
+import type { LocationReading } from "../domain/listing-location";
+import {
+  opportunityVerdict,
+  sinceVisitMarks,
+  type Opportunity,
+  type OpportunityReading,
+  type RankedOpportunity,
+  type UnrankedOpportunity,
+} from "../domain/opportunity-ranking";
+import type { SweepDirectives } from "../domain/sweep-directives-contract";
+import {
+  unitPhotoOf,
+  unitProposalOf,
+  unitSellerTagsOf,
+  type ListingMarketReading,
+} from "./listing-market";
+import { mapPlacementOf, type MapPlacement } from "./listing-map";
+
+/**
+ * Una corrida de evaluación de inmuebles (`real-estate-evaluation-1.0.0`,
+ * `F15-03`, enmienda del 2026-12-16 de la ADR 0089): el mercado leído **una
+ * vez**, con las mismas funciones que el render, y publicado como una fila por
+ * casa. La lista, el mapa, las directivas del barrido y el MCP leen la última
+ * corrida en vez de releer el mercado entero en cada render.
+ *
+ * Cada fila guarda la lectura de la casa tal como la arma el ranking, con el
+ * mejor uso sin sus escenarios (sólo los muestra la ficha) y sin las marcas de
+ * «desde tu visita», que dependen de quién mira y se calculan al leer. Al lado,
+ * lo que la tarjeta y el mapa toman de los avisos: dirección, foto, propuesta
+ * de exclusión, etiquetas del vendedor, hechos y dónde se dibuja.
+ */
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.0.0";
+
+/** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
+export type UnitDisplay = {
+  /** Los avisos de la casa, el principal primero. */
+  readonly members: readonly string[];
+  readonly address: string | null;
+  readonly barrioName: string | null;
+  readonly photoUrl: string | null;
+  readonly proposal: ExclusionProposal | null;
+  readonly sellerTags: readonly SellerTag[];
+  readonly rooms: number | null;
+  readonly bedrooms: number | null;
+  readonly landAreaM2: string | null;
+  readonly condition: Condition | null;
+  readonly placement: MapPlacement;
+};
+
+/** La lectura de una casa como la guarda la corrida: sin marcas de visita. */
+export type StoredOpportunity =
+  | Omit<RankedOpportunity, "sinceVisit">
+  | Omit<UnrankedOpportunity, "sinceVisit">;
+
+export type UnitEvaluation = {
+  readonly unitKey: string;
+  readonly opportunity: StoredOpportunity;
+  readonly display: UnitDisplay;
+  readonly verdict: ListingVerdict;
+  /** Desde qué corrida pasa sin cortes, o `null` si hoy no pasa. */
+  readonly passingSince: string | null;
+};
+
+export type EvaluationBarrio = {
+  readonly barrioKey: string;
+  readonly name: string;
+};
+
+/** Lo que la corrida publica sobre el mercado entero, aparte de las filas. */
+export type EvaluationSummary = {
+  readonly version: typeof REAL_ESTATE_EVALUATION_VERSION;
+  readonly rankingVersion: OpportunityReading["version"];
+  readonly staleGap: OpportunityReading["staleGap"];
+  readonly coverageStart: string | null;
+  /** Cuántos avisos son mercado: sin ninguno, la lista dice que no hay. */
+  readonly listingCount: number;
+  readonly barrios: readonly EvaluationBarrio[];
+  /** Lo que el barrido visita además de sus búsquedas, por portal. */
+  readonly directives: Readonly<
+    Partial<Record<RealEstatePortal, SweepDirectives>>
+  >;
+};
+
+export type EvaluationPayload = {
+  readonly summary: EvaluationSummary;
+  readonly units: readonly UnitEvaluation[];
+};
+
+export type PublishedEvaluation = EvaluationPayload & {
+  readonly runId: string;
+  /** El corte: el «ahora» con el que se leyó el mercado. */
+  readonly evaluatedAt: string;
+  readonly inputHash: string;
+};
+
+function stored(item: Opportunity): StoredOpportunity {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { sinceVisit: _sinceVisit, ...rest } = item;
+  return {
+    ...rest,
+    bestUse: item.bestUse === null ? null : leanBestUse(item.bestUse),
+  } as StoredOpportunity;
+}
+
+export function unitDisplayOf(
+  key: string,
+  market: ListingMarketReading,
+  locations: ReadonlyMap<string, LocationReading>,
+): UnitDisplay {
+  const unitId = market.units.unitOf.get(key);
+  const others =
+    unitId === undefined
+      ? []
+      : (market.units.members.get(unitId) ?? []).filter(
+          (member) => member !== key,
+        );
+  const facts = market.listings.get(key)?.revisions.at(-1)?.facts;
+  return {
+    members: [key, ...others],
+    address: facts?.addressDeclared ?? null,
+    barrioName: locations.get(key)?.barrio?.name ?? null,
+    photoUrl: unitPhotoOf(market, key),
+    proposal: unitProposalOf(market, key),
+    sellerTags: unitSellerTagsOf(market, key),
+    rooms: facts?.rooms ?? null,
+    bedrooms: facts?.bedrooms ?? null,
+    landAreaM2: facts?.landAreaM2 ?? null,
+    condition: facts?.condition ?? null,
+    placement: mapPlacementOf(key, market, locations),
+  };
+}
+
+/**
+ * Desde cuándo pasa: lo que traía la corrida anterior si ya pasaba, el corte de
+ * esta si recién empieza, `null` si no pasa.
+ */
+export function passingSinceOf(
+  previous:
+    | { readonly verdict: ListingVerdict; readonly passingSince: string | null }
+    | undefined,
+  verdict: ListingVerdict,
+  evaluatedAt: string,
+): string | null {
+  if (verdict !== "passes") return null;
+  if (previous?.verdict === "passes" && previous.passingSince !== null)
+    return previous.passingSince;
+  return evaluatedAt;
+}
+
+export function evaluationPayloadOf(input: {
+  readonly evaluatedAt: string;
+  readonly market: ListingMarketReading;
+  readonly locations: ReadonlyMap<string, LocationReading>;
+  /** La lectura del ranking sin visita previa. */
+  readonly opportunities: OpportunityReading;
+  readonly directives: EvaluationSummary["directives"];
+  /** Veredicto y `passingSince` de la corrida anterior, por casa. */
+  readonly previous: ReadonlyMap<
+    string,
+    { readonly verdict: ListingVerdict; readonly passingSince: string | null }
+  >;
+}): EvaluationPayload {
+  const { market, locations, opportunities } = input;
+  const units = [...opportunities.ranked, ...opportunities.unranked].map(
+    (item): UnitEvaluation => {
+      const verdict = opportunityVerdict(item);
+      return {
+        unitKey: item.unitKey,
+        opportunity: stored(item),
+        display: unitDisplayOf(item.key, market, locations),
+        verdict,
+        passingSince: passingSinceOf(
+          input.previous.get(item.unitKey),
+          verdict,
+          input.evaluatedAt,
+        ),
+      };
+    },
+  );
+  const barrios = new Map<string, string>();
+  for (const { barrio } of locations.values())
+    if (barrio !== null) barrios.set(barrio.barrioKey, barrio.name);
+  return {
+    summary: {
+      version: REAL_ESTATE_EVALUATION_VERSION,
+      rankingVersion: opportunities.version,
+      staleGap: opportunities.staleGap,
+      coverageStart: market.coverageStart,
+      listingCount: market.listings.size,
+      barrios: [...barrios]
+        .map(([barrioKey, name]) => ({ barrioKey, name }))
+        .sort((a, b) => a.barrioKey.localeCompare(b.barrioKey)),
+      directives: input.directives,
+    },
+    units,
+  };
+}
+
+/**
+ * La lista como la leería el ranking con esa visita previa: las filas en el
+ * orden guardado, con «desde tu visita» calculado ahora.
+ */
+export function opportunityReadingOf(
+  evaluation: EvaluationPayload,
+  baseline: string | null,
+): OpportunityReading {
+  const ranked: RankedOpportunity[] = [];
+  const unranked: UnrankedOpportunity[] = [];
+  for (const { opportunity } of evaluation.units) {
+    const sinceVisit = sinceVisitMarks(opportunity, baseline);
+    if (opportunity.status === "ranked")
+      ranked.push({ ...opportunity, sinceVisit });
+    else unranked.push({ ...opportunity, sinceVisit });
+  }
+  return {
+    version: evaluation.summary.rankingVersion,
+    baseline,
+    ranked,
+    unranked,
+    staleGap: evaluation.summary.staleGap,
+  };
+}
+
+/** Lo que la tarjeta y el mapa buscan por la clave del aviso principal. */
+export function displaysByKey(
+  evaluation: EvaluationPayload,
+): ReadonlyMap<string, UnitDisplay> {
+  return new Map(
+    evaluation.units.map((unit) => [unit.opportunity.key, unit.display]),
+  );
+}
+
+/** Cuántas casas pasan o casi: lo que la página cuenta arriba. */
+export function candidateCount(evaluation: EvaluationPayload): number {
+  return evaluation.units.filter((unit) => isCandidate(unit.verdict)).length;
+}
+
+/**
+ * El hash de lo que la corrida publica, sin el corte ni `passingSince`, que
+ * cambian con el tiempo: es la procedencia de la corrida, y dos corridas con el
+ * mismo hash dicen lo mismo de cada casa.
+ */
+export function evaluationContentHash(payload: EvaluationPayload): string {
+  return computeContentHash({
+    summary: payload.summary,
+    units: payload.units.map((unit) => ({
+      unitKey: unit.unitKey,
+      opportunity: unit.opportunity,
+      display: unit.display,
+      verdict: unit.verdict,
+    })),
+  });
+}

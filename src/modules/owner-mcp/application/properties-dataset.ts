@@ -1,9 +1,6 @@
 import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
-import {
-  unitSellerTagsOf,
-  type ListingMarketReading,
-} from "@/modules/real-estate/application/listing-market";
+import type { UnitDisplay } from "@/modules/real-estate/application/real-estate-evaluation";
 import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
 import {
   LISTING_VERDICTS,
@@ -16,7 +13,6 @@ import {
   CONDITIONS,
   PROPERTY_TYPES,
 } from "@/modules/real-estate/domain/listing-capture";
-import type { LocationReading } from "@/modules/real-estate/domain/listing-location";
 import {
   opportunityVerdict,
   type Opportunity,
@@ -41,9 +37,20 @@ import { propertyRef } from "../domain/record-ref";
 export type PropertiesReading = {
   readonly now: string;
   readonly opportunities: OpportunityReading;
-  readonly market: Pick<ListingMarketReading, "listings" | "units">;
-  readonly locations: ReadonlyMap<string, LocationReading>;
+  /**
+   * Lo que la tarjeta toma de los avisos de una casa (hechos, barrio, etiquetas),
+   * por la clave de su aviso principal. Desde `F15-03` lo trae la corrida de
+   * evaluación, así consultar no relee el mercado.
+   */
+  readonly displayOf: (key: string) => UnitDisplay | null;
   readonly parameters: DealParameters;
+};
+
+/**
+ * La misma lectura con el modelo vivo, para lo que recalcula (`simulate`,
+ * `prepare_change`): sólo eso relee el mercado entero.
+ */
+export type PropertiesModel = PropertiesReading & {
   /**
    * La misma lista con otros números (`simulate`, `F14-04`): lo que hace el
    * preview de Configuración, sin guardar nada.
@@ -487,17 +494,12 @@ const decimal = (value: string | null | undefined) => {
   return Number.isFinite(number) ? number : null;
 };
 
-function factsOf(reading: PropertiesReading, key: string) {
-  return reading.market.listings.get(key)?.revisions.at(-1)?.facts ?? null;
-}
-
 function sellerTagsText(tags: readonly string[]): string | null {
   return tags.length === 0 ? null : tags.join(",");
 }
 
 function rowOf(reading: PropertiesReading, item: Opportunity): Row {
-  const facts = factsOf(reading, item.key);
-  const location = reading.locations.get(item.key);
+  const display = reading.displayOf(item.key);
   const best = item.bestUse?.best ?? null;
   const rent = item.bestUse?.rent ?? null;
   const ranked = item.status === "ranked" ? item : null;
@@ -508,7 +510,7 @@ function rowOf(reading: PropertiesReading, item: Opportunity): Row {
     code: item.key.slice(item.key.indexOf(".") + 1),
     propertyType: item.propertyType,
     barrio: item.barrio,
-    barrioName: location?.barrio?.name ?? null,
+    barrioName: display?.barrioName ?? null,
     ranked: ranked !== null,
     unrankedReason: item.status === "unranked" ? item.reason : null,
     priceUsd: item.priceUsd,
@@ -533,7 +535,7 @@ function rowOf(reading: PropertiesReading, item: Opportunity): Row {
     ifFullWorks: item.ifFullWorks,
     titleRisk: item.title.verdictMark,
     succession: item.title.succession,
-    sellerTags: sellerTagsText(unitSellerTagsOf(reading.market, item.key)),
+    sellerTags: sellerTagsText(display?.sellerTags ?? []),
     locationTier: item.locationTier,
     bestUse: best === null || best.kind === "rent" ? null : best.kind,
     bestMarginPct: percent(best?.margin),
@@ -550,10 +552,10 @@ function rowOf(reading: PropertiesReading, item: Opportunity): Row {
       ranked?.barrioComparison.status === "compared"
         ? percent(ranked.barrioComparison.gap)
         : null,
-    rooms: facts?.rooms ?? null,
-    bedrooms: facts?.bedrooms ?? null,
-    landAreaM2: decimal(facts?.landAreaM2),
-    condition: facts?.condition ?? null,
+    rooms: display?.rooms ?? null,
+    bedrooms: display?.bedrooms ?? null,
+    landAreaM2: decimal(display?.landAreaM2),
+    condition: display?.condition ?? null,
   };
 }
 
@@ -633,7 +635,7 @@ export function propertyRecord(
       marginPct: shown(percent(option.margin), 1),
       maxPurchaseUsd: Math.round(option.stress.strict.maxPurchaseUsd),
       requiredDropPct: shown(percent(option.stress.requiredDrop), 1),
-      scenariosClosing: `${option.stress.closing} de ${option.stress.scenarios.length}`,
+      scenariosClosing: `${option.stress.closing} de ${option.stress.scenarioCount}`,
     }));
     const full = {
       fields: row,

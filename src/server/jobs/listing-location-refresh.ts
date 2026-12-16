@@ -50,6 +50,11 @@ export async function ensureLocationRefreshForRequest(input: {
   });
 }
 
+/** Si hay jobs de ubicación abiertos: la evaluación espera a que terminen. */
+export async function locationJobsOpen(): Promise<boolean> {
+  return (await openLocationJobsInOrder(getIngestionJobStore())).length > 0;
+}
+
 /** Arranca el worker si este proceso no tiene uno. No lo espera. */
 export function startLocationRefreshWorker(): Promise<void> {
   if (activeWorker !== null) return activeWorker;

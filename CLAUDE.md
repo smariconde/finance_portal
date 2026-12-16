@@ -2706,6 +2706,28 @@ the hash (`re_listings.seller_tags`, `remax-ng-state-1.5.0`, `nextSellerTags`).
 `F14-08`'s «leer la obra». Deploy the server and `0082` before reloading the
 extension.
 
+Since `F15-03` (in progress, owner's exception alongside `F15-01`; ADR 0089
+and 0090 amendments of 2026-12-16, migration `0083`) the market is evaluated
+once per change, not per render. `real-estate-evaluation-1.0.0` is a one-item
+`real_estate_evaluation` durable job under the internal source
+`inmuebles-evaluacion` (24/day, kill switch, no network) that reads the market
+with the render's own functions and publishes, in one transaction,
+`re_evaluation_runs` (cutoff, the `data_versions` of the twelve tables it read,
+content hash, its `ingestion_runs` row) and one row per unit in
+`re_unit_evaluations` (verdict, best kind, margin, price, `passing_since`, and a
+`jsonb` with the unit's reading —best use **without** scenarios, `packBestUse`
+drops `best`/`second` and rebuilds them from `options`— plus what the card and
+map take from its listings, `UnitDisplay`); the last seven runs are kept.
+Opening `/inmuebles` or the map calls `refreshEvaluation` (no input): a run is
+enqueued when any input table moved since the last run and no listing was seen
+for 15 minutes (`settling` otherwise), and every owner decision that changes
+the evaluation enqueues one right away. Every finished run publishes, even an
+identical one, because it records the versions read. The list, the map, the
+sweep directives and the MCP's `properties` read the latest run; «desde tu
+visita» is computed at read time (`sinceVisitMarks`), the sheet stays live, and
+`simulate`/`prepare_change` use the live `propertiesModel`. «Hoy» and the
+portfolio are the second increment.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

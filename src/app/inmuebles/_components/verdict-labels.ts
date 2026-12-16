@@ -9,11 +9,11 @@ import {
 } from "lucide-react";
 
 import type {
-  BestUse,
   BestUseDiscardReason,
+  LeanBestUse,
+  LeanStress,
 } from "@/modules/real-estate/domain/best-use";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
-import type { DealStress } from "@/modules/real-estate/domain/deal-stress";
 
 const oneDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
@@ -59,7 +59,7 @@ export function gapLabel(reason: BestUseDiscardReason): string {
 }
 
 /** Por qué no hay negocio: el primer motivo que dice algo del inmueble. */
-export function noBusinessText(use: BestUse | null): string {
+export function noBusinessText(use: LeanBestUse | null): string {
   const discarded = use?.discarded ?? [];
   const reason =
     discarded.find((item) => item.reason !== "not_applicable") ?? discarded[0];
@@ -83,9 +83,7 @@ export function marginHeadline(margin: number): string {
 }
 
 /** Lo primero que dice un caso: alquilar, lo que rinde; los demás, su margen. */
-export function stressHeadline(
-  stress: Extract<DealStress, { status: "computed" }>,
-): string {
+export function stressHeadline(stress: LeanStress): string {
   return stress.rentYield === null
     ? marginHeadline(
         (stress.strict.maxPurchaseUsd - stress.priceUsd) / stress.priceUsd,

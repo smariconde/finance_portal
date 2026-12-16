@@ -226,15 +226,8 @@ describe("salidas del MCP", () => {
         })),
         publications: [],
       }),
-      properties: async () => ({
-        now: houses.now,
-        opportunities: houses.opportunities(),
-        market: houses.market,
-        locations: houses.locations,
-        parameters: houses.parameters,
-        opportunitiesWith: houses.opportunitiesWith,
-        thesisCounts: houses.thesisCounts,
-      }),
+      properties: async () => houses.model,
+      propertiesModel: async () => houses.model,
       propertyChanges: async () => ({
         settings: await changes.settings.readLatest(),
         theses: await changes.theses.listLatest(),

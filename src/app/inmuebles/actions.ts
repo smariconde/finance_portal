@@ -31,8 +31,11 @@ import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
 import {
   ensureLocationRefreshForRequest,
+  locationJobsOpen,
   startLocationRefreshWorker,
 } from "@/server/jobs/listing-location-refresh";
+import { requestEvaluation } from "@/server/jobs/real-estate-evaluation";
+import type { EvaluationStatus } from "@/modules/real-estate/application/real-estate-evaluation-job";
 import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
 const refreshRequestSchema = z.object({ retryFailures: z.boolean() }).strict();
@@ -79,6 +82,41 @@ export async function refreshListingLocations(
   }
 }
 
+export type EvaluationRefreshResult =
+  | EvaluationStatus
+  /** Hay ubicaciones bajando: se evalúa cuando terminan. */
+  | { readonly state: "waiting_locations" }
+  /** Runtime trabado o base caída: sin detalle (`TM-02`). */
+  | { readonly state: "unavailable" };
+
+/**
+ * Pone al día la evaluación de inmuebles al abrir una superficie (`F15-03`,
+ * enmienda del 2026-12-16 de la ADR 0089). Sin entrada: qué evaluar lo decide
+ * el servidor comparando la versión de cada tabla con la de la última corrida.
+ * Espera a que terminen las ubicaciones, que la mueven, y a que el barrido
+ * quede quieto. La corrida va después de la respuesta, bajo el lease, el tope
+ * diario y el kill switch de `inmuebles-evaluacion`; la respuesta es un estado.
+ */
+export async function refreshEvaluation(): Promise<EvaluationRefreshResult> {
+  const health = await getRequestConfigHealth();
+  if (!servesRealData(health)) return { state: "unavailable" };
+  try {
+    if (await locationJobsOpen()) return { state: "waiting_locations" };
+    return await requestEvaluation("surface_open", (task) => after(task));
+  } catch (error) {
+    console.error(
+      "evaluation refresh failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return { state: "unavailable" };
+  }
+}
+
+/** Una decisión del owner que mueve la evaluación encola otra enseguida. */
+async function reevaluate(): Promise<void> {
+  await requestEvaluation("owner_change", (task) => after(task));
+}
+
 const matchDecisionSchema = z
   .object({
     a: z.string().max(96),
@@ -115,7 +153,10 @@ export async function decideListingMatch(
       decision: request.data.decision,
       decidedAt: new Date().toISOString(),
     });
-    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    if (result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      await reevaluate();
+    }
     return result;
   } catch (error) {
     console.error(
@@ -160,7 +201,10 @@ export async function recordListingExclusion(
       listing,
       entry: { basis: "owner", decision: request.data.decision, decidedAt },
     });
-    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    if (result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      await reevaluate();
+    }
     return result;
   } catch (error) {
     console.error(
@@ -204,7 +248,10 @@ export async function recordListingStatus(
       status: request.data.status,
       decidedAt: new Date().toISOString(),
     });
-    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    if (result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      await reevaluate();
+    }
     return result;
   } catch (error) {
     console.error(
@@ -391,7 +438,10 @@ export async function recordPortfolioEntry(
       entry,
       now.toISOString(),
     );
-    if (result === "recorded") revalidatePath("/inmuebles", "layout");
+    if (result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      await reevaluate();
+    }
     return result;
   } catch (error) {
     console.error(
@@ -434,7 +484,10 @@ export async function saveThesis(input: unknown): Promise<ThesisSaveResult> {
       definitionOf(request.data),
       new Date().toISOString(),
     );
-    if (saved.result === "recorded") revalidatePath("/inmuebles", "layout");
+    if (saved.result === "recorded") {
+      revalidatePath("/inmuebles", "layout");
+      await reevaluate();
+    }
     // Sin `baseRevision` la página no compite: `conflict` no llega acá.
     return saved.result === "conflict" ? "unavailable" : saved.result;
   } catch (error) {

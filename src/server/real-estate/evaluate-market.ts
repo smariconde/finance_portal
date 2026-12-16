@@ -1,0 +1,52 @@
+import "server-only";
+
+import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
+import type { EvaluationInputs } from "@/modules/real-estate/application/real-estate-evaluation-job";
+import {
+  evaluationPayloadOf,
+  type EvaluationSummary,
+} from "@/modules/real-estate/application/real-estate-evaluation";
+import { readSweepDirectives } from "@/modules/real-estate/application/sweep-directive-reading";
+import { REAL_ESTATE_PORTALS } from "@/modules/real-estate/domain/listing-capture";
+import { getThesisStore } from "@/server/persistence/get-thesis-store";
+
+import { loadRealEstate, opportunitiesOf } from "./load-real-estate";
+
+/**
+ * Lo que publica una corrida (`F15-03`): el mercado leído una vez con las
+ * mismas funciones que el render —el ranking sin visita previa, las tesis y lo
+ * que el barrido pide por portal—.
+ */
+export const evaluateMarket: EvaluationInputs = async ({
+  evaluatedAt,
+  previous,
+}) => {
+  const [data, theses] = await Promise.all([
+    loadRealEstate(evaluatedAt),
+    getThesisStore().listLatest(),
+  ]);
+  const opportunities = opportunitiesOf(data, null);
+  const thesesToday = readThesesToday({ ...data, theses });
+  const directives: Partial<
+    Record<
+      (typeof REAL_ESTATE_PORTALS)[number]["sourceId"],
+      EvaluationSummary["directives"][keyof EvaluationSummary["directives"]]
+    >
+  > = {};
+  for (const portal of REAL_ESTATE_PORTALS)
+    directives[portal.sourceId] = readSweepDirectives({
+      source: portal.sourceId,
+      market: data.market,
+      opportunities,
+      portfolio: data.portfolio,
+      theses: thesesToday,
+    });
+  return evaluationPayloadOf({
+    evaluatedAt,
+    market: data.market,
+    locations: data.locations,
+    opportunities,
+    directives,
+    previous,
+  });
+};

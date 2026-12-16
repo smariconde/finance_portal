@@ -42,6 +42,7 @@ function bestUseOf(
             kind,
             priceUsd: 100_000,
             scenarios: [],
+            scenarioCount: 0,
             closing: margin >= 0 ? 1 : 0,
             strict: {
               value: "p50" as const,

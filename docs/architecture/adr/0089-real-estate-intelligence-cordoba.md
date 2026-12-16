@@ -1564,3 +1564,61 @@ Consecuencias: de 65 «pasa» y 80 «casi» quedan 40 y 77, y 28 van a «Revisar
 Ningún hash de un caso se movió. Una captura sin etiquetas sigue valiendo, así
 que la extensión vieja anda con el servidor nuevo. La nueva necesita al servidor
 desplegado y la `0082` aplicada.
+
+### Enmienda del 2026-12-16: evaluar una vez por cambio (`F15-03`)
+
+Cada superficie de inmuebles —la lista, el mapa, «Hoy», la cartera, la ficha,
+las directivas del barrido y el dataset `properties` del MCP— lee el mercado
+entero y recalcula valor, negocios, mejor uso y «Revisar» en cada render. En la
+réplica (1.242 unidades) eso son 6,7 MB en frío y unos 600 ms de cálculo. La
+caché por versión (ADR 0090) sólo ayuda mientras nada escribe, y cada captura del
+barrido escribe. El owner adelantó `F15-03` para bajar el consumo antes de
+`F15-02`.
+
+Decisiones:
+
+1. **Una corrida de evaluación** (`real-estate-evaluation-1.0.0`) es un job
+   durable `real_estate_evaluation`, de un ítem. Corre bajo el lease, el tope
+   diario (24) y el kill switch de la fuente interna `inmuebles-evaluacion`,
+   que no sale a la red. Lee el mercado una vez, con las mismas funciones que
+   el render, y publica en una transacción `re_evaluation_runs` (corte, versión
+   de cada tabla que leyó y hash de contenido) y una fila por unidad
+   en `re_unit_evaluations`. Una corrida a medias nunca se publica. Se guardan
+   las últimas siete corridas y se borran las anteriores en la misma
+   transacción.
+2. **Qué la dispara.** Abrir una superficie pregunta, con la misma acción que
+   pone al día las ubicaciones: si alguna tabla que la corrida leyó cambió de
+   versión y no hubo capturas en los últimos 15 minutos, se encola. Así, un
+   barrido en curso no dispara una corrida por página. También se encola
+   enseguida tras una decisión del owner que cambia la evaluación: números de
+   Configuración (formulario o MCP), excluir o incluir, confirmar o descartar
+   un par, una visita o una tesis. Toda corrida que termina se publica, aunque
+   diga lo mismo que la anterior: es la que registra las versiones leídas, y
+   sin ella la próxima apertura volvería a encolar. Su hash de contenido
+   (`content_hash`) dice si dos corridas leen igual.
+3. **La fila guarda lo que se muestra.** Las columnas sirven para filtrar,
+   ordenar y contar: veredicto, mejor uso, margen, baja pedida, percentil,
+   precio, tipo, barrio, tercil de ubicación y `passing_since`. Un `jsonb` lleva
+   la lectura de la unidad con su mejor uso sin los seis escenarios (sólo los
+   lee la ficha), más lo que la tarjeta y el mapa toman del aviso: dirección,
+   foto, propuesta de exclusión, etiquetas del vendedor y punto. «Desde la
+   última visita» se calcula al leer, con la línea de base del owner y las
+   fechas guardadas. Los días publicados son los del momento de la corrida.
+4. **Las superficies leen la última corrida completa** y dicen de cuándo es.
+   Mientras hay una encolada, muestran «Actualizando» y se releen al
+   publicarse. La ficha sigue calculando su casa en vivo, porque necesita los
+   escenarios, los comparables y la negociación.
+5. **Paridad.** Un test compara, unidad por unidad, la corrida con la lectura en
+   vivo sobre los datos sintéticos. En la réplica, el veredicto, el mejor uso y
+   el margen coinciden en todas las unidades.
+
+Medido en la réplica (1.248 unidades): una corrida tarda 2,2–2,4 s y publica
+2,8 MB; la lista y el mapa leen la corrida en 2,8 MB en frío y nada en caliente,
+contra los 6,7 MB del mercado entero, y la caché sólo se invalida cuando se
+publica otra corrida, no con cada captura. Paridad: 0 diferencias de veredicto,
+mejor uso o margen en las 1.248.
+
+Va en dos tramos. Primero la lista, el mapa, las directivas y el MCP, que es lo
+que más se lee; después «Hoy» y la cartera, cuyas tesis y etapas la corrida
+también publica. La ficha queda en vivo. Las alertas de `F15-04` van a leer la diferencia entre dos
+corridas.

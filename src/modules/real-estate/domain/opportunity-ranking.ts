@@ -4,7 +4,7 @@ import type {
   AvmUnitReading,
   BarrioNeighbors,
 } from "./avm-comparable";
-import type { BestUse, BestUseKind } from "./best-use";
+import type { BestUse, BestUseKind, LeanBestUse } from "./best-use";
 import {
   listingVerdict,
   LISTING_VERDICTS,
@@ -212,7 +212,7 @@ type OpportunityBase = {
   readonly alerts: readonly OpportunityAlert[];
   readonly sinceVisit: readonly SinceVisitMark[];
   /** `null` cuando no se calculó (la lectura no trajo los casos). */
-  readonly bestUse: BestUse | null;
+  readonly bestUse: LeanBestUse | null;
   /** Con algún motivo, el veredicto es «Revisar» (`listing-quality-1.0.0`). */
   readonly quality: ListingQuality;
   readonly landPlausibility: LandValuePlausibility;
@@ -326,7 +326,7 @@ export function barrioComparison(
  * `newWithinDays` días publicado. Un aviso viejo que el barrido encontró por
  * primera vez en una página profunda no tiene cota inferior y no es nuevo.
  */
-function isNew(history: UnitHistory): boolean {
+function isNew(history: Pick<UnitHistory, "daysListedAtMost">): boolean {
   return (
     history.daysListedAtMost !== null &&
     history.daysListedAtMost <= OPPORTUNITY_PARAMETERS.newWithinDays
@@ -337,11 +337,23 @@ function sinceVisitOf(
   history: UnitHistory,
   baseline: string | null,
 ): SinceVisitMark[] {
+  return sinceVisitMarks(history, baseline);
+}
+
+/**
+ * Lo que llegó desde la visita anterior del owner, con lo que guarda una fila:
+ * el alta, su cota y la última baja. La corrida de evaluación (`F15-03`) no
+ * conoce la visita, así que la lista lo calcula al leer.
+ */
+export function sinceVisitMarks(
+  item: Pick<UnitHistory, "firstSeenAt" | "daysListedAtMost" | "lastPriceCut">,
+  baseline: string | null,
+): SinceVisitMark[] {
   if (baseline === null) return [];
   const at = Date.parse(baseline);
   const marks: SinceVisitMark[] = [];
-  if (Date.parse(history.firstSeenAt) > at && isNew(history)) marks.push("new");
-  if (history.lastPriceCut !== null && Date.parse(history.lastPriceCut.at) > at)
+  if (Date.parse(item.firstSeenAt) > at && isNew(item)) marks.push("new");
+  if (item.lastPriceCut !== null && Date.parse(item.lastPriceCut.at) > at)
     marks.push("price_cut");
   return marks;
 }

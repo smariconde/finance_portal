@@ -9,7 +9,7 @@ import { formatDateTime } from "@/app/_components/trading-format";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   LISTING_MAP_VERSION,
-  readListingMap,
+  listingMapOf,
 } from "@/modules/real-estate/application/listing-map";
 import { CORDOBA_BASEMAP } from "@/modules/real-estate/domain/cordoba-basemap";
 import {
@@ -22,13 +22,11 @@ import { PRECISION_LABELS } from "@/modules/real-estate/domain/location-view";
 import { parseOpportunityQuery } from "@/modules/real-estate/domain/opportunity-query";
 import { filterOpportunities } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import {
-  loadRealEstate,
-  opportunitiesOf,
-  readRealEstateBaseline,
-} from "@/server/real-estate/load-real-estate";
+import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
+import { readEvaluatedMarket } from "@/server/real-estate/read-evaluated-market";
 
-import { barrioNames, barrioOptions } from "../_components/listing-format";
+import { EvaluationRefresh } from "../_components/evaluation-refresh";
+import { barrioOptions, labelledBarrios } from "../_components/listing-format";
 import {
   ListingMapView,
   type MapViewPoint,
@@ -57,8 +55,9 @@ const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
 /**
  * El mapa de los avisos (`F13-10`, ADR 0089): la tercera vista de la lista, con
- * sus mismos avisos, veredictos y filtros, sobre el extracto propio de Córdoba. Sólo lee lo guardado; la
- * ubicación se pone al día al abrir la lista o la ficha.
+ * sus mismos avisos, veredictos y filtros, sobre el extracto propio de Córdoba.
+ * Lee la última corrida de evaluación (`F15-03`); la ubicación se pone al día
+ * al abrir la lista o la ficha.
  */
 export default async function RealEstateMapPage({
   searchParams,
@@ -112,11 +111,11 @@ async function ListingMap({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [data, baseline] = await Promise.all([
-      loadRealEstate(readAt),
-      readRealEstateBaseline(readAt),
+    const [evaluated, portfolio] = await Promise.all([
+      readEvaluatedMarket(readAt),
+      getPortfolioStore().listAll(),
     ]);
-    loaded = { ...data, reading: opportunitiesOf(data, baseline) };
+    loaded = { evaluated, portfolio };
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -125,9 +124,11 @@ async function ListingMap({
     );
     return <ListingsUnavailable />;
   }
-  const { market, locations, portfolio, reading } = loaded;
+  const { evaluated, portfolio } = loaded;
+  if (evaluated === null) return <EvaluationRefresh evaluatedAt={null} />;
+  const { evaluation, reading, displayOf } = evaluated;
 
-  const names = barrioNames(locations);
+  const names = labelledBarrios(evaluated.barrios);
   const query = parseOpportunityQuery(
     await searchParams,
     new Set(names.keys()),
@@ -141,10 +142,12 @@ async function ListingMap({
     const stage = foldPortfolio(entries).stage;
     if (stage !== null) stages.set(key, stage);
   }
-  const map = readListingMap({
+  const map = listingMapOf({
     opportunities: [...view.ranked, ...view.unranked],
-    market,
-    locations,
+    placementOf: (key) =>
+      displayOf(key)?.placement ?? { kind: "omitted", reason: "not_read" },
+    addressOf: (key) => displayOf(key)?.address ?? null,
+    membersOf: (key) => displayOf(key)?.members ?? [key],
     stages,
   });
 
@@ -189,6 +192,7 @@ async function ListingMap({
 
   return (
     <div className="flex flex-col gap-4">
+      <EvaluationRefresh evaluatedAt={evaluation.evaluatedAt} />
       <OpportunityToolbar
         query={query}
         summary={view.summary}
@@ -202,7 +206,10 @@ async function ListingMap({
         {omitted === 0
           ? null
           : ` · ${integer.format(omitted)} sin punto que los ubique`}{" "}
-        · Remax · leído <time dateTime={readAt}>{formatDateTime(readAt)}</time>{" "}
+        · Remax · evaluado{" "}
+        <time dateTime={evaluation.evaluatedAt}>
+          {formatDateTime(evaluation.evaluatedAt)}
+        </time>{" "}
         · mapa base{" "}
         <a
           href={CORDOBA_BASEMAP.attribution.href}

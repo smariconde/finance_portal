@@ -1,3 +1,5 @@
+import type { PropertiesModel } from "@/modules/owner-mcp/application/properties-dataset";
+import { unitDisplayOf } from "@/modules/real-estate/application/real-estate-evaluation";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
 import { readUnitDeals } from "@/modules/real-estate/application/listing-deals";
@@ -181,9 +183,44 @@ export async function syntheticProperties(now: string) {
       unitDeals: readUnitDeals({ ...data, valuation, parameters }),
     });
 
+  const thesisCounts = (definition: ThesisDefinition) => {
+    const [reading] = readThesesToday({
+      ...data,
+      valuation,
+      neighbors: new Map(),
+      portfolio: new Map(),
+      parameters: dealParameters(NO_SETTINGS),
+      theses: [
+        {
+          ...definition,
+          archived: false,
+          thesisId: "preview",
+          revision: 0,
+          recordedAt: now,
+        },
+      ],
+    });
+    return {
+      matching: reading?.today.counts.matching ?? 0,
+      passes: reading?.today.passes.length ?? 0,
+      almost: reading?.today.almost.length ?? 0,
+    };
+  };
+  /** Lo que el MCP lee: la corrida y el modelo vivo dan lo mismo acá. */
+  const model: PropertiesModel = {
+    now,
+    opportunities: opportunitiesWith(dealParameters(NO_SETTINGS)),
+    displayOf: (key) =>
+      market.listings.has(key) ? unitDisplayOf(key, market, locations) : null,
+    parameters: dealParameters(NO_SETTINGS),
+    opportunitiesWith,
+    thesisCounts,
+  };
+
   return {
     ...data,
     valuation,
+    model,
     /** Los números del portal, sin cambios del owner. */
     parameters: dealParameters(NO_SETTINGS),
     /** La lista de oportunidades con esos números, como Configuración la prueba. */
@@ -191,28 +228,6 @@ export async function syntheticProperties(now: string) {
       opportunitiesWith(dealParameters(settings)),
     opportunitiesWith,
     /** Cuántas casas entran, pasan y casi pasan en una tesis, como «Hoy». */
-    thesisCounts: (definition: ThesisDefinition) => {
-      const [reading] = readThesesToday({
-        ...data,
-        valuation,
-        neighbors: new Map(),
-        portfolio: new Map(),
-        parameters: dealParameters(NO_SETTINGS),
-        theses: [
-          {
-            ...definition,
-            archived: false,
-            thesisId: "preview",
-            revision: 0,
-            recordedAt: now,
-          },
-        ],
-      });
-      return {
-        matching: reading?.today.counts.matching ?? 0,
-        passes: reading?.today.passes.length ?? 0,
-        almost: reading?.today.almost.length ?? 0,
-      };
-    },
+    thesisCounts,
   };
 }

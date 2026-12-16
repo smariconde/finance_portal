@@ -69,6 +69,7 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("schwab-marketdata")).toBe(2000);
     expect(declaredDailyBudget("portal-mcp")).toBe(500);
     expect(declaredDailyBudget("portal-mcp-write")).toBe(40);
+    expect(declaredDailyBudget("inmuebles-evaluacion")).toBe(24);
     expect(Object.keys(SOURCE_DAILY_REQUEST_BUDGETS).sort()).toEqual([
       "alpha-vantage",
       "ambito-riesgo-pais",
@@ -92,6 +93,7 @@ describe("topes declarados", () => {
       "idecor-geoserver",
       "indec-api",
       "inmuebles-captura",
+      "inmuebles-evaluacion",
       "logo-dev",
       "magyp-datos-abiertos",
       "magyp-estimaciones",
