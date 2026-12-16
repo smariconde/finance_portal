@@ -1,4 +1,4 @@
-import type { LeanBestUse } from "../domain/best-use";
+import type { IndexBestUse } from "../domain/best-use";
 import type { ListingVerdict } from "../domain/best-use-verdict";
 import type { PropertyType } from "../domain/listing-capture";
 import type { LocationReading } from "../domain/listing-location";
@@ -10,6 +10,7 @@ import {
 } from "../domain/location-precision";
 import {
   opportunityVerdict,
+  type IndexedOpportunity,
   type RankedOpportunity,
   type UnrankedOpportunity,
 } from "../domain/opportunity-ranking";
@@ -44,7 +45,7 @@ export type MapPoint = {
   readonly barrio: string | null;
   readonly priceUsd: number | null;
   readonly verdict: ListingVerdict;
-  readonly bestUse: LeanBestUse | null;
+  readonly bestUse: IndexBestUse | null;
   /** La etapa en la cartera del owner, o `null` si no la sigue. */
   readonly stage: PortfolioStage | null;
 };
@@ -159,7 +160,7 @@ export function readListingMap(input: {
 
 /** El mapa con lo que ya se sabe de cada casa, venga del mercado o de una corrida. */
 export function listingMapOf(input: {
-  readonly opportunities: readonly (RankedOpportunity | UnrankedOpportunity)[];
+  readonly opportunities: readonly IndexedOpportunity[];
   readonly placementOf: (key: string) => MapPlacement;
   readonly addressOf: (key: string) => string | null;
   readonly membersOf: (key: string) => readonly string[];

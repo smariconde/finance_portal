@@ -2,7 +2,9 @@ import type { ListingVerdict } from "../domain/best-use-verdict";
 import type {
   EvaluationPayload,
   PublishedEvaluation,
+  PublishedIndex,
   PublishedToday,
+  UnitEvaluation,
 } from "./real-estate-evaluation";
 
 /**
@@ -76,6 +78,19 @@ export type EvaluationStore = {
    * o es anterior a `real-estate-evaluation-1.1.0`.
    */
   readToday(): Promise<PublishedToday | null>;
+  /**
+   * El índice de la lista y el mapa de la última corrida, o `null` si no hay
+   * corrida o es anterior a `real-estate-evaluation-1.2.0`.
+   */
+  readIndex(): Promise<PublishedIndex | null>;
+  /**
+   * Las filas enteras de esas casas en esa corrida, por la clave de su aviso
+   * principal: lo que las tarjetas que se muestran necesitan.
+   */
+  readUnits(
+    runId: string,
+    listingKeys: readonly string[],
+  ): Promise<ReadonlyMap<string, UnitEvaluation>>;
   readHead(): Promise<EvaluationHead | null>;
   /** Veredicto y `passingSince` de cada casa en esa corrida. */
   readVerdicts(

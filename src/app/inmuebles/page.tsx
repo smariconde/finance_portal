@@ -28,7 +28,10 @@ import {
   sortOpportunities,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import { readEvaluatedMarket } from "@/server/real-estate/read-evaluated-market";
+import {
+  readEvaluatedMarket,
+  readShownOpportunities,
+} from "@/server/real-estate/read-evaluated-market";
 
 import { ListingsUnavailable } from "./_components/listings-unavailable";
 import { EvaluationRefresh } from "./_components/evaluation-refresh";
@@ -146,7 +149,7 @@ async function Opportunities({
 
   if (evaluated === null)
     return <EvaluationRefresh evaluatedAt={null} renderedAt={readAt} />;
-  const { evaluation, reading, displayOf } = evaluated;
+  const { evaluation, reading } = evaluated;
   const { summary } = evaluation;
 
   if (summary.listingCount === 0) {
@@ -186,7 +189,21 @@ async function Opportunities({
       : decided,
     effectiveSort(query),
   );
-  const shown = query.showAll ? items : items.slice(0, FIRST_ITEMS);
+  // Sólo lo que se muestra trae su fila entera (`F15-03`).
+  let shownRows;
+  try {
+    shownRows = await readShownOpportunities(
+      evaluation.runId,
+      query.showAll ? items : items.slice(0, FIRST_ITEMS),
+    );
+  } catch (error) {
+    console.error(
+      "listings read failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return <ListingsUnavailable />;
+  }
+  const { items: shown, displayOf } = shownRows;
   const lookup: ListingLookup = {
     addressOf: (key) => displayOf(key)?.address ?? null,
     barrioNameOf: (key) => (key === null ? null : (names.get(key) ?? null)),

@@ -38,7 +38,8 @@ import {
   STAGE_LABELS,
 } from "../_components/portfolio-labels";
 import { RealEstateNav } from "../_components/real-estate-nav";
-import { VERDICT_STYLE, readBestUseVerdict } from "../_components/verdict-card";
+import { VERDICT_STYLE } from "../_components/verdict-card";
+import { bestUseLine } from "../_components/verdict-labels";
 
 export const metadata: Metadata = {
   title: "Mapa de inmuebles | Portal Financiero",
@@ -127,7 +128,7 @@ async function ListingMap({
   const { evaluated, portfolio } = loaded;
   if (evaluated === null)
     return <EvaluationRefresh evaluatedAt={null} renderedAt={readAt} />;
-  const { evaluation, reading, displayOf } = evaluated;
+  const { evaluation, reading, entryOf } = evaluated;
 
   const names = labelledBarrios(evaluated.barrios);
   const query = parseOpportunityQuery(
@@ -146,16 +147,16 @@ async function ListingMap({
   const map = listingMapOf({
     opportunities: [...view.ranked, ...view.unranked],
     placementOf: (key) =>
-      displayOf(key)?.placement ?? { kind: "omitted", reason: "not_read" },
-    addressOf: (key) => displayOf(key)?.address ?? null,
-    membersOf: (key) => displayOf(key)?.members ?? [key],
+      entryOf(key)?.placement ?? { kind: "omitted", reason: "not_read" },
+    addressOf: (key) => entryOf(key)?.address ?? null,
+    membersOf: (key) => entryOf(key)?.members ?? [key],
     stages,
   });
 
   const points: MapViewPoint[] = map.points.map((point) => {
     const barrio =
       point.barrio === null ? null : (names.get(point.barrio) ?? null);
-    const reading = readBestUseVerdict(point.bestUse);
+    const reading = bestUseLine(point.bestUse);
     return {
       key: point.key,
       href: `/inmuebles/${point.key}`,

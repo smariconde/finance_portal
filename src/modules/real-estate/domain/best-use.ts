@@ -55,6 +55,39 @@ export type BestUseDiscard = {
   readonly reason: BestUseDiscardReason;
 };
 
+/**
+ * Lo que el veredicto lee del estrés: si pasa, cuánto pide bajar y cuánto
+ * acepta el owner.
+ */
+export type VerdictStress = Pick<
+  LeanStress,
+  "passes" | "requiredDrop" | "almostWithin"
+>;
+
+/**
+ * El estrés del índice de la corrida (`F15-03`): lo que el veredicto, el
+ * filtro, el orden y la línea del mapa leen, y nada más.
+ */
+export type IndexStress = VerdictStress &
+  Pick<LeanStress, "rentYield" | "priceUsd"> & {
+    readonly strict: Pick<LeanStress["strict"], "maxPurchaseUsd">;
+  };
+
+export type IndexBestUseOption = {
+  readonly kind: BestUseOption["kind"];
+  readonly margin: number;
+  readonly stress: IndexStress;
+};
+
+/** El mejor uso del índice: el `LeanBestUse` completo también lo cumple. */
+export type IndexBestUse = {
+  readonly best: IndexBestUseOption | null;
+  readonly second: IndexBestUseOption | null;
+  readonly options: readonly IndexBestUseOption[];
+  readonly discarded: readonly Pick<BestUseDiscard, "reason">[];
+  readonly rent: IndexBestUseOption | null;
+};
+
 export type BestUseOf<S extends LeanStress> = {
   readonly version: typeof BEST_USE_VERSION;
   /** El negocio de mayor margen, o `null` si ninguno se calculó. */
@@ -175,5 +208,72 @@ export function unpackBestUse(use: PackedBestUse): LeanBestUse {
     options: use.options,
     discarded: use.discarded,
     rent: use.rent,
+  };
+}
+
+function indexOption(option: IndexBestUseOption): IndexBestUseOption;
+function indexOption(
+  option: IndexBestUseOption | null,
+): IndexBestUseOption | null;
+function indexOption(
+  option: IndexBestUseOption | null,
+): IndexBestUseOption | null {
+  if (option === null) return null;
+  const { stress } = option;
+  return {
+    kind: option.kind,
+    margin: option.margin,
+    stress: {
+      passes: stress.passes,
+      requiredDrop: stress.requiredDrop,
+      almostWithin: stress.almostWithin,
+      rentYield: stress.rentYield,
+      priceUsd: stress.priceUsd,
+      strict: { maxPurchaseUsd: stress.strict.maxPurchaseUsd },
+    },
+  };
+}
+
+/**
+ * El mejor uso reducido a lo que lee el índice. De los descartes queda el que
+ * nombraría «sin negocio»: el primero que no es `not_applicable`, o el primero.
+ */
+/**
+ * El mejor uso del índice como viaja guardado: `best` y `second` son siempre
+ * opciones de `options`, así que van por su tipo y no repetidos (`F15-03`).
+ */
+export type PackedIndexBestUse = Omit<IndexBestUse, "best" | "second"> & {
+  readonly best: BestUseOption["kind"] | null;
+  readonly second: BestUseOption["kind"] | null;
+};
+
+export function packIndexBestUse(use: IndexBestUse): PackedIndexBestUse {
+  const kindOf = (option: IndexBestUseOption | null) => {
+    if (option === null) return null;
+    if (!use.options.some((candidate) => candidate.kind === option.kind))
+      throw new Error(`best use ${option.kind} is not among its options`);
+    return option.kind;
+  };
+  return { ...use, best: kindOf(use.best), second: kindOf(use.second) };
+}
+
+export function unpackIndexBestUse(use: PackedIndexBestUse): IndexBestUse {
+  const optionOf = (kind: BestUseOption["kind"] | null) =>
+    kind === null
+      ? null
+      : (use.options.find((option) => option.kind === kind) ?? null);
+  return { ...use, best: optionOf(use.best), second: optionOf(use.second) };
+}
+
+export function indexBestUse(use: IndexBestUse): IndexBestUse {
+  const named =
+    use.discarded.find((item) => item.reason !== "not_applicable") ??
+    use.discarded[0];
+  return {
+    best: indexOption(use.best),
+    second: indexOption(use.second),
+    options: use.options.map((option) => indexOption(option)),
+    discarded: named === undefined ? [] : [{ reason: named.reason }],
+    rent: indexOption(use.rent),
   };
 }

@@ -1,48 +1,89 @@
 import "server-only";
 
 import {
-  displaysByKey,
-  opportunityReadingOf,
-  type PublishedEvaluation,
+  indexReadingOf,
+  type IndexEntry,
+  type PublishedIndex,
   type UnitDisplay,
 } from "@/modules/real-estate/application/real-estate-evaluation";
-import type { OpportunityReading } from "@/modules/real-estate/domain/opportunity-ranking";
+import type {
+  IndexedRanked,
+  IndexedReading,
+  OpportunityReading,
+  RankedOpportunity,
+} from "@/modules/real-estate/domain/opportunity-ranking";
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 
 import { readRealEstateBaseline } from "./load-real-estate";
 
 export type EvaluatedMarket = {
-  readonly evaluation: PublishedEvaluation;
-  /** La lista con «desde tu visita» calculado para esta visita. */
-  readonly reading: OpportunityReading;
-  readonly displayOf: (key: string) => UnitDisplay | null;
+  readonly evaluation: PublishedIndex;
+  /** El índice con «desde tu visita» calculado para esta visita. */
+  readonly reading: IndexedReading &
+    Pick<OpportunityReading, "baseline" | "staleGap">;
+  readonly entryOf: (key: string) => IndexEntry | null;
   /** Clave de barrio → nombre como lo publica la Municipalidad. */
   readonly barrios: ReadonlyMap<string, string>;
 };
 
 /**
- * Lo que la lista y el mapa leen desde `F15-03`: la última corrida de
- * evaluación más la visita previa del owner, sin releer el mercado. `null`
- * mientras no hay ninguna corrida todavía.
+ * Lo que la lista y el mapa leen desde `F15-03`: el índice comprimido de la
+ * última corrida de evaluación más la visita previa del owner, sin releer el
+ * mercado ni las filas enteras. `null` mientras no hay una corrida de
+ * `real-estate-evaluation-1.2.0`.
  */
 export async function readEvaluatedMarket(
   readAt: string,
 ): Promise<EvaluatedMarket | null> {
   const [evaluation, baseline] = await Promise.all([
-    getEvaluationStore().readLatest(),
+    getEvaluationStore().readIndex(),
     readRealEstateBaseline(readAt),
   ]);
   if (evaluation === null) return null;
-  const displays = displaysByKey(evaluation);
+  const entries = new Map(
+    evaluation.index.entries.map((entry) => [entry.opportunity.key, entry]),
+  );
   return {
     evaluation,
-    reading: opportunityReadingOf(evaluation, baseline),
-    displayOf: (key) => displays.get(key) ?? null,
+    reading: {
+      ...indexReadingOf(evaluation.index, baseline),
+      baseline,
+      staleGap: evaluation.summary.staleGap,
+    },
+    entryOf: (key) => entries.get(key) ?? null,
     barrios: new Map(
       evaluation.summary.barrios.map(({ barrioKey, name }) => [
         barrioKey,
         name,
       ]),
     ),
+  };
+}
+
+/**
+ * Las casas que se muestran, enteras: la fila de cada una en la corrida, con
+ * las marcas de visita del índice. En el orden pedido; una que la corrida no
+ * tenga (no debería pasar) queda afuera.
+ */
+export async function readShownOpportunities(
+  runId: string,
+  shown: readonly IndexedRanked[],
+): Promise<{
+  readonly items: readonly RankedOpportunity[];
+  readonly displayOf: (key: string) => UnitDisplay | null;
+}> {
+  const units = await getEvaluationStore().readUnits(
+    runId,
+    shown.map((item) => item.key),
+  );
+  const items: RankedOpportunity[] = [];
+  for (const item of shown) {
+    const unit = units.get(item.key);
+    if (unit === undefined || unit.opportunity.status !== "ranked") continue;
+    items.push({ ...unit.opportunity, sinceVisit: item.sinceVisit });
+  }
+  return {
+    items,
+    displayOf: (key) => units.get(key)?.display ?? null,
   };
 }

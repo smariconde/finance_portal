@@ -17,6 +17,7 @@ import {
 } from "@/modules/real-estate/application/evaluation-store";
 import {
   evaluationContentHash,
+  evaluationIndexOf,
   evaluationPayloadOf,
   opportunityReadingOf,
   REAL_ESTATE_EVALUATION_VERSION,
@@ -96,6 +97,7 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     expect(await store.readLatest()).toBeNull();
     expect(await store.readHead()).toBeNull();
     expect(await store.readToday()).toBeNull();
+    expect(await store.readIndex()).toBeNull();
     const first = publication(1);
     await store.publish(first);
 
@@ -134,6 +136,20 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
       evaluatedAt: first.evaluatedAt,
       today: JSON.parse(JSON.stringify(payload.today)),
     });
+
+    // El índice vuelve entero de la columna comprimida.
+    expect(await store.readIndex()).toEqual({
+      runId: first.runId,
+      evaluatedAt: first.evaluatedAt,
+      summary: JSON.parse(JSON.stringify(payload.summary)),
+      index: JSON.parse(JSON.stringify(evaluationIndexOf(payload.units))),
+    });
+    // Y las filas de lo que se muestra, sólo esas.
+    const shown = payload.units.slice(0, 3).map((unit) => unit.opportunity.key);
+    const rows = await store.readUnits(first.runId, [...shown, "nadie.0"]);
+    expect([...rows.keys()].sort()).toEqual([...shown].sort());
+    expect(rows.get(shown[0]!)?.display).toEqual(payload.units[0]!.display);
+    expect((await store.readUnits(first.runId, [])).size).toBe(0);
 
     const verdicts = await store.readVerdicts(first.runId);
     expect(verdicts.size).toBe(payload.units.length);
@@ -181,6 +197,34 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     expect(Object.keys(versions).sort()).toEqual(
       [...EVALUATION_INPUT_TABLES].sort(),
     );
+  });
+
+  it("rolls 0085 back and reapplies it", async () => {
+    const strip = (text: string) => text.replace(/^(BEGIN|COMMIT);$/gm, "");
+    const column = sql`select count(*)::int as n from information_schema.columns
+      where table_name = 're_evaluation_runs' and column_name = 'index_brotli'`;
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql.raw(
+            strip(
+              readFileSync(
+                "drizzle/rollback/0085_real_estate_evaluation_index.down.sql",
+                "utf8",
+              ),
+            ),
+          ),
+        );
+        expect(await transaction.execute(column)).toEqual([{ n: 0 }]);
+        for (const statement of readFileSync(
+          "drizzle/0085_real_estate_evaluation_index.sql",
+          "utf8",
+        ).split("--> statement-breakpoint"))
+          await transaction.execute(sql.raw(statement));
+        expect(await transaction.execute(column)).toEqual([{ n: 1 }]);
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
   });
 
   it("rolls 0084 back and reapplies it", async () => {

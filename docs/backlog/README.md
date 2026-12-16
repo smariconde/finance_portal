@@ -9282,8 +9282,19 @@ de la semana y lo que las tarjetas toman de las casas nombradas—, 26 KB en la
 réplica contra 6,7 MB, iguales a la lectura en vivo (tesis, cartera y bajas). Una
 corrida de otra versión se rehace al abrir; tras «Seguir» la página muestra la
 corrida nueva en 10,5 s. Revisión renderizada de «Hoy», la cartera (vacía y con
-una fila) y la lista a 1440 y 390 px: 0 violaciones de axe, 0 desborde. Falta:
-la lista y el mapa siguen leyendo 2,8 MB en frío.
+una fila) y la lista a 1440 y 390 px: 0 violaciones de axe, 0 desborde.
+**Tramo 3** (`real-estate-evaluation-1.2.0`, migración `0085` con rollback
+probado): la lista y el mapa leen un índice de la corrida en brotli
+(`re_evaluation_runs.index_brotli`) y la lista trae las filas enteras sólo de lo
+que muestra (`readUnits`); filtro, orden, veredicto y mapa son las mismas
+funciones, genéricas sobre la forma mínima. Medido en la réplica (1.248
+unidades) con el medidor: la lista en frío 153 KB de índice + 72 KB de 30 casas
+contra 2,8 MB, el mapa sólo el índice; 704 de 704 combinaciones de visita,
+filtro, «Revisar» y orden iguales a las filas enteras, y tests de paridad sobre
+el portal sintético (incluido el mapa). Revisión renderizada de la lista
+(tarjetas y tabla), un filtro por negocio y el mapa a 1440 y 390 px: 0
+violaciones de axe, 0 desborde. Falta: `properties` del MCP sigue leyendo la
+corrida entera (2,8 MB) y la tarjeta todavía no dice desde cuándo pasa.
 
 ## Cobertura de deuda transversal
 

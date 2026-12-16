@@ -1,4 +1,4 @@
-import type { LeanBestUse, LeanStress } from "./best-use";
+import type { VerdictStress } from "./best-use";
 import { needsReview, type ListingQuality } from "./listing-quality";
 
 /**
@@ -10,8 +10,13 @@ import { needsReview, type ListingQuality } from "./listing-quality";
 export const VERDICTS = ["passes", "almost", "no", "none"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
+/** Lo que el veredicto lee de un mejor uso: su mejor negocio. */
+type VerdictBestUse = {
+  readonly best: { readonly stress: VerdictStress } | null;
+} | null;
+
 export function stressVerdict(
-  stress: LeanStress,
+  stress: VerdictStress,
   /** La baja que acepta una tesis; sin ella, la del owner. */
   almostWithin: number = stress.almostWithin,
 ): Exclude<Verdict, "none"> {
@@ -20,7 +25,7 @@ export function stressVerdict(
 }
 
 export function bestUseVerdict(
-  use: LeanBestUse | null,
+  use: VerdictBestUse,
   almostWithin?: number,
 ): Verdict {
   return use === null || use.best === null
@@ -37,8 +42,8 @@ export const LISTING_VERDICTS = [...VERDICTS, "review"] as const;
 export type ListingVerdict = (typeof LISTING_VERDICTS)[number];
 
 export function listingVerdict(
-  use: LeanBestUse | null,
-  quality: ListingQuality,
+  use: VerdictBestUse,
+  quality: Pick<ListingQuality, "reasons">,
   almostWithin?: number,
 ): ListingVerdict {
   return needsReview(quality) ? "review" : bestUseVerdict(use, almostWithin);
