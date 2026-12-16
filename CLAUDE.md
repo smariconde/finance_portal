@@ -2317,6 +2317,10 @@ command; an urban agreement (Ord. 12077) gives no parameters and a 0 is
 («Planta Baja + 2 pisos» = 3; without it 3.5 + 2.8 m), binds by FOT or
 height, moves FOT ±0.3, and is computed at read time. The provincial
 nomenclature is 16 digits (21 under horizontal property, joined to its 16).
+The land value layer publishes a PH's units with 21 digits too:
+`idecor-wfs-land-value-1.1.0` joins them into their 16-digit parcel at their
+median (its own 16-digit value wins), and a location failure recorded under
+another parser version is not remembered, so a fixed parser frees it once.
 
 Since `F13-05` (in progress, ADR 0089 amendment of 2026-11-30, migration
 `0062`; the owner reordered Phase 13 that day: Remax only, `F13-04` last) the

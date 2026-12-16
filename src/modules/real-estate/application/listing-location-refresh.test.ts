@@ -16,6 +16,7 @@ import {
   syntheticZoningLayer,
 } from "../infrastructure/synthetic-location";
 import {
+  LOCATION_REFRESH_DATASETS,
   createLocationExecutor,
   createLocationRecorder,
   ensureLocationRefresh,
@@ -40,7 +41,7 @@ const listing = (overrides: Partial<LocationListing>): LocationListing => ({
   ...overrides,
 });
 
-function setup(options: { failParcels?: boolean } = {}) {
+function setup(options: { failParcels?: boolean; failLand?: boolean } = {}) {
   const listings: { listingId: string; listing: LocationListing }[] = [
     { listingId: "a", listing: listing({}) },
     {
@@ -100,6 +101,12 @@ function setup(options: { failParcels?: boolean } = {}) {
     },
     async landValuesNear(point) {
       calls.push(`land:${point.latitude}`);
+      if (options.failLand)
+        throw new LocationSourceError(
+          "schema_changed",
+          "idecor-geoserver",
+          "wfs_body_invalid",
+        );
       return {
         observedAt: NOW,
         layer: LAND_VALUE_LAYER,
@@ -262,5 +269,41 @@ describe("listing-location-refresh-1.0.0", () => {
     expect(calls.filter((call) => call.startsWith("parcel:"))).toHaveLength(
       asked,
     );
+  });
+
+  it("forgets a failure recorded under another parser version: a fixed parser frees what it rejected", async () => {
+    const land = LOCATION_REFRESH_DATASETS.find(
+      (dataset) => dataset.datasetId === "idecor.valor-tierra-urbana-2025",
+    )!;
+    const points = ["-31.4250000,-64.1750000", "-31.4280000,-64.1880000"];
+    const failOnce = async (parserVersion: string) => {
+      const { jobs, runOpen, ensure } = setup({ failLand: true });
+      await jobs.createJob(
+        {
+          kind: "real_estate_location_refresh",
+          sourceId: land.sourceId,
+          datasetId: land.datasetId,
+          parserVersion,
+          selectionVersion: null,
+          subjects: points,
+          maxAttempts: 2,
+        },
+        { now: NOW },
+      );
+      await runOpen();
+      return ensure();
+    };
+    // Rechazados por esta versión: no se vuelven a pedir solos.
+    expect((await failOnce(land.parserVersion)).status).toEqual({
+      state: "running",
+      pending: 5,
+      done: 0,
+    });
+    // Rechazados por la versión anterior: se piden de nuevo.
+    expect((await failOnce("idecor-wfs-geojson-1.0.0")).status).toEqual({
+      state: "running",
+      pending: 7,
+      done: 0,
+    });
   });
 });

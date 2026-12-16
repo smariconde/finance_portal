@@ -29,6 +29,7 @@ import {
 import {
   IDECOR_WFS_PARSER_VERSION,
   LAND_VALUE_DATASET,
+  LAND_VALUE_PARSER_VERSION,
   PARCELS_DATASET,
   ZONING_LAYER_ID,
   withBox,
@@ -126,7 +127,7 @@ export const LOCATION_REFRESH_DATASETS = [
   {
     sourceId: IDECOR_SOURCE_ID,
     datasetId: LAND_VALUE_DATASET,
-    parserVersion: IDECOR_WFS_PARSER_VERSION,
+    parserVersion: LAND_VALUE_PARSER_VERSION,
     label: "Valor de la tierra (IDECOR)",
   },
 ] as const satisfies readonly LocationRefreshDataset[];
@@ -583,7 +584,8 @@ export const FAILURE_MEMORY_JOBS = 20;
  * terminados de cada dataset. Mirar sólo el último no alcanza: si lo pendiente
  * se reparte en dos jobs, cada uno olvida los fallos del otro y los vuelve a
  * pedir para siempre (medido en Production el 2026-12-16: 13 puntos que IDECOR
- * rechaza, 53 jobs en 20 minutos).
+ * rechaza, 53 jobs en 20 minutos). Un fallo de otra versión del parser no
+ * cuenta: el arreglo de un parser libera solo lo que rechazaba.
  */
 async function failedSubjects(
   jobs: IngestionJobStore,
@@ -603,7 +605,8 @@ async function failedSubjects(
           job.kind === LOCATION_REFRESH_KIND &&
           job.datasetId === dataset.datasetId,
       )
-      .slice(0, FAILURE_MEMORY_JOBS);
+      .slice(0, FAILURE_MEMORY_JOBS)
+      .filter((job) => job.parserVersion === dataset.parserVersion);
     // Del más nuevo al más viejo: el primer intento visto de cada sujeto decide.
     const seen = new Set<string>();
     const subjects = new Set<string>();
