@@ -71,6 +71,8 @@ export async function readShownOpportunities(
 ): Promise<{
   readonly items: readonly RankedOpportunity[];
   readonly displayOf: (key: string) => UnitDisplay | null;
+  /** Desde qué corrida pasa la casa; `null` si no pasa. */
+  readonly passingSinceOf: (key: string) => string | null;
 }> {
   const units = await getEvaluationStore().readUnits(
     runId,
@@ -85,5 +87,6 @@ export async function readShownOpportunities(
   return {
     items,
     displayOf: (key) => units.get(key)?.display ?? null,
+    passingSinceOf: (key) => units.get(key)?.passingSince ?? null,
   };
 }

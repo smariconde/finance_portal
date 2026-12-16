@@ -2706,7 +2706,7 @@ the hash (`re_listings.seller_tags`, `remax-ng-state-1.5.0`, `nextSellerTags`).
 `F14-08`'s «leer la obra». Deploy the server and `0082` before reloading the
 extension.
 
-Since `F15-03` (in progress, owner's exception alongside `F15-01`; ADR 0089
+Since `F15-03` (done 2026-12-16, owner's exception alongside `F15-01`; ADR 0089
 and 0090 amendments of 2026-12-16, migration `0083`) the market is evaluated
 once per change, not per render. `real-estate-evaluation-1.0.0` is a one-item
 `real_estate_evaluation` durable job under the internal source
@@ -2745,7 +2745,8 @@ MCP's `properties` rows, built by `assistantRowsOf` and compressed in
 `re_evaluation_runs.assistant_brotli` with their field names (rows of another
 shape are not read: the MCP falls back to the whole run); the engine reads a
 `PropertiesTable` and `get_record` reads only that house's row (135 KB and
-2.7 KB against 2.8 MB).
+2.7 KB against 2.8 MB). The list's card reads «Pasa desde 16/12» from the
+run's `passingSince`.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
