@@ -269,7 +269,10 @@ async function ListingSheet({
   const sellerTags =
     market === null ? [] : unitSellerTagsOf(market, listingKey);
   const lastCut = unitHistory?.lastPriceCut ?? null;
-  const scenarios = offMarket ? null : (verdict?.stress ?? null);
+  // Los escenarios salen del mejor uso en vivo: la lectura de la tarjeta los
+  // deja afuera (`LeanStress`, `F15-03`).
+  const scenarios =
+    offMarket || verdict?.stress == null ? null : (best?.best?.stress ?? null);
 
   return (
     <PageContainer>

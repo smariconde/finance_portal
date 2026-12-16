@@ -436,6 +436,9 @@ export const ingestionJobKind = pgEnum("ingestion_job_kind", [
   // Ubicación y zonificación de los avisos al abrir `/inmuebles` (`F13-06`):
   // un job por fuente —barrios, Georef, IDECOR—, sólo lo pendiente.
   "real_estate_location_refresh",
+  // La evaluación de inmuebles (`F15-03`): un ítem, el mercado entero leído
+  // una vez y publicado como una fila por casa.
+  "real_estate_evaluation",
 ]);
 
 export const ingestionJobStatus = pgEnum("ingestion_job_status", [
@@ -4752,5 +4755,92 @@ export const assistantNoteArchives = pgTable(
       foreignColumns: [assistantNotes.noteNumber],
     }),
     check("assistant_note_archives_revision_check", sql`${table.revision} > 0`),
+  ],
+);
+
+/**
+ * Una corrida de evaluación de inmuebles (`F15-03`, enmienda del 2026-12-16 de
+ * la ADR 0089): el mercado leído una vez y publicado entero en una
+ * transacción. Las superficies leen la última; se guardan las últimas siete.
+ */
+export const reEvaluationRuns = pgTable(
+  "re_evaluation_runs",
+  {
+    runId: uuid("run_id").primaryKey(),
+    ingestionRunId: uuid("ingestion_run_id")
+      .notNull()
+      .references(() => ingestionRuns.runId),
+    ruleVersion: varchar("rule_version", { length: 48 }).notNull(),
+    /** El corte: el «ahora» con que se leyó el mercado. */
+    evaluatedAt: instant("evaluated_at").notNull(),
+    publishedAt: instant("published_at").notNull(),
+    contentHash: varchar("content_hash", { length: 64 }).notNull(),
+    /** La versión de datos de cada tabla que leyó (`data_versions`). */
+    inputVersions: jsonb("input_versions").notNull(),
+    summary: jsonb("summary").notNull(),
+    unitCount: integer("unit_count").notNull(),
+  },
+  (table) => [
+    index("re_evaluation_runs_published_idx").on(table.publishedAt),
+    check(
+      "re_evaluation_runs_hash_check",
+      sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "re_evaluation_runs_versions_check",
+      sql`jsonb_typeof(${table.inputVersions}) = 'object'`,
+    ),
+    check(
+      "re_evaluation_runs_summary_check",
+      sql`jsonb_typeof(${table.summary}) = 'object'`,
+    ),
+    check("re_evaluation_runs_count_check", sql`${table.unitCount} >= 0`),
+    check(
+      "re_evaluation_runs_timeline_check",
+      sql`${table.publishedAt} >= ${table.evaluatedAt}`,
+    ),
+  ],
+);
+
+/** Una casa en una corrida: su veredicto y lo que la lista y el mapa muestran. */
+export const reUnitEvaluations = pgTable(
+  "re_unit_evaluations",
+  {
+    runId: uuid("run_id").notNull(),
+    unitKey: varchar("unit_key", { length: 96 }).notNull(),
+    /** El aviso principal de la casa (`portal.id`), el de la ficha. */
+    listingKey: varchar("listing_key", { length: 96 }).notNull(),
+    /** Su lugar en el ranking de la corrida, desde cero. */
+    ordinal: integer("ordinal").notNull(),
+    verdict: varchar("verdict", { length: 8 }).notNull(),
+    bestKind: varchar("best_kind", { length: 8 }),
+    /** `(máximo estricto − precio) / precio` del mejor negocio. */
+    margin: doublePrecision("margin"),
+    priceUsd: integer("price_usd"),
+    /** Desde qué corrida pasa sin cortes. */
+    passingSince: instant("passing_since"),
+    /** La lectura de la casa sin escenarios ni marcas de visita, y lo que se muestra. */
+    reading: jsonb("reading").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.runId, table.unitKey] }),
+    foreignKey({
+      name: "re_unit_evaluations_run_fk",
+      columns: [table.runId],
+      foreignColumns: [reEvaluationRuns.runId],
+    }).onDelete("cascade"),
+    check(
+      "re_unit_evaluations_verdict_check",
+      sql`${table.verdict} is not null and ${table.verdict} in ('passes', 'almost', 'no', 'none', 'review')`,
+    ),
+    check("re_unit_evaluations_ordinal_check", sql`${table.ordinal} >= 0`),
+    check(
+      "re_unit_evaluations_passing_check",
+      sql`${table.passingSince} is null or ${table.verdict} = 'passes'`,
+    ),
+    check(
+      "re_unit_evaluations_reading_check",
+      sql`jsonb_typeof(${table.reading}) = 'object'`,
+    ),
   ],
 );

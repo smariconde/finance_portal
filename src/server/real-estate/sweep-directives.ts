@@ -8,6 +8,7 @@ import { readThesesToday } from "@/modules/real-estate/application/listing-these
 import { readSweepDirectives } from "@/modules/real-estate/application/sweep-directive-reading";
 import { CAPTURE_TOKEN_VARIABLE } from "@/modules/real-estate/domain/capture-token";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
+import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 
@@ -21,7 +22,19 @@ function logLine(entry: SweepDirectivesLog) {
   console.info(JSON.stringify({ scope: "sweep-directives", ...entry }));
 }
 
+/**
+ * Desde `F15-03` las directivas salen de la última corrida de evaluación, que
+ * ya las calculó con el mismo corte que la lista; sin ninguna corrida, del
+ * mercado leído ahora.
+ */
 async function directivesFor(source: RealEstatePortal) {
+  const evaluation = await getEvaluationStore().readLatest();
+  const stored = evaluation?.summary.directives[source];
+  if (stored !== undefined) return stored;
+  return liveDirectivesFor(source);
+}
+
+async function liveDirectivesFor(source: RealEstatePortal) {
   const [data, theses] = await Promise.all([
     loadRealEstate(new Date().toISOString()),
     getThesisStore().listLatest(),

@@ -30,12 +30,22 @@ export type BestUseKind = BusinessKind;
 
 type ComputedStress = Extract<DealStress, { status: "computed" }>;
 
-export type BestUseOption = {
+/**
+ * El estrés sin sus escenarios: lo que leen la lista, el mapa, el MCP y el
+ * barrido. La corrida de evaluación (`F15-03`) guarda esto, porque los
+ * escenarios sólo los muestra la ficha y son la mayor parte de los bytes.
+ */
+export type LeanStress = Omit<ComputedStress, "scenarios">;
+
+export type BestUseOptionOf<S extends LeanStress> = {
   readonly kind: BestUseKind | "rent";
   /** `(máximo estricto − precio) / precio`. */
   readonly margin: number;
-  readonly stress: ComputedStress;
+  readonly stress: S;
 };
+
+export type BestUseOption = BestUseOptionOf<ComputedStress>;
+export type LeanBestUseOption = BestUseOptionOf<LeanStress>;
 
 export type BestUseDiscardReason =
   DealGap | Extract<DealStress, { status: "unavailable" }>["reason"];
@@ -45,17 +55,47 @@ export type BestUseDiscard = {
   readonly reason: BestUseDiscardReason;
 };
 
-export type BestUse = {
+export type BestUseOf<S extends LeanStress> = {
   readonly version: typeof BEST_USE_VERSION;
   /** El negocio de mayor margen, o `null` si ninguno se calculó. */
-  readonly best: BestUseOption | null;
-  readonly second: BestUseOption | null;
+  readonly best: BestUseOptionOf<S> | null;
+  readonly second: BestUseOptionOf<S> | null;
   /** Los negocios calculados, de mayor a menor margen. */
-  readonly options: readonly BestUseOption[];
+  readonly options: readonly BestUseOptionOf<S>[];
   readonly discarded: readonly BestUseDiscard[];
   /** Comprar para alquilar, o `null` si no se calculó. */
-  readonly rent: BestUseOption | null;
+  readonly rent: BestUseOptionOf<S> | null;
 };
+
+export type BestUse = BestUseOf<ComputedStress>;
+/** El mejor uso como lo guarda la corrida de evaluación: sin escenarios. */
+export type LeanBestUse = BestUseOf<LeanStress>;
+
+function leanOption(option: LeanBestUseOption): LeanBestUseOption;
+function leanOption(option: LeanBestUseOption | null): LeanBestUseOption | null;
+function leanOption(
+  option: LeanBestUseOption | null,
+): LeanBestUseOption | null {
+  if (option === null) return null;
+  // El estrés vivo trae los escenarios aunque el tipo los esconda.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { scenarios: _scenarios, ...stress } = option.stress as LeanStress & {
+    readonly scenarios?: unknown;
+  };
+  return { kind: option.kind, margin: option.margin, stress };
+}
+
+/** El mejor uso sin los escenarios de cada negocio (`F15-03`). */
+export function leanBestUse(use: LeanBestUse): LeanBestUse {
+  return {
+    version: use.version,
+    best: leanOption(use.best),
+    second: leanOption(use.second),
+    options: use.options.map((option) => leanOption(option)),
+    discarded: use.discarded,
+    rent: leanOption(use.rent),
+  };
+}
 
 function readOption(
   kind: BestUseOption["kind"],
@@ -99,5 +139,32 @@ export function bestUse(
     options,
     discarded,
     rent: "stress" in rent ? rent : null,
+  };
+}
+
+/**
+ * El mejor uso como se guarda (`F15-03`): sin `best` ni `second`, que son
+ * siempre las dos primeras opciones (ordenadas por margen, estable). Guardarlas
+ * repetía medio kilobyte por casa.
+ */
+export type PackedBestUse = Omit<LeanBestUse, "best" | "second">;
+
+export function packBestUse(use: LeanBestUse): PackedBestUse {
+  return {
+    version: use.version,
+    options: use.options,
+    discarded: use.discarded,
+    rent: use.rent,
+  };
+}
+
+export function unpackBestUse(use: PackedBestUse): LeanBestUse {
+  return {
+    version: use.version,
+    best: use.options[0] ?? null,
+    second: use.options[1] ?? null,
+    options: use.options,
+    discarded: use.discarded,
+    rent: use.rent,
   };
 }

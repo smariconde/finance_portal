@@ -69,19 +69,8 @@ describe("properties (F15-01)", () => {
     const reading: PropertiesReading = {
       now: NOW,
       opportunities,
-      market: {
-        listings: new Map(),
-        units: {
-          unitOf: new Map(),
-          members: new Map(),
-          links: [],
-          pending: [],
-          dismissedInside: [],
-        },
-      },
-      locations: new Map(),
+      displayOf: () => null,
       parameters: dealParameters(NO_SETTINGS),
-      opportunitiesWith: () => opportunities,
     };
     const rows = propertyRows(reading);
     const page = filterOpportunities(opportunities, NO_FILTER).summary.verdicts;

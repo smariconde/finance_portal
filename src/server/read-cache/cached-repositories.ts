@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { EvaluationStore } from "@/modules/real-estate/application/evaluation-store";
 import type { ListingStore } from "@/modules/real-estate/application/listing-store";
 import type { LocationStore } from "@/modules/real-estate/application/location-store";
 import type { ArgentinaIndicatorRepository } from "@/modules/macro-series/application/argentina-indicator-repository";
@@ -303,6 +304,25 @@ export function cachedSymbolResolutionReader(
         dataset: "identity.readSymbolGraph",
         tables: ["listing_versions", "listing_symbols", "security_versions"],
         load: () => reader.readSymbolGraph(),
+      }),
+  };
+}
+
+/**
+ * La última corrida de evaluación de inmuebles (`F15-03`): cambia sólo cuando
+ * se publica otra, así que una captura del barrido no la invalida.
+ */
+export function cachedEvaluationStore(
+  store: EvaluationStore,
+  cache: VersionedReadCache,
+): EvaluationStore {
+  return {
+    ...store,
+    readLatest: () =>
+      cache.read({
+        dataset: "evaluation-store.readLatest",
+        tables: ["re_evaluation_runs", "re_unit_evaluations"],
+        load: () => store.readLatest(),
       }),
   };
 }

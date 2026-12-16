@@ -35,6 +35,11 @@ export const DATA_VERSIONED_TABLES = [
   "re_portfolio",
   "re_negotiation",
   "re_theses",
+  // La evaluación de inmuebles (`F15-03`, migración `0083`): lo que leen la
+  // lista, el mapa, el barrido y el MCP, y los números del owner que la mueven.
+  "re_evaluation_runs",
+  "re_unit_evaluations",
+  "re_deal_settings",
   // Grafo de identidad y clasificaciones (`F10-13`, migración `0072`): cada
   // matriz sectorial y cada sondeo de su descarga lo leían entero (~2 MB).
   "legal_entity_versions",

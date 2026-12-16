@@ -117,6 +117,10 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     // 50 avisos (dos listados de Remax), así que 300 son 15.000 filas por día
     // como mucho: lo que un día de mirar avisos no alcanza.
     "inmuebles-captura": 300,
+    // La evaluación de inmuebles (`F15-03`) no sale a la red: cuenta cada corrida,
+    // que lee el mercado entero. Un día normal son dos o tres; 24 frenan un
+    // bucle sin trabar un día de muchas decisiones del owner.
+    "inmuebles-evaluacion": 24,
     // Ubicación de los avisos (`F13-06`). Georef responde hasta 1.000
     // direcciones por pedido: diez pedidos cubren un día de capturas con
     // holgura. IDECOR es un pedido por punto nuevo más la capa cada 30 días;

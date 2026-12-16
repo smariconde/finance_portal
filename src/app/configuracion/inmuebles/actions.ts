@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
@@ -25,6 +26,7 @@ import {
   type OpportunityReadingKind,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
+import { requestEvaluation } from "@/server/jobs/real-estate-evaluation";
 import { getDealSettingsStore } from "@/server/persistence/get-deal-settings-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import {
@@ -74,6 +76,8 @@ export async function saveDealSettings(
     if (result === "recorded") {
       revalidatePath("/inmuebles", "layout");
       revalidatePath("/configuracion/inmuebles");
+      // Los números mueven cada veredicto: otra corrida enseguida (`F15-03`).
+      await requestEvaluation("owner_change", (task) => after(task));
     }
     return result;
   } catch (error) {
@@ -195,6 +199,8 @@ export async function undoDealSettingsRevision(
     if (result === "recorded") {
       revalidatePath("/inmuebles", "layout");
       revalidatePath("/configuracion/inmuebles");
+      // Los números mueven cada veredicto: otra corrida enseguida (`F15-03`).
+      await requestEvaluation("owner_change", (task) => after(task));
     }
     return result;
   } catch (error) {
@@ -224,6 +230,8 @@ export async function undoThesisRevision(
     if (result === "recorded") {
       revalidatePath("/inmuebles", "layout");
       revalidatePath("/configuracion/inmuebles");
+      // Los números mueven cada veredicto: otra corrida enseguida (`F15-03`).
+      await requestEvaluation("owner_change", (task) => after(task));
     }
     return result;
   } catch (error) {

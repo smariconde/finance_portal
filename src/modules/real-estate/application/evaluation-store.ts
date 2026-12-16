@@ -1,0 +1,97 @@
+import type { ListingVerdict } from "../domain/best-use-verdict";
+import type {
+  EvaluationPayload,
+  PublishedEvaluation,
+} from "./real-estate-evaluation";
+
+/**
+ * Las tablas que una corrida de evaluación lee (`F15-03`): si alguna cambió de
+ * versión desde la última corrida, hay otra que hacer. Cada una tiene su
+ * trigger de `data_versions` (ADR 0090).
+ */
+export const EVALUATION_INPUT_TABLES = [
+  "re_listings",
+  "re_listing_revisions",
+  "re_listing_photo_fingerprints",
+  "re_listing_match_decisions",
+  "re_listing_exclusions",
+  "re_listing_locations",
+  "re_point_land_value_lookups",
+  "re_geo_layer_releases",
+  "macro_series_observations",
+  "re_deal_settings",
+  "re_portfolio",
+  "re_theses",
+] as const;
+
+export type EvaluationInputTable = (typeof EVALUATION_INPUT_TABLES)[number];
+
+/** La versión de cada tabla leída; `null` si nunca se escribió. */
+export type EvaluationInputVersions = Readonly<
+  Record<EvaluationInputTable, number | null>
+>;
+
+export const EVALUATION_TRIGGERS = [
+  "surface_open",
+  "owner_change",
+  "manual",
+] as const;
+export type EvaluationTrigger = (typeof EVALUATION_TRIGGERS)[number];
+
+/** Lo poco que hace falta para decidir si hay que evaluar de nuevo. */
+export type EvaluationHead = {
+  readonly runId: string;
+  readonly evaluatedAt: string;
+  readonly publishedAt: string;
+  readonly inputVersions: EvaluationInputVersions;
+};
+
+export type EvaluationPublication = {
+  readonly runId: string;
+  readonly evaluatedAt: string;
+  readonly publishedAt: string;
+  readonly inputVersions: EvaluationInputVersions;
+  readonly payload: EvaluationPayload;
+  readonly contentHash: string;
+  /** El registro de la corrida en `ingestion_runs`, el que cierra el ítem del job. */
+  readonly ingestionRun: {
+    readonly runId: string;
+    readonly sourceId: string;
+    readonly datasetId: string;
+    readonly startedAt: string;
+  };
+};
+
+/** Cuántas corridas quedan guardadas: las anteriores se borran al publicar. */
+export const EVALUATION_RUNS_KEPT = 7;
+
+export type EvaluationStore = {
+  /** La última corrida publicada, entera, o `null` si todavía no hubo. */
+  readLatest(): Promise<PublishedEvaluation | null>;
+  readHead(): Promise<EvaluationHead | null>;
+  /** Veredicto y `passingSince` de cada casa en esa corrida. */
+  readVerdicts(
+    runId: string,
+  ): Promise<
+    ReadonlyMap<
+      string,
+      { readonly verdict: ListingVerdict; readonly passingSince: string | null }
+    >
+  >;
+  /** La versión de cada tabla que la corrida lee, ahora. */
+  readInputVersions(): Promise<EvaluationInputVersions>;
+  /** El último avistaje de cualquier aviso: si un barrido está en curso. */
+  readLastSighting(): Promise<string | null>;
+  /**
+   * Publica la corrida entera en una transacción y borra las que pasan de
+   * `EVALUATION_RUNS_KEPT`. Nunca deja una corrida a medias.
+   */
+  publish(publication: EvaluationPublication): Promise<void>;
+};
+
+export function sameInputVersions(
+  a: EvaluationInputVersions,
+  b: EvaluationInputVersions,
+): boolean {
+  return EVALUATION_INPUT_TABLES.every((table) => a[table] === b[table]);
+}

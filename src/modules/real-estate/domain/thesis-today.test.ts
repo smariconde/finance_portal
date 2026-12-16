@@ -14,6 +14,7 @@ function stress(strictMax: number, price: number): DealStress {
     kind: "livein",
     priceUsd: price,
     scenarios: [],
+    scenarioCount: 0,
     closing: 0,
     strict: {
       value: "p25",

@@ -39,6 +39,7 @@ export const ingestionJobKindSchema = z.enum([
   "alpha_vantage_consensus_refresh",
   "market_calendar_refresh",
   "real_estate_location_refresh",
+  "real_estate_evaluation",
 ]);
 
 export type IngestionJobKind = z.infer<typeof ingestionJobKindSchema>;

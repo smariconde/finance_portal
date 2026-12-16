@@ -47,6 +47,13 @@ export function barrioNames(
 }
 
 /** Los mismos barrios como opciones, por nombre. */
+/** Los barrios que publica una corrida de evaluación (`F15-03`), con su nombre legible. */
+export function labelledBarrios(
+  barrios: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  return new Map([...barrios].map(([key, name]) => [key, barrioLabel(name)]));
+}
+
 export function barrioOptions(
   names: ReadonlyMap<string, string>,
 ): readonly { readonly key: string; readonly name: string }[] {

@@ -38,7 +38,7 @@ import {
 import { EngineError, type SimulationScenario } from "../domain/engine-inputs";
 import { gate } from "../domain/owner-assistant-rights";
 import { companyRef, propertyRef } from "../domain/record-ref";
-import { PROPERTY_SOURCES, type PropertiesReading } from "./properties-dataset";
+import { PROPERTY_SOURCES, type PropertiesModel } from "./properties-dataset";
 
 /**
  * `simulate` y la vista `drivers` (`F14-04`, ADR 0091 sección 3): el motor de
@@ -436,7 +436,7 @@ function moves(before: Verdicts, after: Verdicts) {
 }
 
 export function simulateProperties(
-  reading: PropertiesReading,
+  reading: PropertiesModel,
   scenarios: readonly SimulationScenario[],
   registry: readonly SourceRegistryEntry[],
 ) {
@@ -521,7 +521,7 @@ export function simulateProperties(
  * previa de `prepare_change` (`F14-06`), con la misma cuenta.
  */
 export function propertyListEffect(
-  reading: PropertiesReading,
+  reading: PropertiesModel,
   parameters: DealParameters,
 ) {
   const simulated = reading.opportunitiesWith(parameters);

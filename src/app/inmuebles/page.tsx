@@ -10,11 +10,6 @@ import { formatDateTime } from "@/app/_components/trading-format";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
-import {
-  unitPhotoOf,
-  unitProposalOf,
-  unitSellerTagsOf,
-} from "@/modules/real-estate/application/listing-market";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
 import { isCandidate } from "@/modules/real-estate/domain/best-use-verdict";
@@ -33,14 +28,11 @@ import {
   sortOpportunities,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import {
-  loadRealEstate,
-  opportunitiesOf,
-  readRealEstateBaseline,
-} from "@/server/real-estate/load-real-estate";
+import { readEvaluatedMarket } from "@/server/real-estate/read-evaluated-market";
 
 import { ListingsUnavailable } from "./_components/listings-unavailable";
-import { barrioNames, barrioOptions } from "./_components/listing-format";
+import { EvaluationRefresh } from "./_components/evaluation-refresh";
+import { barrioOptions, labelledBarrios } from "./_components/listing-format";
 import { LocationRefresh } from "./_components/location-refresh";
 import {
   OpportunityCards,
@@ -71,7 +63,8 @@ type SearchParams = Record<string, string | string[] | undefined>;
  * `/inmuebles` es el mercado en una lista (`F13-31`): abre con lo que decide
  * —las casas que pasan o se negocian, como negocio o alquiladas— y se mira
  * en tarjetas, en una tabla que se ordena por cualquier cifra o en el mapa.
- * Sólo lee lo guardado; la ubicación se pone al día al abrir (`F13-06`).
+ * Lee la última corrida de evaluación (`F15-03`), no el mercado entero; al
+ * abrir se ponen al día la ubicación (`F13-06`) y, si algo cambió, la corrida.
  */
 export default async function RealEstatePage({
   searchParams,
@@ -139,13 +132,9 @@ async function Opportunities({
   readonly searchParams: Promise<SearchParams>;
 }) {
   const readAt = new Date().toISOString();
-  let loaded;
+  let evaluated;
   try {
-    const [data, baseline] = await Promise.all([
-      loadRealEstate(readAt),
-      readRealEstateBaseline(readAt),
-    ]);
-    loaded = { ...data, reading: opportunitiesOf(data, baseline) };
+    evaluated = await readEvaluatedMarket(readAt);
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -154,9 +143,12 @@ async function Opportunities({
     );
     return <ListingsUnavailable />;
   }
-  const { market, locations, reading } = loaded;
 
-  if (market.listings.size === 0) {
+  if (evaluated === null) return <EvaluationRefresh evaluatedAt={null} />;
+  const { evaluation, reading, displayOf } = evaluated;
+  const { summary } = evaluation;
+
+  if (summary.listingCount === 0) {
     return (
       <p className="text-sm text-muted-foreground">
         Todavía no hay avisos: se capturan al abrir una ficha o un listado en el
@@ -165,7 +157,7 @@ async function Opportunities({
     );
   }
 
-  const names = barrioNames(locations);
+  const names = labelledBarrios(evaluated.barrios);
   const query = parseOpportunityQuery(
     await searchParams,
     new Set(names.keys()),
@@ -195,17 +187,17 @@ async function Opportunities({
   );
   const shown = query.showAll ? items : items.slice(0, FIRST_ITEMS);
   const lookup: ListingLookup = {
-    addressOf: (key) =>
-      market.listings.get(key)?.revisions.at(-1)?.facts.addressDeclared ?? null,
+    addressOf: (key) => displayOf(key)?.address ?? null,
     barrioNameOf: (key) => (key === null ? null : (names.get(key) ?? null)),
-    photoOf: (key) => unitPhotoOf(market, key),
-    proposalOf: (key) => unitProposalOf(market, key),
-    tagsOf: (key) => unitSellerTagsOf(market, key),
+    photoOf: (key) => displayOf(key)?.photoUrl ?? null,
+    proposalOf: (key) => displayOf(key)?.proposal ?? null,
+    tagsOf: (key) => displayOf(key)?.sellerTags ?? [],
   };
 
   return (
     <div className="flex flex-col gap-5">
       <VisitRecorder readAt={readAt} />
+      <EvaluationRefresh evaluatedAt={evaluation.evaluatedAt} />
       <OpportunityToolbar
         query={query}
         summary={view.summary}
@@ -243,14 +235,17 @@ async function Opportunities({
 
       <p className="numeric text-xs text-muted-foreground">
         Remax · barrido desde{" "}
-        {market.coverageStart === null ? (
+        {summary.coverageStart === null ? (
           "—"
         ) : (
-          <time dateTime={market.coverageStart}>
-            {formatDateTime(market.coverageStart)}
+          <time dateTime={summary.coverageStart}>
+            {formatDateTime(summary.coverageStart)}
           </time>
         )}{" "}
-        · leído <time dateTime={readAt}>{formatDateTime(readAt)}</time>
+        · evaluado{" "}
+        <time dateTime={evaluation.evaluatedAt}>
+          {formatDateTime(evaluation.evaluatedAt)}
+        </time>
         {view.unranked.length === 0
           ? null
           : ` · ${view.unranked.length.toLocaleString("es-AR")} sin precio, superficie o parecidos para valuar`}

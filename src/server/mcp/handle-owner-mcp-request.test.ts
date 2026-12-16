@@ -44,6 +44,7 @@ const READERS: OwnerMcpReaders = {
   trade: null,
   ideas: null,
   properties: notRead,
+  propertiesModel: notRead,
   sectorRisk: notRead,
   sectorDivergence: notRead,
   argentina: notRead,

@@ -1,4 +1,4 @@
-import type { BestUse } from "../domain/best-use";
+import type { LeanBestUse } from "../domain/best-use";
 import type { ListingVerdict } from "../domain/best-use-verdict";
 import type { PropertyType } from "../domain/listing-capture";
 import type { LocationReading } from "../domain/listing-location";
@@ -44,7 +44,7 @@ export type MapPoint = {
   readonly barrio: string | null;
   readonly priceUsd: number | null;
   readonly verdict: ListingVerdict;
-  readonly bestUse: BestUse | null;
+  readonly bestUse: LeanBestUse | null;
   /** La etapa en la cartera del owner, o `null` si no la sigue. */
   readonly stage: PortfolioStage | null;
 };
@@ -74,7 +74,7 @@ function hasPoint(reading: LocationReading): boolean {
 /** La mejor lectura entre los avisos de la unidad; empate: la del propio aviso. */
 function bestReading(
   key: string,
-  market: ListingMarketReading,
+  market: Pick<ListingMarketReading, "units">,
   locations: ReadonlyMap<string, LocationReading>,
 ): LocationReading | null {
   const unitId = market.units.unitOf.get(key);
@@ -96,10 +96,73 @@ function bestReading(
   return best;
 }
 
+/**
+ * Dónde se dibuja una casa: su punto o por qué no tiene (`F15-03`). La corrida
+ * de evaluación lo guarda por unidad, así el mapa no relee las ubicaciones.
+ */
+export type MapPlacement =
+  | {
+      readonly kind: "point";
+      readonly latitude: number;
+      readonly longitude: number;
+      readonly precision: LocationPrecision;
+      readonly drawn: MapPointPrecision;
+    }
+  | { readonly kind: "omitted"; readonly reason: MapOmission };
+
+export function mapPlacementOf(
+  key: string,
+  market: Pick<ListingMarketReading, "units">,
+  locations: ReadonlyMap<string, LocationReading>,
+): MapPlacement {
+  const reading = bestReading(key, market, locations);
+  if (reading === null) return { kind: "omitted", reason: "not_read" };
+  if (!hasPoint(reading))
+    return {
+      kind: "omitted",
+      reason:
+        reading.precision === "neighborhood_only"
+          ? "neighborhood_only"
+          : "unlocated",
+    };
+  const point = reading.point!;
+  return {
+    kind: "point",
+    latitude: point.latitude,
+    longitude: point.longitude,
+    precision: reading.precision,
+    drawn: locatesParcel(reading.precision) ? "exact" : "block",
+  };
+}
+
 export function readListingMap(input: {
   readonly opportunities: readonly (RankedOpportunity | UnrankedOpportunity)[];
   readonly market: ListingMarketReading;
   readonly locations: ReadonlyMap<string, LocationReading>;
+  readonly stages: ReadonlyMap<string, PortfolioStage>;
+}): ListingMap {
+  const { market } = input;
+  return listingMapOf({
+    opportunities: input.opportunities,
+    placementOf: (key) => mapPlacementOf(key, market, input.locations),
+    addressOf: (key) =>
+      market.listings.get(key)?.revisions.at(-1)?.facts.addressDeclared ?? null,
+    membersOf: (key) => {
+      const unitId = market.units.unitOf.get(key);
+      return unitId === undefined
+        ? [key]
+        : (market.units.members.get(unitId) ?? [key]);
+    },
+    stages: input.stages,
+  });
+}
+
+/** El mapa con lo que ya se sabe de cada casa, venga del mercado o de una corrida. */
+export function listingMapOf(input: {
+  readonly opportunities: readonly (RankedOpportunity | UnrankedOpportunity)[];
+  readonly placementOf: (key: string) => MapPlacement;
+  readonly addressOf: (key: string) => string | null;
+  readonly membersOf: (key: string) => readonly string[];
   readonly stages: ReadonlyMap<string, PortfolioStage>;
 }): ListingMap {
   const points: MapPoint[] = [];
@@ -114,48 +177,34 @@ export function readListingMap(input: {
   let north = -Infinity;
 
   for (const item of input.opportunities) {
-    const reading = bestReading(item.key, input.market, input.locations);
-    if (reading === null) {
-      omitted.not_read += 1;
+    const placement = input.placementOf(item.key);
+    if (placement.kind === "omitted") {
+      omitted[placement.reason] += 1;
       continue;
     }
-    if (!hasPoint(reading)) {
-      omitted[
-        reading.precision === "neighborhood_only"
-          ? "neighborhood_only"
-          : "unlocated"
-      ] += 1;
-      continue;
-    }
-    const point = reading.point!;
-    const facts = input.market.listings.get(item.key)?.revisions.at(-1)?.facts;
-    const unitId = input.market.units.unitOf.get(item.key);
-    const members =
-      unitId === undefined
-        ? [item.key]
-        : (input.market.units.members.get(unitId) ?? [item.key]);
     const stage =
-      members
+      input
+        .membersOf(item.key)
         .map((member) => input.stages.get(member))
         .find((value) => value !== undefined) ?? null;
     points.push({
       key: item.key,
-      latitude: point.latitude,
-      longitude: point.longitude,
-      precision: reading.precision,
-      drawn: locatesParcel(reading.precision) ? "exact" : "block",
+      latitude: placement.latitude,
+      longitude: placement.longitude,
+      precision: placement.precision,
+      drawn: placement.drawn,
       propertyType: item.propertyType,
-      address: facts?.addressDeclared ?? null,
+      address: input.addressOf(item.key),
       barrio: item.barrio,
       priceUsd: item.priceUsd,
       verdict: opportunityVerdict(item),
       bestUse: item.bestUse,
       stage,
     });
-    west = Math.min(west, point.longitude);
-    east = Math.max(east, point.longitude);
-    south = Math.min(south, point.latitude);
-    north = Math.max(north, point.latitude);
+    west = Math.min(west, placement.longitude);
+    east = Math.max(east, placement.longitude);
+    south = Math.min(south, placement.latitude);
+    north = Math.max(north, placement.latitude);
   }
 
   return {

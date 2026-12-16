@@ -76,14 +76,7 @@ export function syntheticEngineReaders(
       })),
       publications: [],
     }),
-    properties: async () => ({
-      now: portal.properties.now,
-      opportunities: portal.properties.opportunities(),
-      market: portal.properties.market,
-      locations: portal.properties.locations,
-      parameters: portal.properties.parameters,
-      opportunitiesWith: portal.properties.opportunitiesWith,
-      thesisCounts: portal.properties.thesisCounts,
-    }),
+    properties: async () => portal.properties.model,
+    propertiesModel: async () => portal.properties.model,
   };
 }

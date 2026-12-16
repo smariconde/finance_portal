@@ -68,6 +68,7 @@ import {
   PROPERTIES_DATASET,
   propertyRecord,
   propertyRows,
+  type PropertiesModel,
   type PropertiesReading,
 } from "./properties-dataset";
 import {
@@ -120,6 +121,11 @@ export type EngineReaders = {
   readonly companies: () => Promise<ValuedCompaniesReading>;
   readonly valuation: (ticker: string) => Promise<ValuationResultReading>;
   readonly properties: () => Promise<PropertiesReading>;
+  /**
+   * Las casas con el modelo vivo (`F15-03`): sólo lo que recalcula —`simulate`
+   * y el efecto de `prepare_change`— relee el mercado entero.
+   */
+  readonly propertiesModel: () => Promise<PropertiesModel>;
   /** `null` cuando el runtime no tiene la base de trading. */
   readonly journal: (() => Promise<JournalProjectionInput>) | null;
   readonly trade:
@@ -295,6 +301,7 @@ export function createMcpEngine(input: {
   const today = () => readers.now().slice(0, 10);
   const companies = once(readers.companies);
   const properties = once(readers.properties);
+  const propertiesModel = once(readers.propertiesModel);
   const journal = readers.journal === null ? null : once(readers.journal);
   const ideas = readers.ideas === null ? null : once(readers.ideas);
   const sectorRisk = memo(readers.sectorRisk);
@@ -977,7 +984,11 @@ export function createMcpEngine(input: {
       });
     return {
       ...envelope,
-      ...simulateProperties(await properties(), request.scenarios, registry),
+      ...simulateProperties(
+        await propertiesModel(),
+        request.scenarios,
+        registry,
+      ),
     };
   }
 
@@ -1094,7 +1105,7 @@ export function createMcpEngine(input: {
       revision: prepared.revision,
       previewHash: prepared.previewHash,
       diff: prepared.diff,
-      effect: changeEffect(prepared, state, await properties(), registry),
+      effect: changeEffect(prepared, state, await propertiesModel(), registry),
       nextStep:
         "Mostrale al owner diff y effect. Si lo aprueba, apply_change con este mismo change, reason, revision y previewHash; Claude Code le va a pedir permiso. Sin el owner, no lo apliques.",
     };

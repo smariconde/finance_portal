@@ -220,6 +220,28 @@ instancia nueva; Inicio en frío pasó de 2,12 MB a 0,93 MB y `/calendario` de
 2,24 MB a 1,17 MB. Cada deploy arranca instancias nuevas, así que también paga
 esas lecturas una vez por instancia.
 
+### 9. Inmuebles: evaluar una vez por cambio (`F15-03`, 2026-12-16)
+
+Medido en la réplica de inmuebles (1.242 unidades), una lectura en frío de
+`loadRealEstate` baja 6,7 MB:
+
+| Lectura                                                  | MB   |
+| -------------------------------------------------------- | ---- |
+| Ubicación vigente de cada aviso (`listListingLocations`) | 1,63 |
+| Avisos con sus revisiones (`readMarket`)                 | 1,38 |
+| Valor de la tierra por punto                             | 1,14 |
+| Mayorista del BCRA, historia entera                      | 0,91 |
+| Planeo de ubicaciones (`readState`, en cada apertura)    | 1,76 |
+
+En caliente baja 1,8 KB, pero cada captura del barrido mueve la versión de
+`re_listings`, así que la primera vista después de un barrido (y cada instancia
+nueva y cada deploy) vuelve a pagar todo, además de ~600 ms de cálculo. La
+decisión está en la enmienda del 2026-12-16 de la ADR 0089: una corrida por
+cambio publica una fila por unidad, y la lista, el mapa, «Hoy», la cartera, el
+barrido y el MCP leen esa fila. `re_evaluation_runs` y `re_unit_evaluations`
+entran a `DATA_VERSIONED_TABLES` y su lectura va por la caché: cambian sólo
+cuando se publica una corrida.
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,

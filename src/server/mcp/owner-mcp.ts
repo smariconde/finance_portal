@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { localhostAllowedHostnames } from "@modelcontextprotocol/server";
+import { after } from "next/server";
 
 import {
   servesTradingData,
@@ -28,7 +29,20 @@ import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
 import { loadBarrioCatalog } from "@/modules/real-estate/application/barrio-neighbors";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ResolvedNote } from "@/modules/owner-mcp/application/notes-dataset";
-import type { PropertiesReading } from "@/modules/owner-mcp/application/properties-dataset";
+import type {
+  PropertiesModel,
+  PropertiesReading,
+} from "@/modules/owner-mcp/application/properties-dataset";
+import {
+  displaysByKey,
+  opportunityReadingOf,
+  unitDisplayOf,
+} from "@/modules/real-estate/application/real-estate-evaluation";
+import {
+  dealParameters,
+  NO_SETTINGS,
+} from "@/modules/real-estate/domain/deal-settings";
+import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
 import { loadStoredSectorDivergenceMatrix } from "@/server/divergences/load-sector-fiscal-endpoints";
 import { getAdrPairRepository } from "@/server/persistence/get-adr-pair-repository";
@@ -49,6 +63,7 @@ import { getNotebookStore } from "@/server/persistence/get-notebook-store";
 import { getDealSettingsStore } from "@/server/persistence/get-deal-settings-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
+import { requestEvaluation } from "@/server/jobs/real-estate-evaluation";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 import {
   loadRealEstate,
@@ -84,15 +99,37 @@ export function mcpAllowedHostnames(environment: Environment): string[] {
 
 /**
  * Las casas en venta como las lee `/inmuebles`, sin visita previa: el MCP no
- * marca «nuevo desde tu visita».
+ * marca «nuevo desde tu visita». Desde `F15-03` salen de la última corrida de
+ * evaluación —una consulta no relee el mercado— y preguntar es abrir la
+ * superficie: si la corrida quedó atrás, se encola otra. Sin ninguna corrida
+ * todavía, el modelo vivo.
  */
 async function readProperties(): Promise<PropertiesReading> {
+  await requestEvaluation("surface_open", (task) => after(task));
+  const [evaluation, settings] = await Promise.all([
+    getEvaluationStore().readLatest(),
+    getDealSettingsStore().readLatest(),
+  ]);
+  if (evaluation === null) return readPropertiesModel();
+  const displays = displaysByKey(evaluation);
+  return {
+    now: evaluation.evaluatedAt,
+    opportunities: opportunityReadingOf(evaluation, null),
+    displayOf: (key) => displays.get(key) ?? null,
+    parameters: dealParameters(settings?.settings ?? NO_SETTINGS),
+  };
+}
+
+/** Las casas con el modelo vivo: lo que `simulate` y `prepare_change` recalculan. */
+async function readPropertiesModel(): Promise<PropertiesModel> {
   const data = await loadRealEstate(new Date().toISOString());
   return {
     now: data.now,
     opportunities: opportunitiesOf(data, null),
-    market: data.market,
-    locations: data.locations,
+    displayOf: (key) =>
+      data.market.listings.has(key)
+        ? unitDisplayOf(key, data.market, data.locations)
+        : null,
     parameters: data.parameters,
     opportunitiesWith: (parameters) =>
       opportunitiesOf({ ...data, parameters }, null),
@@ -233,6 +270,7 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
     companies: readValuedCompaniesForRequest,
     valuation: readValuationResultForRequest,
     properties: readProperties,
+    propertiesModel: readPropertiesModel,
     sectorRisk: readSectorRisk,
     sectorDivergence: async (sector) =>
       (await loadStoredSectorDivergenceMatrix(sector)).matrix,
@@ -324,10 +362,32 @@ export function serveOwnerMcp(
     },
     readers: pageReaders,
     notebook: () => getNotebookStore(),
-    propertyChanges: () => ({
-      settings: getDealSettingsStore(),
-      theses: getThesisStore(),
-    }),
+    propertyChanges: () => {
+      // Un cambio guardado mueve los veredictos: otra corrida de evaluación
+      // enseguida, después de responder (`F15-03`).
+      const reevaluate = () =>
+        requestEvaluation("owner_change", (task) => after(task));
+      const settings = getDealSettingsStore();
+      const theses = getThesisStore();
+      return {
+        settings: {
+          ...settings,
+          append: async (...args: Parameters<typeof settings.append>) => {
+            const result = await settings.append(...args);
+            if (result === "recorded") await reevaluate();
+            return result;
+          },
+        },
+        theses: {
+          ...theses,
+          append: async (...args: Parameters<typeof theses.append>) => {
+            const saved = await theses.append(...args);
+            if (saved.result === "recorded") await reevaluate();
+            return saved;
+          },
+        },
+      };
+    },
     registry: DEMO_SOURCE_REGISTRY,
     requestId: randomUUID(),
     now: () => performance.now(),

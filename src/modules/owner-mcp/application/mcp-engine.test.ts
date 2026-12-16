@@ -673,9 +673,9 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
             calls.push(`valuation:${ticker}`);
             return readers.valuation(ticker);
           },
-          properties: async () => {
-            calls.push("properties");
-            return readers.properties();
+          propertiesModel: async () => {
+            calls.push("propertiesModel");
+            return readers.propertiesModel();
           },
         },
         registry: DEMO_SOURCE_REGISTRY,
@@ -701,7 +701,7 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
         summaries: [{ fn: "count" }],
       });
       expect(after).toEqual(before);
-      expect(calls).toEqual(["properties", "valuation:SURQ"]);
+      expect(calls).toEqual(["propertiesModel", "valuation:SURQ"]);
       const guide = guideOf("property:parameters", {
         datasets: DATASETS,
         parameters: portal.properties.parameters,

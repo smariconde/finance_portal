@@ -21,7 +21,10 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { AvmBand } from "@/modules/real-estate/domain/avm-comparable";
-import type { BestUse } from "@/modules/real-estate/domain/best-use";
+import type {
+  LeanBestUse,
+  LeanStress,
+} from "@/modules/real-estate/domain/best-use";
 import {
   bestUseVerdict,
   isCandidate,
@@ -137,7 +140,7 @@ export type VerdictReading = {
   readonly verdict: ShownVerdict;
   readonly kind: DealKind | null;
   readonly headline: string;
-  readonly stress: ComputedStress | null;
+  readonly stress: LeanStress | null;
   readonly reasons: readonly QualityReason[];
   /** Pasa o casi sólo si la obra no es completa: «si está bien». */
   readonly ifGood: boolean;
@@ -168,7 +171,7 @@ function flagged(
 }
 
 export function readStressVerdict(
-  stress: ComputedStress,
+  stress: LeanStress,
   flags: ListingFlags = {},
 ): VerdictReading {
   return flagged(
@@ -179,7 +182,7 @@ export function readStressVerdict(
 }
 
 export function readBestUseVerdict(
-  use: BestUse | null,
+  use: LeanBestUse | null,
   flags: ListingFlags = {},
 ): VerdictReading {
   if (use === null || use.best === null)
@@ -359,7 +362,7 @@ function PriceGauge({
   reading,
   was,
 }: {
-  readonly reading: VerdictReading & { readonly stress: ComputedStress };
+  readonly reading: VerdictReading & { readonly stress: LeanStress };
   readonly was: number | null;
 }) {
   const { stress, verdict } = reading;
@@ -517,7 +520,7 @@ export function RentVerdict({
   stress,
   reasons,
 }: {
-  readonly stress: ComputedStress;
+  readonly stress: LeanStress;
   readonly reasons: readonly QualityReason[];
 }) {
   const reading = readStressVerdict(stress, { reasons });

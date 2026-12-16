@@ -67,6 +67,12 @@ export type DealStress =
       readonly kind: DealKind;
       readonly priceUsd: number;
       readonly scenarios: readonly StressScenario[];
+      /**
+       * Cuántos escenarios hay (tres o seis, según el colchón de obra). Va
+       * aparte porque la corrida de evaluación (`F15-03`) guarda el estrés sin
+       * los escenarios: sólo la ficha los muestra.
+       */
+      readonly scenarioCount: number;
       /** Cuántos cierran. */
       readonly closing: number;
       readonly strict: StressScenario;
@@ -203,6 +209,7 @@ export function dealStress(input: {
     kind,
     priceUsd,
     scenarios,
+    scenarioCount: scenarios.length,
     closing: scenarios.filter((scenario) => scenario.closes).length,
     strict,
     passes: strict.closes,
