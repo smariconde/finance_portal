@@ -482,12 +482,22 @@ export function resaleValue(
   scope: RemodelScope,
   p: DealParameters,
 ): number {
+  return resaleValueAt(band, band[quantile], scope, p);
+}
+
+/** Lo mismo desde un valor sin obra ya leído de la banda (`F15-02`). */
+export function resaleValueAt(
+  band: { readonly p75: number },
+  value: number,
+  scope: RemodelScope,
+  p: DealParameters,
+): number {
   const lift = {
     finishes: p.liftFinishes,
     systems: p.liftSystems,
     full: p.liftFull,
   }[scope];
-  return Math.min(band.p75, band[quantile] * (1 + lift));
+  return Math.min(band.p75, value * (1 + lift));
 }
 
 /** El escenario estricto: valor o alquiler al p50 y la obra con su colchón. */

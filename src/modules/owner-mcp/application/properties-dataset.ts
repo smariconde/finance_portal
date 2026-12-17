@@ -9,6 +9,10 @@ import {
 } from "@/modules/real-estate/application/real-estate-evaluation";
 import { BEST_USE_KINDS } from "@/modules/real-estate/domain/best-use";
 import {
+  DEAL_BREAKEVEN_VERSION,
+  type Breakeven,
+} from "@/modules/real-estate/domain/deal-breakeven";
+import {
   LISTING_VERDICTS,
   stressVerdict,
   VERDICTS,
@@ -728,4 +732,68 @@ export function propertyRecord(
     };
   });
   return { ...base, data };
+}
+
+/** Un quiebre en las unidades que lee el owner: por ciento donde es fracción. */
+function breakevenRow(entry: Breakeven) {
+  const asPercent =
+    entry.variable === "works_overrun" || entry.variable === "occupancy";
+  const unit = {
+    sale_percentile: "percentil",
+    works_overrun: "%",
+    months: "meses",
+    rent: "USD/mes",
+    occupancy: "%",
+  }[entry.variable];
+  const value = (x: number | null) =>
+    x === null ? null : asPercent ? shown(percent(x), 1) : x;
+  return {
+    variable: entry.variable,
+    unit,
+    direction: entry.direction,
+    strictValue: value(entry.strictValue),
+    status: entry.status,
+    breakeven: value(entry.breakeven),
+    slackPct: entry.slack === null ? null : shown(percent(entry.slack), 1),
+    simulatedBy: entry.parameter,
+  };
+}
+
+/**
+ * `get_record property:<ref>` con view `drivers` (`F15-02`): qué tiene que
+ * salir bien en cada negocio (`deal-breakeven-1.0.0`), leído de la corrida.
+ * El veredicto es el del escenario estricto; esto dice qué variable lo decide.
+ */
+export function propertyDrivers(
+  reading: PropertiesReading,
+  item: Opportunity,
+  registry: readonly SourceRegistryEntry[],
+) {
+  const raw = rowOf(reading, item);
+  const options = [
+    ...(item.bestUse?.options ?? []),
+    ...(item.bestUse?.rent == null ? [] : [item.bestUse.rent]),
+  ];
+  const data = gate([...PROPERTY_SOURCES], registry, () => ({
+    businesses: options.map((option) => {
+      const breakeven = option.breakeven;
+      return {
+        kind: option.kind,
+        verdict: stressVerdict(option.stress),
+        marginPct: shown(percent(option.margin), 1),
+        breakevens:
+          breakeven === undefined || breakeven.status !== "computed"
+            ? null
+            : breakeven.variables.map(breakevenRow),
+      };
+    }),
+    note: "Cada quiebre mueve una sola variable con las demás en el escenario estricto (valor al p50, obra con su colchón). breakeven es el valor en que cambia el veredicto; slackPct cuánto se mueve sobre su valor del estricto; always_closes o never_closes, que dentro del rango declarado no cambia. simulatedBy es el parámetro que simulate mueve; null sale del mercado y no se simula.",
+  }));
+  return {
+    ref: raw.ref,
+    view: "drivers" as const,
+    asOf: reading.now,
+    version: DEAL_BREAKEVEN_VERSION,
+    data,
+  };
 }

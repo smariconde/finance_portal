@@ -66,6 +66,7 @@ import type {
 import {
   findProperty,
   PROPERTIES_DATASET,
+  propertyDrivers,
   propertyRecord,
   type PropertiesModel,
   type PropertiesReading,
@@ -881,12 +882,16 @@ export function createMcpEngine(input: {
         ],
         fix: "Buscala con search o query_data, que devuelven ref.",
       });
-    if (view === "drivers" && parsed.kind !== "company")
+    if (
+      view === "drivers" &&
+      parsed.kind !== "company" &&
+      parsed.kind !== "property"
+    )
       throw new EngineError({
         code: "view_not_applicable",
-        message: "La vista drivers es de una valuación.",
+        message: "La vista drivers es de una valuación o de una casa.",
         valid: ["summary", "full", "evidence"],
-        fix: "Pedí drivers sobre company:<ticker>; para una casa usá full.",
+        fix: "Pedí drivers sobre company:<ticker> o property:<portal>.<código>.",
       });
     switch (parsed.kind) {
       case "company": {
@@ -911,14 +916,11 @@ export function createMcpEngine(input: {
             message: `El portal no tiene en venta ${parsed.key}.`,
             fix: "Puede haberse vendido o no ser una venta; buscá por código con search.",
           });
+        if (view === "drivers")
+          return { ...envelope, ...propertyDrivers(reading, item, registry) };
         return {
           ...envelope,
-          ...propertyRecord(
-            reading,
-            item,
-            view as Exclude<RecordView, "drivers">,
-            registry,
-          ),
+          ...propertyRecord(reading, item, view, registry),
         };
       }
       case "trade": {
