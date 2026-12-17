@@ -11,11 +11,12 @@ import { expandMaxPurchase, expandParts, type ExpandCase } from "./deal-expand";
 import type { DealKind } from "./deal-kinds";
 import { parkingMaxPurchase, type ParkingCase } from "./deal-parking";
 import { rentMaxPurchase, rentYieldOf, type RentCase } from "./deal-rent";
+import type { AvmBand } from "./avm-comparable";
 import {
   buyFactor,
   flipMonths,
   requiredGrowth,
-  resaleValue,
+  resaleValueAt,
   sellFactor,
   STRICT_VALUE,
   strictWorksFactor,
@@ -99,10 +100,32 @@ export type DealCases = {
   readonly parking: ParkingCase;
 };
 
-type MaxPurchase = (value: StressQuantile, worksFactor: number) => number;
+/**
+ * Las palancas con que se evalúa el precio máximo de un caso. `value` lee una
+ * altura de una banda —del valor en vivir, flip, desarrollo y ampliar; del
+ * alquiler neto en alquilar y cochera—; `worksFactor` multiplica la obra; y
+ * `rentScale` el alquiler neto (alquilar y cochera). El estrés las usa en sus
+ * cuantiles y `deal-breakeven` las mueve de a una (`F15-02`).
+ */
+export type MaxPurchaseLevers = {
+  readonly value: (band: AvmBand) => number;
+  readonly worksFactor: number;
+  readonly rentScale: number;
+};
 
-/** El precio máximo de un caso calculado, según el valor y la obra. */
-function maxPurchaseOf(
+export type MaxPurchase = (levers: MaxPurchaseLevers) => number;
+
+/** Una altura con nombre de una banda. */
+export const atQuantile =
+  (quantile: StressQuantile) =>
+  (band: AvmBand): number =>
+    band[quantile];
+
+/**
+ * El precio máximo de un caso calculado, según sus palancas, o `null` sin
+ * caso. Los parámetros salen del contexto: cambiarlos es pasar otro contexto.
+ */
+export function maxPurchaseOf(
   kind: DealKind,
   context: DealContext,
   cases: DealCases,
@@ -120,30 +143,34 @@ function maxPurchaseOf(
         kind === "livein"
           ? buyFactor(p)
           : sellFactor(p) / requiredGrowth(flipMonths(scope, p), p);
-      return (value, works) =>
-        (resaleValue(band, value, scope, p) *
+      return ({ value, worksFactor }) =>
+        (resaleValueAt(band, value(band), scope, p) *
           (1 - p.closingDiscount) *
           perSale -
-          remodel * works) /
+          remodel * worksFactor) /
         buyFactor(p);
     }
     case "rent": {
       const result = cases.rent;
       if (result.status !== "computed") return null;
-      return (value, works) =>
-        rentMaxPurchase(result.netYearUsd[value], result.worksUsd * works, p);
+      return ({ value, worksFactor, rentScale }) =>
+        rentMaxPurchase(
+          value(result.netYearUsd) * rentScale,
+          result.worksUsd * worksFactor,
+          p,
+        );
     }
     case "develop": {
       const result = cases.develop;
       const band = context.newApartmentPerM2;
       if (result.status !== "computed" || band === null) return null;
       const growth = requiredGrowth(p.developMonths, p);
-      return (value, works) => {
+      return ({ value, worksFactor }) => {
         const { sales, construction } = developResidual(
           context,
           result.buildableM2,
-          band[value],
-          works,
+          value(band),
+          worksFactor,
         );
         return (sales / growth - construction) / buyFactor(p);
       };
@@ -152,10 +179,10 @@ function maxPurchaseOf(
       const result = cases.expand;
       const band = context.newApartmentPerM2;
       if (result.status !== "computed" || band === null) return null;
-      return (value, works) =>
+      return ({ value, worksFactor }) =>
         expandMaxPurchase(
           Math.min(context.priceUsd!, context.band!.p50) * result.houseFactor,
-          expandParts(context, result.plan.newM2, band[value], works)
+          expandParts(context, result.plan.newM2, value(band), worksFactor)
             .contribution,
           p,
         );
@@ -163,10 +190,10 @@ function maxPurchaseOf(
     case "parking": {
       const result = cases.parking;
       if (result.status !== "computed") return null;
-      return (value, works) =>
+      return ({ value, worksFactor, rentScale }) =>
         parkingMaxPurchase(
-          result.netYearUsd[value],
-          result.capexUsd * works,
+          value(result.netYearUsd) * rentScale,
+          result.capexUsd * worksFactor,
           p,
         );
     }
@@ -191,7 +218,9 @@ export function dealStress(input: {
   const scenarios: StressScenario[] = [];
   for (const value of STRESS_VALUE_QUANTILES)
     for (const worksFactor of worksFactors) {
-      const max = Math.round(maxPurchase(value, worksFactor));
+      const max = Math.round(
+        maxPurchase({ value: atQuantile(value), worksFactor, rentScale: 1 }),
+      );
       scenarios.push({
         value,
         worksFactor,

@@ -519,6 +519,12 @@ export type AvmSegment =
        */
       readonly model: AvmModel;
       readonly residualQuantiles: AvmBand;
+      /**
+       * Los mismos residuos (log) en cada percentil entero, del 0 al 100: el
+       * reparto con que `deal-breakeven-1.0.0` lee una altura continua de una
+       * banda (`F15-02`). Los extremos son el menor y el mayor residuo.
+       */
+      readonly residualCurve: readonly number[];
     }
   | {
       readonly status: "comparable_band_unavailable";
@@ -800,6 +806,9 @@ function publishedSegment(
     units: readings,
     model: full,
     residualQuantiles: q,
+    residualCurve: Array.from({ length: 101 }, (_, k) =>
+      quantileSorted(variant.sortedResiduals, k / 100),
+    ),
   };
 }
 

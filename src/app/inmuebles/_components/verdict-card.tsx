@@ -33,6 +33,7 @@ import {
   type ListingVerdict,
   type Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
+import type { DealBreakeven } from "@/modules/real-estate/domain/deal-breakeven";
 import type { QualityReason } from "@/modules/real-estate/domain/listing-quality";
 import {
   CLEAN_TITLE,
@@ -47,6 +48,7 @@ import {
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
 import type { PriceCut } from "@/modules/real-estate/domain/listing-price-history";
 
+import { BreakevenStrip } from "./breakeven";
 import { ListingPhoto } from "./listing-photo";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import {
@@ -145,10 +147,12 @@ export type VerdictReading = {
   /** Pasa o casi sólo si la obra no es completa: «si está bien». */
   readonly ifGood: boolean;
   readonly title: TitleMarks;
+  /** Qué tiene que salir bien en el negocio (`F15-02`), si se calculó. */
+  readonly breakeven: DealBreakeven | null;
 };
 
 function flagged(
-  base: Pick<VerdictReading, "kind" | "headline" | "stress">,
+  base: Pick<VerdictReading, "kind" | "headline" | "stress" | "breakeven">,
   verdict: Verdict,
   flags: ListingFlags,
 ): VerdictReading {
@@ -173,9 +177,15 @@ function flagged(
 export function readStressVerdict(
   stress: LeanStress,
   flags: ListingFlags = {},
+  breakeven: DealBreakeven | null = null,
 ): VerdictReading {
   return flagged(
-    { kind: stress.kind, headline: stressHeadline(stress), stress },
+    {
+      kind: stress.kind,
+      headline: stressHeadline(stress),
+      stress,
+      breakeven,
+    },
     stressVerdict(stress, flags.almostWithin),
     flags,
   );
@@ -187,11 +197,16 @@ export function readBestUseVerdict(
 ): VerdictReading {
   if (use === null || use.best === null)
     return flagged(
-      { kind: null, headline: noBusinessText(use), stress: null },
+      {
+        kind: null,
+        headline: noBusinessText(use),
+        stress: null,
+        breakeven: null,
+      },
       bestUseVerdict(use),
       flags,
     );
-  return readStressVerdict(use.best.stress, flags);
+  return readStressVerdict(use.best.stress, flags, use.best.breakeven ?? null);
 }
 
 /** Las señales de una casa de la lista, como las lee la tarjeta. */
@@ -621,13 +636,16 @@ export function VerdictCard({
           </p>
         </div>
       </div>
-      <div className="mt-auto">
+      <div className="mt-auto flex flex-col gap-3">
         <VerdictGauge
           reading={reading}
           priceUsd={priceUsd}
           band={band}
           cut={cut}
         />
+        {isCandidate(reading.verdict) ? (
+          <BreakevenStrip breakeven={reading.breakeven} />
+        ) : null}
       </div>
       {marks}
       {actions === undefined ? null : (

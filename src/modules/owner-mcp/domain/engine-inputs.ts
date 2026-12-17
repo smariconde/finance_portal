@@ -74,7 +74,7 @@ export const getRecordInputSchema = z.strictObject({
     .enum(RECORD_VIEWS)
     .default("summary")
     .describe(
-      "summary para decidir, full para lo de la página, evidence para versiones y fuentes; drivers (sólo company) cuánto mueve el valor cada supuesto.",
+      "summary para decidir, full para lo de la página, evidence para versiones y fuentes; drivers: en company cuánto mueve el valor cada supuesto; en property qué tiene que salir bien en cada negocio (el quiebre de cada variable).",
     ),
 });
 

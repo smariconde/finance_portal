@@ -1,4 +1,10 @@
 import {
+  BREAKEVEN_KINDS,
+  dealBreakeven,
+  type BreakevenKind,
+  type DealBreakeven,
+} from "../domain/deal-breakeven";
+import {
   predictBand,
   type AvmBand,
   type AvmSegment,
@@ -63,6 +69,8 @@ export type ListingDeals = {
   readonly cases: DealCases;
   /** El estrés de cada caso (`deal-stress-3.1.0`). */
   readonly stresses: Readonly<Record<DealKind, DealStress>>;
+  /** Qué tiene que salir bien en cada negocio (`deal-breakeven-1.0.0`). */
+  readonly breakevens: Readonly<Record<BreakevenKind, DealBreakeven>>;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;
   /** Con algún motivo, «Revisar» (`listing-quality-1.0.0`, `F15-01`). */
@@ -77,6 +85,7 @@ export function bestUseOfDeals(deals: ListingDeals): BestUse {
     deals.cases,
     deals.stresses,
     deals.context.parameters.businesses,
+    deals.breakevens,
   );
 }
 
@@ -467,12 +476,29 @@ export function readListingDeals(input: {
     landRatio:
       input.landRatio ?? marketLandRatio(new Set(valuation.units.values())),
   });
+  // El reparto de residuos de lo que vende cada negocio: la casa en flip, el
+  // departamento a estrenar en desarrollo y ampliar.
+  const houseCurve =
+    segment?.status === "published" ? segment.residualCurve : null;
+  const apartmentCurve =
+    apartments?.status === "published" ? apartments.residualCurve : null;
   return {
     context,
     cases,
     stresses: Object.fromEntries(
       DEAL_KINDS.map((kind) => [kind, dealStress({ kind, context, cases })]),
     ) as Record<DealKind, DealStress>,
+    breakevens: Object.fromEntries(
+      BREAKEVEN_KINDS.map((kind) => [
+        kind,
+        dealBreakeven({
+          kind,
+          context,
+          cases,
+          saleCurve: kind === "flip" ? houseCurve : apartmentCurve,
+        }),
+      ]),
+    ) as Record<BreakevenKind, DealBreakeven>,
     farBelowBand,
     quality: assessed.quality,
     landPlausibility: assessed.landPlausibility,

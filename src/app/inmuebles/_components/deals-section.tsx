@@ -1,3 +1,7 @@
+import {
+  BREAKEVEN_KINDS,
+  type BreakevenKind,
+} from "@/modules/real-estate/domain/deal-breakeven";
 import { ChevronDown } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -27,6 +31,7 @@ import {
 } from "@/modules/real-estate/domain/deal-parameters";
 
 import { DEAL_KIND_LABELS, SCOPE_LABELS } from "./portfolio-labels";
+import { BreakevenTable } from "./breakeven";
 import { ScenarioTable, VERDICT_STYLE } from "./verdict-card";
 import { DEAL_KIND_ICONS, gapLabel } from "./verdict-labels";
 
@@ -424,6 +429,13 @@ function caseView(
   }
 }
 
+/** Qué tiene que salir bien en un negocio; vivir no tiene (`F15-02`). */
+function breakevenOf(deals: ListingDeals, kind: DealKind) {
+  return (BREAKEVEN_KINDS as readonly DealKind[]).includes(kind)
+    ? deals.breakevens[kind as BreakevenKind]
+    : null;
+}
+
 /** Los negocios primero (−1); después tenerla: alquilar y vivir. */
 const AFTER_BUSINESSES: readonly DealKind[] = ["rent", "livein"];
 
@@ -497,8 +509,9 @@ export function DealsSection({
                 <div className="flex flex-col gap-3 px-3 pt-1 pb-4">
                   {detail}
                   {kind === best ? null : (
-                    <div className="max-w-md">
+                    <div className="flex max-w-md flex-col gap-4">
                       <ScenarioTable stress={stress} />
+                      <BreakevenTable breakeven={breakevenOf(deals, kind)} />
                     </div>
                   )}
                   <Provenance

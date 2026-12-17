@@ -735,9 +735,71 @@ describe("portal-mcp-tools-2.0.0 sobre el portal sintético", () => {
         Number(margin.valueAtDown),
       );
       const error = await rejection(
-        engineOver().record("property:remax-ar.SYN-H031", "drivers"),
+        engineOver().record("stats:trading", "drivers"),
       );
       expect(error.code).toBe("view_not_applicable");
+    });
+
+    it("drivers de una casa: el quiebre de cada negocio, coherente con simulate (F15-02)", async () => {
+      // Una casa con una variable que cambia el veredicto dentro del rango y que
+      // un parámetro del owner mueve.
+      const reading = portal.properties.opportunities();
+      const candidates = [...reading.ranked, ...reading.unranked].flatMap(
+        (item) =>
+          (item.bestUse?.options ?? []).flatMap((option) => {
+            const entry =
+              option.breakeven?.status === "computed"
+                ? option.breakeven.variables.find(
+                    (variable) =>
+                      variable.status === "breaks_at" &&
+                      variable.parameter !== null,
+                  )
+                : undefined;
+            return entry === undefined
+              ? []
+              : [{ key: item.key, kind: option.kind, entry }];
+          }),
+      );
+      expect(candidates.length).toBeGreaterThan(0);
+      const { key, kind, entry } = candidates[0]!;
+
+      const result = (await engineOver().record(
+        `property:${key}`,
+        "drivers",
+      )) as unknown as {
+        view: string;
+        data: {
+          businesses: {
+            kind: string;
+            breakevens:
+              | { variable: string; breakeven: number; simulatedBy: string }[]
+              | null;
+          }[];
+        };
+      };
+      expect(result.view).toBe("drivers");
+      const row = result.data.businesses
+        .find((business) => business.kind === kind)!
+        .breakevens!.find((item) => item.variable === entry.variable)!;
+      expect(row.simulatedBy).toBe(entry.parameter);
+      expect(row.breakeven).toBe(entry.breakeven);
+
+      // Con el parámetro un poco del lado bueno cierra; del malo, no.
+      const step = entry.variable === "months" ? 0.2 : 0.002;
+      const helps = entry.direction === "lower_helps" ? -step : step;
+      const passesWith = (value: number) => {
+        const list = portal.properties.opportunities({
+          ...NO_SETTINGS,
+          values: { [entry.parameter!]: value },
+        });
+        const item = [...list.ranked, ...list.unranked].find(
+          (candidate) => candidate.key === key,
+        )!;
+        return item.bestUse!.options.find((option) => option.kind === kind)!
+          .stress.passes;
+      };
+      expect(passesWith(entry.breakeven! + helps)).toBe(true);
+      expect(passesWith(entry.breakeven! - helps)).toBe(false);
     });
 
     it("mezclar campos de los dos modelos se rechaza", async () => {

@@ -110,6 +110,7 @@ import {
   MarketSignals,
   SameHouseSection,
 } from "../_components/same-house-section";
+import { BreakevenTable } from "../_components/breakeven";
 import { DEAL_KIND_LABELS } from "../_components/portfolio-labels";
 import {
   RentVerdict,
@@ -386,9 +387,13 @@ async function ListingSheet({
           </div>
           {scenarios === null ? null : (
             <div
-              className={cn(photo !== null && "lg:col-span-2 xl:col-span-1")}
+              className={cn(
+                "flex flex-col gap-4",
+                photo !== null && "lg:col-span-2 xl:col-span-1",
+              )}
             >
               <ScenarioTable stress={scenarios} />
+              <BreakevenTable breakeven={best?.best?.breakeven} />
             </div>
           )}
         </div>

@@ -81,7 +81,7 @@ export const MCP_TOOLS = [
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, sólo de company, dice cuánto mueve el valor cada supuesto y su rango simulable; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
   },
   {
     name: "simulate",

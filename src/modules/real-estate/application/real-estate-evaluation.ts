@@ -41,8 +41,11 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * «desde tu visita», que dependen de quién mira y se calculan al leer. Al lado,
  * lo que la tarjeta y el mapa toman de los avisos: dirección, foto, propuesta
  * de exclusión, etiquetas del vendedor, hechos y dónde se dibuja.
+ *
+ * Desde `1.4.0` (`F15-02`) cada negocio del mejor uso lleva qué tiene que salir
+ * bien (`deal-breakeven-1.0.0`): una corrida anterior no lo tiene y se rehace.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.3.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.4.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
