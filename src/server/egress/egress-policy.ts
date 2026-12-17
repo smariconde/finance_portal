@@ -184,11 +184,25 @@ const envQueryCredentialSchema = z.object({
   parameter: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/u),
 });
 
+/**
+ * Una clave que la fuente sólo acepta como segmento de la ruta: el bot de
+ * Telegram (`/bot<token>/sendMessage`, ADR 0092). El adaptador pide la ruta sin
+ * el segmento (`/sendMessage`), la puerta la autoriza así y recién después
+ * antepone `/<prefijo><clave>`; en un log y en un error sólo aparece la ruta
+ * autorizada. La fuente no puede seguir redirects.
+ */
+const envPathCredentialSchema = z.object({
+  kind: z.literal("env_path"),
+  variable: credentialVariableSchema,
+  segmentPrefix: z.string().regex(/^[a-z]{1,16}$/u),
+});
+
 export const egressCredentialSchema = z.union([
   envBearerCredentialSchema,
   envBasicCredentialSchema,
   providedBearerCredentialSchema,
   envQueryCredentialSchema,
+  envPathCredentialSchema,
 ]);
 
 export type EgressCredential = z.infer<typeof egressCredentialSchema>;
@@ -258,6 +272,16 @@ export const egressAllowlistEntrySchema = z
         code: "custom",
         path: ["maxRedirects"],
         message: "A source with a query credential never follows redirects.",
+      });
+    }
+
+    // Igual con la clave en la ruta (ADR 0092): un redirect relativo la
+    // arrastraría a otra ruta del mismo host.
+    if (entry.credential?.kind === "env_path" && entry.maxRedirects !== 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["maxRedirects"],
+        message: "A source with a path credential never follows redirects.",
       });
     }
   });

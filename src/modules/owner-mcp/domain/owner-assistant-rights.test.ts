@@ -16,12 +16,13 @@ function withRight(sourceId: string, ownerAssistant: string) {
 }
 
 describe("ownerAssistant", () => {
-  it("el owner lo aceptó para todas las fuentes registradas (ADR 0078) salvo el riesgo país (ADR 0080)", () => {
+  it("el owner lo aceptó para todas las fuentes registradas (ADR 0078) salvo el riesgo país (ADR 0080) y el bot de Telegram (ADR 0092), que es un destino", () => {
     expect(
       DEMO_SOURCE_REGISTRY.filter(
         (entry) => entry.rights.ownerAssistant !== "owner_accepted",
       ).map((entry) => [entry.sourceId, entry.rights.ownerAssistant]),
     ).toEqual([
+      ["telegram-bot", "restricted"],
       ["ambito-riesgo-pais", "restricted"],
       ["ambito-riesgo-pais-cotizacion", "restricted"],
     ]);

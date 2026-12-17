@@ -6,7 +6,7 @@ import {
   rotationAfterEmptyPage,
   sweepSearches,
 } from "./plan";
-import { delayBeforeStep } from "./schedule";
+import { AFTERNOON_PAGES, delayBeforeStep } from "./schedule";
 import {
   decideSweep,
   pauseRun,
@@ -74,7 +74,23 @@ export async function sweepTick(
     return { kind: "idle", reason: decision.reason };
 
   const searches = sweepSearches(adapter.defaultSearches, state.searches);
-  if (decision.kind === "start") {
+  if (decision.kind === "start" && decision.pass === "afternoon") {
+    // La pasada de la tarde (`listing-sweep-1.4.0`): las primeras páginas de
+    // «más recientes» de venta, nada más. Sin directivas ni fichas.
+    const sale = adapter.defaultSearches[0];
+    state = startRun(
+      state,
+      deps.now(),
+      sale === undefined
+        ? []
+        : Array.from({ length: AFTERNOON_PAGES }, (_, page) => ({
+            url: adapter.searchPageUrl(sale, page),
+            reason: "search_first" as const,
+          })),
+      "afternoon",
+    );
+    await deps.saveState(portal, state);
+  } else if (decision.kind === "start") {
     const directed = (await deps.directedVisits(portal)).filter((url) => {
       if (!URL.canParse(url)) return false;
       return adapter.pageKindOf(new URL(url)) === "listing_detail";

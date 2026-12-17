@@ -1,5 +1,19 @@
 # Threat model
 
+- Revisado el 2026-12-17 (`F15-04`, ADR 0092): `telegram-bot` es el primer
+  destino al que el portal **manda** algo del owner. `TM-02`/`TM-08`: el token
+  va en la ruta y lo antepone la puerta después de autorizar el único recurso
+  (`POST /sendMessage`, sin query ni redirects); un token con `/`, `%` o `.` se
+  rechaza nombrando la variable, y un error del transporte que cite la URL
+  sube con `[redacted]`. `TM-15`: el mensaje revela qué busca el owner; el
+  destino es `owner_accepted` por pedido suyo, sólo a su `chat_id`, y no se
+  guarda el texto (sólo su SHA-256). `TM-12`: dirección, barrio y nombre de
+  tesis se escapan para el HTML de Telegram. `TM-10`: 12 mensajes por día y
+  kill switch. `TM-03`: `POST /api/inmuebles/evaluacion` sólo encola una
+  evaluación, con las puertas de la captura (modo, `Origin`, `CAPTURE_TOKEN`,
+  tope) y sin cuerpo ni query; responde un estado. `TM-11`/`TM-16`: una fila
+  por corrida en `re_alert_deliveries` deduplica el envío y registra su
+  resultado con un código cerrado.
 - Revisado el 2026-12-01 (`F13-09`, ADR 0089): `recordNegotiationEntry` es una
   Server Action nueva que escribe una fila append-only en `re_negotiation`.
   `TM-01`: el modo se resuelve en el pedido y un runtime trabado no abre la

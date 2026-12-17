@@ -121,6 +121,10 @@ function schwabSource(input: {
  */
 const OWNER_ASSISTANT = "owner_accepted";
 
+/** Revisión de las condiciones del Bot API de Telegram (ADR 0092). */
+const TELEGRAM_RIGHTS_REVIEWED_AT = "2026-12-17T12:00:00.000Z";
+const TELEGRAM_RIGHTS_REVIEW_DUE_AT = "2027-12-17T12:00:00.000Z";
+
 /**
  * Registro de fuentes del modo demo.
  *
@@ -1164,6 +1168,63 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       ownerNotes:
         "Decisión del owner del 2026-10-02: búsqueda básica en el plan gratuito, sólo como segunda evidencia. Brave se descartó porque sus términos prohíben almacenar resultados y evaluar modelos con ellos.",
       recordedAt: AI_LAYER_RIGHTS_REVIEWED_AT,
+    }),
+    /**
+     * El bot de Telegram del owner (ADR 0092): un destino, no una fuente de
+     * datos. No se lee nada de Telegram ni se guarda su respuesta; lo que sale
+     * es el mensaje, que revela qué busca el owner, así que el envío es
+     * `owner_accepted` y no `allowed`.
+     */
+    sourceRegistryEntrySchema.parse({
+      sourceId: "telegram-bot",
+      displayName: "Telegram Bot API",
+      owner: "Telegram",
+      canonicalUrl: "https://core.telegram.org/bots/api#sendmessage",
+      documentationUrls: [
+        "https://core.telegram.org/bots/api",
+        "https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this",
+        "https://telegram.org/tos/bot-developers",
+      ],
+      datasets: ["telegram.send-message"],
+      endpoints: ["https://api.telegram.org/bot<token>/sendMessage"],
+      authentication: "api_key",
+      applicablePlan: "Bot API gratuita",
+      rateLimit: "unos 30 mensajes/s en total; el tope diario es interno",
+      attribution: null,
+      expectedCadence:
+        "a lo sumo un mensaje por corrida de evaluación con novedades",
+      freshnessTarget: "no aplica: es un destino",
+      timezone: null,
+      units: [],
+      currencies: [],
+      parserVersion: null,
+      fixturePolicy:
+        "Dobles de test sintéticos: ningún mensaje real ni token entra al repositorio.",
+      fallbackSourceIds: [],
+      rights: {
+        personalUse: "allowed",
+        automatedAccess: "allowed",
+        rawStorage: "restricted",
+        normalizedStorage: "restricted",
+        derivedStorage: "restricted",
+        publicDisplay: "restricted",
+        export: "restricted",
+        aiTransfer: "restricted",
+        ownerAssistant: "restricted",
+      },
+      technicalStatus: "integrated",
+      approvalStatus: "approved_personal",
+      reviewedAt: TELEGRAM_RIGHTS_REVIEWED_AT,
+      rightsReviewedAt: TELEGRAM_RIGHTS_REVIEWED_AT,
+      rightsReviewDueAt: TELEGRAM_RIGHTS_REVIEW_DUE_AT,
+      reviewEvidence: [
+        "docs/architecture/adr/0092-real-estate-telegram-alerts.md",
+      ],
+      retentionClasses: ["R0"],
+      quotaPolicyId: null,
+      ownerNotes:
+        "Pedido del owner del 2026-12-11 (F15-04): un mensaje por barrido con lo que entra, baja o se va, a su propio chat.",
+      recordedAt: TELEGRAM_RIGHTS_REVIEWED_AT,
     }),
     /**
      * Fuentes de la soja (ADR 0071). Tres sin concesión: la Cámara Arbitral no

@@ -377,6 +377,7 @@ describe("listing-sweep-1.0.0 · estado", () => {
   it("decide empezar, retomar o esperar", () => {
     expect(decideSweep(INITIAL_PORTAL_STATE, due, PORTAL)).toEqual({
       kind: "start",
+      pass: "morning",
     });
     expect(
       decideSweep(INITIAL_PORTAL_STATE, "2026-12-10T03:30:00.000Z", PORTAL),
@@ -388,7 +389,7 @@ describe("listing-sweep-1.0.0 · estado", () => {
       decideSweep(INITIAL_PORTAL_STATE, "2026-12-10T03:30:00.000Z", PORTAL, {
         force: true,
       }),
-    ).toEqual({ kind: "start" });
+    ).toEqual({ kind: "start", pass: "morning" });
     expect(decideSweep(running(), due, PORTAL)).toEqual({ kind: "resume" });
     expect(
       decideSweep({ ...running(), ownerPaused: true }, due, PORTAL),
@@ -404,6 +405,7 @@ describe("listing-sweep-1.0.0 · estado", () => {
     // «Barrer ahora» relanza un día detenido, nunca uno con desafío.
     expect(decideSweep(done, due, PORTAL, { force: true })).toEqual({
       kind: "start",
+      pass: "morning",
     });
     const challenged = recordVisit(
       running(),
@@ -418,7 +420,10 @@ describe("listing-sweep-1.0.0 · estado", () => {
     });
     // Al día siguiente, a su hora, empieza otra vez y archiva la anterior.
     const tomorrow = "2026-12-11T16:00:00.000Z";
-    expect(decideSweep(done, tomorrow, PORTAL)).toEqual({ kind: "start" });
+    expect(decideSweep(done, tomorrow, PORTAL)).toEqual({
+      kind: "start",
+      pass: "morning",
+    });
     expect(startRun(done, tomorrow, []).history[0].stopReason).toBe("disabled");
   });
 
@@ -508,6 +513,7 @@ describe("listing-sweep-1.0.0 · estado", () => {
     expect(back.pausedByChallenges).toBe(false);
     expect(decideSweep(back, "2026-12-12T16:00:00.000Z", PORTAL)).toEqual({
       kind: "start",
+      pass: "morning",
     });
 
     // Dos desafíos con un día limpio en el medio no pausan.

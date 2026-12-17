@@ -51,6 +51,36 @@ export function sweepStartAt(date: string, portal: string): string {
   ).toISOString();
 }
 
+/**
+ * La pasada de la tarde (`listing-sweep-1.4.0`, `F15-04`): dos páginas de
+ * «más recientes» de venta, sorteada entre las 17:00 y las 19:00 de Buenos
+ * Aires con la misma semilla determinista. Sólo después del barrido de la
+ * mañana, que tiene que haber terminado entero ese día.
+ */
+export const AFTERNOON_SWEEP_VERSION = "listing-sweep-1.4.0";
+const AFTERNOON_CENTER_MINUTE = 18 * 60;
+const AFTERNOON_JITTER_MINUTES = 60;
+/** Páginas de «más recientes» de venta que lee la pasada de la tarde. */
+export const AFTERNOON_PAGES = 2;
+
+export function afternoonStartAt(date: string, portal: string): string {
+  const offset = Math.round(
+    (seededUnit(`${AFTERNOON_SWEEP_VERSION}:afternoon:${portal}:${date}`) * 2 -
+      1) *
+      AFTERNOON_JITTER_MINUTES,
+  );
+  const minute = AFTERNOON_CENTER_MINUTE + offset;
+  const midnightUtc = Date.parse(`${date}T00:00:00.000Z`);
+  return new Date(
+    midnightUtc + (minute - BUENOS_AIRES_OFFSET_MINUTES) * 60_000,
+  ).toISOString();
+}
+
+export function afternoonIsDue(now: string, portal: string): boolean {
+  const today = buenosAiresDate(now);
+  return Date.parse(now) >= Date.parse(afternoonStartAt(today, portal));
+}
+
 /** Si a esta hora corresponde barrer: pasó la hora sorteada del día de hoy. */
 export function sweepIsDue(now: string, portal: string): boolean {
   const today = buenosAiresDate(now);

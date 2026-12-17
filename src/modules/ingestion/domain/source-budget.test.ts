@@ -105,6 +105,7 @@ describe("topes declarados", () => {
       "schwab-trader",
       "sec-edgar",
       "tavily",
+      "telegram-bot",
       "yahoo-finance",
     ]);
   });

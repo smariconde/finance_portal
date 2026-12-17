@@ -31,3 +31,6 @@ export function isDeclaredEndpointBase(value: string): boolean {
 
 /** Las fichas que el portal le pide al barrido (`F13-16`). */
 export const DIRECTIVES_ENDPOINT_PATH = "/api/inmuebles/barrido";
+
+/** El aviso de fin de barrido: el portal evalúa y manda las alertas (`F15-04`). */
+export const EVALUATION_ENDPOINT_PATH = "/api/inmuebles/evaluacion";

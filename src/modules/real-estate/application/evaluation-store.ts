@@ -39,6 +39,11 @@ export const EVALUATION_TRIGGERS = [
   "surface_open",
   "owner_change",
   "manual",
+  /**
+   * La extensión terminó su barrido y vació su cola (`F15-04`): no hay que
+   * esperar los 15 minutos sin avistajes.
+   */
+  "sweep_end",
 ] as const;
 export type EvaluationTrigger = (typeof EVALUATION_TRIGGERS)[number];
 

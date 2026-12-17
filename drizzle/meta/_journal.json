@@ -610,6 +610,13 @@
       "when": 1797440597727,
       "tag": "0086_real_estate_evaluation_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797523956376,
+      "tag": "0087_real_estate_alert_deliveries",
+      "breakpoints": true
     }
   ]
 }
