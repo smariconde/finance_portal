@@ -28,7 +28,7 @@ import { safeErrorSummary } from "@/server/trading/safe-error";
 import { RValue } from "../diario/_components/pnl-values";
 
 export const metadata: Metadata = {
-  title: "Lecciones | Tori Financiero",
+  title: "Lecciones | Torii Financiero",
   description:
     "Lecciones de análisis técnico: cada setup atado a su etiqueta del diario.",
 };

@@ -1,4 +1,4 @@
-# Tori Financiero
+# Torii Financiero
 
 Portal web personal para investigar empresas globales, entender su acceso mediante CEDEAR, comparar fundamentales y construir valuaciones reproducibles con fuentes visibles.
 
@@ -6,7 +6,7 @@ Portal web personal para investigar empresas globales, entender su acceso median
 
 ## Qué problema resuelve
 
-Analizar una empresa suele exigir combinar filings, precios, ratios, instrumentos locales, supuestos de valuación y contexto macroeconómico en herramientas separadas. Tori Financiero busca reunir ese flujo en una experiencia en español, mobile-first y auditable.
+Analizar una empresa suele exigir combinar filings, precios, ratios, instrumentos locales, supuestos de valuación y contexto macroeconómico en herramientas separadas. Torii Financiero busca reunir ese flujo en una experiencia en español, mobile-first y auditable.
 
 La aplicación está diseñada para responder preguntas como:
 

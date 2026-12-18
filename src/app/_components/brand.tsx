@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /** El nombre del producto, en un solo lugar. */
-export const BRAND_NAME = "Tori Financiero";
+export const BRAND_NAME = "Torii Financiero";
 
 /**
  * El sello torii: la versión clara y la inversa, y el tema efectivo elige cuál
@@ -32,13 +32,13 @@ export function BrandSeal({ className }: { readonly className?: string }) {
 }
 
 /**
- * «Tori» con el peso de la marca y «Financiero» como apellido, en el color del
+ * «Torii» con el peso de la marca y «Financiero» como apellido, en el color del
  * texto secundario: se lee el nombre de un vistazo y el sello hace el resto.
  */
 export function BrandWordmark({ className }: { readonly className?: string }) {
   return (
     <span className={cn("tracking-tight whitespace-nowrap", className)}>
-      <span className="font-semibold text-foreground">Tori</span>{" "}
+      <span className="font-semibold text-foreground">Torii</span>{" "}
       <span className="font-normal text-muted-foreground">Financiero</span>
     </span>
   );

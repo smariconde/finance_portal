@@ -13,7 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Ruta inexistente | Tori Financiero",
+  title: "Ruta inexistente | Torii Financiero",
   description: "La dirección solicitada no corresponde a ninguna superficie.",
 };
 

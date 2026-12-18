@@ -25,7 +25,7 @@ import {
 } from "./_components/finviz-builder";
 
 export const metadata: Metadata = {
-  title: "Finviz · Plan | Tori Financiero",
+  title: "Finviz · Plan | Torii Financiero",
   description:
     "Armador de links al screener de Finviz y estrategias guardadas.",
   robots: { index: false },

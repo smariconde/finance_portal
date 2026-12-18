@@ -635,7 +635,7 @@ describe("handleOwnerMcpRequest", () => {
       expect(instructions).toContain("sólo lectura");
       // Las líneas compartidas llegan enteras, una por renglón.
       expect(instructions.split("\n")[0]).toMatch(
-        /^Tori Financiero, el portal del owner: /u,
+        /^Torii Financiero, el portal del owner: /u,
       );
       expect(instructions).toContain("Empezá por get_overview.");
       expect(instructions.split("\n")).toHaveLength(9);

@@ -9,7 +9,7 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Tori Financiero",
+  title: "Torii Financiero",
   description: "Análisis financiero personal, reproducible y trazable.",
   icons: {
     icon: [

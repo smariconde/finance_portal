@@ -1,5 +1,5 @@
 ---
-name: "Tori Financiero"
+name: "Torii Financiero"
 description: "Workspace financiero familiar para investigación reproducible y trazable."
 colors:
   background: "#faf9f7"
@@ -144,13 +144,13 @@ components:
     padding: "0.5rem"
 ---
 
-# Design System: Tori Financiero
+# Design System: Torii Financiero
 
 ## Overview
 
 **Creative North Star: "Workspace financiero familiar"**
 
-Tori Financiero es un workspace operativo, sobrio y reconocible. La interfaz usa convenciones estándar de software financiero —sidebar, header compacto, cards, tablas, campos y estados explícitos— para que el owner pueda orientarse sin aprender una gramática propia. La personalidad aparece en el contenido financiero en español, la densidad numérica y la provenance visible, no en una composición experimental.
+Torii Financiero es un workspace operativo, sobrio y reconocible. La interfaz usa convenciones estándar de software financiero —sidebar, header compacto, cards, tablas, campos y estados explícitos— para que el owner pueda orientarse sin aprender una gramática propia. La personalidad aparece en el contenido financiero en español, la densidad numérica y la provenance visible, no en una composición experimental.
 
 Desde la decisión del owner del 2026-11-16, el sistema trabaja con carbón y neutros cálidos, blanco para superficies contenidas y bermellón para interacción. El sello torii combina bermellón, carbón y marfil; su geometría y procedencia viven en [la especificación de marca](docs/design/portal-brand.md). La jerarquía es corta, los controles son compactos y los radios moderados. El modo claro y el oscuro conservan los mismos roles semánticos; el tema sigue al sistema y el owner puede fijarlo desde el header (`data-theme` en `<html>`, aplicado antes de pintar); la información importante nunca depende sólo del color.
 
@@ -444,7 +444,7 @@ Implementado en `src/app/calendario/_components/` (2026-11-27, decisión del own
 - **Desktop:** sidebar de `16rem`, colapsable a iconos de `3rem`; shortcut `Ctrl/Cmd+B` y tooltips cuando está colapsada. El rail de arrastre queda fuera del árbol de accesibilidad: duplicaba el nombre del trigger sin agregar ninguna capacidad para teclado o lector de pantalla.
 - **Mobile:** drawer lateral de `18rem`; al elegir una ruta se cierra, y `Escape` lo cierra. Los tooltips **no** existen en este ancho: son una afordancia de puntero, y su trigger capturaba `Escape` antes de que llegara al drawer.
 - **Items:** altura base de `2rem` (`2.5rem` en el drawer, decisión del owner del 2026-11-16: los `2.75rem` dejaban la lista suelta), radio `md`, icono de `1rem`; activo y hover usan sidebar-accent y el activo sube a `font-medium`. La lista vive en `<nav aria-label="Principal">`.
-- **Brand (2026-11-16):** sello torii de velas bermellón/carbón sobre disco marfil, 28 px junto al nombre y 24 px al colapsar. En oscuro se invierten disco y remate a carbón/marfil, conservando el bermellón. Las variantes y el favicon SVG adaptativo se derivan de la misma geometría; sin tile exterior ni efectos. El enlace dice «Tori Financiero, inicio». Desde el 2026-12-18 el producto se llama **Tori Financiero** (pedido del owner): `BrandSeal` y `BrandWordmark` (`src/app/_components/brand.tsx`) son la única fuente del sello y del nombre; «Tori» en semibold y color de texto, «Financiero» en peso normal y `muted-foreground`. Inicio abre con el sello a 48/56 px y el nombre como h1.
+- **Brand (2026-11-16):** sello torii de velas bermellón/carbón sobre disco marfil, 28 px junto al nombre y 24 px al colapsar. En oscuro se invierten disco y remate a carbón/marfil, conservando el bermellón. Las variantes y el favicon SVG adaptativo se derivan de la misma geometría; sin tile exterior ni efectos. El enlace dice «Torii Financiero, inicio». Desde el 2026-12-18 el producto se llama **Torii Financiero** (pedido del owner): `BrandSeal` y `BrandWordmark` (`src/app/_components/brand.tsx`) son la única fuente del sello y del nombre; «Torii» en semibold y color de texto, «Financiero» en peso normal y `muted-foreground`. Inicio abre con el sello a 48/56 px y el nombre como h1.
 - **Information architecture:** Inicio arriba, sin grupo; «Análisis» (Valuación, Matrices, Argentina) y «Trading» (Cuenta, Plan, Diario, Lecciones); Configuración en el pie. El mapa vive en `src/app/_components/navigation.ts` y lo leen la sidebar y la ubicación del header. La ficha de la empresa está en `/valuacion/[ticker]` y la soja en `/argentina`: no quedan ítems «planificados», y uno nuevo entra recién cuando su página existe.
 
 ### Shell

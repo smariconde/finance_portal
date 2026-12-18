@@ -18,7 +18,7 @@ recomendaciones.
 
 ## Product Purpose
 
-Tori Financiero reúne en una experiencia en español el trabajo que hoy exige
+Torii Financiero reúne en una experiencia en español el trabajo que hoy exige
 combinar filings, precios, ratios, instrumentos locales, supuestos de valuación y
 contexto argentino en herramientas separadas.
 
@@ -79,7 +79,7 @@ financiera.
 
 ## Brand Commitments
 
-- Nombre de producto: Tori Financiero (antes Portal Financiero; renombrado por el owner el 2026-12-18 para que el nombre diga lo que muestra el sello).
+- Nombre de producto: Torii Financiero (antes Portal Financiero; renombrado por el owner el 2026-12-18 para que el nombre diga lo que muestra el sello).
 - Idioma principal: español, con formatos de datos `es-AR`.
 - La voz es precisa, sobria, explicable y educativa; separa hechos,
   transformaciones, supuestos y opinión.

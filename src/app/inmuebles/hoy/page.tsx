@@ -78,7 +78,7 @@ import {
 } from "../_components/verdict-card";
 
 export const metadata: Metadata = {
-  title: "Hoy | Inmuebles | Tori Financiero",
+  title: "Hoy | Inmuebles | Torii Financiero",
   description:
     "Por tesis, lo que pasa, lo que se negocia y lo que cambió en lo que sigo.",
 };

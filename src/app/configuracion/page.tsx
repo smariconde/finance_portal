@@ -30,7 +30,7 @@ import { AgentConnectionCard } from "./_components/agent-connection-card";
 import { SettingsNav } from "./_components/settings-nav";
 
 export const metadata: Metadata = {
-  title: "Configuración | Tori Financiero",
+  title: "Configuración | Torii Financiero",
   description: "Estado seguro de configuración y capacidades del portal.",
 };
 
