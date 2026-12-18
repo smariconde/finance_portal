@@ -2686,7 +2686,7 @@ not import the `@` alias, hence `listing-removal-contract.ts`: `pnpm test` does 
 catch it, `pnpm extension:build` does. Deploy the server and `0079` before reloading
 the extension.
 
-Since `F15-01` (in progress until the owner reviews the top 20 of each side,
+Since `F15-01` (done 2026-12-18 after the owner's review of the top 20 of each side,
 ADR 0089 amendment of 2026-12-11, migration `0082`) a verdict can be **review**
 before it can pass. `listing-quality-1.0.0` names why with one code each:
 `far_below_band`, `bottom_percentile_unseen` (percentile ≤ 5, detail not seen),
