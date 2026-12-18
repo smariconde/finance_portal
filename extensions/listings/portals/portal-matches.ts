@@ -11,6 +11,25 @@ export const PORTAL_MATCHES = {
     "https://www.remax.com.ar/listings/*",
     "https://www.remax.com.ar/",
   ],
+  // El listado (`/inmuebles/<subrubro>`) y la ficha
+  // (`/avisos/inmuebles/<tipo>/<id>/<slug>`), medidos el 2026-12-18.
+  "lavoz-clasificados": [
+    "https://clasificados.lavoz.com.ar/inmuebles/*",
+    "https://clasificados.lavoz.com.ar/avisos/inmuebles/*",
+  ],
+} as const;
+
+/**
+ * Dónde arma un portal su listado en el navegador: la página pide la API
+ * después de cargar y el documento no trae los avisos (La Voz, medido el
+ * 2026-12-18: `/api/search`). El script del mundo de la página lee esas
+ * respuestas al pasar; nunca pide nada.
+ */
+export const PORTAL_FETCH_CAPTURES = {
+  "lavoz-clasificados": {
+    matches: ["https://clasificados.lavoz.com.ar/inmuebles/*"],
+    paths: ["/api/search"],
+  },
 } as const;
 
 /**
@@ -19,6 +38,13 @@ export const PORTAL_MATCHES = {
  */
 export const PORTAL_PHOTO_HOSTS = {
   "remax-ar": ["d1acdg20u0pmxj.cloudfront.net"],
+  "lavoz-clasificados": ["cdncla.lavoz.com.ar"],
+} as const;
+
+/** La ruta de las fotos en esa CDN: el permiso no abre el resto del host. */
+export const PORTAL_PHOTO_PATHS = {
+  "remax-ar": "/listings/*",
+  "lavoz-clasificados": "/resizeImage/*",
 } as const;
 
 export const ALL_PORTAL_MATCHES: readonly string[] =
@@ -35,8 +61,11 @@ export function portalHostPermissions(): readonly string[] {
         return `https://${host}/*`;
       }),
     ),
-    ...Object.values(PORTAL_PHOTO_HOSTS)
-      .flat()
-      .map((host) => `https://${host}/listings/*`),
+    ...Object.entries(PORTAL_PHOTO_HOSTS).flatMap(([portal, hosts]) =>
+      hosts.map(
+        (host) =>
+          `https://${host}${PORTAL_PHOTO_PATHS[portal as keyof typeof PORTAL_PHOTO_PATHS]}`,
+      ),
+    ),
   ];
 }

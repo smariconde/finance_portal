@@ -11,7 +11,11 @@ import {
   matchesPattern,
   portalHostPermissions,
 } from "./registry";
-import { PORTAL_MATCHES, PORTAL_PHOTO_HOSTS } from "./portal-matches";
+import {
+  PORTAL_FETCH_CAPTURES,
+  PORTAL_MATCHES,
+  PORTAL_PHOTO_HOSTS,
+} from "./portal-matches";
 
 const IDENTITY_FIELDS = new Set([
   "source",
@@ -52,14 +56,38 @@ describe("portals/registry", () => {
 
   it("ningún selector obligatorio está vacío", () => {
     for (const adapter of PORTAL_ADAPTERS) {
-      expect(adapter.embeddedStateSelectors.length).toBeGreaterThan(0);
+      // El estado sale de un `<script>` con selector, de los `<script>` de un
+      // prefijo (RSC) o de lo que la página pidió: alguno tiene que haber.
+      expect(
+        adapter.embeddedStateSelectors.length +
+          (adapter.embeddedStateScripts ?? []).length +
+          (adapter.fetchCaptures ?? []).length,
+        adapter.sourceId,
+      ).toBeGreaterThan(0);
       expect(adapter.challengeSelectors.length).toBeGreaterThan(0);
       for (const selector of [
         ...adapter.embeddedStateSelectors,
         ...adapter.challengeSelectors,
+        ...(adapter.embeddedStateScripts ?? []).flatMap((script) => [
+          script.key,
+          script.prefix,
+        ]),
+        ...(adapter.fetchCaptures ?? []),
       ]) {
         expect(selector.trim()).not.toBe("");
       }
+    }
+  });
+
+  it("las rutas que se leen al pasar son de la API del propio portal", () => {
+    for (const [portal, capture] of Object.entries(PORTAL_FETCH_CAPTURES)) {
+      const adapter = PORTAL_ADAPTERS.find(
+        (candidate) => candidate.sourceId === portal,
+      );
+      expect(adapter?.fetchCaptures, portal).toEqual(capture.paths);
+      for (const pattern of capture.matches)
+        expect(adapter!.matches, pattern).toContain(pattern);
+      for (const path of capture.paths) expect(path).toMatch(/^\/api\//u);
     }
   });
 
@@ -135,7 +163,9 @@ describe("portals/registry", () => {
   it("deriva los permisos de host de los patrones y la CDN de fotos", () => {
     expect(portalHostPermissions()).toEqual([
       "https://www.remax.com.ar/*",
+      "https://clasificados.lavoz.com.ar/*",
       "https://d1acdg20u0pmxj.cloudfront.net/listings/*",
+      "https://cdncla.lavoz.com.ar/resizeImage/*",
     ]);
   });
 

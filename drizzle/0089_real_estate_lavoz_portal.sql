@@ -1,0 +1,2 @@
+ALTER TABLE "re_listings" DROP CONSTRAINT "re_listings_source_check";--> statement-breakpoint
+ALTER TABLE "re_listings" ADD CONSTRAINT "re_listings_source_check" CHECK ("re_listings"."source_id" in ('remax-ar', 'lavoz-clasificados', 'zonaprop', 'argenprop', 'mercadolibre-inmuebles'));

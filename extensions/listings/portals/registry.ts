@@ -1,3 +1,4 @@
+import { lavozAdapter } from "./lavoz/lavoz-adapter";
 import { remaxAdapter } from "./remax/remax-adapter";
 import type { PortalAdapter } from "./types";
 
@@ -8,7 +9,10 @@ export { portalHostPermissions } from "./portal-matches";
  * adapter y una línea acá; el manifest deriva de esta lista los
  * `host_permissions` y los `matches` del content script.
  */
-export const PORTAL_ADAPTERS: readonly PortalAdapter[] = [remaxAdapter];
+export const PORTAL_ADAPTERS: readonly PortalAdapter[] = [
+  remaxAdapter,
+  lavozAdapter,
+];
 
 /** El adapter cuyo patrón cubre la URL, o `null`. */
 export function adapterFor(url: string): PortalAdapter | null {

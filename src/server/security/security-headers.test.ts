@@ -47,6 +47,7 @@ describe("createSecurityHeaders", () => {
       "'self'",
       "data:",
       "https://d1acdg20u0pmxj.cloudfront.net/listings/",
+      "https://cdncla.lavoz.com.ar/resizeImage/800x450/avisos/",
     ]);
     for (const name of ["default-src", "script-src", "connect-src"]) {
       expect(directives[name]?.join(" ")).not.toContain("https:");

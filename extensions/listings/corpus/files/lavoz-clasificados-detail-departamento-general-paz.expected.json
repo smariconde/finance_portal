@@ -1,0 +1,50 @@
+{
+  "kind": "captures",
+  "pageKind": "listing_detail",
+  "parseBasis": "embedded_state",
+  "captures": [
+    {
+      "source": "lavoz-clasificados",
+      "externalId": "5690033",
+      "canonicalUrl": "https://clasificados.lavoz.com.ar/avisos/inmuebles/departamento/5690033/oportunidad-1-dorm-gral-paz",
+      "pageKind": "listing_detail",
+      "parseBasis": "embedded_state",
+      "operation": "sale",
+      "propertyType": "apartment",
+      "priceAmount": "63000",
+      "priceStatus": "published",
+      "priceCurrency": "USD",
+      "expensesAmount": null,
+      "expensesCurrency": null,
+      "coveredAreaM2": null,
+      "totalAreaM2": "49",
+      "landAreaM2": null,
+      "rooms": null,
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "parkingSpaces": null,
+      "ageYears": 19,
+      "floor": 1,
+      "amenities": [],
+      "condition": "good",
+      "legalFlags": [
+        "deed"
+      ],
+      "addressDeclared": "Oncativo 1678",
+      "neighborhood": "General Paz",
+      "latitude": "-31.408526",
+      "longitude": "-64.162979",
+      "agency": "Inmobiliaria Costamagna",
+      "publishedAt": "2026-12-18",
+      "descriptionSimhash": null,
+      "photoDhashes": [],
+      "photoCount": 11,
+      "portalSequence": null,
+      "saleObject": null,
+      "sellerTags": [],
+      "capturedAt": "2026-12-18T20:04:27.596Z"
+    }
+  ],
+  "skipped": {},
+  "searchPages": null
+}

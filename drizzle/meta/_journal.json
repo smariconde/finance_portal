@@ -624,6 +624,13 @@
       "when": 1797617203078,
       "tag": "0088_database_transfer_days",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797624574642,
+      "tag": "0089_real_estate_lavoz_portal",
+      "breakpoints": true
     }
   ]
 }

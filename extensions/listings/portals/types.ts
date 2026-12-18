@@ -20,6 +20,19 @@ export type PortalDocument = {
   readonly embeddedStates: Readonly<Record<string, string | null>>;
   /** `textContent` de cada `<script type="application/ld+json">`. */
   readonly jsonLd: readonly string[];
+  /**
+   * Las respuestas que la propia página pidió a su API y la extensión leyó al
+   * pasar (`fetchCaptures`), sin pedir nada de nuevo. Ausente en un portal
+   * que trae todo en el documento.
+   */
+  readonly fetched?: readonly FetchedResponse[];
+};
+
+/** Una respuesta de la API del portal que la página ya recibió. */
+export type FetchedResponse = {
+  /** La URL del pedido, con su consulta. */
+  readonly url: string;
+  readonly body: string;
 };
 
 /** Por qué un aviso de la página no viajó; un código cerrado, nunca el valor. */
@@ -81,6 +94,30 @@ export type PortalAdapter = {
   readonly photoHosts: readonly string[];
   /** `<script>` cuyo texto es el estado embebido de la aplicación. */
   readonly embeddedStateSelectors: readonly string[];
+  /**
+   * Estado repartido en muchos `<script>` sin atributos (el payload RSC de
+   * Next.js, `self.__next_f.push(…)`): los de cada prefijo viajan como una
+   * lista JSON de textos bajo `embeddedStates[key]`, en el orden del documento.
+   */
+  readonly embeddedStateScripts?: readonly {
+    readonly key: string;
+    readonly prefix: string;
+  }[];
+  /**
+   * Rutas de la API del propio portal cuyas respuestas la página pide después
+   * de cargar (un listado que se arma en el navegador). Las lee al pasar el
+   * script del mundo de la página (`fetch-capture`), sin pedido propio.
+   */
+  readonly fetchCaptures?: readonly string[];
+  /**
+   * Si ya llegó lo que el adapter necesita de la página; mientras no, el
+   * content script espera, con un tope (`READY_TIMEOUT_MS`), y después lee
+   * igual (el adapter rechaza por nombre). Sin función, se lee al cargar.
+   */
+  readonly readyWhen?: (
+    url: URL,
+    fetched: readonly FetchedResponse[],
+  ) => boolean;
   /** Si alguno está en el documento, es un desafío: el portal se detiene. */
   readonly challengeSelectors: readonly string[];
   /** Cada campo del contrato, con su base y su ruta o el motivo de ausencia. */
