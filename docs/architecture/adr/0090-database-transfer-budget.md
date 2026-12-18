@@ -2,7 +2,7 @@
 
 - Estado: aceptada (2026-12-04)
 - Fecha: 2026-12-04
-- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03` y `F15-05`.
+- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03` y `F15-05` (secciones 10 y 11).
 - Relacionadas: [ADR 0004](0004-personal-first-runtime.md) (runtime
   personal), [ADR 0005](0005-request-time-runtime-boundary.md) (el modo se
   resuelve en el request), [ADR 0057](0057-neon-hosted-postgres.md) (PostgreSQL
@@ -310,6 +310,48 @@ las mismas filas que la lectura entera:
 Una instancia nueva sigue pagando la primera lectura entera; lo que se elimina
 es releer todo con cada escritura. El contador por día, los avisos y el tope de
 bytes del MCP siguen en `F15-05`.
+
+### 11. Contar el mes y acotar el MCP (`F15-05`, 2026-12-18)
+
+El log de Vercel dura 30 minutos (runtime) o 12 horas (requests) en Hobby, y
+el mes de Neon se mide en semanas; el historial por hora de Neon sólo lo da
+el plan pago, que el owner deja el 2027-01-01. Decisión:
+
+- **`database_transfer_days`** (migración `0088`): por día UTC y `scope`
+  (`runtime`, `mcp`), los bytes y las respuestas. Lo escribe el mismo `after()`
+  que deja `db-transfer bytes=…`, con un upsert que devuelve el mes en la
+  misma ida y vuelta (unos cientos de bytes). Lo que esa escritura baja se
+  atribuye a la respuesta siguiente, así la suma sigue siendo exacta. `mcp` es
+  una parte de `runtime`, sumada desde el `dbBytes` de cada herramienta. No
+  cuenta los comandos corridos a mano ni lo que un job lee después de la
+  última respuesta de su instancia: Neon puede marcar más, nunca menos.
+- **`database-transfer-month-1.0.0`**: el mes desde lo guardado. Un día antes
+  del primer registro es `null`, nunca cero; el ritmo es el promedio por día
+  contado por los días del mes —la proyección a fin de mes cuando se contó el
+  mes entero, y la medida de la meta (promedio × 30 ≤ 3,5 GB) mientras no—,
+  sin proyección en las primeras seis horas.
+- **Avisos al 70 % y al 90 %** del límite de 5 GB, uno por mes y umbral, por
+  el bot de ADR 0092 (`telegram-bot`, que ya tenía tope y kill switch). La
+  fila de `database_transfer_alerts` se reclama antes de mandar, así dos
+  instancias que cruzan juntas avisan una vez; uno que falló o quedó sin bot
+  se reclama otra vez después de una hora. El envío de Telegram pasó a
+  `notifications/application/telegram-message.ts`, compartido con las
+  alertas de inmuebles, que no cambian.
+- **`mcp-transfer-budget-1.0.0`**: 50 MB por día UTC para lo que el MCP baja de
+  la base. Entre el token y el tope de pedidos, un día agotado responde `429`
+  `transfer_budget_exhausted` con `Retry-After` hasta la medianoche UTC, sin
+  gastar un pedido de `portal-mcp`; sin poder leer el contador responde `503`.
+  El resto del portal sigue sirviendo. Es el control que faltó el 2026-12-11:
+  el tope de 500 pedidos no acota bytes.
+- **`/configuracion/transferencia`**: el mes contra el límite con sus marcas
+  (meta 3,5 GB, aviso del 90 %), el ritmo, el MCP de hoy contra su tope, los
+  avisos y una tabla por día con la barra en la celda, su propio equivalente
+  accesible. Es una pestaña aparte porque `/configuracion` promete no abrir la
+  base y es la única página que sirve con el runtime trabado.
+
+Bajar al free sigue el runbook
+[volver al plan free](../../runbooks/neon-free-plan.md): siete días contados
+con un ritmo de un mes de hasta 3,5 GB.
 
 ## Alternativas descartadas
 

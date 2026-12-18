@@ -2,19 +2,14 @@ import "server-only";
 
 import {
   deliverRealEstateAlerts,
-  parseChatId,
-  TELEGRAM_CHAT_ID_VARIABLE,
   type AlertDeliveryOutcome,
 } from "@/modules/real-estate/application/real-estate-alert-delivery";
 import type { EvaluationPayload } from "@/modules/real-estate/application/real-estate-evaluation";
-import { getSourceEgressFetch } from "@/server/egress/get-source-egress-fetch";
+import {
+  telegramChatId,
+  telegramEgressFetch,
+} from "@/server/notifications/telegram";
 import { getAlertDeliveryStore } from "@/server/persistence/get-alert-delivery-store";
-
-/** Un mensaje por corrida: no hay ritmo que cuidar más allá del tope diario. */
-const TELEGRAM_PACING = Object.freeze({ minIntervalMs: 1000, maxRequests: 1 });
-
-/** El token lo lee la puerta; acá sólo se pregunta si hay uno. */
-const TELEGRAM_TOKEN_VARIABLE = "TELEGRAM_BOT_TOKEN";
 
 /**
  * `https://<dominio de Production>`, el de las fichas en el mensaje. Vercel lo
@@ -37,15 +32,11 @@ export async function deliverAlertsForRun(run: {
   readonly payload: EvaluationPayload;
 }): Promise<AlertDeliveryOutcome | null> {
   const environment = process.env;
-  const configured =
-    (environment[TELEGRAM_TOKEN_VARIABLE]?.trim() ?? "").length > 0;
-  const chatId = configured
-    ? parseChatId(environment[TELEGRAM_CHAT_ID_VARIABLE])
-    : null;
+  const chatId = telegramChatId(environment);
   try {
     const outcome = await deliverRealEstateAlerts(run, {
       store: getAlertDeliveryStore(),
-      fetch: getSourceEgressFetch(TELEGRAM_PACING),
+      fetch: telegramEgressFetch(),
       chatId,
       baseUrl: productionBaseUrl(environment),
       now: () => new Date().toISOString(),

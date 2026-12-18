@@ -68,6 +68,7 @@ test.describe("negativa del runtime trabado", () => {
       [ROUTES.realEstatePortfolio, "La cartera"],
       [ROUTES.realEstateMap, "El mapa de avisos"],
       [ROUTES.realEstateSettings, "Los números de inmuebles"],
+      [ROUTES.transferSettings, "La transferencia"],
       [ROUTES.realEstateListing, "La ficha del aviso"],
       [ROUTES.notebook, "El cuaderno"],
     ] as const) {

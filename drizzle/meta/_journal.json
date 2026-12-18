@@ -617,6 +617,13 @@
       "when": 1797523956376,
       "tag": "0087_real_estate_alert_deliveries",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797617203078,
+      "tag": "0088_database_transfer_days",
+      "breakpoints": true
     }
   ]
 }

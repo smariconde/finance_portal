@@ -1337,6 +1337,19 @@ in memory by `calendar-as-known-1.0.0`; the CEDEAR registry and each
 valuation run by ID are cached too. Since `F10-15` the earnings calendar resolves symbols
 with `readSymbolGraph` (listings, tickers and securities with their temporal
 fields only), never the whole graph.
+Since `F15-05` the append-only reads (prices, events, the benchmark, CCL
+legs, BCRA series, indicators) refresh **by difference** (`tail-merge.ts`):
+on a version change one `repeatable read` snapshot compares per-partition row
+and closed-revision counts up to the last cached date and fetches only later
+rows, reloading a partition whose counts moved; price series are cached whole
+and windowed in memory, and cache memory is estimated from the value
+(`estimateRetainedBytes`). The same `after()` adds each response's bytes to
+`database_transfer_days` (migration `0088`, `runtime` and `mcp` scopes),
+`/configuracion/transferencia` reads the month (`database-transfer-month-1.0.0`:
+days before the counter are `null`, the pace is from its first day), Telegram
+warns once per month at 70 % and 90 % of 5 GB, and `mcp-transfer-budget-1.0.0`
+refuses `/mcp` with `429 transfer_budget_exhausted` past 50 MB a day. Going
+back to Neon's free plan: [runbook](docs/runbooks/neon-free-plan.md).
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call

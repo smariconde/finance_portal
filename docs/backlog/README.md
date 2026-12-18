@@ -9420,6 +9420,38 @@ un sector 3.190 → 44 KB, con las mismas filas. Falta: medirlo desplegado, el
 contador por día, `/configuracion`, los avisos por Telegram, el tope de bytes
 del MCP, el runbook y los siete días.
 
+**Evidencia de `F15-05`, segundo tramo** (2026-12-18, migración `0088`,
+[enmienda de la ADR 0090](../architecture/adr/0090-database-transfer-budget.md#11-contar-el-mes-y-acotar-el-mcp-f15-05-2026-12-18),
+[runbook «volver al free»](../runbooks/neon-free-plan.md)):
+
+- `database_transfer_days`, por día UTC y `scope` (`runtime`, `mcp`), escrita
+  por el mismo `after()` del log `db-transfer` con un upsert que devuelve el mes;
+- `database-transfer-month-1.0.0`: el mes, `null` antes del primer día contado
+  (nunca cero), y el ritmo de un mes desde ese día;
+- avisos por Telegram al 70 % y al 90 % (`database_transfer_alerts`, reclamados
+  antes de mandar, reintento a la hora); el envío pasó a
+  `notifications/application/telegram-message.ts`, compartido con inmuebles;
+- `mcp-transfer-budget-1.0.0`: 50 MB por día, `429`
+  `transfer_budget_exhausted` antes de gastar un pedido, `503` sin contador;
+- `/configuracion/transferencia`, una pestaña aparte para que `/configuracion`
+  siga sin abrir la base: el mes contra 5 GB con la meta y el 90 % marcados, el
+  ritmo, el MCP de hoy, los avisos y la tabla por día con la barra en la celda.
+
+Evidencia: unitarios del mes (UTC, febrero, umbrales en su borde, días sin
+contador), del registrador (un aviso por umbral, otro proceso no lo repite, un
+fallo se reintenta a la hora, sin bot queda `unconfigured`, el MCP no avisa) y
+de la ruta `/mcp` (tope agotado sin gastar pedidos, contador ilegible);
+integración contra PostgreSQL (20 sumas concurrentes no pierden nada, más de
+32 bits, un reclamo entre seis, rollback de `0088`); E2E de la pestaña trabada
+y sin base. En local, abrir una matriz y `/argentina` anotó 1,9 y 13,8 MB y la
+pestaña misma 458 B. En Production, el historial de Neon dio 114 MB el 17 y
+188 MB el 18 hasta las 18 h UTC, 152 de ellos en la hora del deploy de #278
+(prerenders en ráfaga, visitas del owner y 16 llamadas al MCP; el log de runtime
+ya no llegaba para repartirlos, que es lo que el contador guarda desde ahora).
+Falta: los siete días contados y, con ellos, la estimación escrita de la
+cobertura de `F13-04` (cuánto suma por día el barrido y la evaluación de un
+portal más, leído del contador de esos días).
+
 Para `F13-04` (owner, 2026-12-18): primero los portales con más dueños
 directos —Mercado Libre, Clasificados La Voz o parecidos—, donde es más fácil
 encontrar oportunidades; Zonaprop, Properati y parecidos son más de

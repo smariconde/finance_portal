@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { MCP_DAILY_TRANSFER_BYTES } from "@/modules/database-transfer/domain/mcp-transfer-budget";
 import { getConfigHealth } from "@/modules/configuration/domain/config-health";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import type { SourceRequestVerdict } from "@/modules/ingestion/domain/source-budget";
@@ -218,6 +219,59 @@ describe("handleOwnerMcpRequest", () => {
       }),
     );
     expect(disabled.status).toBe(503);
+  });
+
+  it("con los bytes del día agotados responde 429 sin gastar pedidos (`F15-05`)", async () => {
+    const consume = vi.fn(async (): Promise<SourceRequestVerdict> => ({
+      status: "allowed",
+      used: 1,
+      remaining: 499,
+    }));
+    const exhausted = await handleOwnerMcpRequest(
+      rpc(LIST),
+      dependencies({
+        budget: { consume },
+        transferToday: async () => MCP_DAILY_TRANSFER_BYTES,
+      }),
+    );
+    expect(exhausted.status).toBe(429);
+    expect(exhausted.headers.get("retry-after")).toBe("43200");
+    expect(consume).not.toHaveBeenCalled();
+
+    const logs: unknown[] = [];
+    await handleOwnerMcpRequest(
+      rpc(LIST),
+      dependencies({
+        transferToday: async () => MCP_DAILY_TRANSFER_BYTES,
+        log: (entry) => logs.push(entry),
+      }),
+    );
+    expect(logs).toContainEqual(
+      expect.objectContaining({ outcome: "transfer_budget_exhausted" }),
+    );
+
+    const allowed = await handleOwnerMcpRequest(
+      rpc(LIST),
+      dependencies({
+        budget: { consume },
+        transferToday: async () => MCP_DAILY_TRANSFER_BYTES - 1,
+      }),
+    );
+    expect(allowed.status).toBe(200);
+    expect(consume).toHaveBeenCalledOnce();
+  });
+
+  it("sin poder leer los bytes del día no sirve, y no dice por qué", async () => {
+    const response = await handleOwnerMcpRequest(
+      rpc(LIST),
+      dependencies({
+        transferToday: async () => {
+          throw new Error("connect ECONNREFUSED sentinel-transfer-host");
+        },
+      }),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("sentinel-transfer-host");
   });
 
   it("sin poder contar la cuota no sirve, y no dice por qué", async () => {
