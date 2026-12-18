@@ -1733,3 +1733,20 @@ Un departamento de La Voz sin superficie cubierta no entraría al modelo de
 departamentos, que valúa por cubierta. Decisión del owner del mismo día: lo
 simple, la total en su lugar cuando la cubierta falta (en todo lo que no es casa
 ni terreno, donde la total es el lote); la cubierta publicada siempre gana.
+
+Medido después, el mismo día, a 20 s por carga y sin desafío: cada subrubro se
+lista en `/inmuebles/<plural>` —venta en la ciudad: terrenos y lotes 1.875 (79
+páginas), locales 667, cocheras 381, oficinas 472— y un plural que no existe
+(`/terrenos`, `/otros`) muestra todo sin filtrar; alquiler es
+`operacion=alquiler` (4.313 departamentos, 180 páginas, en pesos). El adapter
+lee además `local`, `cochera` y `oficina`, y el rol `Desarrollista` es una
+`agency`. El barrido sigue a los particulares de casas, departamentos y
+terrenos, después cada subrubro entero, los alquileres (la banda de renta) y
+por último locales, cocheras y oficinas. Las bajas: un aviso finalizado se sigue
+sirviendo con `is_publish: false` («Aviso Finalizado») y viaja como
+`portal_finished`; un id que no existe responde 200 con el `notFound()` de Next
+(`NEXT_HTTP_ERROR_FALLBACK;404`) y viaja como `portal_not_found`. La ficha
+ignora el tipo y el slug de la URL —el id 5300000 pedido como casa era un
+camión—, así que la baja va por la URL del propio aviso y sólo si es de
+inmuebles. `listing-removal-request-1.0.0` acepta las dos evidencias, que el
+servidor ya guardaba.

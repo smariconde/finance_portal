@@ -26,6 +26,7 @@ import {
   PORTAL_MATCHES,
   PORTAL_PHOTO_HOSTS,
 } from "../portal-matches";
+import type { PortalRemoval } from "../../../../src/modules/real-estate/domain/listing-removal-contract";
 import type {
   FetchedResponse,
   PortalAdapter,
@@ -59,8 +60,11 @@ import type {
  * Lo medido que decide el mapeo:
  *
  * - El tipo sale del segmento de la URL del aviso: `casa`, `departamento`,
- *   `terreno`. No hay subrubro PH (el dúplex es un tipo de unidad de casas);
- *   cocheras, locales y oficinas no se midieron y quedan afuera por nombre.
+ *   `terreno`, `local`, `cochera`, `oficina`. No hay subrubro PH (el dúplex
+ *   es un tipo de unidad de casas); galpones, campos, emprendimientos y
+ *   fondos de comercio quedan afuera por nombre. El listado de un subrubro es
+ *   `/inmuebles/<plural>` (`terrenos-y-lotes`); un plural que no existe
+ *   (`/inmuebles/terrenos`, `/otros`) muestra todo sin filtrar.
  * - «Superficie Total» es el lote en una casa —la descripción de la 5671427
  *   dice «Terreno: 800 m²» y su `total_area` es 800; la de la 5688802 dice
  *   «gran terreno», 656 de total y 166 de cubierta— y la unidad en un
@@ -75,12 +79,14 @@ import type {
  *   (no hay selector; el orden es destaque y renovación), y las cotas de
  *   `listing-age-1.0.0` suponen que la primera página muestra lo nuevo: no se
  *   manda como `portalSequence`.
- * - Particular, Inmobiliaria o Comercio: el particular es la etiqueta
- *   `owner_direct` y su nombre nunca viaja; los otros dos son la `agency`.
- *
- * No se midió todavía: qué muestra una ficha dada de baja (sin `removed`),
- * los alquileres (`operacion=` de alquiler) y los slugs de los demás
- * subrubros (`/inmuebles/terrenos` no filtra: muestra todo).
+ * - Particular, Inmobiliaria, Comercio o Desarrollista: el particular es la
+ *   etiqueta `owner_direct` y su nombre nunca viaja; los demás son la `agency`.
+ * - Alquiler es `operacion=alquiler`; la tarjeta dice «Alquileres».
+ * - Bajas: un aviso finalizado sigue sirviéndose con `is_publish: false`
+ *   («Aviso Finalizado», `portal_finished`); un id que no existe responde 200
+ *   con el `notFound()` de Next (`portal_not_found`). La ficha ignora tipo y
+ *   slug de la URL —el 5300000 pedido como casa era un camión—, así que la
+ *   baja va por la URL del propio aviso y sólo si es de inmuebles.
  */
 export const LAVOZ_ADAPTER_VERSION = "lavoz-next-1.0.0";
 
@@ -88,6 +94,7 @@ const ORIGIN = "https://clasificados.lavoz.com.ar";
 const SEARCH_API = PORTAL_FETCH_CAPTURES["lavoz-clasificados"].paths[0];
 const FLIGHT_KEY = "next-flight";
 const FLIGHT_PREFIX = "self.__next_f.push(";
+const NOT_FOUND_MARK = "NEXT_HTTP_ERROR_FALLBACK;404";
 const DETAIL_PATH =
   /^\/avisos\/inmuebles\/([a-z-]+)\/([1-9][0-9]{0,11})(?:\/([a-z0-9-]+))?$/u;
 const SEARCH_PATH = /^\/inmuebles\/[a-z-]+$/u;
@@ -98,6 +105,10 @@ const PROPERTY_TYPES: Readonly<Record<string, PropertyType>> = {
   casa: "house",
   departamento: "apartment",
   terreno: "land",
+  // Medidos el 2026-12-18: /inmuebles/locales, /cocheras y /oficinas.
+  local: "retail",
+  cochera: "parking",
+  oficina: "office",
 };
 
 /** Tipos sin ambientes que contar. */
@@ -135,7 +146,7 @@ const AMENITY_LABELS: readonly (readonly [Amenity, RegExp])[] = [
 ];
 
 /** Quien publica, como lo nombra el portal. */
-const AGENCY_ROLES = new Set(["inmobiliaria", "comercio"]);
+const AGENCY_ROLES = new Set(["inmobiliaria", "comercio", "desarrollista"]);
 const OWNER_ROLE = "particular";
 
 // ── Payload RSC ─────────────────────────────────────────────────────────────
@@ -782,17 +793,29 @@ function searchPageUrl(search: string, page: number): string {
 }
 
 const CITY = "ciudad%5B0%5D=cordoba&operacion=venta&provincia%5B0%5D=cordoba";
+const CITY_RENT =
+  "ciudad%5B0%5D=cordoba&operacion=alquiler&provincia%5B0%5D=cordoba";
+const OWNER = "tipo-de-vendedor=particular";
 
 /**
- * Primero los particulares (orden del owner, 2026-12-18): 670 casas y 551
- * departamentos en venta en la ciudad, 28 y 23 páginas. Después todo el
- * subrubro. Alquileres y terrenos esperan a medir su URL.
+ * Primero los particulares (orden del owner, 2026-12-18): 670 casas, 551
+ * departamentos y los terrenos en venta en la ciudad. Después cada subrubro
+ * entero (terrenos 1.875, 79 páginas), los alquileres (4.313 departamentos,
+ * 180 páginas), que dan la banda de renta, y por último locales (667),
+ * cocheras (381) y oficinas (472). Todo medido el mismo día.
  */
 const DEFAULT_SEARCHES = [
-  `${ORIGIN}/inmuebles/casas?${CITY}&tipo-de-vendedor=particular`,
-  `${ORIGIN}/inmuebles/departamentos?${CITY}&tipo-de-vendedor=particular`,
+  `${ORIGIN}/inmuebles/casas?${CITY}&${OWNER}`,
+  `${ORIGIN}/inmuebles/departamentos?${CITY}&${OWNER}`,
+  `${ORIGIN}/inmuebles/terrenos-y-lotes?${CITY}&${OWNER}`,
   `${ORIGIN}/inmuebles/casas?${CITY}`,
   `${ORIGIN}/inmuebles/departamentos?${CITY}`,
+  `${ORIGIN}/inmuebles/terrenos-y-lotes?${CITY}`,
+  `${ORIGIN}/inmuebles/departamentos?${CITY_RENT}`,
+  `${ORIGIN}/inmuebles/casas?${CITY_RENT}`,
+  `${ORIGIN}/inmuebles/locales?${CITY}`,
+  `${ORIGIN}/inmuebles/cocheras?${CITY}`,
+  `${ORIGIN}/inmuebles/oficinas?${CITY}`,
 ].map((search) => normalizeSearch(search)!);
 
 function readyWhen(url: URL, fetched: readonly FetchedResponse[]): boolean {
@@ -834,6 +857,7 @@ function rawListings(document: PortalDocument):
       readonly listings: readonly unknown[];
       readonly lastPage: number;
     }
+  | { readonly kind: "not_found"; readonly canonicalUrl: string }
   | { readonly kind: "none" }
   | { readonly kind: "rejected"; readonly reason: string } {
   const url = URL.canParse(document.url) ? new URL(document.url) : null;
@@ -845,6 +869,13 @@ function rawListings(document: PortalDocument):
     if (flight === null)
       return { kind: "rejected", reason: "embedded_state_missing" };
     const objects = detailObjectsIn(flight, id);
+    // Un id que no existe: Next responde 200 con su `notFound()` («Página no
+    // encontrada»), que deja esta marca en el payload y ningún aviso.
+    if (objects.length === 0 && flight.includes(NOT_FOUND_MARK))
+      return {
+        kind: "not_found",
+        canonicalUrl: `${ORIGIN}${url!.pathname.replace(/\/+$/u, "")}`,
+      };
     if (objects.length === 0)
       return { kind: "rejected", reason: "detail_object_missing" };
     return { kind: "detail", listing: objects[0] };
@@ -859,11 +890,49 @@ function rawListings(document: PortalDocument):
   };
 }
 
+/**
+ * «Aviso Finalizado» (medido el 2026-12-18): la ficha sigue sirviendo el aviso
+ * con `is_publish: false`. La baja viaja por la URL del propio aviso, que la
+ * ficha trae aunque se la pida con otro tipo o slug, y sólo si es de inmuebles:
+ * el id 5300000 pedido como casa era un camión.
+ */
+function finishedListing(
+  listing: unknown,
+  capturedAt: string,
+): PortalRemoval | null {
+  const parsed = z
+    .looseObject({ url: z.string(), is_publish: z.literal(false) })
+    .safeParse(listing);
+  if (!parsed.success || !LISTING_URL.test(parsed.data.url)) return null;
+  const type = LISTING_URL.exec(parsed.data.url)![1];
+  if (PROPERTY_TYPES[type] === undefined) return null;
+  return {
+    source: "lavoz-clasificados",
+    canonicalUrl: parsed.data.url,
+    evidence: "portal_finished",
+    observedAt: capturedAt,
+  };
+}
+
 function read(document: PortalDocument): PortalReading {
   const raw = rawListings(document);
   if (raw.kind === "none") return { kind: "not_a_listing_page" };
   if (raw.kind === "rejected") return raw;
+  if (raw.kind === "not_found")
+    return LISTING_URL.test(raw.canonicalUrl)
+      ? {
+          kind: "removed",
+          removal: {
+            source: "lavoz-clasificados",
+            canonicalUrl: raw.canonicalUrl,
+            evidence: "portal_not_found",
+            observedAt: document.capturedAt,
+          },
+        }
+      : { kind: "rejected", reason: "detail_object_missing" };
   if (raw.kind === "detail") {
+    const finished = finishedListing(raw.listing, document.capturedAt);
+    if (finished !== null) return { kind: "removed", removal: finished };
     const { captures, skipped } = collect([raw.listing], (listing) =>
       mapLavozDetail(listing, document.capturedAt),
     );
@@ -961,7 +1030,7 @@ export const lavozAdapter: PortalAdapter = {
     },
     propertyType: {
       basis: "embedded_state",
-      path: "segmento <tipo> de url: casa, departamento, terreno",
+      path: "segmento <tipo> de url: casa, departamento, terreno, local, cochera, oficina",
     },
     priceAmount: {
       basis: "embedded_state",

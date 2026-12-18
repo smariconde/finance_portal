@@ -296,9 +296,13 @@ describe("lavoz-next-1.0.0", () => {
       const mapped = mapLavozCard(card(overrides), CAPTURED_AT);
       return mapped.ok ? "ok" : mapped.reason;
     };
-    expect(
-      reason({ url: `${ORIGIN}/avisos/inmuebles/cochera/9000001/x` }),
-    ).toBe("property_type_unmapped");
+    expect(reason({ url: `${ORIGIN}/avisos/inmuebles/galpon/9000001/x` })).toBe(
+      "property_type_unmapped",
+    );
+    // Una oficina puede venir sin el segmento de inmuebles: no cierra.
+    expect(reason({ url: `${ORIGIN}/avisos/oficinas/9000001/x` })).toBe(
+      "url_invalid",
+    );
     expect(reason({ url: `${ORIGIN}/avisos/inmuebles/casa/9000009/x` })).toBe(
       "url_invalid",
     );
@@ -362,8 +366,17 @@ describe("lavoz-next-1.0.0", () => {
       kind: "rejected",
       reason: "detail_object_missing",
     });
+    // Despublicada y de otro rubro (un camión servido bajo /casa/): no es una baja.
     expect(
-      lavozAdapter.read(flightDocument(detail({ is_publish: false }), url)),
+      lavozAdapter.read(
+        flightDocument(
+          detail({
+            is_publish: false,
+            url: `${ORIGIN}/avisos/vehiculos/camiones/9000002/camion`,
+          }),
+          url,
+        ),
+      ),
     ).toEqual({ kind: "rejected", reason: "status_not_published" });
     expect(
       lavozAdapter.read({
@@ -384,6 +397,74 @@ describe("lavoz-next-1.0.0", () => {
     });
     expect(flightOf("no es json")).toBeNull();
     expect(flightOf(JSON.stringify(["otro()"]))).toBeNull();
+  });
+
+  it("una ficha finalizada o inexistente es una baja por su URL canónica", () => {
+    const url = `${ORIGIN}/avisos/inmuebles/casa/9000002/casa-con-cochera`;
+    // La ficha sirve el aviso aunque se la pida con otro slug: la baja va por el suyo.
+    expect(
+      lavozAdapter.read(
+        flightDocument(
+          detail({ is_publish: false }),
+          `${ORIGIN}/avisos/inmuebles/casa/9000002/otro-slug`,
+        ),
+      ),
+    ).toEqual({
+      kind: "removed",
+      removal: {
+        source: "lavoz-clasificados",
+        canonicalUrl: url,
+        evidence: "portal_finished",
+        observedAt: CAPTURED_AT,
+      },
+    });
+    const notFound = (path: string): PortalDocument => ({
+      url: `${ORIGIN}${path}`,
+      capturedAt: CAPTURED_AT,
+      embeddedStates: {
+        "next-flight": JSON.stringify([
+          `self.__next_f.push(${JSON.stringify([1, '0:["$","meta",null,{"name":"next-error","content":"NEXT_HTTP_ERROR_FALLBACK;404"}]\n'])})`,
+        ]),
+      },
+      jsonLd: [],
+    });
+    expect(
+      lavozAdapter.read(notFound("/avisos/inmuebles/casa/9000004/casa-vieja/")),
+    ).toEqual({
+      kind: "removed",
+      removal: {
+        source: "lavoz-clasificados",
+        canonicalUrl: `${ORIGIN}/avisos/inmuebles/casa/9000004/casa-vieja`,
+        evidence: "portal_not_found",
+        observedAt: CAPTURED_AT,
+      },
+    });
+    // Sin slug no hay URL canónica que dar de baja.
+    expect(
+      lavozAdapter.read(notFound("/avisos/inmuebles/casa/9000004")),
+    ).toEqual({ kind: "rejected", reason: "detail_object_missing" });
+  });
+
+  it("lee locales, cocheras y oficinas; un desarrollista es la agency", () => {
+    const typeOf = (segment: string) => {
+      const mapped = mapLavozCard(
+        card({
+          url: `${ORIGIN}/avisos/inmuebles/${segment}/9000001/aviso`,
+          user: { role_name: "Desarrollista", trade_name: "Obras SA" },
+        }),
+        CAPTURED_AT,
+      );
+      return mapped.ok
+        ? [
+            mapped.capture.propertyType,
+            mapped.capture.agency,
+            mapped.capture.bedrooms,
+          ]
+        : mapped.reason;
+    };
+    expect(typeOf("local")).toEqual(["retail", "Obras SA", 3]);
+    expect(typeOf("cochera")).toEqual(["parking", "Obras SA", null]);
+    expect(typeOf("oficina")).toEqual(["office", "Obras SA", 3]);
   });
 
   it("lee el listado de la respuesta de su página, con la cuenta de páginas", () => {

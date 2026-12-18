@@ -19,8 +19,11 @@ export const portalRemovalSchema = z
   .strictObject({
     source: z.enum(REAL_ESTATE_PORTAL_IDS),
     canonicalUrl: z.url({ protocol: /^https$/u }).max(512),
-    /** Lo único que la extensión sabe leer hoy de una ficha caída. */
-    evidence: z.literal("portal_not_found"),
+    /**
+     * Lo que la extensión sabe leer de una ficha caída: el portal dice que no
+     * existe (Remax, el `404` de La Voz) o la muestra finalizada (La Voz).
+     */
+    evidence: z.enum(["portal_not_found", "portal_finished"]),
     observedAt: z.iso.datetime(),
   })
   .refine((removal) => {

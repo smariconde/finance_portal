@@ -2799,11 +2799,11 @@ content script, only on the paths `PORTAL_FETCH_CAPTURES` declares, that wraps
 the page's `fetch`, keeps a `clone()` of those responses and hands them to the
 content script by `postMessage` (`PortalDocument.fetched`, `readyWhen` waits up
 to 10 s) — never a request of its own. `lavoz-next-1.0.0` maps `casa`,
-`departamento` and `terreno` by the URL segment; «Superficie Total» is the lot
+`departamento`, `terreno`, `local`, `cochera` and `oficina` by the URL segment; «Superficie Total» is the lot
 of a house and, with no covered area published, an apartment's covered area
 (owner); a `Particular` is `owner_direct` and its name never travels; the id
 is not sent as `portalSequence` (no newest-first order) and the detail's
-`created_at` is `publishedAt`. The sweep starts with the owner-direct searches.
+`created_at` is `publishedAt`. The sweep starts with the owner-direct searches, then each subrubro, rentals, and retail, parking and offices. A finished listing (`is_publish: false`) is a `portal_finished` removal and Next's `notFound()` a `portal_not_found` one, by the listing's own URL: the detail ignores the URL's type and slug.
 `listing-corpus-reducer-1.1.0` adds La Voz and reduces Remax byte for byte.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
