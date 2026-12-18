@@ -205,3 +205,57 @@ describe("listing-sweep-1.0.0 · runner", () => {
     ]);
   });
 });
+
+describe("listing-sweep-1.4.0 · la pasada de la tarde", () => {
+  async function morning(h: ReturnType<typeof harness>) {
+    let result = await sweepTick(remaxAdapter, h.deps);
+    while (result.kind === "paused_until") {
+      h.advanceTo(result.until);
+      result = await sweepTick(remaxAdapter, h.deps);
+    }
+    return result;
+  }
+
+  it("tras una mañana entera, entre las 17 y las 19 lee dos páginas de «más recientes» de venta", async () => {
+    const h = harness({ start: DAY });
+    expect(await morning(h)).toEqual({ kind: "ended", status: "done" });
+    const before = h.visited.length;
+
+    // 16:59 en Buenos Aires: todavía no.
+    h.advanceTo("2026-12-10T19:59:00.000Z");
+    expect(await sweepTick(remaxAdapter, h.deps)).toEqual({
+      kind: "idle",
+      reason: "finished_today",
+    });
+
+    // 19:00 en Buenos Aires: ya pasó la hora sorteada.
+    h.advanceTo("2026-12-10T22:00:00.000Z");
+    expect(await sweepTick(remaxAdapter, h.deps)).toEqual({
+      kind: "ended",
+      status: "done",
+    });
+    const sale = remaxAdapter.defaultSearches[0];
+    expect(h.visited.slice(before)).toEqual([
+      remaxAdapter.searchPageUrl(sale, 0),
+      remaxAdapter.searchPageUrl(sale, 1),
+    ]);
+    expect(h.state().run).toMatchObject({ pass: "afternoon", pages: 2 });
+    expect(h.state().history[0]).toMatchObject({ pages: 25 });
+
+    // Una sola por día.
+    expect(await sweepTick(remaxAdapter, h.deps)).toEqual({
+      kind: "idle",
+      reason: "finished_today",
+    });
+  });
+
+  it("no corre si la mañana se detuvo", async () => {
+    const h = harness({ start: DAY, stopAfter: 3 });
+    expect(await morning(h)).toEqual({ kind: "ended", status: "stopped" });
+    h.advanceTo("2026-12-10T22:00:00.000Z");
+    expect(await sweepTick(remaxAdapter, h.deps)).toEqual({
+      kind: "idle",
+      reason: "finished_today",
+    });
+  });
+});

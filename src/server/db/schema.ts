@@ -4823,6 +4823,62 @@ export const reEvaluationRuns = pgTable(
   ],
 );
 
+/**
+ * El paso de alertas de cada corrida de evaluación (`F15-04`, ADR 0092): una
+ * fila por corrida, así repetir el paso no repite el mensaje. `snapshot` es el
+ * estado que se compara —candidatos, seguidas y tesis— y sólo lo conserva la
+ * última base; el texto del mensaje no se guarda, sólo su SHA-256. Sin clave
+ * foránea a `re_evaluation_runs`: las corridas se podan a las siete y la base
+ * puede ser más vieja.
+ */
+export const reAlertDeliveries = pgTable(
+  "re_alert_deliveries",
+  {
+    runId: uuid("run_id").primaryKey(),
+    ruleVersion: varchar("rule_version", { length: 48 }).notNull(),
+    evaluatedAt: instant("evaluated_at").notNull(),
+    status: varchar("status", { length: 16 }).notNull(),
+    baselineRunId: uuid("baseline_run_id"),
+    lineCount: integer("line_count").notNull(),
+    snapshot: jsonb("snapshot"),
+    messageSha256: sha256("message_sha256"),
+    failure: varchar("failure", { length: 64 }),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    index("re_alert_deliveries_recorded_idx").on(table.recordedAt),
+    check(
+      "re_alert_deliveries_status_check",
+      sql`${table.status} is not null and ${table.status} in ('baseline', 'empty', 'sent', 'failed')`,
+    ),
+    check("re_alert_deliveries_lines_check", sql`${table.lineCount} >= 0`),
+    check(
+      "re_alert_deliveries_snapshot_check",
+      sql`${table.snapshot} is null or jsonb_typeof(${table.snapshot}) = 'object'`,
+    ),
+    check(
+      "re_alert_deliveries_failure_check",
+      sql`(${table.status} = 'failed') = (${table.failure} is not null)`,
+    ),
+    check(
+      "re_alert_deliveries_failed_snapshot_check",
+      sql`${table.status} <> 'failed' or ${table.snapshot} is null`,
+    ),
+    check(
+      "re_alert_deliveries_message_check",
+      sql`(${table.status} in ('baseline', 'sent')) = (${table.messageSha256} is not null)`,
+    ),
+    check(
+      "re_alert_deliveries_hash_check",
+      sql`${table.messageSha256} is null or octet_length(${table.messageSha256}) = 32`,
+    ),
+    check(
+      "re_alert_deliveries_baseline_check",
+      sql`${table.status} <> 'baseline' or ${table.baselineRunId} is null`,
+    ),
+  ],
+);
+
 /** Una casa en una corrida: su veredicto y lo que la lista y el mapa muestran. */
 export const reUnitEvaluations = pgTable(
   "re_unit_evaluations",

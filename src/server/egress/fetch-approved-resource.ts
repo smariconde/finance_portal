@@ -114,7 +114,16 @@ function checkedCredential(
   return credential;
 }
 
-type HeaderCredential = Exclude<EgressCredential, { kind: "env_query" }>;
+type HeaderCredential = Exclude<
+  EgressCredential,
+  { kind: "env_query" } | { kind: "env_path" }
+>;
+
+/**
+ * Forma de una clave que va en la ruta (ADR 0092): sin `/`, `%`, `.`, `?` ni
+ * `#`, así no puede cambiar a qué recurso apunta el pedido.
+ */
+const PATH_CREDENTIAL_PATTERN = /^[A-Za-z0-9:_-]{8,256}$/u;
 
 async function credentialHeaderOf(
   sourceId: string,
@@ -239,6 +248,8 @@ export async function fetchApprovedResource(
 
   const startedAt = elapsedMs();
   const chain: string[] = [];
+  /** Una clave en la ruta, para borrarla de un error del transporte. */
+  let secret: string | null = null;
   let current = authorizeOrThrow(request.url, entry);
 
   if (entry.refererOriginVariable !== undefined) {
@@ -297,6 +308,27 @@ export async function fetchApprovedResource(
       throw new EgressBlockedError("url_too_long", current.target);
     }
     current = { url, target: current.target };
+  } else if (entry.credential?.kind === "env_path") {
+    // La clave va como primer segmento de la ruta ya autorizada (ADR 0092).
+    const credential = checkedCredential(
+      readCredential(entry.credential.variable),
+      entry.sourceId,
+      entry.credential.variable,
+    );
+    if (!PATH_CREDENTIAL_PATTERN.test(credential)) {
+      throw new EgressBlockedError(
+        "credential_invalid",
+        entry.sourceId,
+        entry.credential.variable,
+      );
+    }
+    secret = credential;
+    const url = new URL(current.url);
+    url.pathname = `/${entry.credential.segmentPrefix}${credential}${url.pathname}`;
+    if (url.toString().length > MAX_EGRESS_URL_LENGTH) {
+      throw new EgressBlockedError("url_too_long", current.target);
+    }
+    current = { url, target: current.target };
   } else if (entry.credential !== null) {
     headers[entry.credential.header] = await credentialHeaderOf(
       entry.sourceId,
@@ -322,6 +354,16 @@ export async function fetchApprovedResource(
       headers,
       maxResponseBytes: entry.maxResponseBytes,
       timeoutMs: remainingMs,
+    }).catch((error: unknown) => {
+      // Un error del transporte podría citar la URL, que con una clave en la
+      // ruta la lleva (ADR 0092): se reemplaza antes de que suba.
+      if (secret !== null && error instanceof Error) {
+        const redacted = secret;
+        error.message = error.message.split(redacted).join("[redacted]");
+        if (error.stack)
+          error.stack = error.stack.split(redacted).join("[redacted]");
+      }
+      throw error;
     });
 
     if (!REDIRECT_STATUSES.has(response.status)) {

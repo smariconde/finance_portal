@@ -939,3 +939,136 @@ describe("fetchApprovedResource with a query credential", () => {
     ).toThrow(/query credential/u);
   });
 });
+
+describe("fetchApprovedResource with a path credential", () => {
+  const PATH_ENTRY: EgressAllowlistEntry = egressAllowlistEntrySchema.parse({
+    sourceId: "telegram-bot",
+    origins: [
+      {
+        host: "api.telegram.org",
+        pathPrefixes: [],
+        exactPaths: ["/sendMessage"],
+      },
+    ],
+    method: "POST",
+    identification: "project",
+    credential: {
+      kind: "env_path",
+      variable: "TELEGRAM_BOT_TOKEN",
+      segmentPrefix: "bot",
+    },
+    maxRequestBytes: 16 * 1024,
+    maxResponseBytes: 64 * 1024,
+    deadlineMs: 15_000,
+    maxRedirects: 0,
+  });
+  const PATH_URL = "https://api.telegram.org/sendMessage";
+  const SECRET = "123456789:SYNTHETIC-token_0001";
+  const BODY = new TextEncoder().encode('{"chat_id":"1","text":"hola"}');
+
+  function pathHarness(
+    credential: string | undefined = SECRET,
+    transportError?: Error,
+  ) {
+    const base = harness([ok()]);
+    const transport = vi.fn<EgressTransport>(async () => {
+      if (transportError !== undefined) throw transportError;
+      return ok();
+    });
+    const readCredential = vi.fn((variable: string) =>
+      variable === "TELEGRAM_BOT_TOKEN" ? credential : undefined,
+    );
+    return {
+      transport,
+      readCredential,
+      dependencies: {
+        ...base.dependencies,
+        transport,
+        findEntry: (sourceId: string) =>
+          sourceId === PATH_ENTRY.sourceId ? PATH_ENTRY : null,
+        readCredential,
+      },
+    };
+  }
+
+  it("puts the token as the first path segment and keeps it out of the chain", async () => {
+    const { dependencies, transport } = pathHarness();
+
+    const response = await fetchApprovedResource(
+      { sourceId: "telegram-bot", url: PATH_URL, method: "POST", body: BODY },
+      dependencies,
+    );
+
+    const [hop] = transport.mock.calls[0];
+    expect(hop.url.pathname).toBe(`/bot${SECRET}/sendMessage`);
+    expect(hop.url.search).toBe("");
+    expect(hop.headers.authorization).toBeUndefined();
+    expect(response.chain).toEqual(["https://api.telegram.org/sendMessage"]);
+    expect(JSON.stringify(response)).not.toContain(SECRET);
+  });
+
+  it("does not read the token for a path it did not authorize", async () => {
+    const { dependencies, transport, readCredential } = pathHarness();
+
+    for (const url of [
+      "https://api.telegram.org/getUpdates",
+      `https://api.telegram.org/bot${SECRET}/sendMessage`,
+    ]) {
+      await expectBlocked(
+        fetchApprovedResource(
+          { sourceId: "telegram-bot", url, method: "POST", body: BODY },
+          dependencies,
+        ),
+        "path_not_allowlisted",
+      );
+    }
+    expect(readCredential).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("refuses a token that could change the path, naming only the variable", async () => {
+    for (const token of ["123:abc/../getUpdates", "123:abc%2Fx", "  "]) {
+      const { dependencies, transport } = pathHarness(token);
+      const operation = fetchApprovedResource(
+        { sourceId: "telegram-bot", url: PATH_URL, method: "POST", body: BODY },
+        dependencies,
+      );
+      await operation.then(
+        () => expect.fail("expected a refusal"),
+        (error: unknown) => {
+          expect((error as Error).message).toContain("TELEGRAM_BOT_TOKEN");
+          if (token.trim().length > 0)
+            expect((error as Error).message).not.toContain(token);
+        },
+      );
+      expect(transport).not.toHaveBeenCalled();
+    }
+  });
+
+  it("scrubs the token from a transport error that quotes the URL", async () => {
+    const { dependencies } = pathHarness(
+      SECRET,
+      new Error(
+        `connect failed for https://api.telegram.org/bot${SECRET}/sendMessage`,
+      ),
+    );
+
+    await fetchApprovedResource(
+      { sourceId: "telegram-bot", url: PATH_URL, method: "POST", body: BODY },
+      dependencies,
+    ).then(
+      () => expect.fail("expected the transport error"),
+      (error: unknown) => {
+        expect((error as Error).message).not.toContain(SECRET);
+        expect((error as Error).message).toContain("[redacted]");
+        expect((error as Error).stack ?? "").not.toContain(SECRET);
+      },
+    );
+  });
+
+  it("does not let a path-credential source follow redirects", () => {
+    expect(() =>
+      egressAllowlistEntrySchema.parse({ ...PATH_ENTRY, maxRedirects: 1 }),
+    ).toThrow(/path credential/u);
+  });
+});

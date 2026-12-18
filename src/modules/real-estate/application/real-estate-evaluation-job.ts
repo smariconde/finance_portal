@@ -222,6 +222,15 @@ export function createEvaluationExecutor(dependencies: {
   readonly evaluate: EvaluationInputs;
   readonly now: () => string;
   readonly newId: () => string;
+  /**
+   * Lo que corre con la corrida ya publicada: las alertas (`F15-04`). Una
+   * falla ahí no deshace ni falla la corrida.
+   */
+  readonly afterPublish?: (run: {
+    readonly runId: string;
+    readonly evaluatedAt: string;
+    readonly payload: EvaluationPayload;
+  }) => Promise<unknown>;
 }): IngestionJobExecutor {
   return async () => {
     const { store, now, newId } = dependencies;
@@ -247,8 +256,9 @@ export function createEvaluationExecutor(dependencies: {
       const evaluatedAt = now();
       const payload = await dependencies.evaluate({ evaluatedAt, previous });
       const ingestionRunId = newId();
+      const runId = newId();
       await store.publish({
-        runId: newId(),
+        runId,
         evaluatedAt,
         publishedAt: now(),
         inputVersions,
@@ -261,6 +271,10 @@ export function createEvaluationExecutor(dependencies: {
           startedAt,
         },
       });
+      if (dependencies.afterPublish !== undefined)
+        await dependencies
+          .afterPublish({ runId, evaluatedAt, payload })
+          .catch(() => undefined);
       return { kind: "ingested", ingestionRunId };
     } catch (cause) {
       return {

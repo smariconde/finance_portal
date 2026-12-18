@@ -42,6 +42,7 @@ describe("egress allowlist", () => {
         "damodaran-current-data",
         "openrouter",
         "tavily",
+        "telegram-bot",
         "schwab-oauth",
         "schwab-trader",
         "schwab-marketdata",
@@ -335,11 +336,39 @@ describe("egress allowlist", () => {
     }
   });
 
+  it("reaches the owner's Telegram bot only at sendMessage, with the token in the path the door adds", () => {
+    // ADR 0092: un recurso exacto, sin query ni redirects; la ruta que el
+    // adaptador pide no lleva el token, que antepone la puerta.
+    const telegram = findEgressAllowlistEntry("telegram-bot")!;
+    expect(telegram.method).toBe("POST");
+    expect(telegram.identification).toBe("project");
+    expect(telegram.maxRedirects).toBe(0);
+    expect(telegram.credential).toEqual({
+      kind: "env_path",
+      variable: "TELEGRAM_BOT_TOKEN",
+      segmentPrefix: "bot",
+    });
+    expect(
+      authorizeEgressUrl("https://api.telegram.org/sendMessage", telegram)
+        .allowed,
+    ).toBe(true);
+    for (const url of [
+      "https://api.telegram.org/getUpdates",
+      "https://api.telegram.org/bot123:abc/sendMessage",
+      "https://api.telegram.org/sendMessage?chat_id=1",
+      "https://api.telegram.org/sendMessage/x",
+      "https://telegram.org/sendMessage",
+    ]) {
+      expect(authorizeEgressUrl(url, telegram).allowed).toBe(false);
+    }
+  });
+
   it("keeps every data source on GET, with a credential only where the source demands one", () => {
     for (const entry of listEgressAllowlistEntries()) {
       if (
         entry.sourceId === "openrouter" ||
         entry.sourceId === "tavily" ||
+        entry.sourceId === "telegram-bot" ||
         entry.sourceId.startsWith("schwab-")
       ) {
         continue;

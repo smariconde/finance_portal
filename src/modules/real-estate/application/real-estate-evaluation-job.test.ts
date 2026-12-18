@@ -62,7 +62,7 @@ function setup(limit = 24) {
     store,
     budgets,
     executor,
-    plan: (trigger: "surface_open" | "owner_change", now = NOW) =>
+    plan: (trigger: "surface_open" | "owner_change" | "sweep_end", now = NOW) =>
       ensureEvaluation(trigger, { jobs, store, budgets, now: () => now }),
   };
 }
@@ -179,5 +179,42 @@ describe("real-estate-evaluation-1.0.0: el ejecutor", () => {
     const context = setup();
     for (let index = 0; index < 9; index += 1) await publishOnce(context);
     expect(context.store.runs()).toHaveLength(7);
+  });
+
+  it("después de publicar corre las alertas con la corrida, y si fallan la corrida queda", async () => {
+    const context = setup();
+    const seen: string[] = [];
+    const executor = createEvaluationExecutor({
+      store: context.store,
+      budgets: context.budgets,
+      evaluate: async () => EMPTY_PAYLOAD,
+      now: () => NOW,
+      newId: randomUUID,
+      afterPublish: async (run) => {
+        seen.push(run.runId);
+        throw new Error("telegram down");
+      },
+    });
+    const outcome = await executor({} as never, {} as never);
+    expect(outcome).toMatchObject({ kind: "ingested" });
+    const [run] = context.store.runs();
+    expect(seen).toEqual([run?.runId]);
+  });
+});
+
+describe("real-estate-evaluation: fin del barrido (F15-04)", () => {
+  it("la extensión que terminó su barrido no espera los 15 minutos quietos", async () => {
+    const context = setup();
+    await publishOnce(context);
+    context.store.setVersions(MOVED);
+    context.store.setLastSighting(NOW);
+    expect(await context.plan("surface_open")).toEqual({
+      status: { state: "settling" },
+      runWorker: false,
+    });
+    expect(await context.plan("sweep_end")).toEqual({
+      status: { state: "running" },
+      runWorker: true,
+    });
   });
 });

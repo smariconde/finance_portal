@@ -2752,6 +2752,29 @@ shape are not read: the MCP falls back to the whole run); the engine reads a
 2.7 KB against 2.8 MB). The list's card reads «Pasa desde 16/12» from the
 run's `passingSince`.
 
+Since `F15-04` (in progress until a week of real messages,
+[ADR 0092](docs/architecture/adr/0092-real-estate-telegram-alerts.md),
+migration `0087`, [runbook](docs/runbooks/telegram-alerts.md)) every published
+evaluation run is followed by `real-estate-alerts-1.0.0`: **one** Telegram
+message with what entered «pasa» or «casi» (and almost → passes), what is new
+in each thesis, price cuts of followed units and candidates (same currency) and
+followed listings that are gone; nothing without news. It compares against the
+**last alerted baseline**, never the previous run: `re_alert_deliveries` holds
+one row per run (repeating the step never repeats the message) and the compared
+state only for the latest baseline; a `failed` send keeps the baseline. The
+first configured run sends only the counts. `telegram-bot` is a destination
+(`approved_personal`, 12/day, kill switch); the door gained a fifth credential
+kind, `env_path`: it authorizes `POST /sendMessage` and only then prepends
+`/bot<token>` from `TELEGRAM_BOT_TOKEN`, refuses a token with `/`, `%` or `.`,
+and scrubs it from a transport error. `TELEGRAM_CHAT_ID` is an integer; without
+either variable nothing runs. The message is server-side, but news comes from
+the sweep, so with Brave closed nothing arrives: the extension posts
+`POST /api/inmuebles/evaluacion` (the capture's gates, no body) once a whole
+sweep ends and its queue is empty, which enqueues the evaluation with
+`sweep_end` (no 15-minute wait). `listing-sweep-1.4.0` adds an afternoon pass:
+two pages of «más recientes» for sale, drawn between 17:00 and 19:00 Buenos
+Aires, only after a whole morning.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

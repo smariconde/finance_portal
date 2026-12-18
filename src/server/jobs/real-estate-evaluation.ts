@@ -20,6 +20,7 @@ import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getIngestionJobStore } from "@/server/persistence/get-ingestion-job-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 import { evaluateMarket } from "@/server/real-estate/evaluate-market";
+import { deliverAlertsForRun } from "@/server/real-estate/real-estate-alerts";
 
 /**
  * Raíz de composición de la evaluación de inmuebles (`F15-03`). La alcanzan las
@@ -119,6 +120,7 @@ export async function runEvaluation(): Promise<void> {
           evaluate: evaluateMarket,
           now,
           newId: () => randomUUID(),
+          afterPublish: deliverAlertsForRun,
         }),
         now,
         sleep: (ms) => sleep(ms),

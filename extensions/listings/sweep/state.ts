@@ -6,7 +6,7 @@ import {
   type PlannedVisit,
   type RotationCursor,
 } from "./plan";
-import { sweepIsDue } from "./schedule";
+import { afternoonIsDue, sweepIsDue } from "./schedule";
 
 /**
  * El estado del barrido de un portal, guardado en `chrome.storage.local`
@@ -24,8 +24,16 @@ import { sweepIsDue } from "./schedule";
  */
 export type SweepRunStatus = "running" | "done" | "blocked" | "stopped";
 
+/**
+ * Qué pasada del día es: el barrido de la mañana o la pasada liviana de la
+ * tarde (`listing-sweep-1.4.0`). Una corrida guardada antes no lo dice y es la
+ * de la mañana.
+ */
+export type SweepPass = "morning" | "afternoon";
+
 export type SweepRun = {
   readonly date: string;
+  readonly pass?: SweepPass;
   readonly visits: readonly PlannedVisit[];
   /** El cursor: la próxima visita por hacer. */
   readonly next: number;
@@ -87,7 +95,7 @@ export type SweepDecision =
       readonly reason:
         "owner_paused" | "paused_by_challenges" | "not_due" | "finished_today";
     }
-  | { readonly kind: "start" }
+  | { readonly kind: "start"; readonly pass: SweepPass }
   | { readonly kind: "resume" };
 
 /**
@@ -109,12 +117,20 @@ export function decideSweep(
     // «Barrer ahora» relanza un día que se detuvo por el endpoint o la
     // ventana; un desafío no se fuerza nunca.
     if (options.force && state.run.status === "stopped")
-      return { kind: "start" };
+      return { kind: "start", pass: "morning" };
+    // La tarde, sólo tras una mañana que terminó entera: un desafío o un
+    // endpoint apagado ese día no se insisten.
+    if (
+      (state.run.pass ?? "morning") === "morning" &&
+      state.run.status === "done" &&
+      afternoonIsDue(now, portal)
+    )
+      return { kind: "start", pass: "afternoon" };
     return { kind: "idle", reason: "finished_today" };
   }
   if (!options.force && !sweepIsDue(now, portal))
     return { kind: "idle", reason: "not_due" };
-  return { kind: "start" };
+  return { kind: "start", pass: "morning" };
 }
 
 function archive(state: PortalSweepState): readonly SweepRun[] {
@@ -127,12 +143,14 @@ export function startRun(
   state: PortalSweepState,
   now: string,
   visits: readonly PlannedVisit[],
+  pass: SweepPass = "morning",
 ): PortalSweepState {
   return {
     ...state,
     history: archive(state),
     run: {
       date: buenosAiresDate(now),
+      pass,
       visits,
       next: 0,
       status: visits.length === 0 ? "done" : "running",

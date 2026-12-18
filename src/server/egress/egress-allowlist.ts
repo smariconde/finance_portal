@@ -535,6 +535,33 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     deadlineMs: 30_000,
     maxRedirects: 0,
   }),
+  // Alertas al owner por su bot de Telegram (ADR 0092): un solo método, a un
+  // solo recurso. La puerta antepone `/bot<token>` después de autorizar
+  // `/sendMessage`; el `chat_id` viaja en el cuerpo.
+  egressAllowlistEntrySchema.parse({
+    sourceId: "telegram-bot",
+    origins: [
+      {
+        host: "api.telegram.org",
+        pathPrefixes: [],
+        exactPaths: ["/sendMessage"],
+      },
+    ],
+    method: "POST",
+    identification: "project",
+    credential: {
+      kind: "env_path",
+      variable: "TELEGRAM_BOT_TOKEN",
+      segmentPrefix: "bot",
+    },
+    // Un mensaje son a lo sumo 4.096 caracteres, que en UTF-8 y JSON no pasan
+    // de 16 KB.
+    maxRequestBytes: 16 * 1024,
+    // La respuesta repite el mensaje enviado.
+    maxResponseBytes: 64 * 1024,
+    deadlineMs: 15_000,
+    maxRedirects: 0,
+  }),
   // Schwab (ADR 0076): lectura de la cuenta, nunca órdenes. Tres fuentes en el
   // mismo host y un solo `POST`, el del token. Ninguna entrada admite escribir
   // sobre `/trader/v1/`: una orden necesitaría `POST`, `PUT` o `DELETE` ahí, y

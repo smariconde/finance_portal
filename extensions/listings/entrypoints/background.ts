@@ -32,6 +32,7 @@ import {
   sendRemovals,
   settleRemovals,
 } from "../capture/removals";
+import { notifySweepEnd } from "../capture/sweep-end";
 import { PORTAL_ADAPTERS } from "../portals/registry";
 import { applySweepCommand } from "../sweep/commands";
 import { fetchDirectedVisits } from "../sweep/directed";
@@ -261,7 +262,10 @@ async function flush(): Promise<void> {
   }
   // Las bajas después: un aviso visto y caído el mismo día llega en orden.
   const removals = nextRemovals(await readRemovals());
-  if (removals.length === 0) return;
+  if (removals.length === 0) {
+    await notifySweepEndIfDrained();
+    return;
+  }
   const result = await sendRemovals(
     (input, init) => fetch(input, init),
     settings,
@@ -280,6 +284,26 @@ async function flush(): Promise<void> {
       ? countOutcomes(status, {}, now)
       : countFailure(status, "batch_rejected", now),
   );
+  await notifySweepEndIfDrained();
+}
+
+/**
+ * Terminado un barrido, cuando la cola y las bajas quedaron vacías, avisa al
+ * portal una vez (`F15-04`): evalúa y manda las alertas. Si no responde, el
+ * aviso queda pendiente para el próximo vaciado.
+ */
+async function notifySweepEndIfDrained(): Promise<void> {
+  const { sweepEndPending } =
+    await browser.storage.local.get("sweepEndPending");
+  if (sweepEndPending !== true) return;
+  if (nextBatch(await readQueue()).length > 0) return;
+  if (nextRemovals(await readRemovals()).length > 0) return;
+  const result = await notifySweepEnd(
+    (input, init) => fetch(input, init),
+    await readSettings(),
+  );
+  if (result.kind === "accepted")
+    await browser.storage.local.set({ sweepEndPending: false });
 }
 
 // ── Barrido ────────────────────────────────────────────────────────────────
@@ -456,7 +480,7 @@ async function sweepPortal(portal: RealEstatePortal, force = false) {
   if (adapter === undefined || ticking.has(portal)) return;
   ticking.add(portal);
   try {
-    await sweepTick(
+    const result = await sweepTick(
       adapter,
       {
         now: () => new Date().toISOString(),
@@ -516,6 +540,11 @@ async function sweepPortal(portal: RealEstatePortal, force = false) {
       },
       { force },
     );
+    // Lo capturado termina de llegar en el vaciado; recién ahí se avisa.
+    if (result.kind === "ended" && result.status === "done") {
+      await browser.storage.local.set({ sweepEndPending: true });
+      void serialized(flush);
+    }
   } finally {
     ticking.delete(portal);
   }
