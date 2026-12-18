@@ -29,7 +29,7 @@ import { StatsCuts } from "./_components/stats-cuts";
 import { StatsFigures } from "./_components/stats-figures";
 
 export const metadata: Metadata = {
-  title: "Estadísticas del diario | Portal Financiero",
+  title: "Estadísticas del diario | Torii Financiero",
   description:
     "Win rate, expectancy, profit factor y drawdown de los trades cerrados.",
 };

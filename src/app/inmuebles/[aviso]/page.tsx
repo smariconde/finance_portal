@@ -122,7 +122,7 @@ import {
 import { stressHeadline } from "../_components/verdict-labels";
 
 export const metadata: Metadata = {
-  title: "Aviso | Inmuebles | Portal Financiero",
+  title: "Aviso | Inmuebles | Torii Financiero",
   robots: { index: false },
 };
 

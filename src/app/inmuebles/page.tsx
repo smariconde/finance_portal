@@ -47,7 +47,7 @@ import { RealEstateNav } from "./_components/real-estate-nav";
 import { VisitRecorder } from "./_components/visit-recorder";
 
 export const metadata: Metadata = {
-  title: "Inmuebles | Portal Financiero",
+  title: "Inmuebles | Torii Financiero",
   description:
     "Avisos de venta ordenados por lo que dejan como negocio o alquilados, con su lugar en la banda y sus alertas.",
 };

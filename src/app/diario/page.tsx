@@ -27,7 +27,7 @@ import { JournalView } from "./_components/journal-view";
 import { TransactionSync } from "./_components/transaction-sync";
 
 export const metadata: Metadata = {
-  title: "Diario | Portal Financiero",
+  title: "Diario | Torii Financiero",
   description: "Trades de la cuenta Schwab, armados desde sus transacciones.",
 };
 

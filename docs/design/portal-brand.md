@@ -1,4 +1,4 @@
-# Marca torii de Portal Financiero
+# Marca de Torii Financiero
 
 - Estado: dirección aprobada por el owner el 2026-11-16.
 - Modo: `Operate`; marca del shell, pestaña y acceso guardado.
@@ -14,8 +14,12 @@
 
 El torii representa un portal; sus dos pilares son velas japonesas y una tercera
 vela ocupa el paso central. La combinación liga el nombre del producto con el
-análisis financiero. El símbolo convive con el nombre «Portal Financiero», sin
-renombrarlo ni modificar su alcance.
+análisis financiero. El 2026-12-18 el owner renombró el producto a **Torii
+Financiero** (antes «Portal Financiero»), para que el nombre diga lo que muestra
+el sello; el alcance no cambia. El sello y el nombre salen sólo de
+`src/app/_components/brand.tsx`: sidebar (28/24 px), Inicio (48/56 px junto al
+nombre como h1), pestaña y extensión «Torii Financiero · Inmuebles». Los archivos
+conservan su nombre `portal-*` para no mover los derivados.
 
 El owner propuso el torii y aportó una imagen como referencia de color. La
 exploración se generó con la herramienta integrada `image_gen`, con fondo

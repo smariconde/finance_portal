@@ -61,7 +61,7 @@ export const TRADING_SOURCES: readonly GlossarySource[] = [
   {
     key: "adr-0076",
     citation:
-      "Portal Financiero, ADR 0076: cuenta Schwab de solo lectura y diario de trading.",
+      "Torii Financiero, ADR 0076: cuenta Schwab de solo lectura y diario de trading.",
   },
 ];
 

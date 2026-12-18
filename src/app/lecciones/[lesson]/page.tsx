@@ -43,7 +43,7 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const lesson = lessonOf((await params).lesson);
   return {
-    title: `${lesson?.title ?? "Lección"} | Lecciones | Portal Financiero`,
+    title: `${lesson?.title ?? "Lección"} | Lecciones | Torii Financiero`,
     description: lesson?.idea ?? "Lección de análisis técnico.",
   };
 }

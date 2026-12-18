@@ -16,7 +16,7 @@ import { readAssistantNotebook } from "@/server/mcp/owner-mcp";
 import { NotebookWorkspace } from "./_components/notebook-workspace";
 
 export const metadata: Metadata = {
-  title: "Cuaderno | Portal Financiero",
+  title: "Cuaderno | Torii Financiero",
   description:
     "Lo que el asistente anotó entre conversaciones: observaciones, hipótesis con su predicción calificada, decisiones y preguntas abiertas.",
 };

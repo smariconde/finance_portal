@@ -15,7 +15,7 @@ import {
 } from "./_components/valued-companies";
 
 export const metadata: Metadata = {
-  title: "Valuación por ticker | Portal Financiero",
+  title: "Valuación por ticker | Torii Financiero",
   description:
     "Abre la valuación de una empresa del universo y la evalúa con lo ya guardado.",
 };

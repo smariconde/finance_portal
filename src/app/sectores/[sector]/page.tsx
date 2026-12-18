@@ -48,7 +48,7 @@ export async function generateMetadata({
   const label = listSectors().find((entry) => entry.code === sector)?.label;
 
   return {
-    title: `${label ?? "Sector"}: matriz de riesgo | Portal Financiero`,
+    title: `${label ?? "Sector"}: matriz de riesgo | Torii Financiero`,
     description:
       "Sortino a 2 y 5 años de cada security del sector, contra el S&P 500 Total Return y con el acceso por CEDEAR.",
   };

@@ -15,6 +15,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { BrandSeal, BrandWordmark } from "@/app/_components/brand";
 import { MarketStrip } from "@/app/_components/market-strip";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { StatusMark } from "@/app/_components/status-mark";
@@ -124,7 +125,11 @@ export default async function HomePage({
 
   return (
     <PageContainer>
-      <PageHeader id="inicio-title" title="Inicio" />
+      <PageHeader
+        id="inicio-title"
+        leading={<BrandSeal className="size-12 md:size-14" />}
+        title={<BrandWordmark />}
+      />
       <MarketStrip />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">

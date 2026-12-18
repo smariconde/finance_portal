@@ -5,6 +5,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { BRAND_NAME } from "@/app/_components/brand";
 import { breadcrumbsFor } from "@/app/_components/navigation";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +18,7 @@ export function PageLocation() {
   const crumbs = breadcrumbsFor(usePathname());
 
   if (crumbs.length === 0) {
-    return <p className="truncate text-sm font-medium">Portal Financiero</p>;
+    return <p className="truncate text-sm font-medium">{BRAND_NAME}</p>;
   }
 
   return (

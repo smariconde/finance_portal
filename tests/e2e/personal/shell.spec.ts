@@ -49,7 +49,7 @@ test.describe("shell del portal", () => {
     // del build, este servidor no podría afirmarlo por su cuenta.
     await expect(page.getByText(/^Estado: Personal · /)).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Inicio" }),
+      page.getByRole("heading", { level: 1, name: "Torii Financiero" }),
     ).toBeVisible();
   });
 
@@ -427,7 +427,7 @@ test.describe("shell del portal", () => {
 
     await page.getByRole("link", { name: "Volver al inicio" }).click();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Inicio" }),
+      page.getByRole("heading", { level: 1, name: "Torii Financiero" }),
     ).toBeVisible();
   });
 });

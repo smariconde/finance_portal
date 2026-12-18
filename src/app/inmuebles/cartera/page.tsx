@@ -37,7 +37,7 @@ import { SCOPE_LABELS, STAGE_LABELS } from "../_components/portfolio-labels";
 import { RealEstateNav } from "../_components/real-estate-nav";
 
 export const metadata: Metadata = {
-  title: "Cartera | Inmuebles | Portal Financiero",
+  title: "Cartera | Inmuebles | Torii Financiero",
   description:
     "Los avisos que sigo, con su etapa, sus visitas y lo que cambió desde que los sigo.",
 };

@@ -42,7 +42,7 @@ import { TradeChart } from "./_components/trade-chart";
 import { TradeFigures } from "./_components/trade-figures";
 
 export const metadata: Metadata = {
-  title: "Trade | Diario | Portal Financiero",
+  title: "Trade | Diario | Torii Financiero",
   description:
     "Plan, setup, adherencia y notas de un trade de la cuenta Schwab.",
   robots: { index: false },

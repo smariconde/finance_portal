@@ -53,7 +53,7 @@ import { ScenariosTable } from "../_components/run/scenarios-table";
 import { SensitivityMatrix } from "../_components/run/sensitivity-matrix";
 
 export const metadata: Metadata = {
-  title: "Corrida de referencia | Portal Financiero",
+  title: "Corrida de referencia | Torii Financiero",
   description:
     "Corrida FCFF determinista sobre un snapshot fijo, con fuentes, freshness, supuestos y sensibilidad visibles.",
 };

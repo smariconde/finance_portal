@@ -44,7 +44,7 @@ export async function generateMetadata({
   const label = listSectors().find((entry) => entry.code === sector)?.label;
 
   return {
-    title: `${label ?? "Sector"}: divergencias | Portal Financiero`,
+    title: `${label ?? "Sector"}: divergencias | Torii Financiero`,
     description:
       "Crecimiento del EPS diluido contra el del market cap a 2 y 5 años, con el sesgo de recompras y dilución a la vista.",
   };
