@@ -530,7 +530,12 @@ function mapCommon(
     // Las expensas no traen moneda propia: no se leen.
     expensesAmount: null,
     expensesCurrency: null,
-    coveredAreaM2: positiveDecimal(detail.coveredArea),
+    // Decisión del owner (2026-12-18): sin cubierta publicada, un departamento
+    // (o todo lo que no es casa ni terreno) toma la total; en una casa la total
+    // es el lote y nunca la reemplaza.
+    coveredAreaM2:
+      positiveDecimal(detail.coveredArea) ??
+      (TOTAL_IS_LAND.has(propertyType) ? null : total),
     totalAreaM2: TOTAL_IS_LAND.has(propertyType) ? null : total,
     landAreaM2: TOTAL_IS_LAND.has(propertyType) ? total : null,
     rooms: null,
@@ -980,7 +985,7 @@ export const lavozAdapter: PortalAdapter = {
     },
     coveredAreaM2: {
       basis: "embedded_state",
-      path: "features_second «Superficie Cubierta m2» (sólo ficha)",
+      path: "features_second «Superficie Cubierta m2» (sólo ficha); sin ella, «Superficie Total» fuera de casas y terrenos",
     },
     totalAreaM2: {
       basis: "embedded_state",

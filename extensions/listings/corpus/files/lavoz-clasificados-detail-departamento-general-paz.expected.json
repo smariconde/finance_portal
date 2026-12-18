@@ -16,7 +16,7 @@
       "priceCurrency": "USD",
       "expensesAmount": null,
       "expensesCurrency": null,
-      "coveredAreaM2": null,
+      "coveredAreaM2": "49",
       "totalAreaM2": "49",
       "landAreaM2": null,
       "rooms": null,

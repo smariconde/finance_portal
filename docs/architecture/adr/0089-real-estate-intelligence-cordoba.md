@@ -1729,6 +1729,7 @@ Decisiones:
    citada) y su CDN a `img-src`. Nada del modelo cambia: `listing-dedup` se mide
    con avisos de los dos portales antes de afirmar un par entre ellos.
 
-Queda abierto para el owner: un departamento de La Voz sin superficie cubierta
-no entra al modelo de departamentos, que valúa por cubierta; usar la total en su
-lugar sería una sustitución que el owner tiene que decidir con la tabla.
+Un departamento de La Voz sin superficie cubierta no entraría al modelo de
+departamentos, que valúa por cubierta. Decisión del owner del mismo día: lo
+simple, la total en su lugar cuando la cubierta falta (en todo lo que no es casa
+ni terreno, donde la total es el lote); la cubierta publicada siempre gana.

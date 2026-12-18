@@ -188,6 +188,23 @@ function searchDocument(
 }
 
 describe("lavoz-next-1.0.0", () => {
+  it("un departamento sin cubierta publicada toma la total; una casa nunca", () => {
+    const mapped = mapLavozCard(
+      card({
+        url: `${ORIGIN}/avisos/inmuebles/departamento/9000001/depto-1-dorm`,
+      }),
+      CAPTURED_AT,
+    );
+    expect(mapped.ok).toBe(true);
+    if (!mapped.ok) return;
+    expect(mapped.capture).toMatchObject({
+      propertyType: "apartment",
+      totalAreaM2: "300",
+      coveredAreaM2: "300",
+      landAreaM2: null,
+    });
+  });
+
   it("lee la tarjeta de /api/search: el particular es owner_direct y su nombre no viaja", () => {
     const mapped = mapLavozCard(card(), CAPTURED_AT);
     expect(mapped.ok).toBe(true);
