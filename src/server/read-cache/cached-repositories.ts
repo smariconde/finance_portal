@@ -4,16 +4,37 @@ import type { EvaluationStore } from "@/modules/real-estate/application/evaluati
 import type { ListingStore } from "@/modules/real-estate/application/listing-store";
 import type { LocationStore } from "@/modules/real-estate/application/location-store";
 import type { ArgentinaIndicatorRepository } from "@/modules/macro-series/application/argentina-indicator-repository";
-import type { MacroSeriesRepository } from "@/modules/macro-series/application/macro-series-repository";
-import type { AdrPairRepository } from "@/modules/implied-fx/application/adr-pair-repository";
-import type { PriceRepository } from "@/modules/prices/application/price-repository";
+import type { ArgentinaIndicatorVintage } from "@/modules/macro-series/domain/argentina-indicator";
+import {
+  MAX_OBSERVATIONS_PER_SERIES,
+  type MacroSeriesRepository,
+} from "@/modules/macro-series/application/macro-series-repository";
+import type { SeriesObservation } from "@/modules/macro-series/domain/series-observation";
+import {
+  MAX_LEG_CLOSES_PER_READ,
+  type AdrPairRepository,
+  type StoredAdrLegClose,
+} from "@/modules/implied-fx/application/adr-pair-repository";
+import {
+  benchmarkSeriesQuerySchema,
+  priceEventsQuerySchema,
+  priceSeriesQuerySchema,
+  type PriceRepository,
+} from "@/modules/prices/application/price-repository";
+import type {
+  DailyClose,
+  PriceEvent,
+} from "@/modules/prices/domain/daily-close";
+import type { BenchmarkClose } from "@/modules/prices/domain/declared-benchmarks";
 import type { ValuationRunRepository } from "@/modules/valuation/application/valuation-run-repository";
 import type { UniverseRepository } from "@/modules/universe/application/universe-repository";
 import type { ClassificationRepository } from "@/modules/classification/application/classification-repository";
 import type { CedearRegistryRepository } from "@/modules/cedears/application/cedear-registry-repository";
 import type { CalendarReader } from "@/server/db/postgres-calendar-repository";
 import type { SymbolResolutionReader } from "@/server/db/postgres-symbol-resolution-reader";
+import type { PriceTailSources } from "@/server/db/postgres-price-repository";
 
+import { refreshByTail, type TailShape, type TailSource } from "./tail-merge";
 import type { VersionedReadCache } from "./versioned-read-cache";
 
 /**
@@ -85,28 +106,72 @@ export function cachedLocationStore(
   };
 }
 
+/**
+ * La fila de indicador no lleva `superseded_at`. No hace falta: una revisión
+ * inserta su fila en el mismo período y la misma transacción en que cierra la
+ * anterior, así que la cuenta de filas ya la ve.
+ */
+const vintageShape: TailShape<ArgentinaIndicatorVintage> = {
+  partitionOf: (row) => row.indicatorId,
+  atOf: (row) => row.periodOn,
+  isSuperseded: () => false,
+  compare: (left, right) =>
+    left.indicatorId.localeCompare(right.indicatorId) ||
+    left.periodOn.localeCompare(right.periodOn) ||
+    left.revision - right.revision,
+};
+
 export function cachedArgentinaIndicatorRepository(
   repository: ArgentinaIndicatorRepository,
   cache: VersionedReadCache,
+  tail: TailSource<ArgentinaIndicatorVintage>,
 ): ArgentinaIndicatorRepository {
   return {
     ...repository,
-    allObservationsOf: (indicatorIds) =>
-      cache.read({
+    allObservationsOf: (indicatorIds) => {
+      const partitions = [...indicatorIds].sort();
+      return cache.read({
         dataset: "argentina-indicator.allObservationsOf",
-        params: [...indicatorIds].sort(),
+        params: partitions,
         tables: [
           "argentina_indicator_observations",
           "argentina_indicator_definitions",
         ],
         load: () => repository.allObservationsOf(indicatorIds),
-      }),
+        // El segmento de cada fila sale de las definiciones: si cambiaron, se
+        // relee entero (`F15-05`).
+        refresh: async (previous, changed) => {
+          if (changed.includes("argentina_indicator_definitions")) return null;
+          const rows = await refreshByTail({
+            previous: [...previous.values()].flat(),
+            partitions,
+            shape: vintageShape,
+            source: tail,
+          });
+          const byIndicator = new Map<string, ArgentinaIndicatorVintage[]>(
+            indicatorIds.map((id) => [id, []]),
+          );
+          for (const row of rows) byIndicator.get(row.indicatorId)?.push(row);
+          return byIndicator;
+        },
+      });
+    },
   };
 }
+
+const observationShape: TailShape<SeriesObservation> = {
+  partitionOf: (row) => row.seriesKey,
+  atOf: (row) => row.periodOn,
+  isSuperseded: (row) => row.supersededAt !== null,
+  compare: (left, right) =>
+    left.periodOn.localeCompare(right.periodOn) ||
+    left.revision - right.revision,
+};
 
 export function cachedMacroSeriesRepository(
   repository: MacroSeriesRepository,
   cache: VersionedReadCache,
+  observationTailOf: (seriesKey: string) => TailSource<SeriesObservation>,
 ): MacroSeriesRepository {
   return {
     ...repository,
@@ -117,59 +182,238 @@ export function cachedMacroSeriesRepository(
         tables: ["macro_series_definitions"],
         load: () => repository.listSeriesDefinitions(seriesKey),
       }),
-    listObservations: (seriesKey) =>
-      cache.read({
+    listObservations: async (seriesKey) => {
+      const whole = await cache.read<readonly SeriesObservation[]>({
         dataset: "macro-series.listObservations",
         params: seriesKey,
         tables: ["macro_series_observations", "macro_series_definitions"],
         load: () => repository.listObservations(seriesKey),
-      }),
+        // Las filas no leen definiciones: la diferencia vale con cualquiera
+        // de las dos tablas movida (`F15-05`).
+        refresh: (previous) =>
+          refreshByTail({
+            previous,
+            partitions: [seriesKey],
+            shape: observationShape,
+            source: observationTailOf(seriesKey),
+          }),
+      });
+      if (whole.length > MAX_OBSERVATIONS_PER_SERIES)
+        throw new Error(
+          `${seriesKey} exceeded ${MAX_OBSERVATIONS_PER_SERIES} revisions`,
+        );
+      return whole;
+    },
   };
 }
+
+/**
+ * Las patas se guardan sin la fecha efectiva en la clave y se cortan en
+ * memoria (`F15-05`): el tope es la fecha de hoy y movía la clave cada día.
+ * Un cierre nuevo de cada pata es una fila de diferencia.
+ */
+const legShape: TailShape<StoredAdrLegClose> = {
+  partitionOf: (row) => row.legId,
+  atOf: (row) => row.marketDate,
+  isSuperseded: () => false,
+  compare: (left, right) =>
+    left.marketDate.localeCompare(right.marketDate) ||
+    left.legId.localeCompare(right.legId),
+};
+
+/** Ninguna pata tiene un cierre después de este día. */
+const OPEN_END = "9999-12-31";
 
 export function cachedAdrPairRepository(
   repository: AdrPairRepository,
   cache: VersionedReadCache,
+  tailOf: (fromOn: string | undefined) => TailSource<StoredAdrLegClose>,
 ): AdrPairRepository {
   return {
     ...repository,
-    listLegCloses: (legIds, untilOn, fromOn) =>
-      cache.read({
+    listLegCloses: async (legIds, untilOn, fromOn) => {
+      const partitions = [...new Set(legIds)].sort();
+      const whole = await cache.read<readonly StoredAdrLegClose[]>({
         dataset: "adr-pair.listLegCloses",
-        params: { legIds: [...legIds].sort(), untilOn, fromOn: fromOn ?? null },
+        params: { legIds: partitions, fromOn: fromOn ?? null },
         tables: ["adr_pair_closes"],
-        load: () => repository.listLegCloses(legIds, untilOn, fromOn),
-      }),
+        load: async () =>
+          [
+            ...(await repository.listLegCloses(partitions, OPEN_END, fromOn)),
+          ].sort(legShape.compare),
+        refresh: (previous) =>
+          refreshByTail({
+            previous,
+            partitions,
+            shape: legShape,
+            source: tailOf(fromOn),
+          }),
+      });
+      const window = memoWindow(whole, untilOn, () =>
+        whole.filter((close) => close.marketDate <= untilOn),
+      );
+      if (window.length > MAX_LEG_CLOSES_PER_READ)
+        throw new Error(
+          `adr pair read exceeded its limit of ${MAX_LEG_CLOSES_PER_READ} closes`,
+        );
+      return window;
+    },
   };
+}
+
+/**
+ * Una serie de precios se guarda **entera** por security y se corta en
+ * memoria (`F15-05`): las matrices piden la ventana de cinco años hasta el
+ * `as_of`, que se mueve cada día, y con la ventana en la clave cada día era
+ * una lectura entera de cada security. Entera, un cierre nuevo es una fila de
+ * diferencia. El corte repite el de SQL: fechas inclusivas y el mismo techo.
+ */
+const WHOLE_SERIES_LIMIT = 10_000;
+
+const closeShape: TailShape<DailyClose> = {
+  partitionOf: (row) => row.securityId,
+  atOf: (row) => row.marketDate,
+  isSuperseded: () => false,
+  compare: (left, right) => left.marketDate.localeCompare(right.marketDate),
+};
+
+const eventShape: TailShape<PriceEvent> = {
+  partitionOf: (row) => row.securityId,
+  atOf: (row) => row.effectiveOn,
+  isSuperseded: () => false,
+  compare: (left, right) =>
+    left.effectiveOn.localeCompare(right.effectiveOn) ||
+    left.eventType.localeCompare(right.eventType),
+};
+
+const benchmarkShape: TailShape<BenchmarkClose> = {
+  partitionOf: (row) => row.benchmarkId,
+  atOf: (row) => row.marketDate,
+  isSuperseded: () => false,
+  compare: (left, right) => left.marketDate.localeCompare(right.marketDate),
+};
+
+/**
+ * El corte de una entrada se recuerda mientras la entrada viva: en caliente,
+ * la misma ventana devuelve el mismo arreglo, congelado como la entrada.
+ */
+const windows = new WeakMap<object, Map<string, readonly unknown[]>>();
+
+function memoWindow<Row>(
+  whole: readonly Row[],
+  key: string,
+  cut: () => readonly Row[],
+): readonly Row[] {
+  let byKey = windows.get(whole);
+  if (byKey === undefined) {
+    byKey = new Map();
+    windows.set(whole, byKey);
+  }
+  const known = byKey.get(key);
+  if (known !== undefined) return known as readonly Row[];
+  const window = Object.freeze([...cut()]);
+  byKey.set(key, window);
+  return window;
+}
+
+function windowOf<Row extends { readonly marketDate: string }>(
+  rows: readonly Row[],
+  query: { from: string | null; to: string | null; limit: number },
+  overflow: string,
+): readonly Row[] {
+  const window = memoWindow(rows, `${query.from}|${query.to}`, () =>
+    rows.filter(
+      (row) =>
+        (query.from === null || row.marketDate >= query.from) &&
+        (query.to === null || row.marketDate <= query.to),
+    ),
+  );
+  if (window.length > query.limit) throw new Error(overflow);
+  return window;
 }
 
 export function cachedPriceRepository(
   repository: PriceRepository,
   cache: VersionedReadCache,
+  tails: PriceTailSources,
 ): PriceRepository {
   return {
     ...repository,
-    loadSeries: (query) =>
-      cache.read({
+    loadSeries: async (query) => {
+      const parsed = priceSeriesQuerySchema.parse(query);
+      const whole = await cache.read<readonly DailyClose[]>({
         dataset: "price.loadSeries",
-        params: query,
+        params: parsed.securityId,
         tables: ["security_prices"],
-        load: () => repository.loadSeries(query),
-      }),
-    loadEvents: (query) =>
-      cache.read({
+        load: () =>
+          repository.loadSeries({
+            securityId: parsed.securityId,
+            limit: WHOLE_SERIES_LIMIT,
+          }),
+        refresh: (previous) =>
+          refreshByTail({
+            previous,
+            partitions: [parsed.securityId],
+            shape: closeShape,
+            source: tails.closes,
+          }),
+      });
+      return windowOf(
+        whole,
+        parsed,
+        `price series read exceeded its limit of ${parsed.limit} rows for ${parsed.securityId}`,
+      );
+    },
+    loadEvents: async (query) => {
+      const parsed = priceEventsQuerySchema.parse(query);
+      const whole = await cache.read<readonly PriceEvent[]>({
         dataset: "price.loadEvents",
-        params: query,
+        params: parsed.securityId,
         tables: ["price_events"],
-        load: () => repository.loadEvents(query),
-      }),
-    loadBenchmarkSeries: (query) =>
-      cache.read({
+        load: () =>
+          repository.loadEvents({
+            securityId: parsed.securityId,
+            limit: 1_000,
+          }),
+        refresh: (previous) =>
+          refreshByTail({
+            previous,
+            partitions: [parsed.securityId],
+            shape: eventShape,
+            source: tails.events,
+          }),
+      });
+      if (whole.length > parsed.limit)
+        throw new Error(
+          `price events read exceeded its limit of ${parsed.limit} rows for ${parsed.securityId}`,
+        );
+      return whole;
+    },
+    loadBenchmarkSeries: async (query) => {
+      const parsed = benchmarkSeriesQuerySchema.parse(query);
+      const whole = await cache.read<readonly BenchmarkClose[]>({
         dataset: "price.loadBenchmarkSeries",
-        params: query,
+        params: parsed.benchmarkId,
         tables: ["benchmark_prices"],
-        load: () => repository.loadBenchmarkSeries(query),
-      }),
+        load: () =>
+          repository.loadBenchmarkSeries({
+            benchmarkId: parsed.benchmarkId,
+            limit: WHOLE_SERIES_LIMIT,
+          }),
+        refresh: (previous) =>
+          refreshByTail({
+            previous,
+            partitions: [parsed.benchmarkId],
+            shape: benchmarkShape,
+            source: tails.benchmarks,
+          }),
+      });
+      return windowOf(
+        whole,
+        parsed,
+        `benchmark series read exceeded its limit of ${parsed.limit} rows for ${parsed.benchmarkId}`,
+      );
+    },
   };
 }
 

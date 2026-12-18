@@ -12,6 +12,7 @@ import {
   max,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
@@ -23,7 +24,15 @@ import {
 } from "@/modules/macro-series/domain/argentina-indicator";
 import type { ArgentinaDefinitionVersion } from "@/modules/macro-series/domain/plan-argentina-indicator";
 
+import type { TailSource } from "@/server/read-cache/tail-merge";
+
 import * as schema from "./schema";
+import {
+  inSnapshot,
+  readTailCounts,
+  tailCondition,
+  type SnapshotReader,
+} from "./tail-queries";
 
 type Database = PostgresJsDatabase<typeof schema>;
 const LOCK_NAMESPACE = 20_569;
@@ -64,84 +73,83 @@ function toObservation(row: {
   });
 }
 
+/**
+ * Observations first, definitions second: a definition commits with or
+ * before its first observation, so every row read here finds the version
+ * that describes it even while a run is publishing.
+ */
+async function readObservations(
+  reader: Database | SnapshotReader,
+  indicatorIds: readonly string[],
+  filter: SQL | undefined,
+): Promise<Map<string, ArgentinaIndicatorVintage[]>> {
+  const result = new Map<string, ArgentinaIndicatorVintage[]>(
+    indicatorIds.map((id) => [id, []]),
+  );
+  if (indicatorIds.length === 0) return result;
+  const rows = await reader
+    .select({
+      observation: schema.argentinaIndicatorObservations,
+      recordedAt: schema.ingestionRuns.recordedAt,
+    })
+    .from(schema.argentinaIndicatorObservations)
+    .innerJoin(
+      schema.ingestionRuns,
+      eq(
+        schema.ingestionRuns.runId,
+        schema.argentinaIndicatorObservations.ingestionRunId,
+      ),
+    )
+    .where(
+      and(
+        inArray(schema.argentinaIndicatorObservations.indicatorId, [
+          ...indicatorIds,
+        ]),
+        filter,
+      ),
+    )
+    .orderBy(
+      asc(schema.argentinaIndicatorObservations.indicatorId),
+      asc(schema.argentinaIndicatorObservations.periodOn),
+      asc(schema.argentinaIndicatorObservations.revision),
+    );
+  const definitionRows = await reader
+    .select()
+    .from(schema.argentinaIndicatorDefinitions)
+    .where(
+      inArray(schema.argentinaIndicatorDefinitions.indicatorId, [
+        ...indicatorIds,
+      ]),
+    );
+  const segmentAt = (indicatorId: string, availableAt: Date) => {
+    const candidates = definitionRows.filter(
+      (row) =>
+        row.indicatorId === indicatorId &&
+        row.availableAt <= availableAt &&
+        (row.supersededAt === null || availableAt < row.supersededAt),
+    );
+    if (candidates.length !== 1)
+      throw new Error("definition_revision_conflict");
+    return argentinaIndicatorSchema.parse(candidates[0]!.definition).segment;
+  };
+  for (const row of rows) {
+    result.get(row.observation.indicatorId)!.push(
+      toObservation({
+        ...row,
+        segment: segmentAt(
+          row.observation.indicatorId,
+          row.observation.availableAt,
+        ),
+      }),
+    );
+  }
+  return result;
+}
+
 /** Atomic revision publication with a source-level advisory lock. */
 export function createPostgresArgentinaIndicatorRepository(
   database: Database,
 ): ArgentinaIndicatorRepository {
-  /**
-   * Observations first, definitions second: a definition commits with or
-   * before its first observation, so every row read here finds the version
-   * that describes it even while a run is publishing.
-   */
-  async function observations(
-    indicatorIds: readonly string[],
-    openOnly: boolean,
-  ): Promise<Map<string, ArgentinaIndicatorVintage[]>> {
-    const result = new Map<string, ArgentinaIndicatorVintage[]>(
-      indicatorIds.map((id) => [id, []]),
-    );
-    if (indicatorIds.length === 0) return result;
-    const rows = await database
-      .select({
-        observation: schema.argentinaIndicatorObservations,
-        recordedAt: schema.ingestionRuns.recordedAt,
-      })
-      .from(schema.argentinaIndicatorObservations)
-      .innerJoin(
-        schema.ingestionRuns,
-        eq(
-          schema.ingestionRuns.runId,
-          schema.argentinaIndicatorObservations.ingestionRunId,
-        ),
-      )
-      .where(
-        and(
-          inArray(schema.argentinaIndicatorObservations.indicatorId, [
-            ...indicatorIds,
-          ]),
-          openOnly
-            ? isNull(schema.argentinaIndicatorObservations.supersededAt)
-            : undefined,
-        ),
-      )
-      .orderBy(
-        asc(schema.argentinaIndicatorObservations.indicatorId),
-        asc(schema.argentinaIndicatorObservations.periodOn),
-        asc(schema.argentinaIndicatorObservations.revision),
-      );
-    const definitionRows = await database
-      .select()
-      .from(schema.argentinaIndicatorDefinitions)
-      .where(
-        inArray(schema.argentinaIndicatorDefinitions.indicatorId, [
-          ...indicatorIds,
-        ]),
-      );
-    const segmentAt = (indicatorId: string, availableAt: Date) => {
-      const candidates = definitionRows.filter(
-        (row) =>
-          row.indicatorId === indicatorId &&
-          row.availableAt <= availableAt &&
-          (row.supersededAt === null || availableAt < row.supersededAt),
-      );
-      if (candidates.length !== 1)
-        throw new Error("definition_revision_conflict");
-      return argentinaIndicatorSchema.parse(candidates[0]!.definition).segment;
-    };
-    for (const row of rows) {
-      result.get(row.observation.indicatorId)!.push(
-        toObservation({
-          ...row,
-          segment: segmentAt(
-            row.observation.indicatorId,
-            row.observation.availableAt,
-          ),
-        }),
-      );
-    }
-    return result;
-  }
-
   async function chartObservations(input: {
     indicatorId: string;
     effectiveOn: string;
@@ -223,10 +231,19 @@ export function createPostgresArgentinaIndicatorRepository(
       return rows[0] ? toDefinition(rows[0]) : null;
     },
     openObservations: async (indicatorId) =>
-      (await observations([indicatorId], true)).get(indicatorId)!,
+      (
+        await readObservations(
+          database,
+          [indicatorId],
+          isNull(schema.argentinaIndicatorObservations.supersededAt),
+        )
+      ).get(indicatorId)!,
     allObservations: async (indicatorId) =>
-      (await observations([indicatorId], false)).get(indicatorId)!,
-    allObservationsOf: (indicatorIds) => observations(indicatorIds, false),
+      (await readObservations(database, [indicatorId], undefined)).get(
+        indicatorId,
+      )!,
+    allObservationsOf: (indicatorIds) =>
+      readObservations(database, indicatorIds, undefined),
     async latestPublishedPeriods({ indicatorIds, effectiveOn, knownAt }) {
       if (indicatorIds.length === 0) return new Map();
       const observation = schema.argentinaIndicatorObservations;
@@ -356,5 +373,42 @@ export function createPostgresArgentinaIndicatorRepository(
         }
       });
     },
+  };
+}
+
+/**
+ * La cola de los indicadores para la lectura por diferencia (`F15-05`,
+ * ADR 0090). Una revisión cierra la anterior e inserta su fila en el mismo
+ * período y la misma transacción, así que mueve la cuenta de filas. Cada fila lleva el segmento de
+ * su definición como en `allObservationsOf`; si las definiciones cambiaron,
+ * la caché relee entero y esta cola no se usa.
+ */
+export function createPostgresArgentinaIndicatorTailSource(
+  database: Database,
+): TailSource<ArgentinaIndicatorVintage> {
+  const columns = {
+    table: schema.argentinaIndicatorObservations,
+    partition: schema.argentinaIndicatorObservations.indicatorId,
+    at: schema.argentinaIndicatorObservations.periodOn,
+    // La fila de dominio no lleva el cierre; la cuenta de filas alcanza
+    // porque cada revisión inserta la suya en el mismo período.
+    superseded: null,
+  };
+  const flat = (byIndicator: Map<string, ArgentinaIndicatorVintage[]>) =>
+    [...byIndicator.values()].flat();
+  return {
+    readTail: (cursors) =>
+      inSnapshot(database, async (tx) => ({
+        counts: await readTailCounts(tx, columns, cursors),
+        tail: flat(
+          await readObservations(
+            tx,
+            cursors.map((cursor) => cursor.partition),
+            tailCondition(columns, cursors),
+          ),
+        ),
+      })),
+    readPartitions: async (indicatorIds) =>
+      flat(await readObservations(database, indicatorIds, undefined)),
   };
 }

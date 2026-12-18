@@ -5,7 +5,10 @@ import {
   selectPriceRepository,
   type PriceRepository,
 } from "@/modules/prices/application/price-repository";
-import { createPostgresPriceRepository } from "@/server/db/postgres-price-repository";
+import {
+  createPostgresPriceRepository,
+  createPostgresPriceTailSources,
+} from "@/server/db/postgres-price-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
 import { cachedPriceRepository } from "@/server/read-cache/cached-repositories";
 import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
@@ -23,6 +26,7 @@ export function getPriceRepository(): PriceRepository {
       cachedPriceRepository(
         createPostgresPriceRepository(getRuntimeDatabase()),
         getRuntimeReadCache(),
+        createPostgresPriceTailSources(getRuntimeDatabase()),
       ),
   });
 

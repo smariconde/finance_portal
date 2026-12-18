@@ -5,6 +5,7 @@ import type { DataVersionedTable } from "@/server/db/data-versioned-tables";
 import {
   createVersionedReadCache,
   deepFreeze,
+  estimateRetainedBytes,
   type VersionedReadCacheEvent,
 } from "./versioned-read-cache";
 
@@ -210,5 +211,120 @@ describe("deepFreeze", () => {
     expect(Object.isFrozen(cycle)).toBe(true);
     expect(value.date.toISOString()).toBe("2026-12-04T00:00:00.000Z");
     expect(value.bytes[0]).toBe(1);
+  });
+});
+
+describe("createVersionedReadCache refresh (F15-05)", () => {
+  it("builds the new value from the previous one and the tables that moved", async () => {
+    const { cache, versions, events } = setup({ bytes: 4 });
+    const seen: { previous: readonly number[]; changed: readonly string[] }[] =
+      [];
+    const read = () =>
+      cache.read<readonly number[]>({
+        dataset: "d",
+        tables: ["security_prices", "price_events"],
+        load: async () => [1, 2],
+        refresh: async (previous, changed) => {
+          seen.push({ previous, changed });
+          return [...previous, previous.length + 1];
+        },
+      });
+
+    expect(await read()).toEqual([1, 2]);
+    versions.set("price_events", 3);
+    expect(await read()).toEqual([1, 2, 3]);
+    expect(await read()).toEqual([1, 2, 3]);
+    expect(seen).toEqual([{ previous: [1, 2], changed: ["price_events"] }]);
+    expect(events.map((event) => event.outcome)).toEqual([
+      "miss",
+      "delta",
+      "hit",
+    ]);
+    // La medida es la del valor entero nuevo, no la de antes más algo.
+    expect(cache.stats().bytes).toBe(4);
+  });
+
+  it("falls back to the whole read when refresh declines", async () => {
+    const { cache, versions, events } = setup();
+    let loads = 0;
+    const read = () =>
+      cache.read({
+        dataset: "d",
+        tables: ["security_prices"],
+        load: async () => ++loads,
+        refresh: async () => null,
+      });
+
+    await read();
+    versions.set("security_prices", 2);
+    expect(await read()).toBe(2);
+    expect(events.map((event) => event.outcome)).toEqual(["miss", "miss"]);
+  });
+
+  it("never refreshes without a previous entry, and freezes what it builds", async () => {
+    const { cache, versions } = setup();
+    let refreshes = 0;
+    const read = () =>
+      cache.read<{ rows: number[] }>({
+        dataset: "d",
+        tables: ["security_prices"],
+        load: async () => ({ rows: [1] }),
+        refresh: async (previous) => {
+          refreshes += 1;
+          return { rows: [...previous.rows, 2] };
+        },
+      });
+
+    await read();
+    expect(refreshes).toBe(0);
+    versions.set("security_prices", 2);
+    const value = await read();
+    expect(refreshes).toBe(1);
+    expect(Object.isFrozen(value.rows)).toBe(true);
+  });
+
+  it("does not store a refresh that failed", async () => {
+    const { cache, versions } = setup();
+    let fail = true;
+    const read = () =>
+      cache.read({
+        dataset: "d",
+        tables: ["security_prices"],
+        load: async () => 1,
+        refresh: async () => {
+          if (fail) throw new Error("tail_failed");
+          return 2;
+        },
+      });
+
+    await read();
+    versions.set("security_prices", 2);
+    await expect(read()).rejects.toThrow("tail_failed");
+    fail = false;
+    expect(await read()).toBe(2);
+  });
+});
+
+describe("estimateRetainedBytes (F15-05)", () => {
+  it("grows with the value, never with what else loaded at the same time", () => {
+    const row = { marketDate: "2026-12-17", close: "100.5", currency: "USD" };
+    const one = estimateRetainedBytes([row]);
+    const many = estimateRetainedBytes(
+      Array.from({ length: 100 }, () => ({ ...row })),
+    );
+    expect(one).toBeGreaterThan(0);
+    expect(many).toBeGreaterThan(90 * (one - 32));
+    expect(many).toBeLessThan(110 * one);
+  });
+
+  it("counts Maps, typed arrays and shared objects once", () => {
+    const shared = { a: "x" };
+    expect(
+      estimateRetainedBytes(new Map([["k", [shared, shared]]])),
+    ).toBeLessThan(
+      estimateRetainedBytes(new Map([["k", [shared, { a: "x" }]]])),
+    );
+    expect(estimateRetainedBytes(new Uint8Array(1000))).toBe(1032);
+    expect(estimateRetainedBytes(null)).toBe(0);
   });
 });

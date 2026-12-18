@@ -2,7 +2,7 @@
 
 - Estado: aceptada (2026-12-04)
 - Fecha: 2026-12-04
-- Alcance: Fase 10, `F10-08` a `F10-12`.
+- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03` y `F15-05`.
 - Relacionadas: [ADR 0004](0004-personal-first-runtime.md) (runtime
   personal), [ADR 0005](0005-request-time-runtime-boundary.md) (el modo se
   resuelve en el request), [ADR 0057](0057-neon-hosted-postgres.md) (PostgreSQL
@@ -246,6 +246,70 @@ que se muestran (72 KB para 30), y desde el tramo 4 el asistente lee las filas
 de `properties` ya armadas (135 KB); el planeo de ubicaciones que abre la página
 (`readState`, 1,76 MB en frío por cada versión nueva) queda como el mayor costo
 de abrir `/inmuebles`.
+
+### 10. Leer sólo lo que cambió (`F15-05`, 2026-12-18)
+
+El owner subió a Launch el 2026-12-16 y quiere volver al plan free el
+2027-01-01. Medido en Production con el historial por hora de Neon
+(`/consumption_history/v2/projects`, que el plan pago habilita) y el log de
+runtime de Vercel:
+
+| Qué                                             | Medido                                                  |
+| ----------------------------------------------- | ------------------------------------------------------- |
+| Transferencia del 16 y del 17                   | 104 y 114 MB: ~3,2–3,4 GB a 30 días, contra 3,5 de meta |
+| Cómputo con la base siempre despierta (16 → 17) | 2,8–3,2 CU-h por día: ~90 de las 100 del plan free      |
+| Media hora de navegación del owner (2026-12-18) | ~98 MB                                                  |
+| `/argentina` al abrirse                         | 3 relecturas de ~19 MB mientras sus fuentes escriben    |
+| `/sectores/[sector]` después de su descarga     | 4–13 MB: las 70 series enteras otra vez                 |
+
+Dos causas, las dos de este ADR:
+
+- **La versión es por tabla.** Un punto nuevo del BCRA invalida las 35 series;
+  un cierre nuevo de una pata, las 20 patas; un cierre de una security, todas.
+  La caché acertaba entre escrituras y releía todo con cada una.
+- **La ventana estaba en la clave.** Las matrices piden los cinco años hasta el
+  `as_of` y el CCL hasta la fecha efectiva: las dos se mueven cada día, así que
+  cada día era otra entrada.
+
+Decisión:
+
+- **Lectura por diferencia** (`tail-merge.ts`). Para las tablas donde una fila
+  nunca se borra y sólo cambia una vez su `superseded_at` —cierres y eventos de
+  precios, la referencia, las patas del CCL, las observaciones del BCRA y de
+  los indicadores (verificado: ningún `update` ni `delete` fuera de ese
+  cierre)— la caché guarda las filas por partición y, cuando la versión se
+  mueve, pregunta en **un** snapshot (`repeatable read`, sólo lectura) cuántas
+  filas y cuántas revisiones cerradas hay hasta la última fecha guardada de
+  cada partición, y trae las posteriores. Si las cuentas coinciden, lo
+  guardado es idéntico (no se borra, no se edita, y una revisión o un cierre
+  mueven alguna cuenta: en los indicadores, cuya fila no lleva el cierre, la
+  revisión inserta su fila en el mismo período y la misma transacción); si no,
+  esa partición se relee entera. Nunca se arma un valor que la lectura entera
+  no daría: una prueba con 200 historias al azar y una de integración por
+  repositorio (punto nuevo, punto viejo revisado, retiro, historia completada
+  hacia atrás) comparan siempre con el repositorio directo.
+- **Series enteras, cortadas en memoria.** Precios y referencia se guardan por
+  security o índice enteros (techo de 10.000 ruedas) y las patas sin la fecha
+  efectiva; la ventana se corta en memoria con la misma regla inclusiva y el
+  mismo techo, y el corte se recuerda mientras viva la entrada.
+- **La memoria se estima por el valor** (`estimateRetainedBytes`), no por lo que
+  bajó el socket mientras cargaba: con cargas en paralelo, cada una de las 70
+  series de un sector se anotaba con lo de todas (212 MB estimados) y la caché
+  desalojaba el CCL y los indicadores. El log pasa a ser
+  `read-cache miss|delta dataset=… memory=…`.
+
+Medido en una réplica local de la base personal con un día nuevo de datos, con
+las mismas filas que la lectura entera:
+
+| Lectura                           | Entera   | Por diferencia |
+| --------------------------------- | -------- | -------------- |
+| Patas del CCL (20)                | 8.030 KB | 3 KB           |
+| Indicadores (62)                  | 8.032 KB | 66 KB          |
+| 70 series de precios de un sector | 3.190 KB | 44 KB          |
+
+Una instancia nueva sigue pagando la primera lectura entera; lo que se elimina
+es releer todo con cada escritura. El contador por día, los avisos y el tope de
+bytes del MCP siguen en `F15-05`.
 
 ## Alternativas descartadas
 

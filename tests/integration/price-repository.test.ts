@@ -8,8 +8,14 @@ import {
   dailyCloseSchema,
   priceEventSchema,
 } from "@/modules/prices/domain/daily-close";
-import { createPostgresPriceRepository } from "@/server/db/postgres-price-repository";
+import {
+  createPostgresPriceRepository,
+  createPostgresPriceTailSources,
+} from "@/server/db/postgres-price-repository";
+import { cachedPriceRepository } from "@/server/read-cache/cached-repositories";
 import * as schema from "@/server/db/schema";
+
+import { tailTestCache } from "./tail-cache-support";
 
 const databaseTestUrl = process.env.DATABASE_TEST_URL!.trim();
 
@@ -86,6 +92,70 @@ beforeEach(async () => {
 });
 
 describe("security prices on PostgreSQL", () => {
+  it("refreshes a cached series by its tail and still matches the whole read (F15-05)", async () => {
+    const repository = createPostgresPriceRepository(database);
+    const { cache, outcomes } = tailTestCache(database);
+    const cached = cachedPriceRepository(
+      repository,
+      cache,
+      createPostgresPriceTailSources(database),
+    );
+    const same = async () => {
+      for (const query of [
+        { securityId },
+        { securityId, from: "2024-06-06", to: "2024-06-30" },
+      ])
+        expect(await cached.loadSeries(query)).toEqual(
+          await repository.loadSeries(query),
+        );
+      expect(await cached.loadEvents({ securityId })).toEqual(
+        await repository.loadEvents({ securityId }),
+      );
+    };
+
+    await repository.writeSeries(
+      [close("2024-06-05", "1224.4"), close("2024-06-10", "121.79")],
+      [split("2024-06-10", "10")],
+      runId,
+    );
+    await same();
+    // Un cierre nuevo: sólo la cola, y la ventana sigue cortada igual.
+    await repository.writeSeries([close("2024-06-11", "122")], [], runId);
+    await same();
+    expect(outcomes).toContain("delta");
+    // Historia completada hacia atrás y un evento nuevo: la serie se relee.
+    await repository.writeSeries(
+      [close("2024-06-03", "1200")],
+      [split("2024-06-04", "2")],
+      runId,
+    );
+    await same();
+
+    const level = (marketDate: string, value: string) => ({
+      benchmarkId: "sp500-total-return",
+      marketDate,
+      close: value,
+      currency: "USD",
+    });
+    const window = {
+      benchmarkId: "sp500-total-return",
+      from: "2026-09-29",
+      to: "2026-10-01",
+    };
+    await repository.writeBenchmarkSeries([level("2026-09-29", "1")], runId);
+    expect(await cached.loadBenchmarkSeries(window)).toEqual(
+      await repository.loadBenchmarkSeries(window),
+    );
+    await repository.writeBenchmarkSeries(
+      [level("2026-09-30", "2"), level("2026-10-02", "3")],
+      runId,
+    );
+    expect(await cached.loadBenchmarkSeries(window)).toEqual(
+      await repository.loadBenchmarkSeries(window),
+    );
+    expect(outcomes.at(-1)).toBe("delta");
+  });
+
   it("writes a raw series with its dated events", async () => {
     const repository = createPostgresPriceRepository(database);
 

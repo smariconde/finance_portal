@@ -5,7 +5,10 @@ import {
   selectArgentinaIndicatorRepository,
   type ArgentinaIndicatorRepository,
 } from "@/modules/macro-series/application/argentina-indicator-repository";
-import { createPostgresArgentinaIndicatorRepository } from "@/server/db/postgres-argentina-indicator-repository";
+import {
+  createPostgresArgentinaIndicatorRepository,
+  createPostgresArgentinaIndicatorTailSource,
+} from "@/server/db/postgres-argentina-indicator-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
 import { cachedArgentinaIndicatorRepository } from "@/server/read-cache/cached-repositories";
 import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
@@ -23,6 +26,7 @@ export function getArgentinaIndicatorRepository(): ArgentinaIndicatorRepository 
       cachedArgentinaIndicatorRepository(
         createPostgresArgentinaIndicatorRepository(getRuntimeDatabase()),
         getRuntimeReadCache(),
+        createPostgresArgentinaIndicatorTailSource(getRuntimeDatabase()),
       ),
   });
 

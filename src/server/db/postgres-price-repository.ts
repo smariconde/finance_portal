@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, type SQL } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import {
@@ -22,7 +22,15 @@ import {
   type BenchmarkClose,
 } from "@/modules/prices/domain/declared-benchmarks";
 
+import type { TailSource } from "@/server/read-cache/tail-merge";
+
 import * as schema from "./schema";
+import {
+  inSnapshot,
+  readTailCounts,
+  tailCondition,
+  type SnapshotReader,
+} from "./tail-queries";
 
 type Database = PostgresJsDatabase<typeof schema>;
 
@@ -376,6 +384,128 @@ export function createPostgresPriceRepository(
           eventsConflicting,
         };
       });
+    },
+  };
+}
+
+/**
+ * Las colas de las tres tablas de precios para la lectura por diferencia
+ * (`F15-05`, ADR 0090). Una fila cruda es inmutable y nunca se borra, así que
+ * un cierre o un evento nuevo es una fila más; uno completado hacia atrás
+ * mueve la cuenta y relee esa serie. Cada fila se arma igual que en
+ * `loadSeries`, `loadEvents` y `loadBenchmarkSeries`.
+ */
+export type PriceTailSources = {
+  readonly closes: TailSource<DailyClose>;
+  readonly events: TailSource<PriceEvent>;
+  readonly benchmarks: TailSource<BenchmarkClose>;
+};
+
+export function createPostgresPriceTailSources(
+  database: Database,
+): PriceTailSources {
+  const closeColumns = {
+    table: schema.securityPrices,
+    partition: schema.securityPrices.securityId,
+    at: schema.securityPrices.marketDate,
+    superseded: null,
+  };
+  const eventColumns = {
+    table: schema.priceEvents,
+    partition: schema.priceEvents.securityId,
+    at: schema.priceEvents.effectiveOn,
+    superseded: null,
+  };
+  const benchmarkColumns = {
+    table: schema.benchmarkPrices,
+    partition: schema.benchmarkPrices.benchmarkId,
+    at: schema.benchmarkPrices.marketDate,
+    superseded: null,
+  };
+
+  const closes = (reader: SnapshotReader | Database, where: SQL) =>
+    reader
+      .select({
+        securityId: schema.securityPrices.securityId,
+        marketDate: schema.securityPrices.marketDate,
+        close: schema.securityPrices.close,
+        currency: schema.securityPrices.currency,
+      })
+      .from(schema.securityPrices)
+      .where(where)
+      .orderBy(
+        asc(schema.securityPrices.securityId),
+        asc(schema.securityPrices.marketDate),
+      )
+      .then((rows) => rows.map((row) => dailyCloseSchema.parse(row)));
+  const events = (reader: SnapshotReader | Database, where: SQL) =>
+    reader
+      .select()
+      .from(schema.priceEvents)
+      .where(where)
+      .then((rows) =>
+        rows.map((row) =>
+          priceEventSchema.parse({
+            securityId: row.securityId,
+            eventType: row.eventType,
+            effectiveOn: row.effectiveOn,
+            value: row.value,
+            currency: row.currency,
+          }),
+        ),
+      );
+  const benchmarks = (reader: SnapshotReader | Database, where: SQL) =>
+    reader
+      .select()
+      .from(schema.benchmarkPrices)
+      .where(where)
+      .then((rows) =>
+        rows.map((row) =>
+          benchmarkCloseSchema.parse({
+            benchmarkId: row.benchmarkId,
+            marketDate: row.marketDate,
+            close: row.close,
+            currency: row.currency,
+          }),
+        ),
+      );
+
+  return {
+    closes: {
+      readTail: (cursors) =>
+        inSnapshot(database, async (tx) => ({
+          counts: await readTailCounts(tx, closeColumns, cursors),
+          tail: await closes(tx, tailCondition(closeColumns, cursors)),
+        })),
+      readPartitions: (securityIds) =>
+        closes(
+          database,
+          inArray(schema.securityPrices.securityId, [...securityIds]),
+        ),
+    },
+    events: {
+      readTail: (cursors) =>
+        inSnapshot(database, async (tx) => ({
+          counts: await readTailCounts(tx, eventColumns, cursors),
+          tail: await events(tx, tailCondition(eventColumns, cursors)),
+        })),
+      readPartitions: (securityIds) =>
+        events(
+          database,
+          inArray(schema.priceEvents.securityId, [...securityIds]),
+        ),
+    },
+    benchmarks: {
+      readTail: (cursors) =>
+        inSnapshot(database, async (tx) => ({
+          counts: await readTailCounts(tx, benchmarkColumns, cursors),
+          tail: await benchmarks(tx, tailCondition(benchmarkColumns, cursors)),
+        })),
+      readPartitions: (benchmarkIds) =>
+        benchmarks(
+          database,
+          inArray(schema.benchmarkPrices.benchmarkId, [...benchmarkIds]),
+        ),
     },
   };
 }

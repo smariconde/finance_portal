@@ -27,11 +27,21 @@ export type VersionedReadRequest<T> = {
   /** Las tablas de las que salen las filas: su versión invalida la entrada. */
   readonly tables: readonly DataVersionedTable[];
   readonly load: () => Promise<T>;
+  /**
+   * Lectura por diferencia (`F15-05`, ADR 0090): con una entrada guardada de
+   * otra versión, construye el valor nuevo a partir del anterior y de las
+   * tablas cuya versión se movió, bajando sólo lo que cambió. `null` pide la
+   * lectura entera. Tiene que dar exactamente lo que daría `load`.
+   */
+  readonly refresh?: (
+    previous: T,
+    changed: readonly DataVersionedTable[],
+  ) => Promise<T | null>;
 };
 
 export type VersionedReadCacheEvent = {
   readonly dataset: string;
-  readonly outcome: "hit" | "miss" | "shared";
+  readonly outcome: "hit" | "miss" | "shared" | "delta";
   readonly bytes: number;
 };
 
@@ -43,6 +53,7 @@ export type VersionedReadCache = {
 
 type Entry = {
   readonly versionKey: string;
+  readonly versions: ReadonlyMap<DataVersionedTable, number | null>;
   readonly value: unknown;
   readonly bytes: number;
 };
@@ -52,7 +63,7 @@ export function createVersionedReadCache(dependencies: {
   readonly readVersions: (
     tables: readonly DataVersionedTable[],
   ) => Promise<ReadonlyMap<DataVersionedTable, number | null>>;
-  /** Carga y estima cuánto ocupa lo cargado. */
+  /** Carga y estima cuánto ocupa **todo** lo cargado, también tras una diferencia. */
   readonly measure: <T>(
     load: () => Promise<T>,
   ) => Promise<{ readonly value: T; readonly bytes: number }>;
@@ -115,9 +126,30 @@ export function createVersionedReadCache(dependencies: {
       }
 
       const loading = (async () => {
+        if (cached !== undefined && request.refresh !== undefined) {
+          const changed = tables.filter(
+            (table) => cached.versions.get(table) !== versions.get(table),
+          );
+          const refresh = request.refresh;
+          const previous = cached.value as T;
+          const delta = await dependencies.measure(() =>
+            refresh(previous, changed),
+          );
+          if (delta.value !== null) {
+            const value = delta.value;
+            deepFreeze(value);
+            store(slot, { versionKey, versions, value, bytes: delta.bytes });
+            dependencies.onEvent?.({
+              dataset: request.dataset,
+              outcome: "delta",
+              bytes: delta.bytes,
+            });
+            return value;
+          }
+        }
         const { value, bytes } = await dependencies.measure(request.load);
         deepFreeze(value);
-        store(slot, { versionKey, value, bytes });
+        store(slot, { versionKey, versions, value, bytes });
         dependencies.onEvent?.({
           dataset: request.dataset,
           outcome: "miss",
@@ -158,4 +190,52 @@ export function deepFreeze(value: unknown, seen = new Set<object>()): void {
     for (const item of Object.values(value)) deepFreeze(item, seen);
   }
   Object.freeze(value);
+}
+
+/**
+ * Cuánto retiene un valor, estimado por su forma (`F15-05`): textos a dos
+ * bytes por carácter, números y booleanos a ocho, y un encabezado por objeto,
+ * arreglo o entrada de un `Map`. Antes se estimaba por lo que bajó el socket
+ * mientras cargaba, y con cargas en paralelo —las 70 series de un sector—
+ * cada una se anotaba con lo de todas: 70 series sumaban 212 MB y la caché
+ * desalojaba todo lo demás.
+ */
+export function estimateRetainedBytes(
+  value: unknown,
+  seen = new Set<object>(),
+): number {
+  if (value === null || value === undefined) return 0;
+  switch (typeof value) {
+    case "string":
+      return 16 + 2 * value.length;
+    case "number":
+    case "boolean":
+    case "bigint":
+      return 8;
+    case "object":
+      break;
+    default:
+      return 0;
+  }
+  const object = value as object;
+  if (seen.has(object)) return 0;
+  seen.add(object);
+  if (ArrayBuffer.isView(object)) return 32 + object.byteLength;
+  if (object instanceof Date) return 32;
+  let total = 32;
+  if (object instanceof Map) {
+    for (const [key, item] of object)
+      total +=
+        16 +
+        estimateRetainedBytes(key, seen) +
+        estimateRetainedBytes(item, seen);
+  } else if (object instanceof Set) {
+    for (const item of object) total += 8 + estimateRetainedBytes(item, seen);
+  } else if (Array.isArray(object)) {
+    for (const item of object) total += 8 + estimateRetainedBytes(item, seen);
+  } else {
+    for (const [key, item] of Object.entries(object))
+      total += 8 + 2 * key.length + estimateRetainedBytes(item, seen);
+  }
+  return total;
 }
