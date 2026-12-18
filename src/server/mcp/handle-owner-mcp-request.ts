@@ -10,6 +10,10 @@ import {
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
 import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
+import {
+  decideMcpTransfer,
+  type McpTransferDecision,
+} from "@/modules/database-transfer/domain/mcp-transfer-budget";
 import type { SourceBudgetStore } from "@/modules/ingestion/application/source-budget-store";
 import type { DealSettingsStore } from "@/modules/real-estate/application/deal-settings-store";
 import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
@@ -70,6 +74,11 @@ export type OwnerMcpRequestDependencies = {
   readonly log: (entry: ToolCallLog | RequestLog) => void;
   /** Bytes leídos de la base por el proceso (`transfer-meter`), si se miden. */
   readonly databaseBytesRead?: () => number;
+  /**
+   * Lo que el MCP ya bajó hoy de la base (`mcp-transfer-budget-1.0.0`,
+   * `F15-05`); sin él no hay tope de bytes, sólo el de pedidos.
+   */
+  readonly transferToday?: () => Promise<number>;
 };
 
 export type RequestLog = {
@@ -104,8 +113,10 @@ function plain(status: number, body: string, headers: HeadersInit = {}) {
  * 5. sin un token: `401`, comparado en tiempo constante. El completo sólo
  *    por header; el de lectura por header o por `?token=` (`F14-09`), y con
  *    él no se registran las herramientas que escriben;
- * 6. el tope diario y el kill switch de `portal-mcp`;
- * 7. el SDK, sin estado: un servidor por pedido.
+ * 6. el tope de bytes del día (`mcp-transfer-budget-1.0.0`): `429` con
+ *    `transfer_budget_exhausted`, y el resto del portal sigue sirviendo;
+ * 7. el tope diario y el kill switch de `portal-mcp`;
+ * 8. el SDK, sin estado: un servidor por pedido.
  *
  * Toda respuesta lleva el `X-Request-Id` y nunca un detalle interno.
  */
@@ -168,6 +179,36 @@ export async function handleOwnerMcpRequest(
       plain(401, "Unauthorized.", { "WWW-Authenticate": "Bearer" }),
       "unauthorized",
     );
+  }
+
+  if (dependencies.transferToday !== undefined) {
+    let transfer: McpTransferDecision;
+    try {
+      transfer = decideMcpTransfer(await dependencies.transferToday());
+    } catch (error) {
+      console.error(
+        "mcp transfer unreadable",
+        error instanceof Error ? error.name : typeof error,
+      );
+      return finish(plain(503, "MCP unavailable."), "transfer_unreadable");
+    }
+    if (!transfer.allowed) {
+      const midnight = new Date(dependencies.clock());
+      midnight.setUTCHours(24, 0, 0, 0);
+      return finish(
+        plain(429, "Daily MCP database transfer exhausted.", {
+          "Retry-After": String(
+            Math.max(
+              1,
+              Math.ceil(
+                (midnight.getTime() - Date.parse(dependencies.clock())) / 1000,
+              ),
+            ),
+          ),
+        }),
+        transfer.reason,
+      );
+    }
   }
 
   let verdict: Awaited<ReturnType<typeof dependencies.budget.consume>>;

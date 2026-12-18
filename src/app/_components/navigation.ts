@@ -104,6 +104,11 @@ function decoded(segment: string): string {
   }
 }
 
+/** Las pestañas de Configuración que no son una página del mapa (`F15-05`). */
+const SETTINGS_PAGES = [
+  { href: "/transferencia", label: "Transferencia" },
+] as const;
+
 /**
  * Dónde está el owner: sección › página › lo que haya debajo. Una ruta que el
  * mapa no conoce devuelve una lista vacía y el header muestra el nombre del
@@ -119,8 +124,12 @@ export function breadcrumbsFor(pathname: string): readonly Crumb[] {
   for (const item of [CALENDAR_ITEM, NOTEBOOK_ITEM, SETTINGS_ITEM]) {
     if (path === item.href) return [{ label: item.label, href: null }];
   }
-  // Los parámetros de una sección (`/configuracion/inmuebles`) se llaman como ella.
-  for (const { href, label } of NAV_SECTIONS.flatMap(({ items }) => items)) {
+  // Los parámetros de una sección (`/configuracion/inmuebles`) se llaman como
+  // ella; los propios de Configuración, por su nombre.
+  for (const { href, label } of [
+    ...NAV_SECTIONS.flatMap(({ items }) => items),
+    ...SETTINGS_PAGES,
+  ]) {
     if (path === `${SETTINGS_ITEM.href}${href}`)
       return [
         { label: SETTINGS_ITEM.label, href: SETTINGS_ITEM.href },

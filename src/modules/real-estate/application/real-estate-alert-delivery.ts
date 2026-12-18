@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
+import { sendTelegramMessage } from "@/modules/notifications/application/telegram-message";
 
 import {
   alertMessage,
@@ -19,17 +20,12 @@ import type { EvaluationPayload } from "./real-estate-evaluation";
  * corrida deja una fila en `re_alert_deliveries`, única por corrida, así un
  * worker que repite el paso no repite el mensaje.
  */
-export const TELEGRAM_SOURCE_ID = "telegram-bot";
-export const TELEGRAM_SEND_URL = "https://api.telegram.org/sendMessage";
-export const TELEGRAM_CHAT_ID_VARIABLE = "TELEGRAM_CHAT_ID";
-
-/** Un `chat_id` de Telegram: un entero, negativo en un grupo. */
-const CHAT_ID_PATTERN = /^-?\d{1,20}$/u;
-
-export function parseChatId(value: string | undefined): string | null {
-  const trimmed = value?.trim() ?? "";
-  return CHAT_ID_PATTERN.test(trimmed) ? trimmed : null;
-}
+export {
+  parseChatId,
+  TELEGRAM_CHAT_ID_VARIABLE,
+  TELEGRAM_SEND_URL,
+  TELEGRAM_SOURCE_ID,
+} from "@/modules/notifications/application/telegram-message";
 
 /** Cómo terminó el paso de una corrida. */
 export const ALERT_DELIVERY_STATUSES = [
@@ -177,41 +173,15 @@ export type AlertDeliveryOutcome =
       readonly failure: string | null;
     };
 
-/** El código de una falla de envío: el tipo del error o el estado HTTP. */
-function failureOf(cause: unknown): string {
-  if (cause instanceof Error) {
-    const code = (cause as Error & { code?: unknown }).code;
-    return typeof code === "string" && /^[a-z_]{1,64}$/u.test(code)
-      ? code
-      : cause.name;
-  }
-  return typeof cause;
-}
-
-async function send(
+function send(
   text: string,
   dependencies: AlertDeliveryDependencies,
 ): Promise<string | null> {
-  const body = new TextEncoder().encode(
-    JSON.stringify({
-      chat_id: dependencies.chatId,
-      text,
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-    }),
-  );
-  try {
-    const response = await dependencies.fetch({
-      sourceId: TELEGRAM_SOURCE_ID,
-      url: TELEGRAM_SEND_URL,
-      method: "POST",
-      body,
-      contentType: "application/json",
-    });
-    return response.status === 200 ? null : `http_${response.status}`;
-  } catch (cause) {
-    return failureOf(cause);
-  }
+  return sendTelegramMessage({
+    fetch: dependencies.fetch,
+    chatId: dependencies.chatId ?? "",
+    text,
+  });
 }
 
 /**

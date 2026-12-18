@@ -4921,3 +4921,67 @@ export const reUnitEvaluations = pgTable(
     ),
   ],
 );
+
+/**
+ * Lo que el runtime bajó de la base por día UTC (`F15-05`, ADR 0090), medido
+ * en el socket como `db-transfer`. `mcp` es la parte que leyó `/mcp`, también
+ * contada en `runtime`; es la que acota `mcp-transfer-budget-1.0.0`.
+ */
+export const databaseTransferDays = pgTable(
+  "database_transfer_days",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    scope: varchar("scope", { length: 16 }).notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    requests: integer("requests").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.day, table.scope] }),
+    check(
+      "database_transfer_days_scope_check",
+      sql`${table.scope} is not null and ${table.scope} in ('runtime', 'mcp')`,
+    ),
+    check("database_transfer_days_bytes_check", sql`${table.bytes} >= 0`),
+    check("database_transfer_days_requests_check", sql`${table.requests} >= 0`),
+  ],
+);
+
+/**
+ * Un aviso por mes y umbral (`database-transfer-month-1.0.0`). La fila se
+ * reclama antes de mandar, así dos respuestas que cruzan juntas avisan una vez.
+ */
+export const databaseTransferAlerts = pgTable(
+  "database_transfer_alerts",
+  {
+    month: char("month", { length: 7 }).notNull(),
+    thresholdPct: smallint("threshold_pct").notNull(),
+    monthBytes: bigint("month_bytes", { mode: "number" }).notNull(),
+    status: varchar("status", { length: 16 }).notNull(),
+    failure: varchar("failure", { length: 64 }),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.month, table.thresholdPct] }),
+    check(
+      "database_transfer_alerts_month_check",
+      sql`${table.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
+    ),
+    check(
+      "database_transfer_alerts_threshold_check",
+      sql`${table.thresholdPct} is not null and ${table.thresholdPct} in (70, 90)`,
+    ),
+    check(
+      "database_transfer_alerts_bytes_check",
+      sql`${table.monthBytes} >= 0`,
+    ),
+    check(
+      "database_transfer_alerts_status_check",
+      sql`${table.status} is not null and ${table.status} in ('claimed', 'sent', 'failed', 'unconfigured')`,
+    ),
+    check(
+      "database_transfer_alerts_failure_check",
+      sql`(${table.status} = 'failed') = (${table.failure} is not null)`,
+    ),
+  ],
+);

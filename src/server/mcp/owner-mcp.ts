@@ -44,7 +44,10 @@ import {
   dealParameters,
   NO_SETTINGS,
 } from "@/modules/real-estate/domain/deal-settings";
+import { transferDayOf } from "@/modules/database-transfer/domain/transfer-month";
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
+import { getTransferStore } from "@/server/persistence/get-transfer-store";
+import { recordDatabaseTransfer } from "@/server/transfer/record-database-transfer";
 import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
 import { loadStoredSectorDivergenceMatrix } from "@/server/divergences/load-sector-fiscal-endpoints";
 import { getAdrPairRepository } from "@/server/persistence/get-adr-pair-repository";
@@ -364,9 +367,16 @@ export function readAssistantNotebook(
   }).notes();
 }
 
-/** Un registro por línea, sin argumentos ni respuesta (`TM-16`). */
+/**
+ * Un registro por línea, sin argumentos ni respuesta (`TM-16`). Lo que una
+ * herramienta bajó de la base se suma al día del MCP (`F15-05`), después de
+ * responder.
+ */
 function logLine(entry: object) {
   console.info(JSON.stringify({ scope: "owner-mcp", ...entry }));
+  const dbBytes = (entry as { dbBytes?: unknown }).dbBytes;
+  if (typeof dbBytes === "number" && dbBytes > 0)
+    after(() => recordDatabaseTransfer("mcp", dbBytes));
 }
 
 /** La raíz de composición de `/mcp`: el health ya se resolvió en el request. */
@@ -421,6 +431,11 @@ export function serveOwnerMcp(
     clock: () => new Date().toISOString(),
     log: logLine,
     databaseBytesRead: runtimeDatabaseBytesRead,
+    transferToday: () =>
+      getTransferStore().dayBytes(
+        transferDayOf(new Date().toISOString()),
+        "mcp",
+      ),
   };
 
   return handleOwnerMcpRequest(request, dependencies);

@@ -115,6 +115,7 @@ export const ROUTES = {
   notebook: "/cuaderno",
   configuration: "/configuracion",
   realEstateSettings: "/configuracion/inmuebles",
+  transferSettings: "/configuracion/transferencia",
   reference: "/valuacion/referencia",
   valuation: "/valuacion",
   valuationResult: "/valuacion/AAPL",

@@ -11,6 +11,7 @@ import {
   PROCESS_INSTANCE_ID,
   runtimeDatabaseBytesRead,
 } from "@/server/db/transfer-meter";
+import { recordDatabaseTransfer } from "@/server/transfer/record-database-transfer";
 
 let loggedBytes = 0;
 
@@ -18,20 +19,24 @@ let loggedBytes = 0;
  * Deja, después de responder, cuántos bytes bajó este request de la base
  * (`F10-08`, ADR 0090). El log de runtime de Vercel ya trae la ruta; la
  * línea trae los bytes y la instancia. Sin lectura no escribe nada.
+ *
+ * Desde `F15-05` los mismos bytes se suman al día en
+ * `database_transfer_days`: el log de Vercel dura horas y el mes se mide en
+ * semanas. Lo que esa escritura baja se atribuye a la respuesta siguiente,
+ * así la suma de las líneas sigue siendo exactamente lo leído.
  */
 function logDatabaseTransferAfterResponse(): void {
   const startedAt = runtimeDatabaseBytesRead();
-  after(() => {
+  after(async () => {
     const { bytes, logged } = attributeTransfer({
       startedAt,
       total: runtimeDatabaseBytesRead(),
       alreadyLogged: loggedBytes,
     });
     loggedBytes = logged;
-    if (bytes > 0)
-      console.info(
-        `db-transfer bytes=${bytes} instance=${PROCESS_INSTANCE_ID}`,
-      );
+    if (bytes <= 0) return;
+    console.info(`db-transfer bytes=${bytes} instance=${PROCESS_INSTANCE_ID}`);
+    await recordDatabaseTransfer("runtime", bytes);
   });
 }
 
