@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, type SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
@@ -23,7 +23,15 @@ import {
   type SeriesObservation,
 } from "@/modules/macro-series/domain/series-observation";
 
+import type { TailSource } from "@/server/read-cache/tail-merge";
+
 import * as schema from "./schema";
+import {
+  inSnapshot,
+  readTailCounts,
+  tailCondition,
+  type SnapshotReader,
+} from "./tail-queries";
 import { toTemporalFields, toTemporalRow } from "./temporal-row";
 
 type Database = PostgresJsDatabase<typeof schema>;
@@ -485,6 +493,71 @@ export function createPostgresMacroSeriesRepository(
           );
         }
       });
+    },
+  };
+}
+
+/**
+ * La cola de una serie del BCRA para la lectura por diferencia (`F15-05`,
+ * ADR 0090). Una observación nunca se borra; una revisión es una fila nueva
+ * que cierra la anterior (`superseded_at`, una sola vez), así que mueve las
+ * cuentas y la serie se relee entera. Cada fila se arma igual que en
+ * `listObservations`. La partición es la clave de la serie; en SQL, su ID.
+ */
+export function createPostgresMacroSeriesTailSource(
+  database: Database,
+  seriesKey: string,
+): TailSource<SeriesObservation> {
+  const columns = {
+    table: schema.macroSeriesObservations,
+    partition: schema.macroSeriesObservations.seriesId,
+    at: schema.macroSeriesObservations.periodOn,
+    superseded: schema.macroSeriesObservations.supersededAt,
+  };
+  const seriesIdOf = async (reader: SnapshotReader | Database) => {
+    const rows = await reader
+      .select({ seriesId: schema.macroSeries.seriesId })
+      .from(schema.macroSeries)
+      .where(eq(schema.macroSeries.seriesKey, seriesKey));
+    return rows[0]?.seriesId ?? null;
+  };
+  const observations = (reader: SnapshotReader | Database, where: SQL) =>
+    reader
+      .select(observationColumns)
+      .from(schema.macroSeriesObservations)
+      .innerJoin(
+        schema.ingestionRuns,
+        eq(
+          schema.ingestionRuns.runId,
+          schema.macroSeriesObservations.ingestionRunId,
+        ),
+      )
+      .where(where)
+      .then((rows) => rows.map((row) => toObservation(seriesKey, row)));
+  return {
+    readTail: (cursors) =>
+      inSnapshot(database, async (tx) => {
+        const seriesId = await seriesIdOf(tx);
+        if (seriesId === null) return { counts: new Map(), tail: [] };
+        const sqlCursors = cursors
+          .filter((cursor) => cursor.partition === seriesKey)
+          .map((cursor) => ({ ...cursor, partition: String(seriesId) }));
+        const counts = await readTailCounts(tx, columns, sqlCursors);
+        return {
+          counts: new Map(
+            [...counts.values()].map((count) => [seriesKey, count]),
+          ),
+          tail: await observations(tx, tailCondition(columns, sqlCursors)),
+        };
+      }),
+    async readPartitions(partitions) {
+      if (!partitions.includes(seriesKey)) return [];
+      const seriesId = await seriesIdOf(database);
+      if (seriesId === null) return [];
+      return observations(
+        database,
+        eq(schema.macroSeriesObservations.seriesId, seriesId),
+      );
     },
   };
 }

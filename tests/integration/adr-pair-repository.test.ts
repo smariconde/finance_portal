@@ -10,9 +10,15 @@ import { readImpliedCcl } from "@/modules/implied-fx/application/read-implied-cc
 import type { PriceSourceProvider } from "@/modules/prices/application/live-price-source";
 import { parseChartPayload } from "@/modules/prices/domain/parse-chart-payload";
 import { FIXTURE_CHART_PAYLOAD_WITHOUT_EVENTS } from "@/modules/prices/infrastructure/fixture-chart-payload";
-import { createPostgresAdrPairRepository } from "@/server/db/postgres-adr-pair-repository";
+import {
+  createPostgresAdrPairRepository,
+  createPostgresAdrPairTailSource,
+} from "@/server/db/postgres-adr-pair-repository";
+import { cachedAdrPairRepository } from "@/server/read-cache/cached-repositories";
 import { createPostgresIngestionRunRepository } from "@/server/db/postgres-ingestion-run-repository";
 import * as schema from "@/server/db/schema";
+
+import { tailTestCache } from "./tail-cache-support";
 
 const databaseTestUrl = process.env.DATABASE_TEST_URL!.trim();
 
@@ -136,5 +142,72 @@ describe("PostgreSQL ADR pair repository", () => {
         pairs: ["bma", "ggal", "teo"],
       },
     ]);
+  });
+
+  it("refreshes a cached read by its tail and still matches the whole read (F15-05)", async () => {
+    const repository = createPostgresAdrPairRepository(database);
+    const { cache, outcomes } = tailTestCache(database);
+    const cached = cachedAdrPairRepository(repository, cache, (fromOn) =>
+      createPostgresAdrPairTailSource(database, fromOn),
+    );
+    let tick = Date.parse("2026-11-02T19:00:00.000Z");
+    const closes = {
+      GGAL: { currency: "USD", close: "50" },
+      "GGAL.BA": { currency: "ARS", close: "7500" },
+    };
+    const ingestOn = async (marketDate: string) => {
+      const base = sourceOf(closes);
+      const source: PriceSourceProvider = {
+        ...base,
+        async load(symbol) {
+          const loaded = await base.load(symbol);
+          return {
+            ...loaded,
+            parsed: {
+              ...loaded.parsed,
+              bars: loaded.parsed.bars.map((bar) => ({ ...bar, marketDate })),
+            },
+          } as never;
+        },
+      };
+      for (const side of ["adr", "local"] as const)
+        await ingestAdrLeg("ggal", side, {
+          source,
+          repository,
+          ingestionRuns: createPostgresIngestionRunRepository(database),
+          now: () => new Date((tick += 1000)).toISOString(),
+          newId: () => randomUUID(),
+          hashContent: (input: string) =>
+            createHash("sha256").update(input).digest("hex"),
+        });
+    };
+    const legs = ["ggal-adr", "ggal-local"];
+    const byDateAndLeg = (
+      rows: readonly { marketDate: string; legId: string }[],
+    ) =>
+      [...rows].sort(
+        (left, right) =>
+          left.marketDate.localeCompare(right.marketDate) ||
+          left.legId.localeCompare(right.legId),
+      );
+    const same = async (untilOn: string, fromOn?: string) =>
+      expect(
+        byDateAndLeg(await cached.listLegCloses(legs, untilOn, fromOn)),
+      ).toEqual(
+        byDateAndLeg(await repository.listLegCloses(legs, untilOn, fromOn)),
+      );
+
+    await ingestOn("2026-10-29");
+    await same("2026-10-29");
+    await same("2026-10-29", "2026-10-29");
+    await ingestOn("2026-10-30");
+    // Otra fecha efectiva lee la misma entrada: el tope se corta en memoria.
+    await same("2026-10-30");
+    await same("2026-10-29");
+    await same("2026-10-30", "2026-10-30");
+    expect(outcomes).toContain("delta");
+    await ingestOn("2026-10-20"); // historia hacia atrás: la pata se relee
+    await same("2026-10-30");
+    await same("2026-10-30", "2026-10-25");
   });
 });

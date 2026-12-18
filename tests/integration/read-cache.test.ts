@@ -3,13 +3,25 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createPostgresAdrPairRepository } from "@/server/db/postgres-adr-pair-repository";
-import { createPostgresArgentinaIndicatorRepository } from "@/server/db/postgres-argentina-indicator-repository";
+import {
+  createPostgresAdrPairRepository,
+  createPostgresAdrPairTailSource,
+} from "@/server/db/postgres-adr-pair-repository";
+import {
+  createPostgresArgentinaIndicatorRepository,
+  createPostgresArgentinaIndicatorTailSource,
+} from "@/server/db/postgres-argentina-indicator-repository";
 import { readDataVersions } from "@/server/db/postgres-data-versions";
 import { createPostgresListingStore } from "@/server/db/postgres-listing-store";
 import { createPostgresLocationStore } from "@/server/db/postgres-location-store";
-import { createPostgresMacroSeriesRepository } from "@/server/db/postgres-macro-series-repository";
-import { createPostgresPriceRepository } from "@/server/db/postgres-price-repository";
+import {
+  createPostgresMacroSeriesRepository,
+  createPostgresMacroSeriesTailSource,
+} from "@/server/db/postgres-macro-series-repository";
+import {
+  createPostgresPriceRepository,
+  createPostgresPriceTailSources,
+} from "@/server/db/postgres-price-repository";
 import { createPostgresValuationRunRepository } from "@/server/db/postgres-valuation-run-repository";
 import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
 import { createPostgresClassificationRepository } from "@/server/db/postgres-classification-repository";
@@ -76,6 +88,7 @@ const indicators = createPostgresArgentinaIndicatorRepository(db);
 const macro = createPostgresMacroSeriesRepository(db);
 const adr = createPostgresAdrPairRepository(db);
 const prices = createPostgresPriceRepository(db);
+const priceTails = createPostgresPriceTailSources(db);
 const runs = createPostgresValuationRunRepository(db);
 const universe = createPostgresUniverseRepository(db);
 const classifications = createPostgresClassificationRepository(db);
@@ -119,38 +132,38 @@ const cases: {
     name: "argentina-indicator.allObservationsOf",
     direct: () => indicators.allObservationsOf(["emae_sa", "ipc_nacional"]),
     cached: () =>
-      cachedArgentinaIndicatorRepository(indicators, cache).allObservationsOf([
-        "ipc_nacional",
-        "emae_sa",
-      ]),
+      cachedArgentinaIndicatorRepository(
+        indicators,
+        cache,
+        createPostgresArgentinaIndicatorTailSource(db),
+      ).allObservationsOf(["ipc_nacional", "emae_sa"]),
     table: "argentina_indicator_definitions",
   },
   {
     name: "macro-series.listObservations",
     direct: () => macro.listObservations("bcra-monetarias-v4:1"),
     cached: () =>
-      cachedMacroSeriesRepository(macro, cache).listObservations(
-        "bcra-monetarias-v4:1",
-      ),
+      cachedMacroSeriesRepository(macro, cache, (key) =>
+        createPostgresMacroSeriesTailSource(db, key),
+      ).listObservations("bcra-monetarias-v4:1"),
     table: "macro_series_observations",
   },
   {
     name: "macro-series.listSeriesDefinitions",
     direct: () => macro.listSeriesDefinitions("bcra-monetarias-v4:1"),
     cached: () =>
-      cachedMacroSeriesRepository(macro, cache).listSeriesDefinitions(
-        "bcra-monetarias-v4:1",
-      ),
+      cachedMacroSeriesRepository(macro, cache, (key) =>
+        createPostgresMacroSeriesTailSource(db, key),
+      ).listSeriesDefinitions("bcra-monetarias-v4:1"),
     table: "macro_series_definitions",
   },
   {
     name: "adr-pair.listLegCloses",
     direct: () => adr.listLegCloses(["GGAL.ADR", "GGAL.BA"], "2026-12-04"),
     cached: () =>
-      cachedAdrPairRepository(adr, cache).listLegCloses(
-        ["GGAL.BA", "GGAL.ADR"],
-        "2026-12-04",
-      ),
+      cachedAdrPairRepository(adr, cache, (fromOn) =>
+        createPostgresAdrPairTailSource(db, fromOn),
+      ).listLegCloses(["GGAL.BA", "GGAL.ADR"], "2026-12-04"),
     table: "adr_pair_closes",
   },
   {
@@ -162,7 +175,7 @@ const cases: {
         to: "2026-12-04",
       }),
     cached: () =>
-      cachedPriceRepository(prices, cache).loadBenchmarkSeries({
+      cachedPriceRepository(prices, cache, priceTails).loadBenchmarkSeries({
         benchmarkId: "sp500-total-return",
         from: "2026-01-01",
         to: "2026-12-04",

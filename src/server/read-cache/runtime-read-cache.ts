@@ -4,22 +4,15 @@ import { getConfigHealth } from "@/modules/configuration/domain/config-health";
 import { RuntimeLockedError } from "@/modules/configuration/domain/runtime-lock";
 import { readDataVersions } from "@/server/db/postgres-data-versions";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
-import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
 
 import {
   createVersionedReadCache,
+  estimateRetainedBytes,
   type VersionedReadCache,
 } from "./versioned-read-cache";
 
 /** El tope de la caché (owner, 2026-12-04; ADR 0090). */
 export const READ_CACHE_MAX_BYTES = 256 * 1024 * 1024;
-
-/**
- * Lo que ocupa en memoria una lectura, estimado desde lo que bajó: un valor
- * de texto del protocolo pesa unas tres veces más como objetos de JS. Con
- * requests superpuestos la cuenta se mezcla; alcanza para acotar la memoria.
- */
-const MEMORY_PER_WIRE_BYTE = 3;
 
 const globalForReadCache = globalThis as typeof globalThis & {
   financePortalReadCache?: VersionedReadCache;
@@ -39,17 +32,19 @@ export function getRuntimeReadCache(): VersionedReadCache {
   const cache = createVersionedReadCache({
     maxBytes: READ_CACHE_MAX_BYTES,
     readVersions: (tables) => readDataVersions(getRuntimeDatabase(), tables),
+    // La memoria se estima por el valor: lo que bajó el socket mientras
+    // cargaba incluye las cargas en paralelo (`F15-05`). El log de cada
+    // request sigue diciendo lo que bajó.
     async measure(load) {
-      const before = runtimeDatabaseBytesRead();
       const value = await load();
-      const wire = Math.max(0, runtimeDatabaseBytesRead() - before);
-      return { value, bytes: wire * MEMORY_PER_WIRE_BYTE };
+      return { value, bytes: estimateRetainedBytes(value) };
     },
     onEvent(event) {
-      // Sólo los faltantes: un acierto no baja nada y sería ruido.
-      if (event.outcome === "miss")
+      // Sólo lo que bajó: un acierto no baja nada y sería ruido. Una
+      // diferencia (`F15-05`) baja sólo las filas nuevas.
+      if (event.outcome === "miss" || event.outcome === "delta")
         console.info(
-          `read-cache miss dataset=${event.dataset} bytes=${Math.round(event.bytes / MEMORY_PER_WIRE_BYTE)}`,
+          `read-cache ${event.outcome} dataset=${event.dataset} memory=${event.bytes}`,
         );
     },
   });

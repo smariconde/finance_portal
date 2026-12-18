@@ -5,7 +5,10 @@ import {
   selectMacroSeriesRepository,
   type MacroSeriesRepository,
 } from "@/modules/macro-series/application/macro-series-repository";
-import { createPostgresMacroSeriesRepository } from "@/server/db/postgres-macro-series-repository";
+import {
+  createPostgresMacroSeriesRepository,
+  createPostgresMacroSeriesTailSource,
+} from "@/server/db/postgres-macro-series-repository";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
 import { cachedMacroSeriesRepository } from "@/server/read-cache/cached-repositories";
 import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
@@ -23,6 +26,8 @@ export function getMacroSeriesRepository(): MacroSeriesRepository {
       cachedMacroSeriesRepository(
         createPostgresMacroSeriesRepository(getRuntimeDatabase()),
         getRuntimeReadCache(),
+        (seriesKey) =>
+          createPostgresMacroSeriesTailSource(getRuntimeDatabase(), seriesKey),
       ),
   });
 

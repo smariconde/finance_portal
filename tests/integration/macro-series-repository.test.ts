@@ -21,8 +21,14 @@ import {
   type FixtureBcraState,
 } from "@/modules/macro-series/infrastructure/fixture-bcra-payloads";
 import { createPostgresIngestionRunRepository } from "@/server/db/postgres-ingestion-run-repository";
-import { createPostgresMacroSeriesRepository } from "@/server/db/postgres-macro-series-repository";
+import {
+  createPostgresMacroSeriesRepository,
+  createPostgresMacroSeriesTailSource,
+} from "@/server/db/postgres-macro-series-repository";
+import { cachedMacroSeriesRepository } from "@/server/read-cache/cached-repositories";
 import * as schema from "@/server/db/schema";
+
+import { tailTestCache } from "./tail-cache-support";
 
 const databaseTestUrl = process.env.DATABASE_TEST_URL!.trim();
 const KEY = "bcra-monetarias-v4:30";
@@ -97,6 +103,33 @@ function setup() {
 }
 
 describe("macro series on PostgreSQL", () => {
+  it("refreshes a cached series by its tail and still matches the whole read (F15-05)", async () => {
+    const { state, repository, dependencies } = setup();
+    const { cache, outcomes } = tailTestCache(database);
+    const cached = cachedMacroSeriesRepository(repository, cache, (key) =>
+      createPostgresMacroSeriesTailSource(database, key),
+    );
+    const same = async () =>
+      expect(await cached.listObservations(KEY)).toEqual(
+        await repository.listObservations(KEY),
+      );
+
+    await same(); // sin serie todavía
+    await recordBcraCatalog(dependencies);
+    await recordBcraSeries(30, dependencies);
+    await same();
+    state.series.set(30, fixtureDailyPoints("2026-11-16", 3501));
+    await recordBcraSeries(30, dependencies);
+    await same();
+    expect(outcomes.at(-1)).toBe("delta");
+    const points = [...state.series.get(30)!];
+    points[1] = { ...points[1]!, valor: wireNumber("42.5") };
+    points.splice(2, 1);
+    state.series.set(30, points);
+    await recordBcraSeries(30, dependencies);
+    await same();
+  });
+
   it("records the catalog once and the history in revision 0, with the basis pinned", async () => {
     const { repository, dependencies } = setup();
     const catalog = await recordBcraCatalog(dependencies);

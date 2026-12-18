@@ -19,10 +19,15 @@ import {
   DECLARED_INDEC_EXPANDED_INDICATORS,
   declaredIndecExpandedIndicator,
 } from "@/modules/macro-series/domain/declared-indec-expanded-indicators";
-import { createPostgresArgentinaIndicatorRepository } from "@/server/db/postgres-argentina-indicator-repository";
+import {
+  createPostgresArgentinaIndicatorRepository,
+  createPostgresArgentinaIndicatorTailSource,
+} from "@/server/db/postgres-argentina-indicator-repository";
+import { cachedArgentinaIndicatorRepository } from "@/server/read-cache/cached-repositories";
 import { createPostgresIngestionRunRepository } from "@/server/db/postgres-ingestion-run-repository";
 import * as schema from "@/server/db/schema";
 import { INDEC_WAGES_LEVEL_ROWS } from "../fixtures/indec-expanded-rows";
+import { tailTestCache } from "./tail-cache-support";
 
 const databaseTestUrl = process.env.DATABASE_TEST_URL!.trim();
 const indicator = DECLARED_ARGENTINA_INDICATORS[0]!;
@@ -94,6 +99,36 @@ function setup() {
 }
 
 describe("PostgreSQL Argentina indicator repository", () => {
+  it("refreshes a cached read by its tail and still matches the whole read (F15-05)", async () => {
+    const { repository, dependencies, setPoints } = setup();
+    const { cache, outcomes } = tailTestCache(database);
+    const cached = cachedArgentinaIndicatorRepository(
+      repository,
+      cache,
+      createPostgresArgentinaIndicatorTailSource(database),
+    );
+    const ids = [indicator.id, "emae_sa"];
+    const same = async () =>
+      expect(await cached.allObservationsOf(ids)).toEqual(
+        await repository.allObservationsOf(ids),
+      );
+
+    await recordArgentinaIndicator(indicator, dependencies);
+    await same();
+    setPoints(months(25)); // un mes nuevo
+    await recordArgentinaIndicator(indicator, dependencies);
+    await same();
+    expect(outcomes.at(-1)).toBe("delta");
+    const revised = months(25);
+    revised[3] = { ...revised[3]!, value: "77.5" }; // un mes viejo revisado
+    setPoints(revised);
+    await recordArgentinaIndicator(indicator, dependencies);
+    await same();
+    setPoints(revised.slice(0, -1)); // el último retirado
+    await recordArgentinaIndicator(indicator, dependencies);
+    await same();
+  });
+
   it("publishes a revision chain readable at each cutoff", async () => {
     const { repository, dependencies, setPoints } = setup();
     const first = await recordArgentinaIndicator(indicator, dependencies);
