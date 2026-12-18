@@ -35,7 +35,7 @@ import {
 import { UndoButton, type UndoTarget } from "./_components/undo-button";
 
 export const metadata: Metadata = {
-  title: "Inmuebles | Configuración | Portal Financiero",
+  title: "Inmuebles | Configuración | Tori Financiero",
   description:
     "Los números con que se calculan los negocios y el alquiler de un inmueble.",
 };

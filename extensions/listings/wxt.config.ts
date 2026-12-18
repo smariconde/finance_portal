@@ -19,7 +19,7 @@ import { CAPTURE_ENDPOINT_ORIGINS } from "./capture/endpoint-origins";
 export default defineConfig({
   imports: false,
   manifest: {
-    name: "Portal Financiero · Inmuebles",
+    name: "Tori Financiero · Inmuebles",
     version: "0.1.0",
     description:
       "Captura los avisos inmobiliarios que el owner ve y los envía a su portal.",

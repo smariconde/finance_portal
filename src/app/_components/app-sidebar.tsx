@@ -19,6 +19,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { BRAND_NAME, BrandSeal, BrandWordmark } from "@/app/_components/brand";
 import {
   isWithin,
   NAV_SECTIONS,
@@ -83,35 +84,18 @@ export function AppSidebar() {
             <SidebarMenuItem>
               <SidebarMenuButton
                 className="h-10 group-data-[collapsible=icon]:p-1!"
-                tooltip="Portal Financiero"
+                tooltip={BRAND_NAME}
                 render={
                   <Link
                     href="/"
-                    aria-label="Portal Financiero, inicio"
+                    aria-label={`${BRAND_NAME}, inicio`}
                     onClick={closeMobileNavigation}
                   />
                 }
               >
                 {/* El mismo sello se reconoce en la pestaña y en la sidebar colapsada. */}
-                {/* eslint-disable-next-line @next/next/no-img-element -- SVG local estático, sin optimización raster. */}
-                <img
-                  src="/brand/portal-mark.svg"
-                  alt=""
-                  width={28}
-                  height={28}
-                  className="size-7 shrink-0 group-data-[collapsible=icon]:size-6 dark:hidden"
-                />
-                {/* eslint-disable-next-line @next/next/no-img-element -- Variante SVG local derivada del mismo maestro. */}
-                <img
-                  src="/brand/portal-mark-dark.svg"
-                  alt=""
-                  width={28}
-                  height={28}
-                  className="hidden size-7 shrink-0 group-data-[collapsible=icon]:size-6 dark:block"
-                />
-                <span className="text-base font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-                  Portal Financiero
-                </span>
+                <BrandSeal className="size-7 group-data-[collapsible=icon]:size-6" />
+                <BrandWordmark className="text-base group-data-[collapsible=icon]:hidden" />
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

@@ -31,7 +31,7 @@ import {
 } from "./_components/plan-workspace";
 
 export const metadata: Metadata = {
-  title: "Plan | Portal Financiero",
+  title: "Plan | Tori Financiero",
   description: "Ideas, riesgo y niveles de entrada antes de la rueda.",
   robots: { index: false },
 };

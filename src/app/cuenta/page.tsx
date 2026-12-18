@@ -55,7 +55,7 @@ import {
 } from "./_components/live-account-section";
 
 export const metadata: Metadata = {
-  title: "Cuenta | Portal Financiero",
+  title: "Cuenta | Tori Financiero",
   description:
     "Cuenta Schwab del owner en modo lectura: saldos, posiciones y órdenes abiertas.",
 };

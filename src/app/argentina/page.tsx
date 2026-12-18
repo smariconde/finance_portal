@@ -72,7 +72,7 @@ function BlockIndex({
 }
 
 export const metadata: Metadata = {
-  title: "Argentina | Portal Financiero",
+  title: "Argentina | Tori Financiero",
   description:
     "Actividad, dólar, inflación observada y esperada, resultado fiscal, comercio exterior y soja de la Argentina, con fuente y fecha.",
 };

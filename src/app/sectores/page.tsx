@@ -21,7 +21,7 @@ import { getPriceRepository } from "@/server/persistence/get-price-repository";
 import { getUniverseRepository } from "@/server/persistence/get-universe-repository";
 
 export const metadata: Metadata = {
-  title: "Matrices por sector | Portal Financiero",
+  title: "Matrices por sector | Tori Financiero",
   description:
     "Los once sectores del S&P 500 y cuántas de sus securities tienen precios para la matriz de riesgo.",
 };

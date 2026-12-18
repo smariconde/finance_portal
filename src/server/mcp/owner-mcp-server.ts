@@ -183,7 +183,7 @@ function metadataOf(name: McpToolName) {
  * caché del modelo; Claude Code corta en 4.096 caracteres.
  */
 const SHARED_INSTRUCTIONS_HEAD = [
-  "Portal Financiero del owner: sus valuaciones de empresas (DCF y otros métodos), su diario y su plan de trading, las matrices de riesgo y divergencias por sector, las series de Argentina, la agenda de earnings y publicaciones, y los inmuebles en venta de Córdoba que sigue, con los números que calcula el portal.",
+  "Tori Financiero, el portal del owner: sus valuaciones de empresas (DCF y otros métodos), su diario y su plan de trading, las matrices de riesgo y divergencias por sector, las series de Argentina, la agenda de earnings y publicaciones, y los inmuebles en venta de Córdoba que sigue, con los números que calcula el portal.",
   "Usalo cuando el owner pregunte por algo suyo: una empresa valuada, una casa, un trade, una serie, una fecha de la agenda, o cómo se calcula algo en el portal.",
   "Empezá por get_overview. search pasa de un nombre a una referencia; query_data filtra, ordena y resume en el servidor (hacé las cuentas ahí, no a mano); get_record abre una referencia en summary, full o evidence; get_guide explica cómo se calcula y lee cada cosa, y lista los campos de cada dataset; simulate recalcula una valuación o la lista de casas con otros supuestos, sin guardar nada (get_record view drivers dice qué supuesto mueve más una valuación).",
   "Una simulación es una cuenta del motor con otros supuestos, no lo que el portal guardó: decilo así cuando la uses.",

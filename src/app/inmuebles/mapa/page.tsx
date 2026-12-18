@@ -42,7 +42,7 @@ import { VERDICT_STYLE } from "../_components/verdict-card";
 import { bestUseLine } from "../_components/verdict-labels";
 
 export const metadata: Metadata = {
-  title: "Mapa de inmuebles | Portal Financiero",
+  title: "Mapa de inmuebles | Tori Financiero",
   description:
     "Los avisos de venta sobre el mapa de Córdoba, por su veredicto y con la precisión de su ubicación.",
 };

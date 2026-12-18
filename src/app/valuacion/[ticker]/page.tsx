@@ -132,7 +132,7 @@ export async function generateMetadata({
 
   return {
     // Un segmento inválido no se repite en el título (`TM-12`).
-    title: `${parsed.success ? parsed.data : "Ticker"}: valuación | Portal Financiero`,
+    title: `${parsed.success ? parsed.data : "Ticker"}: valuación | Tori Financiero`,
     description:
       "Valor por acción de la última corrida registrada, con su nivel de rigor, sus fuentes y los supuestos distinguidos de los hechos.",
   };
