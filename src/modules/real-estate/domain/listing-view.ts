@@ -32,6 +32,7 @@ export const LISTING_VIEW_VERSION = "listing-view-1.0.0";
 
 export const PORTAL_LABELS: Readonly<Record<RealEstatePortal, string>> = {
   "remax-ar": "RE/MAX",
+  "lavoz-clasificados": "La Voz",
   zonaprop: "Zonaprop",
   argenprop: "Argenprop",
   "mercadolibre-inmuebles": "Mercado Libre",

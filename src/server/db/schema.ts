@@ -3729,7 +3729,7 @@ export const calendarEventRevisions = pgTable(
  * pasa, y `removed` sin evidencia habría entrado.
  */
 
-const RE_PORTALS = sql`('remax-ar', 'zonaprop', 'argenprop', 'mercadolibre-inmuebles')`;
+const RE_PORTALS = sql`('remax-ar', 'lavoz-clasificados', 'zonaprop', 'argenprop', 'mercadolibre-inmuebles')`;
 const RE_PROPERTY_TYPES = sql`('house', 'apartment', 'ph', 'land', 'parking', 'office', 'retail')`;
 
 /** La parcela: sólo su identidad; lo que se sabe de ella vive en sus versiones. */

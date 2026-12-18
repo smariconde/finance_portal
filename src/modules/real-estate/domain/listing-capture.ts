@@ -34,6 +34,14 @@ export const REAL_ESTATE_PORTALS = [
     photoPrefix: "https://d1acdg20u0pmxj.cloudfront.net/listings/",
   },
   {
+    // Clasificados La Voz (`F13-04`, medido el 2026-12-18): las fotos salen
+    // de su CDN redimensionadas a 800×450, la medida que muestran la tarjeta
+    // y la ficha.
+    sourceId: "lavoz-clasificados",
+    hostSuffix: "clasificados.lavoz.com.ar",
+    photoPrefix: "https://cdncla.lavoz.com.ar/resizeImage/800x450/avisos/",
+  },
+  {
     sourceId: "zonaprop",
     hostSuffix: "zonaprop.com.ar",
     photoPrefix: null,

@@ -2,6 +2,20 @@
   "corpus": "listing-capture-corpus",
   "entries": [
     {
+      "file": "lavoz-clasificados-detail-departamento-general-paz.json",
+      "sha256": "5a5dd11cea9e07b73e3c5dc1055bd59d3f9220790a955bbac9243130e7dac501",
+      "source": "lavoz-clasificados",
+      "capturedAt": "2026-12-18T20:04:27.596Z",
+      "reducer": "listing-corpus-reducer-1.1.0"
+    },
+    {
+      "file": "lavoz-clasificados-search-casas-particulares-p1.json",
+      "sha256": "8f992151e0dc2321839e7ec03b5e9ec4444b2338b8ddb7fff211c3c5dc690c5c",
+      "source": "lavoz-clasificados",
+      "capturedAt": "2026-12-18T20:06:18.604Z",
+      "reducer": "listing-corpus-reducer-1.1.0"
+    },
+    {
       "file": "remax-ar-detail-departamento-general-paz.json",
       "sha256": "9554528ee6dd28f3d5eb4630ccc5023faf38751b11db7602390a50bfa3c7dd55",
       "source": "remax-ar",

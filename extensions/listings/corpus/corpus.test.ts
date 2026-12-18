@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { PORTAL_ADAPTERS } from "../portals/registry";
 import {
-  LISTING_CORPUS_REDUCER_VERSION,
+  KNOWN_CORPUS_REDUCER_VERSIONS,
   sha256Hex,
   type CorpusManifest,
   type ReducedPage,
@@ -26,7 +26,9 @@ describe("listing-capture-corpus", () => {
     for (const entry of manifest.entries) {
       const text = readFileSync(resolve(DIRECTORY, entry.file), "utf8");
       expect(sha256Hex(text), entry.file).toBe(entry.sha256);
-      expect(entry.reducer).toBe(LISTING_CORPUS_REDUCER_VERSION);
+      expect(KNOWN_CORPUS_REDUCER_VERSIONS, entry.file).toContain(
+        entry.reducer,
+      );
     }
   });
 

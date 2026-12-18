@@ -6,9 +6,18 @@ import type {
   ExportPageMessage,
   WorkerMessage,
 } from "../capture/messages";
+import { listenFetchCapture } from "../capture/fetch-capture";
 import { ALL_PORTAL_MATCHES } from "../portals/portal-matches";
 import { adapterFor } from "../portals/registry";
-import type { PortalAdapter, PortalDocument } from "../portals/types";
+import type {
+  FetchedResponse,
+  PortalAdapter,
+  PortalDocument,
+} from "../portals/types";
+
+/** Cuánto se espera a que la página termine de pedir su listado. */
+const READY_TIMEOUT_MS = 10_000;
+const READY_POLL_MS = 250;
 
 /**
  * Captura al ver (ADR 0089, `F13-02`): cuando una ficha o un listado de un
@@ -19,11 +28,15 @@ import type { PortalAdapter, PortalDocument } from "../portals/types";
 export default defineContentScript({
   matches: [...ALL_PORTAL_MATCHES],
   runAt: "document_idle",
-  main() {
+  async main() {
     const adapter = adapterFor(location.href);
     if (adapter === null) return;
 
-    const snapshot = snapshotOf(adapter);
+    // Lo que la página pide después de cargar llega por el script del mundo
+    // de la página (`fetch-capture`); sin rutas declaradas no hay nada que oír.
+    const fetched: FetchedResponse[] = [];
+    if ((adapter.fetchCaptures ?? []).length > 0)
+      listenFetchCapture(window, (event) => event.source === window, fetched);
 
     browser.runtime.onMessage.addListener((message: unknown) => {
       if ((message as ExportPageMessage | null)?.type !== "export_page") return;
@@ -31,10 +44,19 @@ export default defineContentScript({
         exportVersion: "listing-page-export-1.0.0",
         source: adapter.sourceId,
         adapterVersion: adapter.version,
-        document: snapshot,
+        document: snapshotOf(adapter, fetched),
       };
       return Promise.resolve(exported);
     });
+
+    const readyWhen = adapter.readyWhen;
+    if (readyWhen !== undefined) {
+      const until = Date.now() + READY_TIMEOUT_MS;
+      const url = new URL(location.href);
+      while (!readyWhen(url, fetched) && Date.now() < until)
+        await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+    }
+    const snapshot = snapshotOf(adapter, fetched);
 
     const challenged = adapter.challengeSelectors.some(
       (selector) => document.querySelector(selector) !== null,
@@ -52,13 +74,26 @@ export default defineContentScript({
   },
 });
 
-function snapshotOf(adapter: PortalAdapter): PortalDocument {
+function snapshotOf(
+  adapter: PortalAdapter,
+  fetched: readonly FetchedResponse[],
+): PortalDocument {
   const embeddedStates: Record<string, string | null> = {};
   for (const selector of adapter.embeddedStateSelectors) {
     embeddedStates[selector] =
       document.querySelector(selector)?.textContent ?? null;
   }
+  for (const { key, prefix } of adapter.embeddedStateScripts ?? []) {
+    const texts = Array.from(
+      document.querySelectorAll("script:not([src])"),
+      (script) => script.textContent ?? "",
+    ).filter((text) => text.startsWith(prefix));
+    embeddedStates[key] = texts.length === 0 ? null : JSON.stringify(texts);
+  }
   return {
+    ...((adapter.fetchCaptures ?? []).length > 0
+      ? { fetched: [...fetched] }
+      : {}),
     url: location.href,
     capturedAt: new Date().toISOString(),
     embeddedStates,

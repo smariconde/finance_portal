@@ -80,11 +80,12 @@ export type PropertiesModel = PropertiesReading & {
 };
 
 /** De dónde sale cada cosa: el aviso, el barrio, el tipo de cambio. */
-const LISTING = ["remax-ar"];
+const LISTING = ["remax-ar", "lavoz-clasificados"];
 const BARRIO = ["cordoba-gobierno-abierto"];
-const MODEL = ["remax-ar", "bcra-monetarias-v4"];
+const MODEL = ["remax-ar", "lavoz-clasificados", "bcra-monetarias-v4"];
 export const PROPERTY_SOURCES = [
   "remax-ar",
+  "lavoz-clasificados",
   "cordoba-gobierno-abierto",
   "bcra-monetarias-v4",
   "idecor-geoserver",

@@ -1664,3 +1664,89 @@ de esa sola casa. Las filas se derivan de las unidades y no entran en el hash.
 Medido en la réplica: una consulta a `properties` lee 135 KB contra 2,8 MB y un
 registro suma 2,7 KB; las 1.248 filas y el registro de una casa en sus tres
 vistas son iguales a los armados desde la corrida entera.
+
+### Enmienda del 2026-12-18: el primer portal nuevo, Clasificados La Voz (`F13-04`)
+
+El owner ordenó los portales por dueños directos medidos: La Voz primero
+(1.575 particulares en 15.865 avisos de venta en la ciudad). El agente lo midió
+en Brave a 20 s por carga, después de que el owner pasó a mano el desafío de
+Cloudflare que había aparecido una vez; en nueve cargas no volvió.
+
+Medido:
+
+- **La ficha** (`/avisos/inmuebles/<tipo>/<id>/<slug>`) trae el aviso entero en
+  el payload RSC de Next.js, repartido en `<script>` sin atributos
+  `self.__next_f.push([1, "…"])`: dirección con calle y altura, lat/lng,
+  `created_at`, superficie total y cubierta, antigüedad, piso, cocheras,
+  condición, tipo de anunciante y catastro (nomenclatura, zona, FOS y FOT, que
+  este tramo no lee).
+- **El listado** (`/inmuebles/<subrubro>?…`) no trae sus resultados en el
+  documento: trae 24 «súper destacados» de toda la provincia y de cualquier
+  operación, y los resultados llegan después por `fetch` a `/api/search` (24 por
+  página, `meta.last_page`). La tarjeta trae descripción completa, precio,
+  barrio, lat/lng, `user.role_name` (Particular, Inmobiliaria, Comercio),
+  dormitorios, baños y una sola superficie.
+- No hay orden por «más recientes»: el orden es destaque y renovación, y
+  `publish_date` es la renovación (casi todo dice «hoy»). El `id` crece con el
+  alta, pero sin ese orden las cotas de `listing-age-1.0.0` no valen: no se manda
+  como `portalSequence`; la fecha de alta de la ficha es `publishedAt`.
+- «Superficie Total» es el lote en una casa (lo dicen dos descripciones) y la
+  unidad en un departamento. La cubierta sólo está en la ficha, y en el
+  departamento medido no estaba.
+- Las fotos están en `cdncla.lavoz.com.ar`, en 800×450 bajo `resizeImage/`.
+
+Decisiones:
+
+1. **Leer al pasar lo que la página pidió** (`fetch-capture-1.0.0`). Un content
+   script no ve la respuesta de un `fetch` de la página, y pedirla otra vez sería
+   un pedido propio, que la extensión no hace (Decisión 2). Un script mínimo
+   corre en el mundo de la página desde `document_start`, sólo donde el registro
+   declara rutas de captura, envuelve `fetch` y guarda una copia (`clone()`) de
+   las respuestas correctas de esas rutas —hoy sólo `/api/search` de La Voz—,
+   hasta cuatro y 4 MB cada una. El content script se las pide por `postMessage`,
+   acepta sólo mensajes de su propia ventana y con la forma cerrada, y espera
+   hasta 10 s a que llegue la de su página (`readyWhen`); sin ella el adapter
+   rechaza por nombre (`search_response_missing`). Nada más cruza: ni otras
+   rutas, ni encabezados, ni cookies.
+2. **El adapter** `lavoz-next-1.0.0` lee la ficha del payload RSC (las filas se
+   juntan y el objeto `{"id":<id>,…}` con `created_at` se lee respetando las
+   comillas; `$$` es un `$` escrito por RSC y cualquier otra referencia queda
+   ausente) y la tarjeta de `/api/search`. Mapea sólo los tipos medidos
+   —`casa`, `departamento`, `terreno`, por el segmento de la URL—; el resto queda
+   afuera por nombre.
+3. **El particular** lleva la etiqueta `owner_direct` (sin peso, `F15-01`) y su
+   nombre nunca viaja; una inmobiliaria o un comercio es la `agency`.
+4. **El barrido** recorre primero los particulares (casas y departamentos en
+   venta en la ciudad), después todo el subrubro, con la regla de `F13-29`. Los
+   alquileres, los terrenos (`/inmuebles/terrenos` no filtra) y la baja de una
+   ficha esperan a medirse.
+5. **El corpus** congela una ficha y un listado reducidos por
+   `listing-corpus-reducer-1.1.0`, que suma La Voz con su propia lista blanca
+   —sin descripción, contacto, catastro, avisos del mismo vendedor, URLs de
+   fotos ni el nombre de un particular— y reduce Remax exactamente como `1.0.0`.
+6. **El servidor** suma el portal al check de `re_listings` (migración `0089`),
+   la fila `lavoz-clasificados` del registro (`owner_accepted`, sin cláusula
+   citada) y su CDN a `img-src`. Nada del modelo cambia: `listing-dedup` se mide
+   con avisos de los dos portales antes de afirmar un par entre ellos.
+
+Un departamento de La Voz sin superficie cubierta no entraría al modelo de
+departamentos, que valúa por cubierta. Decisión del owner del mismo día: lo
+simple, la total en su lugar cuando la cubierta falta (en todo lo que no es casa
+ni terreno, donde la total es el lote); la cubierta publicada siempre gana.
+
+Medido después, el mismo día, a 20 s por carga y sin desafío: cada subrubro se
+lista en `/inmuebles/<plural>` —venta en la ciudad: terrenos y lotes 1.875 (79
+páginas), locales 667, cocheras 381, oficinas 472— y un plural que no existe
+(`/terrenos`, `/otros`) muestra todo sin filtrar; alquiler es
+`operacion=alquiler` (4.313 departamentos, 180 páginas, en pesos). El adapter
+lee además `local`, `cochera` y `oficina`, y el rol `Desarrollista` es una
+`agency`. El barrido sigue a los particulares de casas, departamentos y
+terrenos, después cada subrubro entero, los alquileres (la banda de renta) y
+por último locales, cocheras y oficinas. Las bajas: un aviso finalizado se sigue
+sirviendo con `is_publish: false` («Aviso Finalizado») y viaja como
+`portal_finished`; un id que no existe responde 200 con el `notFound()` de Next
+(`NEXT_HTTP_ERROR_FALLBACK;404`) y viaja como `portal_not_found`. La ficha
+ignora el tipo y el slug de la URL —el id 5300000 pedido como casa era un
+camión—, así que la baja va por la URL del propio aviso y sólo si es de
+inmuebles. `listing-removal-request-1.0.0` acepta las dos evidencias, que el
+servidor ya guardaba.

@@ -2788,6 +2788,24 @@ sweep ends and its queue is empty, which enqueues the evaluation with
 two pages of «más recientes» for sale, drawn between 17:00 and 19:00 Buenos
 Aires, only after a whole morning.
 
+Since `F13-04` (in progress on `feat/f13-04-lavoz`, not merged until
+`F15-05` closes, owner's exception; ADR 0089 amendment of 2026-12-18, migration
+`0089`) the extension reads a second portal, Clasificados La Voz
+(`lavoz-clasificados`, first by owner-direct share). Its detail page carries the
+listing in the Next.js RSC payload (`self.__next_f.push`, read through the
+adapter's `embeddedStateScripts`), but its search page builds results in the
+browser from `fetch('/api/search')`: `fetch-capture-1.0.0` is a `world: "MAIN"`
+content script, only on the paths `PORTAL_FETCH_CAPTURES` declares, that wraps
+the page's `fetch`, keeps a `clone()` of those responses and hands them to the
+content script by `postMessage` (`PortalDocument.fetched`, `readyWhen` waits up
+to 10 s) — never a request of its own. `lavoz-next-1.0.0` maps `casa`,
+`departamento`, `terreno`, `local`, `cochera` and `oficina` by the URL segment; «Superficie Total» is the lot
+of a house and, with no covered area published, an apartment's covered area
+(owner); a `Particular` is `owner_direct` and its name never travels; the id
+is not sent as `portalSequence` (no newest-first order) and the detail's
+`created_at` is `publishedAt`. The sweep starts with the owner-direct searches, then each subrubro, rentals, and retail, parking and offices. A finished listing (`is_publish: false`) is a `portal_finished` removal and Next's `notFound()` a `portal_not_found` one, by the listing's own URL: the detail ignores the URL's type and slug.
+`listing-corpus-reducer-1.1.0` adds La Voz and reduces Remax byte for byte.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.
