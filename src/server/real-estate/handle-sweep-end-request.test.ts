@@ -90,6 +90,16 @@ describe("POST /api/inmuebles/evaluacion", () => {
     ]);
   });
 
+  it("un cuerpo vacío pero presente, como lo entrega Vercel, no es un cuerpo", async () => {
+    const { deps, requestEvaluation } = dependencies();
+    const response = await handleSweepEndRequest(
+      post("", { "content-length": "0" }, "POST", ""),
+      deps,
+    );
+    expect(response.status).toBe(202);
+    expect(requestEvaluation).toHaveBeenCalledTimes(1);
+  });
+
   it("rechaza sin abrir la base: otro método, otro origen, sin token, con cuerpo o query", async () => {
     const cases: [Request, number][] = [
       [post("", {}, "GET"), 405],

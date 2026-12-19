@@ -179,6 +179,14 @@ Después de cambiar el código de la extensión: `pnpm extension:build` y ↻ en
 búsqueda de alquiler entró el 2026-11-30 a las 19:11 y la extensión cargada
 era de las 15:43, así que Production tuvo cero alquileres hasta recargarla.
 
+Reiniciar Brave **no** alcanza, ni siquiera subiendo `version`: el perfil sigue
+corriendo el service worker que tiene guardado (`Service Worker/ScriptCache`) y
+Preferences conserva la versión vieja. El 2026-12-19 La Voz no barrió porque la
+caché era del 18/12 a las 12:11, previa al adapter, después de dos reinicios. Sólo
+↻ en `brave://extensions` (perfil «Inmuebles») la recarga. Para comprobarlo:
+`sweep:<portal>` de cada adaptador aparece en el storage de la extensión en el
+primer chequeo después de su hora.
+
 Cuando el cambio toca lo que la captura manda (como `portalSequence` en
 `F13-16`), el orden es servidor primero —con su migración en Neon—, y recién
 después compilar y recargar: el contrato de Production es estricto y rechaza
