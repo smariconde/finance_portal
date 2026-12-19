@@ -17,9 +17,10 @@ import {
   flipMonths,
   requiredGrowth,
   resaleValueAt,
+  scheduledWorksDiscount,
   sellFactor,
   STRICT_VALUE,
-  strictWorksFactor,
+  strictWorksFactorOf,
 } from "./deal-settings";
 
 /**
@@ -46,8 +47,16 @@ import {
  * `3.1.0` (`F13-32`) lee con los parámetros del owner el retorno, la renta, el
  * colchón de la obra y la baja que está dispuesto a pedir, y dice la renta neta
  * de alquilar en el escenario que decide.
+ *
+ * `4.0.0` (`F15-13`): los negocios que construyen pagan en su momento
+ * (`build-schedule-cordoba-1.0.0`). El lote y la demolición, el primer día; la
+ * obra con sus costos blandos, pareja entre los meses 6 y 24 de 30; la venta,
+ * al final. `3.x` pagaba toda la obra el primer día y le pedía el retorno
+ * durante todo el plazo. Desarrollar y ampliar se estresan con el colchón de
+ * obra nueva (`newWorksOverrun`, 10 %); las reformas y la playa, con el de
+ * siempre (`worksOverrun`, 25 %).
  */
-export const DEAL_STRESS_VERSION = "deal-stress-3.1.0";
+export const DEAL_STRESS_VERSION = "deal-stress-4.0.0";
 
 export const STRESS_VALUE_QUANTILES = ["p25", "p50", "p75"] as const;
 export type StressQuantile = (typeof STRESS_VALUE_QUANTILES)[number];
@@ -165,14 +174,18 @@ export function maxPurchaseOf(
       const band = context.newApartmentPerM2;
       if (result.status !== "computed" || band === null) return null;
       const growth = requiredGrowth(p.developMonths, p);
+      const works = scheduledWorksDiscount(p.developMonths, p);
       return ({ value, worksFactor }) => {
-        const { sales, construction } = developResidual(
+        const { sales, construction, demolition } = developResidual(
           context,
           result.buildableM2,
           value(band),
           worksFactor,
         );
-        return (sales / growth - construction) / buyFactor(p);
+        return (
+          (sales / growth - (construction - demolition) * works - demolition) /
+          buyFactor(p)
+        );
       };
     }
     case "expand": {
@@ -212,7 +225,7 @@ export function dealStress(input: {
     return { status: "unavailable", reason: "case_unavailable" };
 
   const p = context.parameters;
-  const strictWorks = strictWorksFactor(p);
+  const strictWorks = strictWorksFactorOf(kind, p);
   // Sin colchón la obra sale lo que sale: un solo renglón.
   const worksFactors = strictWorks === 1 ? [1] : [1, strictWorks];
   const scenarios: StressScenario[] = [];

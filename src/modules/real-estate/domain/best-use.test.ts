@@ -70,8 +70,9 @@ function read(ctx: DealContext, rent = TEST_NO_RENT) {
 
 describe("best-use-2.0.0", () => {
   it("elige el negocio de mayor margen sobre el precio y deja el otro segundo", () => {
+    // Con la obra en su momento (`deal-stress-4.0.0`) ampliar también deja algo.
     const reading = read(context());
-    expect(reading.options).toHaveLength(2);
+    expect(reading.options).toHaveLength(3);
     const [first, second] = reading.options;
     expect(reading.best).toBe(first);
     expect(reading.second).toBe(second);
@@ -81,9 +82,9 @@ describe("best-use-2.0.0", () => {
         (option.stress.strict.maxPurchaseUsd - 100_000) / 100_000,
         12,
       );
-    // Con el departamento nuevo a 1.600 USD/m² ampliar no deja nada.
+    // Con la obra en su momento, a 1.600 USD/m² las unidades ya dejan algo
+    // (el umbral de `deal-expand-1.2.0` es 1.530).
     expect(reading.discarded).toEqual([
-      { kind: "expand", reason: "units_leave_nothing" },
       { kind: "parking", reason: "no_parking_market" },
     ]);
   });
@@ -217,6 +218,7 @@ describe("best-use-2.0.0", () => {
     expect(reading.options.map((option) => option.kind)).toEqual([
       "flip",
       "develop",
+      "expand",
     ]);
   });
 });

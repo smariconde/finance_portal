@@ -280,7 +280,7 @@ function Parameters({ deals }: { readonly deals: ListingDeals }) {
   const rows: readonly (readonly [name: string, value: string])[] = [
     [
       "Se le pide",
-      `${exactPercent(p.annualReturn)} anual a un negocio · ${exactPercent(p.rentYield)} neto a un alquiler · ${exactPercent(p.parkingYield)} a una playa · obra +${exactPercent(p.worksOverrun)}`,
+      `${exactPercent(p.annualReturn)} anual a un negocio · ${exactPercent(p.rentYield)} neto a un alquiler · ${exactPercent(p.parkingYield)} a una playa · reforma +${exactPercent(p.worksOverrun)} · obra nueva +${exactPercent(p.newWorksOverrun)}`,
     ],
     [
       "ICC-Córdoba",

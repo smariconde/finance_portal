@@ -1815,3 +1815,50 @@ y el centro de manzana: sobreingeniería para un croquis. La envolvente con el
 escalonado pasa a `F15-13`: en la última corrida de la réplica (1.248 unidades)
 ningún desarrollo pasa ni casi pasa, así que contar menos m² no mueve ningún
 veredicto hasta que el desarrollo pueda pasar.
+
+### Enmienda del 2026-12-19: el desarrollo paga en su momento (`F15-13`)
+
+Medido antes de codificar en la réplica local de Production (1.248 unidades,
+314 con caso de desarrollo), el desarrollo no pasa en ninguna variante: ni con
+la obra pagada en su momento, ni sin el sobrecosto, ni con preventa, ni con el
+residual clásico sin tiempo (3 de 314). La causa es el precio, no el tiempo:
+construir con costos blandos cuesta 1.117 USD por m² construido, 1.551 USD/m²
+de lista vendible antes de pagar lote, margen o tiempo, y el departamento nuevo
+vale una mediana de 1.168 USD/m² en los barrios donde hay lotes y casas. Los
+departamentos marcados nuevos piden 1,16× su banda, así que el sobreprecio de a
+estrenar (15 %) se sostiene. Donde el residual es positivo (General Paz, C1)
+los lotes piden 1,7× él; en Alberdi y Alta Córdoba piden unos 40 USD por m²
+construible: el mercado tampoco los precia para construir. La preventa no se
+puede medir, porque la descripción de los avisos no se guarda.
+
+Decisión del owner con esa tabla: corregir el modelo y no calibrarlo para que
+algo pase. Sin migración:
+
+- `build-schedule-cordoba-1.0.0`: en desarrollar y ampliar, el lote y la
+  demolición se pagan el primer día, la obra con sus costos blandos pareja
+  entre el 20 y el 80 % del plazo (6 a 24 de 30 meses, lo que ya declaraba
+  `business-terms-cordoba-1.0.0`) y la venta al final, todo descontado al
+  retorno exigido en forma cerrada (`scheduledWorksDiscount`). Sin curva S y
+  sin preventa.
+- `verdict-terms-1.1.0`: la obra nueva se estresa con `newWorksOverrun` (10 %),
+  la reforma y la playa siguen con `worksOverrun` (25 %). Fuente: el CPAU
+  estima las contingencias en 5 % y pide subirlas en refacciones; las
+  calculadoras suman 10–15 %. Editable en Configuración como los demás.
+- `deal-stress-4.0.0`, `deal-breakeven-1.1.0` y `deal-expand-1.2.0` (la obra en
+  su momento y el umbral de `units_leave_nothing` con el colchón de obra
+  nueva). Los casos de desarrollo y sus hashes no se mueven; los de ampliar sí,
+  y no había ninguna negociación congelada en Production.
+- `buildable-envelope-1.1.0`: con perfil transcripto, cada planta (3,5 m la
+  baja, 2,8 m los pisos) se retira lo que dice su escalón o el plano a 45° y su
+  planta se achica en esa proporción sobre un fondo esquemático de 20 m, el
+  del croquis; un retiro desde el eje de calle resta media calle de 8 m. Vale
+  la variante que deja más, y la torre de perímetro libre no se cuenta.
+  `heightBasis` aparece sólo cuando se usa, así la envolvente de una caja no
+  cambia ni mueve ningún hash.
+- `real-estate-evaluation-1.5.0` rehace las corridas guardadas.
+
+Costo de obra (1,4× ICC) y retorno (15 %) quedan como estaban. Después, en la
+réplica: ningún desarrollo pasa (la baja mediana necesaria baja de 303 a
+212 %), ampliar pasa de 3 casos a 10 y 2 pasan, 8 unidades cambian de mejor
+uso o veredicto y 11 envolventes cambian (C5 y APH1, −2,5 % de m²). El día que
+el departamento nuevo suba o el ICC baje, el desarrollo va a aparecer solo.

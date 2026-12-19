@@ -14,8 +14,11 @@ import {
   DEFAULT_DEAL_PARAMETERS,
   NO_SETTINGS,
   readDealSettings,
+  requiredGrowth,
   sameSettings,
+  scheduledWorksDiscount,
   settingsFromDraft,
+  strictWorksFactorOf,
   type DealParameterKey,
   type DealParameters,
 } from "./deal-settings";
@@ -298,5 +301,42 @@ describe("los hashes siguen a los números que mueven cada caso", () => {
       expect(after.netYield).not.toBe(before.netYield);
       expect(after.inputHash).not.toBe(before.inputHash);
     }
+  });
+});
+
+describe("build-schedule-cordoba-1.0.0", () => {
+  const p = DEFAULT_DEAL_PARAMETERS;
+
+  it("es el promedio de descontar cada mes de obra, entre el 20 y el 80 % del plazo", () => {
+    // Suma de Riemann fina contra la fórmula cerrada.
+    const steps = 18_000;
+    let sum = 0;
+    for (let i = 0; i < steps; i += 1)
+      sum += 1 / requiredGrowth(6 + (18 * (i + 0.5)) / steps, p);
+    expect(scheduledWorksDiscount(30, p)).toBeCloseTo(sum / steps, 9);
+    expect(scheduledWorksDiscount(30, p)).toBeCloseTo(0.841245, 6);
+  });
+
+  it("queda entre descontar al principio y al final de la obra", () => {
+    const value = scheduledWorksDiscount(30, p);
+    expect(value).toBeLessThan(1 / requiredGrowth(6, p));
+    expect(value).toBeGreaterThan(1 / requiredGrowth(24, p));
+  });
+
+  it("sin retorno exigido un dólar de obra vale un dólar", () => {
+    expect(scheduledWorksDiscount(30, { ...p, annualReturn: 0 })).toBe(1);
+  });
+
+  it("un plazo más largo corre la obra con él", () => {
+    expect(scheduledWorksDiscount(60, p)).toBeLessThan(
+      scheduledWorksDiscount(30, p),
+    );
+  });
+
+  it("la obra nueva y la reforma tienen su propio colchón", () => {
+    expect(strictWorksFactorOf("develop", p)).toBe(1.1);
+    expect(strictWorksFactorOf("expand", p)).toBe(1.1);
+    expect(strictWorksFactorOf("flip", p)).toBe(1.25);
+    expect(strictWorksFactorOf("parking", p)).toBe(1.25);
   });
 });

@@ -8,8 +8,9 @@ import {
   type MaxPurchaseLevers,
 } from "./deal-stress";
 import {
+  BUILDS_NEW,
   STRICT_VALUE,
-  strictWorksFactor,
+  strictWorksFactorOf,
   type DealParameterKey,
 } from "./deal-settings";
 
@@ -35,8 +36,12 @@ import {
  * mejor es `never_closes`: nunca un número fuera del rango. La holgura es
  * cuánto se mueve la variable, sobre su valor del estricto, hasta que cambia
  * el veredicto. Se calcula al leer y no entra en ningún hash.
+ *
+ * `1.1.0` (`F15-13`): el sobrecosto de desarrollar y ampliar es el de obra
+ * nueva (`newWorksOverrun`), el mismo que usa el estricto de
+ * `deal-stress-4.0.0`.
  */
-export const DEAL_BREAKEVEN_VERSION = "deal-breakeven-1.0.0";
+export const DEAL_BREAKEVEN_VERSION = "deal-breakeven-1.1.0";
 
 export const BREAKEVEN_VARIABLES = [
   "sale_percentile",
@@ -184,7 +189,7 @@ export function dealBreakeven(input: {
   const p = context.parameters;
   const strict: MaxPurchaseLevers = {
     value: atQuantile(STRICT_VALUE),
-    worksFactor: strictWorksFactor(p),
+    worksFactor: strictWorksFactorOf(kind, p),
     rentScale: 1,
   };
   const closesWith = (
@@ -213,18 +218,20 @@ export function dealBreakeven(input: {
       digits: 1,
     });
   }
-  if (hasWorks(kind, cases))
+  if (hasWorks(kind, cases)) {
+    const overrun = BUILDS_NEW.has(kind) ? "newWorksOverrun" : "worksOverrun";
     probes.push({
       variable: "works_overrun",
-      parameter: "worksOverrun",
+      parameter: overrun,
       direction: "lower_helps",
-      strictValue: p.worksOverrun,
+      strictValue: p[overrun],
       range: BREAKEVEN_PARAMETERS.worksOverrun,
       closes: (x) => closesWith({ worksFactor: 1 + x }),
       digits: 3,
       // Sobre lo que sale la obra entera: un colchón de cero no la indefine.
-      magnitude: 1 + p.worksOverrun,
+      magnitude: 1 + p[overrun],
     });
+  }
   const months = monthsKey(kind, context);
   if (months !== null)
     probes.push({

@@ -87,7 +87,7 @@ const variable = (result: ReturnType<typeof breakevenOf>, name: string) =>
 // obra 31.500), venta tope p75 180.000. Venta neta A = 180.000 × 0,95 × 0,9475
 // = 162.022,5 y G = 1,15^(8/12). Cierra si round(máximo) ≥ 100.000, o sea si
 // el máximo sin redondear llega a 99.999,5.
-describe("deal-breakeven-1.0.0", () => {
+describe("deal-breakeven-1.1.0", () => {
   it("una banda continua vuelve su p50 en el 50 y corre por el reparto", () => {
     const band = { p25: 140_000, p50: 160_000, p75: 180_000 };
     expect(bandAtPercentile(band, LINEAR_CURVE, 50)).toBe(160_000);
@@ -172,8 +172,8 @@ describe("deal-breakeven-1.0.0", () => {
       slack: null,
     });
     expect(variable(cheap, "sale_percentile").status).toBe("always_closes");
-    // El desarrollo del contexto no cierra ni con la venta en el 99.
-    const develop = breakevenOf("develop");
+    // Un desarrollo de dos millones no cierra ni con la venta en el 99.
+    const develop = breakevenOf("develop", context({ priceUsd: 2_000_000 }));
     expect(develop.closes).toBe(false);
     expect(variable(develop, "sale_percentile")).toMatchObject({
       status: "never_closes",

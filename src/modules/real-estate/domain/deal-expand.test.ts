@@ -110,17 +110,20 @@ describe("el lugar en el patio", () => {
   });
 });
 
-describe("deal-expand-1.1.0", () => {
+describe("deal-expand-1.2.0", () => {
   it("vende la casa como está y las unidades nuevas", () => {
     const result = expandCase(context());
     if (result.status !== "computed") throw new Error(result.status);
-    // Neto 0,95 × 0,9475 = 0,900125; 1,15^1,5 = 1,233238; compra 1,07.
+    // Neto 0,95 × 0,9475 = 0,900125; 1,15^1,5 = 1,233238; compra 1,07. La
+    // obra se paga pareja entre los meses 3,6 y 14,4 de 18: × 0,901079.
     expect(result.houseUsd).toBe(100_000);
     expect(result.netHouseUsd).toBe(90_013);
     expect(result.netUnitsUsd).toBe(540_075); // 240 × 2.500 × 0,900125
     expect(result.constructionUsd).toBe(270_480); // 240 × 700 × 1,4 × 1,15
-    expect(result.unitsContributionUsd).toBe(167_453);
-    expect(result.maxPurchaseUsd).toBe(224_712);
+    // 540.075 / 1,233238 − 270.480 × 0,901079.
+    expect(result.unitsContributionUsd).toBe(194_209);
+    // (90.012,5 / 1,233238 + 194.208,8) / 1,07.
+    expect(result.maxPurchaseUsd).toBe(249_717);
   });
 
   it("la casa vale a lo sumo su p50, y menos sin el patio", () => {
@@ -133,13 +136,14 @@ describe("deal-expand-1.1.0", () => {
   });
 
   it("sin que las unidades dejen en el estricto no hay caso", () => {
-    // Estricto: 700 × 1,4 × 1,15 × 1,25 × 1,233238 / 0,900125 = 1.930 USD/m².
+    // Estricto con el colchón de obra nueva y la obra en su momento:
+    // 700 × 1,4 × 1,15 × 1,10 × 0,901079 × 1,233238 / 0,900125 = 1.530,47.
     const at = (p50: number) =>
       gapsOf(
         context({ newApartmentPerM2: { p25: p50 - 1, p50, p75: p50 + 1 } }),
       );
-    expect(at(1_930)).toEqual(["units_leave_nothing"]);
-    expect(at(1_931)).toBeNull();
+    expect(at(1_530)).toEqual(["units_leave_nothing"]);
+    expect(at(1_531)).toBeNull();
   });
 
   it.each([
@@ -204,9 +208,9 @@ describe("deal-expand-1.1.0", () => {
         (s) => s.value === value && s.worksFactor === works,
       )!.maxPurchaseUsd;
     expect(at("p50", 1)).toBe(result.maxPurchaseUsd);
-    expect(at("p25", 1.25)).toBeLessThan(at("p50", 1.25));
-    expect(at("p50", 1.25)).toBeLessThan(at("p50", 1));
-    expect(stress.strict.maxPurchaseUsd).toBe(at("p50", 1.25));
+    expect(at("p25", 1.1)).toBeLessThan(at("p50", 1.1));
+    expect(at("p50", 1.1)).toBeLessThan(at("p50", 1));
+    expect(stress.strict.maxPurchaseUsd).toBe(at("p50", 1.1));
   });
 });
 

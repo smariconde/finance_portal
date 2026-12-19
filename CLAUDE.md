@@ -2801,6 +2801,20 @@ source out of quota stops the chain without evaluating (`blocked`, with
 waits too. Measured: La Voz's 12:22 sweep evaluated 518 units with no parcel or
 land value.
 
+Since `F15-13` (ADR 0089 amendment of 2026-12-19, no migration, owner's
+option with the measured table) building businesses pay as they go:
+`build-schedule-cordoba-1.0.0` buys the lot and demolishes on day one, pays the
+works evenly between 20 % and 80 % of the term and sells at its end, discounted
+in closed form (`scheduledWorksDiscount`); `deal-stress-4.0.0` and
+`deal-expand-1.2.0` use it, and develop and expand are stressed with
+`newWorksOverrun` (10 %, the CPAU's contingency) instead of a remodel's 25 %
+(`strictWorksFactorOf`). `buildable-envelope-1.1.0` reads the stepped profile
+plate by plate over the sketch's 20 m depth and carries `heightBasis` only when
+used, so no box envelope moves a hash. Measured: construction costs 1,551
+USD/m² of list before land, margin or time against a new apartment's 1,168
+where lots are sold, so development still never passes; that is not to be
+"fixed" by tuning defaults. Expand: 2 pass.
+
 Since `F13-04` (in progress until a real sweep is measured, merged on
 2026-12-18 ahead of `F15-05` by the owner; ADR 0089 amendment of 2026-12-18,
 migration `0089`) the extension reads a second portal, Clasificados La Voz
