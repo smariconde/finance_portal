@@ -336,6 +336,10 @@
       "photoDhashes": [],
       "photoCount": 5,
       "portalSequence": 701560,
+      "saleObject": {
+        "reason": "other_locality",
+        "phrase": "malagueno"
+      },
       "capturedAt": "2026-11-27T21:10:18.248Z"
     },
     {

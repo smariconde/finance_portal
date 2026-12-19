@@ -3,6 +3,7 @@ import { z } from "zod";
 import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
 
 import type { BarrioProperties } from "./cordoba-barrios";
+import { DECLARED_BARRIO_VERSION, declaredBarrioIn } from "./declared-barrio";
 import { polygonsAt, type LayerFeature } from "./geo-geometry";
 import { georefResultSchema, type GeorefResult } from "./georef-addresses";
 import {
@@ -45,6 +46,17 @@ import {
  *   envolvente usa el terreno del aviso. Medido: los cocientes de más de 3
  *   son parcelas madre de countries (hasta 1.577×);
  * - ninguna (el pin cae en la calle: 69 de 364) o varias → sin parcela.
+ *
+ * Sin un punto propio manda el barrio que el aviso declara, si la capa lo
+ * tiene por nombre (`declared-barrio-1.0.0`, `F13-04`). Un aviso «sólo barrio»
+ * lo toma, y un pin compartido que cae en **otro** barrio deja de ubicar: el
+ * aviso pasa a «sólo barrio», sin punto, zona ni valor de la tierra. Medido el
+ * 2026-12-19: 29 avisos de La Voz tienen el pin con que Google ubica la palabra
+ * «Córdoba» y quedaban todos en Centro (Tejas 3, Las Delicias, Villa el
+ * Libertador…). Un pin compartido en el barrio que declara, o con un barrio que
+ * la capa no tiene (el centro de un country en Remax), sigue como estaba. La
+ * lectura lleva `barrioBasis: "declared"` sólo cuando lo usa, y la versión no
+ * se mueve: lo demás queda igual byte por byte.
  */
 export const LISTING_LOCATION_VERSION = "listing-location-1.0.0";
 export const PARCEL_MATCH_VERSION = "parcel-match-1.0.0";
@@ -94,6 +106,8 @@ export type LocationReading = {
   } | null;
   readonly barrioReason:
     "no_location" | "outside_barrios" | "layer_unavailable" | null;
+  /** Sólo cuando el barrio sale del texto del aviso y no de un punto. */
+  readonly barrioBasis?: "declared";
   readonly parcel: {
     readonly status: ParcelStatus;
     readonly candidate: ParcelAtPoint | null;
@@ -131,6 +145,7 @@ export const locationReadingSchema: z.ZodType<LocationReading> = z.strictObject(
     barrioReason: z
       .enum(["no_location", "outside_barrios", "layer_unavailable"])
       .nullable(),
+    barrioBasis: z.literal("declared").optional(),
     parcel: z.strictObject({
       status: z.enum(PARCEL_STATUSES),
       candidate: parcelAtPointSchema.nullable(),
@@ -263,7 +278,7 @@ export function resolveListingLocation(input: {
   readonly zoning: LayerRelease<ZoningFeatureProperties> | null;
 }): LocationReading {
   const { listing } = input;
-  const fix = fixLocation({
+  const pinFix = fixLocation({
     listing,
     pinShared: input.pinShared,
     geocode: input.geocode ?? null,
@@ -271,10 +286,10 @@ export function resolveListingLocation(input: {
 
   let barrio: LocationReading["barrio"] = null;
   let barrioReason: LocationReading["barrioReason"] = null;
-  if (fix.point === null) barrioReason = "no_location";
+  if (pinFix.point === null) barrioReason = "no_location";
   else if (input.barrios === null) barrioReason = "layer_unavailable";
   else {
-    const hits = polygonsAt(input.barrios.features, fix.point);
+    const hits = polygonsAt(input.barrios.features, pinFix.point);
     const first = hits[0]?.properties;
     if (first === undefined) barrioReason = "outside_barrios";
     else
@@ -283,6 +298,28 @@ export function resolveListingLocation(input: {
         barrioKey: first.barrioKey,
         official: first.official,
       };
+  }
+
+  // Sin punto propio, el barrio que el aviso declara (`declared-barrio-1.0.0`).
+  let fix = pinFix;
+  let barrioBasis: "declared" | null = null;
+  const declared =
+    readsDeclaredBarrio(pinFix.precision) && input.barrios !== null
+      ? declaredBarrioIn(input.barrios.features, listing.neighborhood)
+      : null;
+  if (
+    declared !== null &&
+    (pinFix.precision === "neighborhood_only" ||
+      barrio?.barrioKey !== declared.barrioKey)
+  ) {
+    fix = { ...pinFix, precision: "neighborhood_only", point: null };
+    barrio = {
+      name: declared.name,
+      barrioKey: declared.barrioKey,
+      official: declared.official,
+    };
+    barrioReason = null;
+    barrioBasis = "declared";
   }
 
   let parcel: LocationReading["parcel"];
@@ -335,6 +372,7 @@ export function resolveListingLocation(input: {
     pinFarFromAddress: fix.pinFarFromAddress,
     barrio,
     barrioReason,
+    ...(barrioBasis === null ? {} : { barrioBasis }),
     parcel,
     zoning,
     layers: {
@@ -342,6 +380,11 @@ export function resolveListingLocation(input: {
       zoning: input.zoning?.releaseId ?? null,
     },
   });
+}
+
+/** Las precisiones sin punto propio, donde el barrio declarado puede mandar. */
+function readsDeclaredBarrio(precision: LocationPrecision): boolean {
+  return precision === "portal_pin_shared" || precision === "neighborhood_only";
 }
 
 /** La lectura sin su revisión: dos revisiones con la misma ubicación no cambian nada. */
@@ -386,6 +429,10 @@ export function locationInputHash(input: {
       landAreaM2: listing.landAreaM2,
     },
     pinShared: input.pinShared,
+    // Sólo donde puede mandar el barrio declarado: así nada más se relee.
+    ...(readsDeclaredBarrio(fix.precision)
+      ? { declaredBarrio: DECLARED_BARRIO_VERSION }
+      : {}),
     geocode: input.geocode === undefined ? "unasked" : input.geocode,
     parcels,
     query: single === null ? null : input.zoningQueryFor(single.nomenclature),

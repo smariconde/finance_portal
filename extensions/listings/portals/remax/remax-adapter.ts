@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { descriptionSimhash } from "../../../../src/modules/real-estate/domain/description-simhash";
-import { saleObjectSignal } from "../../../../src/modules/real-estate/domain/sale-object";
+import { listingSaleObject } from "../../../../src/modules/real-estate/domain/sale-object";
 import {
   parseListingCapture,
   type Amenity,
@@ -505,8 +505,8 @@ function saleObjectOf(
   description: string | null,
 ) {
   if (pageKind === "listing_detail")
-    return { saleObject: saleObjectSignal([title, description]) };
-  const signal = saleObjectSignal([title]);
+    return { saleObject: listingSaleObject(title, [description]) };
+  const signal = listingSaleObject(title, []);
   return signal === null ? {} : { saleObject: signal };
 }
 

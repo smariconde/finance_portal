@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { saleObjectSignal, SALE_OBJECT_PHRASES } from "./sale-object";
+import {
+  listingSaleObject,
+  OTHER_LOCALITIES,
+  otherLocalitySignal,
+  saleObjectSignal,
+  SALE_OBJECT_PHRASES,
+} from "./sale-object";
 
 const of = (...texts: (string | null)[]) => saleObjectSignal(texts);
 
@@ -87,5 +93,54 @@ describe("sale-object-1.0.0", () => {
 
   it("declares every phrase code once", () => {
     expect(new Set(SALE_OBJECT_PHRASES).size).toBe(SALE_OBJECT_PHRASES.length);
+  });
+});
+
+describe("sale-object-1.1.0 · otra localidad", () => {
+  it("proposes another locality named in the title", () => {
+    expect(
+      otherLocalitySignal(
+        "Casa en venta 3 habitaciones Capilla del Monte vistas al Uritorco",
+      ),
+    ).toEqual({ reason: "other_locality", phrase: "capilla_del_monte" });
+    expect(otherLocalitySignal("Casa en Villa Allende Golf")?.phrase).toBe(
+      "villa_allende",
+    );
+    expect(otherLocalitySignal("Cabaña en COSQUÍN")?.phrase).toBe("cosquin");
+    expect(otherLocalitySignal("Lote en Saldán, 600 m²")?.phrase).toBe(
+      "saldan",
+    );
+    expect(otherLocalitySignal("Depto en Villa María centro")?.phrase).toBe(
+      "villa_maria",
+    );
+  });
+
+  it("does not read a street, a road or a distance as the locality", () => {
+    expect(otherLocalitySignal("Casa en calle Santa Rosa 2838")).toBeNull();
+    expect(otherLocalitySignal("Lote sobre camino a La Calera")).toBeNull();
+    expect(
+      otherLocalitySignal("Casa a 20 minutos de Carlos Paz, en Córdoba"),
+    ).toBeNull();
+    expect(otherLocalitySignal("Casa en Alta Córdoba")).toBeNull();
+    expect(otherLocalitySignal(null)).toBeNull();
+  });
+
+  it("reads the locality only in the title, after a partial sale", () => {
+    expect(
+      listingSaleObject("Casa en General Paz", ["Ideal, cerca de Cosquín"]),
+    ).toBeNull();
+    expect(
+      listingSaleObject("Casa en Cosquín", ["Faltan 60 cuotas del plan"])
+        ?.reason,
+    ).toBe("partial_price");
+    expect(listingSaleObject("Casa en Cosquín", [])?.reason).toBe(
+      "other_locality",
+    );
+  });
+
+  it("declares every locality as a phrase code", () => {
+    for (const code of Object.keys(OTHER_LOCALITIES)) {
+      expect(SALE_OBJECT_PHRASES).toContain(code);
+    }
   });
 });

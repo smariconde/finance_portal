@@ -468,6 +468,66 @@ describe("listing-location-1.0.0", () => {
     expect(hash({}, "00000000-0000-4000-8000-000000000009")).not.toBe(base);
   });
 
+  describe("declared-barrio-1.0.0", () => {
+    const read = (overrides: Partial<LocationListing>, pinShared: boolean) =>
+      resolveListingLocation({
+        listing: listing({ addressDeclared: null, ...overrides }),
+        pinShared,
+        geocode: null,
+        parcelsAt: () => [parcel("310")],
+        zoningQueryFor: () => null,
+        barrios,
+        zoning,
+      });
+
+    it("a shared pin in another barrio stops locating: the declared barrio wins", () => {
+      const reading = read({ neighborhood: "Villa de Prueba" }, true);
+      expect(reading).toMatchObject({
+        precision: "neighborhood_only",
+        point: null,
+        barrio: { name: "VILLA DE PRUEBA", barrioKey: "villa de prueba" },
+        barrioReason: null,
+        barrioBasis: "declared",
+        parcel: { status: "not_located" },
+        zoning: { confidence: "unknown" },
+      });
+    });
+
+    it("a shared pin in the barrio it declares, or with a name the layer lacks, stays", () => {
+      for (const neighborhood of ["Barrio Sintético", "Country Inventado"]) {
+        const reading = read({ neighborhood }, true);
+        expect(reading.precision).toBe("portal_pin_shared");
+        expect(reading.barrio?.name).toBe("BARRIO SINTÉTICO");
+        expect(reading).not.toHaveProperty("barrioBasis");
+      }
+    });
+
+    it("a listing with only a barrio gets it when the layer has the name", () => {
+      const reading = read(
+        { neighborhood: "B° Villa de Prueba", latitude: null, longitude: null },
+        false,
+      );
+      expect(reading).toMatchObject({
+        precision: "neighborhood_only",
+        barrio: { name: "VILLA DE PRUEBA" },
+        barrioBasis: "declared",
+      });
+      expect(
+        read(
+          { neighborhood: "Inventado", latitude: null, longitude: null },
+          false,
+        ),
+      ).toMatchObject({ barrio: null, barrioReason: "no_location" });
+    });
+
+    it("an own pin keeps its barrio whatever the listing declares", () => {
+      const reading = read({ neighborhood: "Villa de Prueba" }, false);
+      expect(reading.precision).toBe("portal_pin");
+      expect(reading.barrio?.name).toBe("BARRIO SINTÉTICO");
+      expect(reading).not.toHaveProperty("barrioBasis");
+    });
+  });
+
   it("writes the provincial nomenclature as Catastro reads it", () => {
     expect(formatNomenclature("1101010409014065")).toBe(
       "11-01-01-04-09-014-065",

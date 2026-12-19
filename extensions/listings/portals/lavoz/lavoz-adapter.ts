@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { descriptionSimhash } from "../../../../src/modules/real-estate/domain/description-simhash";
-import { saleObjectSignal } from "../../../../src/modules/real-estate/domain/sale-object";
+import { listingSaleObject } from "../../../../src/modules/real-estate/domain/sale-object";
 import {
   parseListingCapture,
   type Amenity,
@@ -523,7 +523,7 @@ function mapCommon(
   // Sin descripción (una tarjeta que no la trajo), como en Remax: el título
   // sólo suma; con ella, la tarjeta lee lo mismo que la ficha.
   const fullText = pageKind === "listing_detail" || common.body !== null;
-  const saleObject = saleObjectSignal([common.title, common.body]);
+  const saleObject = listingSaleObject(common.title, [common.body]);
   const total = positiveDecimal(common.totalArea);
   const photoUrls = photoUrlsOf(common.photos);
 

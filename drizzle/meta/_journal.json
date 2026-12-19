@@ -631,6 +631,13 @@
       "when": 1797624574642,
       "tag": "0089_real_estate_lavoz_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797705542805,
+      "tag": "0090_real_estate_other_locality",
+      "breakpoints": true
     }
   ]
 }
