@@ -53,8 +53,10 @@ export function EvaluationRefresh({
       const next = await refreshEvaluation();
       if (cancelled) return;
       setStatus(next);
+      // Sin cuota de ubicación no hay nada que sondear hasta que vuelva.
       const waiting =
-        next.state === "running" || next.state === "waiting_locations";
+        next.state === "running" ||
+        (next.state === "waiting_locations" && !next.blocked);
       if (waiting) worked.current = true;
       else if (next.state === "fresh" && worked.current) {
         worked.current = false;
@@ -91,6 +93,23 @@ export function EvaluationRefresh({
     return (
       <Line icon={CirclePause} warning>
         Evaluación: {BLOCKED_COPY[status.reason]}
+        {since}
+      </Line>
+    );
+
+  if (status.state === "waiting_locations" && status.blocked)
+    return (
+      <Line icon={CirclePause} warning>
+        {status.resumesAt === null ? (
+          "Se evalúa al ubicar: ubicación frenada"
+        ) : (
+          <>
+            Se evalúa al ubicar: cuota hasta{" "}
+            <time className="numeric" dateTime={status.resumesAt}>
+              {formatDateTime(status.resumesAt)}
+            </time>
+          </>
+        )}
         {since}
       </Line>
     );
