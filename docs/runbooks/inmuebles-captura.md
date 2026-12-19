@@ -182,8 +182,12 @@ era de las 15:43, así que Production tuvo cero alquileres hasta recargarla.
 Reiniciar Brave **no** alcanza, ni siquiera subiendo `version`: el perfil sigue
 corriendo el service worker que tiene guardado (`Service Worker/ScriptCache`) y
 Preferences conserva la versión vieja. El 2026-12-19 La Voz no barrió porque la
-caché era del 18/12 a las 12:11, previa al adapter, después de dos reinicios. Sólo
-↻ en `brave://extensions` (perfil «Inmuebles») la recarga. Para comprobarlo:
+caché era del 18/12 a las 12:11, previa al adapter, después de dos reinicios. La
+recarga ↻ en `brave://extensions` (perfil «Inmuebles»), o sin tocar el navegador:
+cerrarlo (`pkill -x brave`), apartar `Profile 1/Service Worker` —sólo guarda
+workers; la cola y el token viven en `Local Extension Settings`—,
+`systemctl --user restart omarchy-browser-prewarm.service` y
+`brave --profile-directory="Profile 1"`. Así barrió La Voz ese mismo día. Para comprobarlo:
 `sweep:<portal>` de cada adaptador aparece en el storage de la extensión en el
 primer chequeo después de su hora.
 
