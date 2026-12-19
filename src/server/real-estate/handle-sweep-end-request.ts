@@ -23,6 +23,27 @@ export type SweepEndLog = {
 };
 
 /**
+ * Si el cuerpo trae algún byte. En Vercel un `POST` sin cuerpo llega con un
+ * `request.body` vacío pero no nulo (medido el 2026-12-19: cada aviso de la
+ * extensión volvía `400`), así que se lee: a lo sumo el primer trozo.
+ */
+async function carriesBytes(
+  body: ReadableStream<Uint8Array> | null,
+): Promise<boolean> {
+  if (body === null) return false;
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      if (value !== undefined && value.byteLength > 0) return true;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
+/**
  * `POST /api/inmuebles/evaluacion` (`F15-04`, ADR 0092): la extensión avisa que
  * terminó su barrido y vació su cola, y el servidor encola la corrida de
  * evaluación sin esperar los 15 minutos sin avistajes; al publicarse, la
@@ -56,8 +77,8 @@ export async function handleSweepEndRequest(
       const length = request.headers.get("content-length");
       if (
         url.search !== "" ||
-        request.body !== null ||
-        (length !== null && length !== "0")
+        (length !== null && length !== "0") ||
+        (await carriesBytes(request.body))
       )
         return {
           response: plain(400, "No body or query expected."),
