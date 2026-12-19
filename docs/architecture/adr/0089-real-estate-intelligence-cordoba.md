@@ -1773,3 +1773,44 @@ próximo barrido o visita sigue. Sin corrida publicada se evalúa enseguida, y u
 decisión del owner (`owner_change`) también: no mueve ubicaciones. Las alertas
 de Telegram (`F15-04`) siguen a la corrida publicada, así que tampoco salen con
 unidades sin ubicar. Ninguna versión de la evaluación ni de sus hashes se mueve.
+
+### Enmienda del 2026-12-19: el perfil edificable (`F15-12`)
+
+El owner pidió un croquis de lo que admite la zona de una casa o un terreno, sólo
+donde se construye. Medido ese día:
+
+- Los PDF que la capa de IDECOR nombra en `enlace_grafico` (149 de 600
+  polígonos) están en el almacenamiento de IDECOR,
+  `obs-idecor-mapas-docs.obs.sa-argentina-1.myhuaweicloud.com/muni_cba/ord_8256/`:
+  los 51 archivos distintos responden `200`. Sólo tienen gráfico las zonas
+  centrales y de renovación (A, A1, APH1, APH2, B, C1–C5, D y E de la 8256, más
+  los perfiles de la 8057, la 10006 y la 10998).
+- G1, F3, H1 y las demás residenciales no tienen gráfico porque su volumen es
+  una caja (FOS, FOT y altura); su retiro de frente es «según Art. 9°», que
+  remite a las ordenanzas de cada calle.
+- El retiro por calle está por parcela en la capa municipal
+  `Planeamiento/LineaFrente_RLE2022` de `gis.cordoba.gob.ar` (323.371 frentes:
+  0 m en 84 mil, 3 m en 79 mil, 4 m en 40 mil; 92 mil con `999`, «Consultar en
+  la Dir. Plan. Urbano»). Se cruza con la nomenclatura provincial
+  (circunscripción-sección-manzana-parcela): 10 de 12 parcelas probadas. IDECOR
+  no la republica. El centro de manzana sí está en IDECOR
+  (`CBA_Centro_de_Manzana_8256`, 721 manzanas).
+- De 619 casas y terrenos con zona en la réplica, manda el FOT en 578: el
+  escalonado sólo cambia los m² en unas 35, las zonas sin FOT.
+
+Primer tramo, sin migración ni hash que se mueva:
+`zoning-profiles-8256-1.0.0` transcribe a mano los doce gráficos de la 8256
+—altura sobre la línea de edificación, retiro desde la línea o desde el eje de
+calle, altura «no superable», variantes y plano a 45°— y un test exige que cada
+uno llegue a la altura y las plantas que publica la capa. `zoning-profile-1.0.0`
+lo lee al renderizar: escalonado, caja (con el gráfico sin transcribir enlazado,
+si hay uno) o sin perfil (sin zona, o una zona que no publica altura). La ficha
+dibuja el corte junto a la envolvente, con la altura a escala, el fondo
+esquemático y el PDF oficial al lado; un retiro medido desde el eje de calle se
+nombra y no se convierte, porque nada guardado dice el ancho de la calle. La
+envolvente y los casos no cambian.
+
+Quedan para los tramos siguientes el retiro de frente por parcela (una fuente
+municipal nueva: allowlist, derechos y su propia medición) con el centro de
+manzana, y `buildable-envelope-1.1.0` con el escalonado, midiendo antes cuántos
+desarrollos cambian de veredicto.

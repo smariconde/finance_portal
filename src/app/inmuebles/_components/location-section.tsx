@@ -59,10 +59,12 @@ import {
   purchasedObjectOf,
   type PurchasedObject,
 } from "@/modules/real-estate/domain/purchased-object";
+import { zoningProfileOf } from "@/modules/real-estate/domain/zoning-profile";
 import { ZONING_RESOLUTION_VERSION } from "@/modules/real-estate/domain/zoning-resolution";
 import { formatAmount } from "@/modules/valuation/domain/display-format";
 
 import { formatArea } from "./listing-format";
+import { ZoningProfilePanel } from "./zoning-profile-sketch";
 
 /** «624.00» → «624»: los m² de la envolvente sin decimales en cero. */
 const m2 = (value: string | null) =>
@@ -270,14 +272,17 @@ function LocationBody({
       </div>
 
       {envelope === null ? null : (
-        <EnvelopePanel
-          envelope={envelope}
-          unitLimit={
-            zoning.confidence !== "unknown" && envelope.status === "computed"
-              ? unitLimitOf(zoning.pattern, Number(envelope.landAreaM2))
-              : null
-          }
-        />
+        <div className="grid gap-3 xl:grid-cols-2">
+          <EnvelopePanel
+            envelope={envelope}
+            unitLimit={
+              zoning.confidence !== "unknown" && envelope.status === "computed"
+                ? unitLimitOf(zoning.pattern, Number(envelope.landAreaM2))
+                : null
+            }
+          />
+          <ZoningProfilePanel profile={zoningProfileOf(zoning)} />
+        </div>
       )}
 
       <p className="text-xs text-muted-foreground">
