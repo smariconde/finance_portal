@@ -2788,9 +2788,9 @@ sweep ends and its queue is empty, which enqueues the evaluation with
 two pages of «más recientes» for sale, drawn between 17:00 and 19:00 Buenos
 Aires, only after a whole morning.
 
-Since `F13-04` (in progress on `feat/f13-04-lavoz`, not merged until
-`F15-05` closes, owner's exception; ADR 0089 amendment of 2026-12-18, migration
-`0089`) the extension reads a second portal, Clasificados La Voz
+Since `F13-04` (in progress until a real sweep is measured, merged on
+2026-12-18 ahead of `F15-05` by the owner; ADR 0089 amendment of 2026-12-18,
+migration `0089`) the extension reads a second portal, Clasificados La Voz
 (`lavoz-clasificados`, first by owner-direct share). Its detail page carries the
 listing in the Next.js RSC payload (`self.__next_f.push`, read through the
 adapter's `embeddedStateScripts`), but its search page builds results in the
