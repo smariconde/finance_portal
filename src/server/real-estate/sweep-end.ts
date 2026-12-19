@@ -7,7 +7,7 @@ import { after } from "next/server";
 import type { ConfigHealth } from "@/modules/configuration/domain/config-health";
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { CAPTURE_TOKEN_VARIABLE } from "@/modules/real-estate/domain/capture-token";
-import { requestEvaluation } from "@/server/jobs/real-estate-evaluation";
+import { requestEvaluationWhenLocated } from "@/server/jobs/located-evaluation";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
 
 import {
@@ -31,8 +31,9 @@ export function serveSweepEnd(
     budget: {
       consume: (sourceId, now) => getSourceBudgetStore().consume(sourceId, now),
     },
+    // Ubica lo que el barrido trajo y después evalúa (`F15-11`).
     requestEvaluation: () =>
-      requestEvaluation("sweep_end", (task) => after(task)),
+      requestEvaluationWhenLocated("sweep_end", (task) => after(task)),
     requestId: randomUUID(),
     clock: () => new Date().toISOString(),
     log: logLine,

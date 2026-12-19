@@ -2788,6 +2788,19 @@ sweep ends and its queue is empty, which enqueues the evaluation with
 two pages of «más recientes» for sale, drawn between 17:00 and 19:00 Buenos
 Aires, only after a whole morning.
 
+Since `F15-11` (in progress until a real sweep evaluates after locating, ADR
+0089 amendment of 2026-12-19, no migration, owner's decision) an evaluation is
+made with location. `located-evaluation-1.0.0`: `sweep_end` and opening a
+surface that already has a published run first ask the location step of
+`F13-06`; only when it is `fresh` (or what is left already `failed`) do they
+evaluate. Otherwise they answer `waiting_locations` and, after the response,
+locate in up to four passes and then evaluate with the same trigger. A location
+source out of quota stops the chain without evaluating (`blocked`, with
+`resumesAt`) and the page stops polling. With no published run, and on
+`owner_change`, it evaluates at once. Telegram follows the published run, so it
+waits too. Measured: La Voz's 12:22 sweep evaluated 518 units with no parcel or
+land value.
+
 Since `F13-04` (in progress until a real sweep is measured, merged on
 2026-12-18 ahead of `F15-05` by the owner; ADR 0089 amendment of 2026-12-18,
 migration `0089`) the extension reads a second portal, Clasificados La Voz

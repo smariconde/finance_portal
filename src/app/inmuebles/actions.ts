@@ -29,16 +29,16 @@ import { getNegotiationStore } from "@/server/persistence/get-negotiation-store"
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { getSurfaceVisitRepository } from "@/server/persistence/get-surface-visit-repository";
+import { ensureLocationRefreshForRequest } from "@/server/jobs/listing-location-refresh";
 import {
-  ensureLocationRefreshForRequest,
-  locationJobsOpen,
-  startLocationRefreshWorker,
-} from "@/server/jobs/listing-location-refresh";
+  requestEvaluationWhenLocated,
+  startLocatedEvaluation,
+} from "@/server/jobs/located-evaluation";
 import {
   hasCurrentEvaluation,
   requestEvaluation,
 } from "@/server/jobs/real-estate-evaluation";
-import type { EvaluationStatus } from "@/modules/real-estate/application/real-estate-evaluation-job";
+import type { LocatedEvaluationStatus } from "@/modules/real-estate/application/located-evaluation";
 import { loadRealEstate } from "@/server/real-estate/load-real-estate";
 
 const refreshRequestSchema = z.object({ retryFailures: z.boolean() }).strict();
@@ -72,8 +72,9 @@ export async function refreshListingLocations(
   try {
     const result = await ensureLocationRefreshForRequest(request.data);
     // Después de responder: la página no espera la descarga, vuelve a
-    // preguntar con esta misma acción.
-    if (result.runWorker) after(() => startLocationRefreshWorker());
+    // preguntar con esta misma acción. Al quedar al día se evalúa
+    // (`located-evaluation-1.0.0`).
+    if (result.runWorker) after(() => startLocatedEvaluation("surface_open"));
     return result.status;
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer un host, un puerto o SQL (`TM-02`).
@@ -86,9 +87,8 @@ export async function refreshListingLocations(
 }
 
 export type EvaluationRefreshResult =
-  | EvaluationStatus
-  /** Hay ubicaciones bajando: se evalúa cuando terminan. */
-  | { readonly state: "waiting_locations" }
+  /** `waiting_locations`: se evalúa cuando la ubicación queda al día. */
+  | LocatedEvaluationStatus
   /** Runtime trabado o base caída: sin detalle (`TM-02`). */
   | { readonly state: "unavailable" };
 
@@ -96,18 +96,21 @@ export type EvaluationRefreshResult =
  * Pone al día la evaluación de inmuebles al abrir una superficie (`F15-03`,
  * enmienda del 2026-12-16 de la ADR 0089). Sin entrada: qué evaluar lo decide
  * el servidor comparando la versión de cada tabla con la de la última corrida.
- * Espera a que terminen las ubicaciones, que la mueven, sólo si ya hay una
- * corrida de esta versión que mostrar, y a que el barrido quede quieto. La corrida va después de la respuesta, bajo el lease, el tope
- * diario y el kill switch de `inmuebles-evaluacion`; la respuesta es un estado.
+ * Si ya hay una corrida de esta versión que mostrar, espera a que la ubicación
+ * quede al día (`located-evaluation-1.0.0`, `F15-11`): sin cuota, hasta que
+ * vuelva. Y espera a que el barrido quede quieto. La corrida va después de la
+ * respuesta, bajo el lease, el tope diario y el kill switch de
+ * `inmuebles-evaluacion`; la respuesta es un estado.
  */
 export async function refreshEvaluation(): Promise<EvaluationRefreshResult> {
   const health = await getRequestConfigHealth();
   if (!servesRealData(health)) return { state: "unavailable" };
   try {
-    // Espera a las ubicaciones sólo si ya hay una corrida que mostrar.
-    if ((await locationJobsOpen()) && (await hasCurrentEvaluation()))
-      return { state: "waiting_locations" };
-    return await requestEvaluation("surface_open", (task) => after(task));
+    const schedule = (task: () => Promise<void>) => after(task);
+    // Sin corrida que mostrar se evalúa ya: una página vacía no espera.
+    if (!(await hasCurrentEvaluation()))
+      return await requestEvaluation("surface_open", schedule);
+    return await requestEvaluationWhenLocated("surface_open", schedule);
   } catch (error) {
     console.error(
       "evaluation refresh failed",

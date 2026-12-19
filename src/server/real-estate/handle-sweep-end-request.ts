@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { EvaluationStatus } from "@/modules/real-estate/application/real-estate-evaluation-job";
+import type { LocatedEvaluationStatus } from "@/modules/real-estate/application/located-evaluation";
 
 import {
   admitExtensionRequest,
@@ -10,7 +10,7 @@ import {
 
 export type SweepEndRequestDependencies = ExtensionGateDependencies & {
   /** Se llama sólo después de las puertas: un rechazo no abre la base. */
-  readonly requestEvaluation: () => Promise<EvaluationStatus>;
+  readonly requestEvaluation: () => Promise<LocatedEvaluationStatus>;
   readonly requestId: string;
   readonly log: (entry: SweepEndLog) => void;
 };
@@ -89,7 +89,7 @@ export async function handleSweepEndRequest(
   });
   if (denied !== null) return finish(denied.response, denied.outcome);
 
-  let status: EvaluationStatus;
+  let status: LocatedEvaluationStatus;
   try {
     status = await dependencies.requestEvaluation();
   } catch (error) {

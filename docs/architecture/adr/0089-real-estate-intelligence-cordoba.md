@@ -1750,3 +1750,26 @@ ignora el tipo y el slug de la URL —el id 5300000 pedido como casa era un
 camión—, así que la baja va por la URL del propio aviso y sólo si es de
 inmuebles. `listing-removal-request-1.0.0` acepta las dos evidencias, que el
 servidor ya guardaba.
+
+### Enmienda del 2026-12-19: evaluar con ubicación (`F15-11`)
+
+Medido ese día en Production: el barrido de La Voz terminó a las 12:22 y el
+aviso de fin de barrido evaluó en el acto, con 518 unidades nuevas sin parcela
+ni valor de la tierra, porque la ubicación (`F13-06`) sólo se pedía al abrir
+`/inmuebles`. Al abrirla se ubicó, IDECOR llegó a su tope de 600 y ninguna
+corrida volvió a evaluar: la lista quedó con veredictos de unidades sin lugar.
+El owner prefiere esperar: «prefiero que las evaluaciones estén hechas bien,
+con ubicación».
+
+`located-evaluation-1.0.0` encadena los dos workers. El fin del barrido y la
+apertura de una superficie que ya tiene una corrida publicada piden primero la
+ubicación (el mismo paso idempotente de `F13-06`); si está al día —nada por
+pedir, o lo que queda ya falló y espera «Reintentar»— evalúan como antes. Si no,
+contestan `waiting_locations` y, después de la respuesta, ubican en hasta cuatro
+pasadas (Georef destapa puntos que la pasada siguiente ubica) y evalúan con el
+mismo disparador. Una fuente sin cuota o apagada detiene la cadena sin evaluar;
+la página lo dice con la hora en que vuelve la cuota y deja de sondear, y el
+próximo barrido o visita sigue. Sin corrida publicada se evalúa enseguida, y una
+decisión del owner (`owner_change`) también: no mueve ubicaciones. Las alertas
+de Telegram (`F15-04`) siguen a la corrida publicada, así que tampoco salen con
+unidades sin ubicar. Ninguna versión de la evaluación ni de sus hashes se mueve.
