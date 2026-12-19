@@ -212,6 +212,7 @@ export function DealSettingsForm({
           <Panel icon={Scale} title="Para decidir">
             <SettingRow field="almostWithin" />
             <SettingRow field="worksOverrun" />
+            <SettingRow field="newWorksOverrun" />
             <SettingRow field="closingDiscount" />
           </Panel>
         </div>

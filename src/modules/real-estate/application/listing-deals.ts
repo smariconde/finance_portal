@@ -67,9 +67,9 @@ import {
 export type ListingDeals = {
   readonly context: DealContext;
   readonly cases: DealCases;
-  /** El estrés de cada caso (`deal-stress-3.1.0`). */
+  /** El estrés de cada caso (`deal-stress-4.0.0`). */
   readonly stresses: Readonly<Record<DealKind, DealStress>>;
-  /** Qué tiene que salir bien en cada negocio (`deal-breakeven-1.0.0`). */
+  /** Qué tiene que salir bien en cada negocio (`deal-breakeven-1.1.0`). */
   readonly breakevens: Readonly<Record<BreakevenKind, DealBreakeven>>;
   /** Pide menos de la mitad del p25 de su banda (`opportunity-ranking-1.0.0`). */
   readonly farBelowBand: boolean;

@@ -400,7 +400,10 @@ export function developResidual(
   constructionFactor = 1,
 ): {
   readonly sales: number;
+  /** Obra nueva con costos blandos, más la demolición. */
   readonly construction: number;
+  /** La demolición sola: se paga el primer día, antes que la obra. */
+  readonly demolition: number;
   readonly residual: number;
 } {
   const p = context.parameters;
@@ -420,6 +423,7 @@ export function developResidual(
   return {
     sales,
     construction,
+    demolition,
     residual: (sales - construction) / (1 + DEVELOPMENT.developerMargin),
   };
 }

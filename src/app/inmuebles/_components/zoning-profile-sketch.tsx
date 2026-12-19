@@ -2,6 +2,10 @@ import { CircleAlert, ExternalLink } from "lucide-react";
 
 import { InfoTip } from "@/app/_components/info-tip";
 import {
+  PROFILE_DEPTH_M,
+  STREET_HALF_WIDTH_M,
+} from "@/modules/real-estate/domain/buildable-envelope";
+import {
   ZONING_PROFILES_SOURCE,
   ZONING_PROFILES_VERSION,
   type ProfileTier,
@@ -142,10 +146,11 @@ const GROUND_Y = 170;
 const TOP_Y = 18;
 const LINE_X = 62;
 const REAR_X = 222;
-/** El fondo esquemático: 20 m de edificio entre la línea y el fondo. */
-const DEPTH_M = 20;
-/** Un retiro desde el eje de calle se dibuja a esta distancia de la línea. */
-const STREET_AXIS_DRAWN_M = 4;
+/**
+ * El fondo esquemático entre la línea y el fondo: el mismo sobre el que la
+ * envolvente mide los retiros (`buildable-envelope-1.1.0`).
+ */
+const DEPTH_M = PROFILE_DEPTH_M;
 
 function VariantFigure({
   variant,
@@ -167,7 +172,7 @@ function VariantFigure({
   const x = (tier: ProfileTier) =>
     LINE_X +
     (tier.setbackBasis === "street_axis"
-      ? STREET_AXIS_DRAWN_M
+      ? Math.max(0, tier.setbackM - STREET_HALF_WIDTH_M)
       : tier.setbackM) *
       kx;
   const rearX = variant.freePerimeter

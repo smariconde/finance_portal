@@ -290,6 +290,28 @@ export const BUSINESS_TERMS = {
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;
 
 /**
+ * `build-schedule-cordoba-1.0.0` (`F15-13`): cuándo se paga la obra de los
+ * negocios que construyen. El lote se compra el primer día y lo construido se
+ * vende al final del plazo; la obra, con sus costos blandos, se paga pareja
+ * entre `worksStart` y `worksEnd` del plazo. Antes (`deal-stress-3.x`) se
+ * pagaba entera el primer día y se le pedía el retorno durante todo el plazo.
+ * Como fracciones del plazo, un plazo que el owner cambia mueve la obra con él.
+ */
+export const BUILD_SCHEDULE = {
+  version: "build-schedule-cordoba-1.0.0",
+  /** Lo que llevan los permisos y el proyecto: 6 de 30 meses. */
+  worksStart: 0.2,
+  /** Donde termina la obra y empieza la venta: 24 de 30 meses. */
+  worksEnd: 0.8,
+  source: {
+    kind: "assumption",
+    rationale:
+      "Los 30 meses de un desarrollo de `business-terms-cordoba-1.0.0` ya se declararon como unos 6 de permisos, 18 de obra y 6 de venta; ampliar usa las mismas fracciones de sus 18 meses. La obra se paga pareja en su tramo, sin curva S, y no se supone preventa: la descripción de los avisos no se guarda, así que no hay cómo medir un descuento de pozo (medido el 2026-12-19).",
+    consulted: [],
+  },
+} as const satisfies { source: ParameterSource } & Record<string, unknown>;
+
+/**
  * `expansion-cordoba-1.0.0` (`F13-22`, owner 2026-12-07): unidades nuevas en
  * el patio de una casa que queda en pie.
  */
@@ -355,15 +377,31 @@ export const PARKING = {
 
 /** Cuándo un caso pasa o se negocia. */
 export const VERDICT_TERMS = {
-  version: "verdict-terms-1.0.0",
-  /** Cuánto más cara sale la obra en el escenario que decide. */
+  version: "verdict-terms-1.1.0",
+  /** Cuánto más cara sale una reforma en el escenario que decide. */
   worksOverrun: 0.25,
+  /**
+   * Cuánto más cara sale la obra nueva —desarrollar y ampliar— en el escenario
+   * que decide (`verdict-terms-1.1.0`, `F15-13`): un edificio se presupuesta
+   * con un índice conocido y no esconde lo que esconde una casa vieja.
+   */
+  newWorksOverrun: 0.1,
   /** La baja que el owner está dispuesto a pedir: hasta ahí se negocia. */
   almostWithin: 0.15,
   source: {
     kind: "assumption",
     rationale:
-      "Decisiones del owner del 2026-12-02 con la tabla medida: un caso pasa si cierra con la obra 25 % más cara, y se negocia si cierra bajando hasta 15 %.",
-    consulted: [],
+      "Decisiones del owner del 2026-12-02 con la tabla medida: un caso pasa si cierra con la obra 25 % más cara, y se negocia si cierra bajando hasta 15 %. El 2026-12-19 (`F15-13`) el owner separó la obra nueva: el CPAU estima las contingencias de construcción en 5 % y pide subirlo en refacciones, y las calculadoras de costo suman 10–15 % de imprevistos; se toma 10 % para obra nueva y las reformas quedan en 25 %.",
+    consulted: [
+      {
+        label:
+          "CPAU, Manual de ejercicio profesional, anexo A-409 (cómputo y presupuesto)",
+        url: "https://mepau.cpau.org/Media/Default/pdf/anexos/A-409.pdf",
+      },
+      {
+        label: "Hacé Cuentas, cuánto cuesta terminar una obra",
+        url: "https://hacecuentas.com/decidir/cuanto-cuesta-terminar-mi-obra",
+      },
+    ],
   },
 } as const satisfies { source: ParameterSource } & Record<string, unknown>;

@@ -10,7 +10,7 @@ function stress(strictMax: number, price: number): DealStress {
   const drop = Math.max(0, price - strictMax);
   return {
     status: "computed",
-    version: "deal-stress-3.1.0",
+    version: "deal-stress-4.0.0",
     kind: "livein",
     priceUsd: price,
     scenarios: [],

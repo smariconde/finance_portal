@@ -52,7 +52,12 @@ export const SETTING_FIELDS: Readonly<Record<DealParameterKey, SettingField>> =
     worksOverrun: {
       label: "Obra más cara",
       unit: "percent",
-      help: "El colchón: para decidir, la obra se supone así de más cara que la calculada.",
+      help: "El colchón de una reforma: para decidir, se supone así de más cara que la calculada.",
+    },
+    newWorksOverrun: {
+      label: "Obra nueva más cara",
+      unit: "percent",
+      help: "El colchón al desarrollar o ampliar: un edificio se presupuesta con menos sorpresas que una reforma.",
     },
     closingDiscount: {
       label: "Se vende más barato",

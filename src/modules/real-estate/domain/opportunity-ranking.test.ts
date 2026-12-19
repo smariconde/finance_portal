@@ -38,7 +38,7 @@ function bestUseOf(
           margin,
           stress: {
             status: "computed" as const,
-            version: "deal-stress-3.1.0" as const,
+            version: "deal-stress-4.0.0" as const,
             kind,
             priceUsd: 100_000,
             scenarios: [],

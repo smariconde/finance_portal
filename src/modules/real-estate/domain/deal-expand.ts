@@ -5,13 +5,19 @@ import {
   type DealContext,
   type DealGap,
 } from "./deal-cases";
-import { BUSINESS_TERMS, DEVELOPMENT, EXPANSION } from "./deal-parameters";
+import {
+  BUILD_SCHEDULE,
+  BUSINESS_TERMS,
+  DEVELOPMENT,
+  EXPANSION,
+} from "./deal-parameters";
 import {
   buyFactor,
   requiredGrowth,
+  scheduledWorksDiscount,
   sellFactor,
   STRICT_VALUE,
-  strictWorksFactor,
+  strictWorksFactorOf,
   type DealParameters,
 } from "./deal-settings";
 import type { PropertyType } from "./listing-capture";
@@ -37,8 +43,13 @@ import type { PropertyType } from "./listing-capture";
  *
  * El precio máximo es el que hace crecer lo invertido al retorno exigido en
  * `expandMonths`, como los otros negocios de `deal-stress`.
+ *
+ * `1.2.0` (`F15-13`): la obra se paga en su momento
+ * (`build-schedule-cordoba-1.0.0`) y no el primer día, y el escenario
+ * estricto que decide si las unidades dejan algo usa el colchón de obra nueva
+ * (`newWorksOverrun`), no el de una reforma.
  */
-export const DEAL_EXPAND_VERSION = "deal-expand-1.1.0";
+export const DEAL_EXPAND_VERSION = "deal-expand-1.2.0";
 
 const EXPANDS: ReadonlySet<PropertyType> = new Set(["house", "ph"]);
 
@@ -68,9 +79,12 @@ export type ExpandCase =
       readonly newPerM2P50: number;
       readonly netHouseUsd: number;
       readonly netUnitsUsd: number;
-      /** Obra nueva con costos blandos. */
+      /** Obra nueva con costos blandos, sin descontar: lo que se paga. */
       readonly constructionUsd: number;
-      /** Lo que dejan las unidades hoy, después de su obra y del retorno exigido. */
+      /**
+       * Lo que dejan las unidades hoy: su venta y su obra pagada en su momento,
+       * descontadas al retorno exigido.
+       */
       readonly unitsContributionUsd: number;
       /** El precio de compra más alto, al p50 y con la obra al costo. */
       readonly maxPurchaseUsd: number;
@@ -138,7 +152,9 @@ export function expandParts(
   return {
     sales,
     construction,
-    contribution: sales / requiredGrowth(p.expandMonths, p) - construction,
+    contribution:
+      sales / requiredGrowth(p.expandMonths, p) -
+      construction * scheduledWorksDiscount(p.expandMonths, p),
   };
 }
 
@@ -200,7 +216,7 @@ export function expandCase(
     context,
     plan.newM2,
     band[STRICT_VALUE],
-    strictWorksFactor(p),
+    strictWorksFactorOf("expand", p),
   );
   if (!(strict.contribution > 0)) return unavailable("units_leave_nothing");
 
@@ -212,6 +228,7 @@ export function expandCase(
     inputHash: dealInputHash("expand", DEAL_EXPAND_VERSION, context, {
       expansion: EXPANSION.version,
       terms: BUSINESS_TERMS.version,
+      schedule: BUILD_SCHEDULE.version,
       houseFactor: houseFactor.toFixed(6),
       ...unitLimitInput(context),
     }),

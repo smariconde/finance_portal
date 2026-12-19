@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { BUSINESS_KINDS, type BusinessKind, type DealKind } from "./deal-kinds";
 import {
+  BUILD_SCHEDULE,
   BUSINESS_TERMS,
   CLOSING_DISCOUNT,
   DECLARED_ICC_CORDOBA,
@@ -95,6 +96,12 @@ export const DEAL_PARAMETER_SPECS = {
     VERDICT_TERMS.worksOverrun,
     [0, 1],
     EVERY,
+    VERDICT_TERMS.source,
+  ),
+  newWorksOverrun: spec(
+    VERDICT_TERMS.newWorksOverrun,
+    [0, 1],
+    ["develop", "expand"],
     VERDICT_TERMS.source,
   ),
   closingDiscount: spec(
@@ -502,5 +509,34 @@ export function resaleValueAt(
 
 /** El escenario estricto: valor o alquiler al p50 y la obra con su colchón. */
 export const STRICT_VALUE = "p50";
-export const strictWorksFactor = (p: DealParameters): number =>
-  1 + p.worksOverrun;
+/** Los negocios que construyen de cero: su colchón es el de obra nueva. */
+export const BUILDS_NEW: ReadonlySet<DealKind> = new Set(["develop", "expand"]);
+
+/**
+ * El colchón de obra del escenario estricto de un caso (`F15-13`): obra nueva
+ * en desarrollar y ampliar, reforma en lo demás.
+ */
+export const strictWorksFactorOf = (
+  kind: DealKind,
+  p: DealParameters,
+): number => 1 + (BUILDS_NEW.has(kind) ? p.newWorksOverrun : p.worksOverrun);
+
+/**
+ * Lo que vale hoy cada dólar de obra de un negocio que construye
+ * (`build-schedule-cordoba-1.0.0`): pagado parejo entre `worksStart` y
+ * `worksEnd` de sus `months`, descontado al retorno exigido. Es el promedio
+ * exacto de `1 / requiredGrowth(t)` en ese tramo; con retorno cero, 1.
+ */
+export function scheduledWorksDiscount(
+  months: number,
+  p: DealParameters,
+): number {
+  const from = months * BUILD_SCHEDULE.worksStart;
+  const to = months * BUILD_SCHEDULE.worksEnd;
+  const perMonth = Math.log(1 + p.annualReturn) / 12;
+  if (!(perMonth > 0) || !(to > from)) return 1 / requiredGrowth(from, p);
+  return (
+    (Math.exp(-perMonth * from) - Math.exp(-perMonth * to)) /
+    (perMonth * (to - from))
+  );
+}

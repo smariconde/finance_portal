@@ -244,7 +244,7 @@ decide qué fase está activa y este archivo decide qué issue de esa fase sigue
 |      194 | `F15-10`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Con historia: velocidad por segmento, backtest temporal y relación pedido/cierre con `n` suficiente.                                                                                                                                           | `F15-03`           |
 |      195 | `F15-11`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | La evaluación espera a la ubicación: un barrido o una visita ubica lo nuevo y recién entonces evalúa.                                                                                                                                          | `F15-03`           |
 |      196 | `F15-12`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | Croquis del perfil edificable de casas y terrenos, desde los parámetros de la zona.                                                                                                                                                            | `F13-06`           |
-|      197 | `F15-13`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | El desarrollo paga la obra en su momento y con valores por defecto que dejan pasar algo: hoy ni con el lote gratis cierra.                                                                                                                     | `F15-12`           |
+|      197 | `F15-13`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | El desarrollo paga la obra en su momento y con valores por defecto que dejan pasar algo: hoy ni con el lote gratis cierra.                                                                                                                     | `F15-12`           |
 
 `F1-02` cerró con PostgreSQL 17.11 local dedicado, migración aplicada, composición
 aislada y repository integration test. `F1-UI-01` cerró el 2026-08-23 con la
@@ -9478,6 +9478,38 @@ réplica (1.248 unidades) ningún desarrollo pasa ni casi pasa, así que contar
 menos m² no mueve hoy ningún veredicto. El owner descartó el retiro de frente
 por parcela y el centro de manzana. Gates
 locales: formato, lint, tipos, 6.154 tests y build.
+
+**Evidencia de `F15-13`** (`done` el 2026-12-19, sin migración; opción 1 del
+owner con la tabla medida). Medido antes de codificar, en la réplica local de
+Production (1.248 unidades, 314 con caso de desarrollo): ninguna variante hace
+pasar un desarrollo —obra en su momento, sobrecosto de 10 %, preventa de 30 % al
+15 % de descuento, obra al costo—, y ni el residual clásico sin tiempo pasa más
+de 3. La causa no es el tiempo: la obra con costos blandos cuesta 1.117 USD por
+m² construido, o sea 1.551 USD/m² de lista vendible antes de pagar lote, margen
+o tiempo, y el departamento nuevo vale una mediana de 1.168 USD/m² en los barrios
+de esos lotes. El sobreprecio de a estrenar no es el culpable: los 15
+departamentos marcados nuevos piden 1,16× su banda. Donde cierra el residual
+(General Paz, C1) los lotes piden 1,7× él; en Alberdi y Alta Córdoba piden ~40
+USD por m² construible, o sea que el mercado tampoco los precia para construir.
+La preventa no se mide: la descripción de los avisos no se guarda. El owner
+eligió corregir sin calibrar para que pase:
+`build-schedule-cordoba-1.0.0` (lote y demolición el primer día, obra pareja
+entre el 20 y el 80 % del plazo, venta al final, descontado en forma cerrada por
+`scheduledWorksDiscount`), `deal-stress-4.0.0`, `deal-expand-1.2.0` (la obra en
+su momento y el umbral de `units_leave_nothing` con el colchón de obra nueva),
+`deal-breakeven-1.1.0`, `verdict-terms-1.1.0` con `newWorksOverrun` de 10 %
+(el CPAU estima 5 % de contingencias y pide más en refacciones; las
+calculadoras, 10–15 %), editable en Configuración, y
+`buildable-envelope-1.1.0` con el escalonado (planta por planta sobre 20 m de
+fondo, media calle de 8 m para un retiro desde el eje, la variante que deja más;
+`heightBasis` sólo cuando se usa, así ninguna caja mueve su hash).
+`real-estate-evaluation-1.5.0` rehace las corridas. Costo de obra (1,4× ICC) y
+retorno (15 %) quedan como estaban. Antes → después en la réplica: desarrollo
+0 → 0 pasan (baja mediana necesaria 303 → 212 %), ampliar 3 → 10 casos y 0 → 2
+pasan (General Artigas y Cerro de las Rosas, sin motivos de revisión), 8 unidades
+cambian de mejor uso o veredicto, 11 envolventes cambian (C5 y APH1, −2,5 % de
+m²). No había negociaciones congeladas en Production. Gates locales: formato,
+lint, tipos, tests y build.
 
 ## Cobertura de deuda transversal
 

@@ -521,7 +521,7 @@ function EnvelopePanel({
             >
               {envelope.floors === null
                 ? null
-                : `${envelope.floors} plantas${envelope.floorsBasis === "from_height" ? ", desde la altura" : ""}`}
+                : `${envelope.floors} plantas${envelope.floorsBasis === "from_height" ? ", desde la altura" : envelope.floorsBasis === "profile" ? ", escalonadas" : ""}`}
             </Figure>
             {unitLimit === null ? null : <UnitLimitFigure limit={unitLimit} />}
           </div>

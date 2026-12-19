@@ -3,6 +3,7 @@ import {
   type BuildableEnvelope,
   type EnvelopeAreaBasis,
 } from "./buildable-envelope";
+import { declaredZoningProfileOf } from "./declared-zoning-profiles";
 import type { PropertyType } from "./listing-capture";
 import type { LocationReading, ParcelStatus } from "./listing-location";
 import type { LocationPrecision } from "./location-precision";
@@ -121,6 +122,10 @@ export function envelopeOf(input: {
     landAreaM2: area,
     areaBasis: basis,
     parameters: zoning.confidence === "unknown" ? null : zoning.parameters,
+    profile:
+      zoning.confidence === "unknown"
+        ? null
+        : (declaredZoningProfileOf(zoning.pattern)?.variants ?? null),
   });
 }
 

@@ -65,7 +65,7 @@ const stressOf = (kind: DealKind, ctx: DealContext = context()) => {
 };
 
 // Compra 1,07; venta 0,9475; cocina y baños 100 m² × 700 × 0,45 = 31.500.
-describe("deal-stress-3.1.0", () => {
+describe("deal-stress-4.0.0", () => {
   it("vivir: iguala comprarla con la obra hecha; el estricto es p50 y obra +25 %", () => {
     const stress = stressOf("livein", context({ priceUsd: 140_000 }));
     // p50 con la obra pasa el p75 y queda en 180.000:
@@ -125,12 +125,20 @@ describe("deal-stress-3.1.0", () => {
     expect(at("p50")).toBeLessThan(at("p75"));
   });
 
-  it("desarrollo: las ventas crecen al 15 % anual en 30 meses, sin el margen del desarrollador", () => {
+  it("desarrollo: la venta al mes 30 y la obra en su momento, al 15 % anual y sin el margen del desarrollador", () => {
     const stress = stressOf("develop");
     // Ventas 600 × 0,8 × 1.600 × 0,95 × 0,9475 = 691.296 / 1,15^2,5;
-    // obra 600 × 700 × 1,4 × 1,15 × 1,25 + demolición 100 × 30.
-    expect(stress.strict.maxPurchaseUsd).toBe(-337_207);
+    // obra 600 × 700 × 1,4 × 1,15 × 1,10 = 743.820 pagada pareja entre los
+    // meses 6 y 24: × (e^−6k − e^−24k) / 18k = 0,841245, k = ln 1,15 / 12;
+    // demolición 100 × 30 el primer día; todo / 1,07.
+    expect(stress.strict.worksFactor).toBe(1.1);
+    expect(stress.strict.maxPurchaseUsd).toBe(-132_053);
     expect(stress.passes).toBe(false);
+  });
+
+  it("la obra nueva se estresa con su colchón y la reforma con el suyo", () => {
+    expect(stressOf("develop").strict.worksFactor).toBe(1.1);
+    expect(stressOf("flip").strict.worksFactor).toBe(1.25);
   });
 
   it("sólo alquilar dice cuánto rinde", () => {
