@@ -1,4 +1,7 @@
-import type { NotPropertyReason } from "@/modules/real-estate/domain/sale-object";
+import {
+  OTHER_LOCALITIES,
+  type NotPropertyReason,
+} from "@/modules/real-estate/domain/sale-object";
 
 /** Qué cree la regla que se vende en realidad (`F13-26`). */
 export const EXCLUSION_REASON_LABELS: Readonly<
@@ -9,6 +12,7 @@ export const EXCLUSION_REASON_LABELS: Readonly<
   rights_transfer: "Cesión de derechos",
   bare_ownership: "Nuda propiedad",
   fractional_share: "Cuota parte",
+  other_locality: "Otra localidad",
 };
 
 /** La frase de `sale-object-1.0.0` que disparó la propuesta. */
@@ -26,4 +30,11 @@ export const SALE_OBJECT_PHRASE_LABELS: Readonly<Record<string, string>> = {
   usufructo: "«usufructo»",
   cuota_parte: "«cuota parte»",
   indiviso: "«indiviso»",
+  // `sale-object-1.1.0`: la localidad que nombra el título.
+  ...Object.fromEntries(
+    Object.entries(OTHER_LOCALITIES).map(([phrase, name]) => [
+      phrase,
+      `«${name}»`,
+    ]),
+  ),
 };

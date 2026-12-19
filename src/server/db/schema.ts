@@ -4425,7 +4425,7 @@ export const reListingExclusions = pgTable(
         and ${table.ruleVersion} is null)
       or (${table.basis} = 'rule' and ${table.decision} = 'propose'
         and ${table.reason} is not null
-        and ${table.reason} in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share')
+        and ${table.reason} in ('business_goodwill', 'partial_price', 'rights_transfer', 'bare_ownership', 'fractional_share', 'other_locality')
         and ${table.phrase} is not null and ${table.ruleVersion} is not null)
       or (${table.basis} = 'rule' and ${table.decision} = 'clear'
         and ${table.reason} is null and ${table.phrase} is null

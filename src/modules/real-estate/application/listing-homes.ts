@@ -1,6 +1,6 @@
 import { scopeOf } from "../domain/deal-cases";
 import type { DealParameters } from "../domain/deal-settings";
-import { normalizeAddressText } from "../domain/georef-addresses";
+import { declaredBarrioKey } from "../domain/declared-barrio";
 import {
   homeCost,
   homeSearch,
@@ -76,7 +76,7 @@ export function readHomeSearch(input: {
       (member) => locations.get(member)?.barrio?.barrioKey ?? null,
     );
     const declared = firstOf(own, (member) =>
-      declaredBarrio(
+      declaredBarrioKey(
         market.listings.get(member)!.revisions.at(-1)!.facts.neighborhood,
       ),
     );
@@ -180,11 +180,4 @@ function firstOf(
     if (value !== null) return value;
   }
   return null;
-}
-
-/** «B° Juniors» o «Barrio Juniors» → `juniors`, la clave de la capa municipal. */
-function declaredBarrio(text: string | null): string | null {
-  if (text === null) return null;
-  const key = normalizeAddressText(text).replace(/^(barrio|bo|b) /u, "");
-  return key === "" ? null : key;
 }

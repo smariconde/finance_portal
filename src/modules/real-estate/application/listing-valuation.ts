@@ -253,12 +253,17 @@ function unitOf(
     landValue:
       point === null ? null : (input.landValues?.get(pointKey(point)) ?? null),
     month: pricedOn.slice(0, 7),
+    // Un pin que la lectura descartó por el barrio declarado no ubica.
     latitude:
       point?.latitude ??
-      (facts.latitude === null ? null : Number(facts.latitude)),
+      (facts.latitude === null || location?.barrioBasis === "declared"
+        ? null
+        : Number(facts.latitude)),
     longitude:
       point?.longitude ??
-      (facts.longitude === null ? null : Number(facts.longitude)),
+      (facts.longitude === null || location?.barrioBasis === "declared"
+        ? null
+        : Number(facts.longitude)),
   };
 }
 

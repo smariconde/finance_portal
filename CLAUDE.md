@@ -2832,6 +2832,15 @@ of a house and, with no covered area published, an apartment's covered area
 is not sent as `portalSequence` (no newest-first order) and the detail's
 `created_at` is `publishedAt`. The sweep starts with the owner-direct searches, then each subrubro, rentals, and retail, parking and offices. A finished listing (`is_publish: false`) is a `portal_finished` removal and Next's `notFound()` a `portal_not_found` one, by the listing's own URL: the detail ignores the URL's type and slug.
 `listing-corpus-reducer-1.1.0` adds La Voz and reduces Remax byte for byte.
+A shared pin no longer places a listing (`declared-barrio-1.0.0`, ADR 0089
+amendment of 2026-12-19, migration `0090`): 29 La Voz listings carried Google's
+«Córdoba» geocode and all read Centro. A `portal_pin_shared` or
+`neighborhood_only` reading takes the barrio the listing declares when it names
+exactly one of the municipal layer (`barrioBasis: "declared"`, no point, no
+zone); otherwise it stays as it was. `sale-object-1.1.0` proposes
+`other_locality` from a declared list of province localities read in the
+**title** only (not after «camino a», «ruta», «a N minutos de»…), confirmed by
+the owner like any proposal.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings

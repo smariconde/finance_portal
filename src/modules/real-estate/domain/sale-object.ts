@@ -17,8 +17,18 @@ import { normalizedWords } from "./description-simhash";
  * Por eso las frases son estrechas: un «llave» suelto es «llave en mano» o
  * «entrega de llaves», y un «anticipo y cuotas» de un pozo publica el precio
  * entero, así que ninguno de los dos propone.
+ *
+ * `1.1.0` (`F13-04`, owner 2026-12-19): un título que nombra otra localidad de
+ * la provincia propone `other_locality`. Medido ese día: 7 de 569 avisos de La
+ * Voz son de otra localidad (Capilla del Monte, Villa Allende, Cosquín,
+ * Saldán, Villa María) aunque el anunciante cargó la ciudad como Córdoba, y
+ * uno tenía un pin propio en General Paz. Sólo el título, porque la
+ * descripción dice «a 20 minutos de Carlos Paz»; y la lista deja afuera lo que
+ * también es calle, barrio o camino de Capital («Santa Rosa», «Villa
+ * Belgrano», «San Francisco»), y no cuenta un nombre precedido por «camino
+ * a», «ruta», «avenida» o «minutos de».
  */
-export const SALE_OBJECT_VERSION = "sale-object-1.0.0";
+export const SALE_OBJECT_VERSION = "sale-object-1.1.0";
 
 /** Por qué un aviso no es la venta de la propiedad, en orden de precedencia. */
 export const NOT_PROPERTY_REASONS = [
@@ -27,6 +37,7 @@ export const NOT_PROPERTY_REASONS = [
   "rights_transfer",
   "bare_ownership",
   "fractional_share",
+  "other_locality",
 ] as const;
 
 export type NotPropertyReason = (typeof NOT_PROPERTY_REASONS)[number];
@@ -94,7 +105,94 @@ export function saleObjectSignal(
   return null;
 }
 
+/**
+ * Localidades de la provincia fuera de Córdoba Capital, por su código de frase
+ * y su nombre normalizado. Ninguna es también un barrio o una calle conocida
+ * de Capital: esas quedan afuera aunque sean localidades.
+ */
+export const OTHER_LOCALITIES: Readonly<Record<string, string>> = {
+  capilla_del_monte: "capilla del monte",
+  villa_carlos_paz: "carlos paz",
+  cosquin: "cosquin",
+  la_falda: "la falda",
+  huerta_grande: "huerta grande",
+  valle_hermoso: "valle hermoso",
+  la_cumbre: "la cumbre",
+  villa_giardino: "villa giardino",
+  los_cocos: "los cocos",
+  san_marcos_sierras: "san marcos sierras",
+  tanti: "tanti",
+  icho_cruz: "icho cruz",
+  cuesta_blanca: "cuesta blanca",
+  mayu_sumaj: "mayu sumaj",
+  san_antonio_de_arredondo: "san antonio de arredondo",
+  villa_allende: "villa allende",
+  mendiolaza: "mendiolaza",
+  unquillo: "unquillo",
+  rio_ceballos: "rio ceballos",
+  salsipuedes: "salsipuedes",
+  agua_de_oro: "agua de oro",
+  la_granja: "la granja",
+  ascochinga: "ascochinga",
+  saldan: "saldan",
+  la_calera: "la calera",
+  malagueno: "malagueno",
+  juarez_celman: "juarez celman",
+  jesus_maria: "jesus maria",
+  colonia_caroya: "colonia caroya",
+  alta_gracia: "alta gracia",
+  anisacate: "anisacate",
+  despenaderos: "despenaderos",
+  villa_general_belgrano: "villa general belgrano",
+  la_cumbrecita: "la cumbrecita",
+  santa_rosa_de_calamuchita: "santa rosa de calamuchita",
+  villa_del_dique: "villa del dique",
+  villa_rumipal: "villa rumipal",
+  embalse: "embalse",
+  los_reartes: "los reartes",
+  potrero_de_garay: "potrero de garay",
+  mina_clavero: "mina clavero",
+  nono: "nono",
+  villa_cura_brochero: "cura brochero",
+  rio_cuarto: "rio cuarto",
+  rio_tercero: "rio tercero",
+  villa_maria: "villa maria",
+  bell_ville: "bell ville",
+};
+
+/** Lo que, antes del nombre, dice que no es donde está el aviso. */
+const NOT_THERE =
+  /(?:^| )(camino|ruta|autopista|av|avda|avenida|calle|hacia|cerca|minutos|min|km|kilometros|cuadras)( (a|al|de|del))?$/u;
+
+/** El título nombra otra localidad, o `null`. */
+export function otherLocalitySignal(
+  title: string | null,
+): SaleObjectSignal | null {
+  if (title === null) return null;
+  const text = normalizedWords(title).join(" ");
+  for (const [phrase, name] of Object.entries(OTHER_LOCALITIES)) {
+    const pattern = new RegExp(`(?:^| )${name}(?= |$)`, "gu");
+    for (const match of text.matchAll(pattern)) {
+      const before = text.slice(0, match.index).trimEnd();
+      if (!NOT_THERE.test(before)) return { reason: "other_locality", phrase };
+    }
+  }
+  return null;
+}
+
+/**
+ * Lo que un aviso propone excluir: una frase de venta parcial en el título o
+ * la descripción y, si no hay, otra localidad en el título.
+ */
+export function listingSaleObject(
+  title: string | null,
+  others: readonly (string | null)[],
+): SaleObjectSignal | null {
+  return saleObjectSignal([title, ...others]) ?? otherLocalitySignal(title);
+}
+
 /** Los códigos de frase declarados, para validar lo que llega del navegador. */
-export const SALE_OBJECT_PHRASES: readonly string[] = PHRASES.map(
-  ([, phrase]) => phrase,
-);
+export const SALE_OBJECT_PHRASES: readonly string[] = [
+  ...PHRASES.map(([, phrase]) => phrase),
+  ...Object.keys(OTHER_LOCALITIES),
+];

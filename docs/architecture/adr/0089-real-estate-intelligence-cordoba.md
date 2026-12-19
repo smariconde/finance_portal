@@ -1862,3 +1862,41 @@ réplica: ningún desarrollo pasa (la baja mediana necesaria baja de 303 a
 212 %), ampliar pasa de 3 casos a 10 y 2 pasan, 8 unidades cambian de mejor
 uso o veredicto y 11 envolventes cambian (C5 y APH1, −2,5 % de m²). El día que
 el departamento nuevo suba o el ICC baje, el desarrollo va a aparecer solo.
+
+### Enmienda del 2026-12-19: el barrio declarado y otra localidad (`F13-04`)
+
+El owner encontró en «Oportunidades» una casa de Capilla del Monte publicada en
+La Voz como si estuviera en Córdoba. Medido en Production (consultas mínimas):
+el aviso 5573215 era sólo tarjeta, sin dirección ni barrio, con un pin propio
+en General Paz; la búsqueda de La Voz respeta `ciudad=cordoba`, así que es un
+error del anunciante que sólo el título delata. 7 de 569 URL de La Voz nombran
+otra localidad (dos falsos positivos por la calle Santa Rosa). Además, 29
+avisos de La Voz comparten el pin de geocodificación «Córdoba» de Google
+(−31,420083 / −64,188776) y, aunque se leían `portal_pin_shared`, el barrio
+salía del punto: todos en Centro, aunque declaran Tejas 3 o Las Delicias. En
+toda la base, 39 de 52 avisos con pin compartido declaran otro barrio.
+
+Decisiones del owner, sin cambiar `listing-location-1.0.0`:
+
+- `declared-barrio-1.0.0`: un pin compartido no ubica. Si el barrio que el
+  aviso declara coincide con uno solo de la capa municipal (nombre normalizado,
+  con o sin «Barrio», «B°»), la lectura pasa a `neighborhood_only` con ese
+  barrio, sin punto ni zona, y lleva `barrioBasis: "declared"`; si no
+  coincide, el pin compartido queda como estaba y nunca se inventa un barrio.
+  Un aviso `neighborhood_only` gana su barrio por la misma regla. El hash de
+  entrada suma la versión sólo para esas dos precisiones, así que ninguna otra
+  lectura se rehace. La valuación no vuelve al pin crudo de un barrio
+  declarado.
+- `sale-object-1.1.0`: «otra localidad» (`other_locality`) es un motivo más de
+  propuesta de exclusión, leído **sólo en el título** contra una lista
+  declarada de localidades de la provincia, salvo cuando lo precede «camino
+  a», «ruta», «a 20 minutos de», «calle» y parecidos. Quedan fuera los nombres
+  que también son barrios o calles de Capital (Santa Rosa, Villa Belgrano, San
+  Francisco). Como las demás, la propone el navegador y el owner la confirma
+  con un botón; nunca excluye sola. Migración `0090` amplía el check de
+  `re_listing_exclusions`. En el corpus congelado acierta un aviso de Remax:
+  «Venta casa 2 dorm en Docta Malagueño».
+
+Un aviso ya capturado recibe la propuesta en su próxima captura; las lecturas
+de pin compartido se rehacen en la próxima ubicación, sin red. Se despliega el
+servidor y `0090` antes de recargar la extensión.
