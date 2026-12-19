@@ -1810,7 +1810,8 @@ esquemático y el PDF oficial al lado; un retiro medido desde el eje de calle se
 nombra y no se convierte, porque nada guardado dice el ancho de la calle. La
 envolvente y los casos no cambian.
 
-Quedan para los tramos siguientes el retiro de frente por parcela (una fuente
-municipal nueva: allowlist, derechos y su propia medición) con el centro de
-manzana, y `buildable-envelope-1.1.0` con el escalonado, midiendo antes cuántos
-desarrollos cambian de veredicto.
+El owner descartó el retiro de frente por parcela (una fuente municipal nueva)
+y el centro de manzana: sobreingeniería para un croquis. La envolvente con el
+escalonado pasa a `F15-13`: en la última corrida de la réplica (1.248 unidades)
+ningún desarrollo pasa ni casi pasa, así que contar menos m² no mueve ningún
+veredicto hasta que el desarrollo pueda pasar.
