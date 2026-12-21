@@ -1910,3 +1910,29 @@ contaría cada visita y abriría la CSP. Identifican la fuente, sin otro uso de 
 marca. `real-estate-evaluation-1.6.0` guarda los portales de una casa sólo cuando
 no son únicamente el que ya dice su clave, así que casi no suma bytes (3 de 2.132
 casas están en dos portales). Una corrida anterior muestra el portal de la clave.
+
+### Enmienda del 2026-12-21: encontrar y auditar una casa por el MCP (`F15-15`)
+
+El owner analizó un departamento con un agente y el MCP no alcanzó: `search` no
+encontraba la dirección ni el enlace, y las cifras de un negocio no se podían
+rehacer. Decisión del owner: el motor **no** gana un simulador por casa; publica
+con qué se armó cada cifra y el agente prueba una oferta con su propia cuenta. Se
+reabre sólo si se mide que se equivoca.
+
+- **Evidencia por casa** (`unit-evidence-1.0.0`): avisos con enlace, expensas e
+  historial de precios, posibles duplicados, ubicación, dólar, muestra y error de
+  los modelos de venta y alquiler, y el desglose de cada negocio
+  (`deal-ledger-1.0.0`) en base y estricto. El máximo sale de la misma función que
+  el veredicto. La publica la corrida (`real-estate-evaluation-1.7.0`) en
+  `re_unit_evaluations.evidence_brotli` (migración `0091`), fuera del hash y de
+  toda lectura que no sea auditar esa casa. Una corrida anterior responde
+  `evidence_not_published`, sin completar nada.
+- **Búsqueda** (`property-search-1.0.0`): calle y altura sin «al» ni «N°»; la
+  misma cuadra vale menos, porque RE/MAX redondea la altura; otra altura no
+  coincide. Un enlace se reduce a su URL canónica o a su número y **nunca se
+  abre**. Un aviso repetido lleva a su casa.
+- **Comparables** (`property_comparables`, `owner-mcp-datasets-1.2.0`): de a una
+  casa, en el grupo más estrecho en que entra cada una —directos, respaldo local,
+  resto de la muestra— y los alquileres aparte. Sin ella ni sus avisos repetidos;
+  un duplicado sin confirmar se marca, no se esconde.
+- La descripción y la galería siguen sin guardarse: va el enlace.

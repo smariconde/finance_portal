@@ -34,7 +34,7 @@ import {
   type QueryFilter,
   type QueryRequest,
 } from "../domain/query-data";
-import { parseRecordRef } from "../domain/record-ref";
+import { parseRecordRef, propertyRef } from "../domain/record-ref";
 import {
   ARGENTINA_SERIES_DATASET,
   argentinaRows,
@@ -72,6 +72,11 @@ import {
   type PropertiesReading,
   type PropertiesTable,
 } from "./properties-dataset";
+import { addressScore, propertyUrlOf } from "../domain/property-search";
+import {
+  comparableRows,
+  PROPERTY_COMPARABLES_DATASET,
+} from "./property-comparables-dataset";
 import {
   SECTOR_DIVERGENCE_DATASET,
   sectorDivergenceContext,
@@ -127,6 +132,11 @@ export type EngineReaders = {
    * y el efecto de `prepare_change`— relee el mercado entero.
    */
   readonly propertiesModel: () => Promise<PropertiesModel>;
+  /**
+   * La clave del aviso guardado con alguna de esas URL canónicas (`F15-15`);
+   * ausente donde no hay avisos. Nunca abre la URL.
+   */
+  readonly listingByUrl?: (urls: readonly string[]) => Promise<string | null>;
   /** `null` cuando el runtime no tiene la base de trading. */
   readonly journal: (() => Promise<JournalProjectionInput>) | null;
   readonly trade:
@@ -185,6 +195,7 @@ type Provider = {
 export const DATASETS: readonly DatasetSpec[] = [
   COMPANIES_DATASET,
   PROPERTIES_DATASET,
+  PROPERTY_COMPARABLES_DATASET,
   TRADES_DATASET,
   TRADE_IDEAS_DATASET,
   SECTOR_RISK_DATASET,
@@ -332,6 +343,29 @@ export function createMcpEngine(input: {
       },
     },
     {
+      spec: PROPERTY_COMPARABLES_DATASET,
+      read: async (filters) => {
+        const { table, key, row } = await subjectOf(filters);
+        const evidence = await table.evidence(key);
+        if (evidence === null) throw evidenceNotPublished();
+        return {
+          rows: comparableRows({
+            subject: row,
+            evidence,
+            rows: table.rows,
+            rentals: table.rentals,
+          }),
+          asOf: table.now,
+          context: {
+            subject: row.ref,
+            saleSample: evidence.saleModel?.n ?? null,
+            rentSample: evidence.rentModel?.n ?? null,
+            note: "Son precios pedidos, no ventas cerradas. La casa y sus avisos repetidos no están; possibleDuplicate marca una que podría ser la misma.",
+          },
+        };
+      },
+    },
+    {
       spec: TRADES_DATASET,
       read: async () => {
         const reading = await requireJournal();
@@ -415,6 +449,52 @@ export function createMcpEngine(input: {
       }),
     },
   ];
+
+  /** La clave de la casa de un aviso: la suya, o la de su aviso principal. */
+  const homeKey = (table: PropertiesTable, key: string) =>
+    Object.hasOwn(table.aliases, key) ? table.aliases[key] : key;
+
+  const evidenceNotPublished = () =>
+    new EngineError({
+      code: "evidence_not_published",
+      message:
+        "La última evaluación es anterior a esta función y no guardó la evidencia de cada casa.",
+      fix: "Se rehace sola al consultar inmuebles: repetí el pedido en un par de minutos.",
+    });
+
+  /** La casa que nombra el filtro `subject` de un pedido de comparables. */
+  async function subjectOf(filters: readonly QueryFilter[]) {
+    const filter = filters.find(
+      (item) => item.field === "subject" && item.op === "eq",
+    );
+    const parsed =
+      typeof filter?.value === "string" ? parseRecordRef(filter.value) : null;
+    if (parsed === null || parsed.kind !== "property")
+      throw new EngineError({
+        code: "missing_required_filter",
+        message:
+          "Los comparables se leen de a una casa: filtro subject con eq.",
+        valid: ["property:<portal>.<código>"],
+        fix: 'Agregá {"field":"subject","op":"eq","value":"property:<portal>.<código>"}.',
+      });
+    const table = await properties();
+    const key = homeKey(table, parsed.key);
+    const row = table.rows.find((item) => item.ref === propertyRef(key));
+    if (row === undefined)
+      throw new EngineError({
+        code: "not_found",
+        message: `El portal no tiene en venta ${parsed.key}.`,
+        fix: "Buscala con search por dirección, código o enlace.",
+      });
+    if (key !== parsed.key)
+      throw new EngineError({
+        code: "duplicate_listing",
+        message: `${parsed.key} es otro aviso de la casa ${key}.`,
+        valid: [propertyRef(key)],
+        fix: `Repetí el pedido con subject ${propertyRef(key)}.`,
+      });
+    return { table, key, row };
+  }
 
   const notebookUnavailable = () =>
     new EngineError({
@@ -658,6 +738,42 @@ export function createMcpEngine(input: {
     };
   }
 
+  /**
+   * La casa de un enlace o de un código de aviso repetido. Un aviso guardado
+   * que no está en venta se dice; un portal que el owner no captura, también.
+   */
+  async function linkedHome(table: PropertiesTable, text: string) {
+    const refOf = (key: string) => {
+      const ref = propertyRef(homeKey(table, key));
+      return table.rows.some((row) => row.ref === ref) ? ref : null;
+    };
+    const url = propertyUrlOf(text);
+    if (url === null) {
+      const code = text.trim();
+      const alias = Object.keys(table.aliases).find(
+        (key) => key === code || key.slice(key.indexOf(".") + 1) === code,
+      );
+      return { ref: alias === undefined ? null : refOf(alias), note: null };
+    }
+    if (url.kind === "unknown_portal")
+      return { ref: null, note: `portal_not_captured (${url.host})` };
+    const key =
+      url.kind === "key"
+        ? url.key
+        : ((await readers.listingByUrl?.(url.urls)) ?? null);
+    if (key === null) return { ref: null, note: "url_not_stored" };
+    const ref = refOf(key);
+    return {
+      ref,
+      note:
+        ref !== null
+          ? null
+          : url.kind === "key"
+            ? "url_not_for_sale_or_not_stored"
+            : "stored_but_not_for_sale",
+    };
+  }
+
   async function search(request: {
     readonly text: string;
     readonly kinds?: readonly SearchKind[];
@@ -710,25 +826,47 @@ export function createMcpEngine(input: {
       );
       if (blocked.length > 0)
         withheld.push({ field: "properties", sources: blocked });
-      else
-        for (const row of (await properties()).rows) {
-          const score = scoreOf([
+      else {
+        const table = await properties();
+        const found = await linkedHome(table, request.text);
+        if (found.note !== null) unavailable.push(`property: ${found.note}`);
+        for (const row of table.rows) {
+          const named = scoreOf([
             row.code as string,
             row.barrioName as string | null,
             row.barrio as string | null,
           ]);
+          const score = Math.max(
+            row.ref === found.ref ? 100 : 0,
+            named === 50 ? 40 : named,
+            addressScore(
+              request.text,
+              row.address as string | null,
+              row.barrioName as string | null,
+            ),
+          );
           if (score > 0)
             hits.push({
               ref: String(row.ref),
               kind: "property",
-              label: `${row.code} · ${row.propertyType} · ${row.barrioName ?? row.barrio ?? "sin barrio"}`,
+              label: [
+                row.address ?? row.code,
+                row.propertyType,
+                row.barrioName ?? row.barrio ?? "sin barrio",
+              ].join(" · "),
               detail:
-                row.priceUsd === null
-                  ? null
-                  : `USD ${row.priceUsd} · ${row.verdict ?? "sin veredicto"}`,
-              score: score === 50 ? 40 : score,
+                [
+                  row.priceUsd === null ? null : `USD ${row.priceUsd}`,
+                  row.areaM2 === null ? null : `${row.areaM2} m²`,
+                  row.bedrooms === null ? null : `${row.bedrooms} dorm.`,
+                  row.verdict ?? "sin veredicto",
+                ]
+                  .filter((part) => part !== null)
+                  .join(" · ") || null,
+              score,
             });
         }
+      }
     }
     if (kinds.has("trade")) {
       if (journal === null) unavailable.push("trade: trading_unavailable");
@@ -907,20 +1045,27 @@ export function createMcpEngine(input: {
         return { ...envelope, ...companyRecord(reading, view, registry) };
       }
       case "property": {
-        const reading = await (await properties()).record(parsed.key);
-        const item =
-          reading === null ? null : findProperty(reading, parsed.key);
+        const table = await properties();
+        const key = homeKey(table, parsed.key);
+        const reading = await table.record(key);
+        const item = reading === null ? null : findProperty(reading, key);
         if (reading === null || item === null)
           throw new EngineError({
             code: "not_found",
             message: `El portal no tiene en venta ${parsed.key}.`,
-            fix: "Puede haberse vendido o no ser una venta; buscá por código con search.",
+            fix: "Puede haberse vendido o no ser una venta; buscá por dirección, código o enlace con search.",
           });
         if (view === "drivers")
           return { ...envelope, ...propertyDrivers(reading, item, registry) };
         return {
           ...envelope,
-          ...propertyRecord(reading, item, view, registry),
+          ...propertyRecord(
+            reading,
+            item,
+            view,
+            registry,
+            view === "summary" ? null : await table.evidence(key),
+          ),
         };
       }
       case "trade": {

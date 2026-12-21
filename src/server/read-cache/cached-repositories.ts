@@ -586,6 +586,13 @@ export function cachedEvaluationStore(
         tables: ["re_evaluation_runs"],
         load: () => store.readAssistantRows(),
       }),
+    readEvidence: (runId, listingKey) =>
+      cache.read({
+        dataset: "evaluation-store.readEvidence",
+        params: { runId, listingKey },
+        tables: ["re_evaluation_runs", "re_unit_evaluations"],
+        load: () => store.readEvidence(runId, listingKey),
+      }),
     readUnits: (runId, listingKeys) =>
       cache.read({
         dataset: "evaluation-store.readUnits",

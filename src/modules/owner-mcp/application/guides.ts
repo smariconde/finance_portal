@@ -15,6 +15,7 @@ import {
   DEAL_SETTINGS_VERSION,
   type DealParameters,
 } from "@/modules/real-estate/domain/deal-settings";
+import { DEAL_LEDGER_VERSION } from "@/modules/real-estate/domain/deal-ledger";
 import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import { OPPORTUNITY_RANKING_VERSION } from "@/modules/real-estate/domain/opportunity-ranking";
 
@@ -77,7 +78,7 @@ const PORTAL: Guide = {
   versions: [OWNER_MCP_DATASETS_VERSION, OWNER_MCP_QUERY_VERSION],
   howToRead: [
     "Empezá por get_overview. Para encontrar algo por nombre usá search; para filtrar, ordenar o resumir, query_data; para abrir una referencia, get_record.",
-    "Las referencias son company:<ticker> y property:<portal>.<código>.",
+    "Las referencias son company:<ticker> y property:<portal>.<código>. Una casa también se encuentra con search por su dirección o por el enlace del aviso.",
     "Un dato que falta es null, nunca cero. Los resúmenes dicen cuántos valores usaron y cuántos faltaban.",
     "Lo retenido por derechos sale como withheld con su motivo: no lo reemplaces por otra fuente.",
   ],
@@ -181,7 +182,7 @@ const BUSINESSES: Guide = {
     "percentile bajo: pide poco contra sus comparables. farBelowBand: revisar el precio, no una oportunidad.",
     "locationTier: tercil del valor de la tierra de IDECOR entre los puntos guardados (high es la mejor ubicación).",
   ],
-  crossWith: ["dataset:properties", "property:parameters"],
+  crossWith: ["dataset:properties", "property:parameters", "property:math"],
   traps: [
     "Bajar un número (obra, retorno) siempre fabrica negocios: un cambio tiene que apoyarse en algo.",
     "El estado de obra se supone el más barato cuando el aviso no lo publica: mirá ifFullWorks.",
@@ -190,6 +191,44 @@ const BUSINESSES: Guide = {
   cannotSay: [
     "Si la casa está en buen estado sin visita.",
     "Impuestos ni indexación.",
+  ],
+};
+
+const PROPERTY_MATH: Guide = {
+  topic: "property:math",
+  title: "Rehacer la cuenta de una casa",
+  answers:
+    "Con qué fórmulas el portal llega al capital, la venta neta, la ganancia, el retorno y la oferta máxima de una casa, y cómo repetirlas con una oferta, una obra o un cierre particular.",
+  howComputed: [
+    "get_record view evidence trae ledgers: un desglose por negocio con factors y dos escenarios, base (obra al costo) y strict (obra × worksFactor), los dos al valor p50.",
+    "compra = precio × factors.buy. invertido = compra + obra.",
+    "venta neta = publicación × (1 − factors.closingDiscount) × factors.sell. ganancia = venta neta − invertido. retorno = ganancia ÷ invertido, en todo el plazo y no por año.",
+    "Retorno anual = (venta neta ÷ invertido)^(12 ÷ factors.months) − 1.",
+    "Oferta máxima de un flip = (venta neta ÷ factors.requiredGrowth − obra) ÷ factors.buy.",
+    "Oferta máxima al desarrollar o ampliar = (venta neta ÷ factors.requiredGrowth − demolición − construcción × factors.worksDiscount) ÷ factors.buy. En una ampliación la casa se vende al menor entre lo que piden y su p50: con otra oferta esa venta también cambia.",
+    "Renta neta anual = alquiler × 12 × unidades × factors.occupancy × (1 − factors.expenses). Rinde = renta neta ÷ invertido. Oferta máxima = (renta neta ÷ factors.requiredYield − obra) ÷ factors.buy.",
+    "Un gasto mensual mientras se tiene la casa (expensas, servicios) no está en las cuentas del portal: sumalo a lo invertido, meses × gasto, y decilo.",
+  ],
+  versions: [DEAL_LEDGER_VERSION, DEAL_STRESS_VERSION],
+  howToRead: [
+    "Para probar una oferta: reemplazá el precio, la obra o el cierre en la fórmula y dejá lo demás del desglose. Si tenés el precio de cierre, no apliques closingDiscount otra vez.",
+    "Si te dan la obra total ya con su colchón, no la multipliques por worksFactor.",
+    "Mostrá la cuenta con sus cifras y decí cuáles puso el owner y cuáles son del portal.",
+    "query_data property_comparables dice contra qué se compara: direct y local son el respaldo cercano; model, la muestra que ajusta la banda.",
+  ],
+  crossWith: [
+    "property:businesses",
+    "property:parameters",
+    "dataset:property_comparables",
+  ],
+  traps: [
+    "Es una cuenta tuya, no un veredicto del portal: el portal sólo publica la del precio pedido.",
+    "Las cifras del desglose están redondeadas al dólar y los factores a seis decimales: la cuenta puede diferir en unos dólares.",
+    "La superficie publicada puede ser total o cubierta; el modelo usa la que dice surfaceBasis.",
+  ],
+  cannotSay: [
+    "Impuestos, inflación ni financiamiento.",
+    "El estado, el piso ni las expensas que el aviso no publica: abrí el enlace o preguntale al owner.",
   ],
 };
 
@@ -477,6 +516,7 @@ const STATIC_GUIDES = [
   QUERY,
   FCFF,
   BUSINESSES,
+  PROPERTY_MATH,
   TRADING,
   SECTORS,
   SIMULATE_VALUATION,

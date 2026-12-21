@@ -51,6 +51,10 @@ export type ListingStore = {
     source: RealEstatePortal,
     externalId: string,
   ) => Promise<StoredListingHistory | null>;
+  /** El aviso con alguna de esas URL canónicas (`F15-15`), o `null`. */
+  readonly findByUrl: (
+    canonicalUrls: readonly string[],
+  ) => Promise<ListingRef | null>;
   /** Los avisos vistos más recientemente, con su última revisión. */
   readonly listRecent: (limit: number) => Promise<readonly StoredListing[]>;
   /**

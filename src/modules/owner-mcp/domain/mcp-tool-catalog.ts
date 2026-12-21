@@ -30,7 +30,10 @@
  * `prepare_change` muestra un cambio a los números de inmuebles o a una tesis
  * sin guardarlo y `apply_change` lo guarda con el permiso del owner en cada
  * llamada (`anthropic/requiresUserInteraction`), sólo si coincide con lo
- * mostrado.
+ * mostrado. Desde `F15-15`, `search` encuentra una casa por dirección o por
+ * el enlace de su aviso, `evidence` trae el desglose de cada negocio y
+ * `property_comparables` es un dataset. Una oferta puntual la calcula el
+ * agente con esas cifras: no hay simulador por casa (owner, 2026-12-21).
  */
 export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
 
@@ -69,19 +72,19 @@ export const MCP_TOOLS = [
     name: "search",
     title: "Buscar",
     description:
-      "Encontrar una empresa (ticker o nombre), una casa (código o barrio), un trade (símbolo), una nota del cuaderno (texto o sujeto) o un tema de guía por texto, y obtener su referencia para get_record.",
+      "Encontrar una empresa (ticker o nombre), una casa (dirección, barrio, código o enlace del aviso), un trade (símbolo), una nota del cuaderno (texto o sujeto) o un tema de guía por texto, y obtener su referencia para get_record.",
   },
   {
     name: "query_data",
     title: "Consultar un dataset",
     description:
-      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events y notes (el cuaderno). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events y notes (el cuaderno). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
   },
   {
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes) o evidence (versiones, hashes y fuentes); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes; de una casa, además dirección, enlaces, expensas e historial de precios) o evidence (versiones, hashes y fuentes; de una casa, el desglose de cada negocio para rehacer la cuenta); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
   },
   {
     name: "simulate",

@@ -33,6 +33,7 @@ import {
   type LeanBestUse,
   type PackedBestUse,
 } from "@/modules/real-estate/domain/best-use";
+import type { UnitEvidence } from "@/modules/real-estate/application/unit-evidence";
 import type { EvaluationToday } from "@/modules/real-estate/application/evaluation-today";
 import type { ListingVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 
@@ -116,9 +117,15 @@ export function decompressIndex(stored: string): EvaluationIndex {
   } as unknown as EvaluationIndex;
 }
 
-function compressed(value: unknown): string {
+/**
+ * Calidad del brotli de la evidencia: son miles de textos cortos por corrida,
+ * y al máximo tardaría varios segundos para ahorrar unos bytes.
+ */
+const EVIDENCE_QUALITY = 6;
+
+function compressed(value: unknown, quality = 11): string {
   return brotliCompressSync(Buffer.from(JSON.stringify(value), "utf8"), {
-    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+    params: { [constants.BROTLI_PARAM_QUALITY]: quality },
   }).toString("base64");
 }
 
@@ -306,6 +313,17 @@ export function createPostgresEvaluationStore(
       return new Map(rows.map((row) => [row.listingKey, unitOf(row)]));
     },
 
+    async readEvidence(runId, listingKey) {
+      const [row] = await database
+        .select({ evidence: units.evidenceBrotli })
+        .from(units)
+        .where(and(eq(units.runId, runId), eq(units.listingKey, listingKey)))
+        .limit(1);
+      return row === undefined || row.evidence === null
+        ? null
+        : (decompressed(row.evidence) as UnitEvidence);
+    },
+
     async readVerdicts(runId) {
       const rows = await database
         .select({
@@ -417,6 +435,7 @@ export function createPostgresEvaluationStore(
                   opportunity: unit.opportunity,
                   display: unit.display,
                 });
+                const evidence = payload.evidence?.get(unit.opportunity.key);
                 return {
                   runId: publication.runId,
                   unitKey: unit.unitKey,
@@ -431,6 +450,10 @@ export function createPostgresEvaluationStore(
                       ? null
                       : new Date(unit.passingSince),
                   reading,
+                  evidenceBrotli:
+                    evidence === undefined
+                      ? null
+                      : compressed(evidence, EVIDENCE_QUALITY),
                 };
               }),
           );

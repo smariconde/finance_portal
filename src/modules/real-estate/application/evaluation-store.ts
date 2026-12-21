@@ -7,6 +7,7 @@ import type {
   PublishedToday,
   UnitEvaluation,
 } from "./real-estate-evaluation";
+import type { UnitEvidence } from "./unit-evidence";
 
 /**
  * Las tablas que una corrida de evaluación lee (`F15-03`): si alguna cambió de
@@ -102,6 +103,11 @@ export type EvaluationStore = {
     runId: string,
     listingKeys: readonly string[],
   ): Promise<ReadonlyMap<string, UnitEvaluation>>;
+  /**
+   * La evidencia de una casa en esa corrida (`F15-15`), por la clave de su
+   * aviso principal: unos KB. `null` si la corrida no la publicó.
+   */
+  readEvidence(runId: string, listingKey: string): Promise<UnitEvidence | null>;
   readHead(): Promise<EvaluationHead | null>;
   /** Veredicto y `passingSince` de cada casa en esa corrida. */
   readVerdicts(

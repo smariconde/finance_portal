@@ -129,6 +129,14 @@ export function createInMemoryListingStore(): ListingStore & {
     async readListing(source, externalId) {
       return listings.get(keyOf(source, externalId)) ?? null;
     },
+    async findByUrl(canonicalUrls) {
+      const found = [...listings.values()].find((history) =>
+        canonicalUrls.includes(history.canonicalUrl),
+      );
+      return found === undefined
+        ? null
+        : { source: found.source, externalId: found.externalId };
+    },
     async listRecent(limit) {
       return [...listings.values()]
         .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))

@@ -58,7 +58,16 @@ beforeAll(async () => {
     }),
     previous: new Map(),
   });
-  payload = { ...base, assistantRows: assistantRowsOf(base) };
+  payload = {
+    ...base,
+    assistantRows: assistantRowsOf(base, houses.model.rentals),
+    evidence: new Map(
+      base.units.slice(1).map((unit) => {
+        const { key } = unit.opportunity;
+        return [key, houses.model.evidenceOf!(key)!];
+      }),
+    ),
+  };
 });
 
 async function clean() {
@@ -166,6 +175,42 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
 
     const verdicts = await store.readVerdicts(first.runId);
     expect(verdicts.size).toBe(payload.units.length);
+  });
+
+  it("publishes each home's evidence apart, and says when there is none (F15-15)", async () => {
+    const run = publication(1);
+    await store.publish(run);
+    const [without, home] = payload.units.map((unit) => unit.opportunity.key);
+    expect(await store.readEvidence(run.runId, home!)).toEqual(
+      JSON.parse(JSON.stringify(payload.evidence!.get(home!))),
+    );
+    expect(await store.readEvidence(run.runId, without!)).toBeNull();
+    expect(await store.readEvidence(run.runId, "nadie.0")).toBeNull();
+  });
+
+  it("rolls 0091 back and reapplies it", async () => {
+    const column = sql`select count(*)::int as n from information_schema.columns
+      where table_name = 're_unit_evaluations' and column_name = 'evidence_brotli'`;
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql.raw(
+            readFileSync(
+              "drizzle/rollback/0091_real_estate_unit_evidence.down.sql",
+              "utf8",
+            ).replace(/^(BEGIN|COMMIT);$/gm, ""),
+          ),
+        );
+        expect(await transaction.execute(column)).toEqual([{ n: 0 }]);
+        for (const statement of readFileSync(
+          "drizzle/0091_real_estate_unit_evidence.sql",
+          "utf8",
+        ).split("--> statement-breakpoint"))
+          await transaction.execute(sql.raw(statement));
+        expect(await transaction.execute(column)).toEqual([{ n: 1 }]);
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
   });
 
   it("records an ingestion run for the job and keeps only the last seven runs", async () => {

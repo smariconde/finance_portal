@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type {
@@ -465,6 +465,25 @@ export function createPostgresListingStore(database: Database): ListingStore {
         }
         return plan.kind;
       });
+    },
+
+    async findByUrl(canonicalUrls) {
+      if (canonicalUrls.length === 0) return null;
+      const [found] = await database
+        .select({
+          source: listings.sourceId,
+          externalId: listings.externalId,
+        })
+        .from(listings)
+        .where(inArray(listings.canonicalUrl, [...canonicalUrls]))
+        .orderBy(desc(listings.lastSeenAt))
+        .limit(1);
+      return found === undefined
+        ? null
+        : {
+            source: found.source as RealEstatePortal,
+            externalId: found.externalId,
+          };
     },
 
     async readListing(source, externalId) {

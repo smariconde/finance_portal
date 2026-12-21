@@ -98,6 +98,10 @@ export function createInMemoryEvaluationStore(
           .map((unit) => [unit.opportunity.key, unit]),
       );
     },
+    async readEvidence(runId, listingKey) {
+      const run = runs.find((candidate) => candidate.runId === runId);
+      return run?.payload.evidence?.get(listingKey) ?? null;
+    },
     async readHead() {
       const run = latest();
       return run === null

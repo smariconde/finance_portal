@@ -26,6 +26,7 @@ import {
   type ListingMarketReading,
 } from "./listing-market";
 import type { EvaluationToday } from "./evaluation-today";
+import type { EvidenceRental, UnitEvidence } from "./unit-evidence";
 import { mapPlacementOf, type MapPlacement } from "./listing-map";
 
 /**
@@ -51,8 +52,12 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * primer día y se rehace.
  *
  * Desde `1.6.0` (`F15-14`) dice en qué portales sigue publicada cada casa.
+ *
+ * Desde `1.7.0` (`F15-15`) publica la evidencia de cada casa
+ * (`unit-evidence-1.0.0`) en su propia columna, y con las filas del asistente
+ * los alquileres de la muestra y a qué casa pertenece cada aviso repetido.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.6.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.7.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -117,6 +122,10 @@ export type AssistantRows = {
   readonly rows: readonly Readonly<
     Record<string, string | number | boolean | null>
   >[];
+  /** Los alquileres de la muestra (`F15-15`): un comparable no es una venta. */
+  readonly rentals?: readonly EvidenceRental[];
+  /** Aviso que no es el principal → clave de su casa (`F15-15`). */
+  readonly aliases?: Readonly<Record<string, string>>;
 };
 
 export type EvaluationPayload = {
@@ -124,12 +133,18 @@ export type EvaluationPayload = {
   readonly units: readonly UnitEvaluation[];
   readonly today: EvaluationToday;
   readonly assistantRows?: AssistantRows;
+  /**
+   * La evidencia de cada casa por la clave de su aviso (`F15-15`). Se deriva de
+   * lo que la corrida leyó y dice cuándo se vio cada aviso, así que no entra
+   * en el hash.
+   */
+  readonly evidence?: ReadonlyMap<string, UnitEvidence>;
 };
 
 /** La lista de una corrida, sin lo de «Hoy», que se lee aparte. */
 export type PublishedEvaluation = Omit<
   EvaluationPayload,
-  "today" | "assistantRows"
+  "today" | "assistantRows" | "evidence"
 > & {
   readonly runId: string;
   /** El corte: el «ahora» con el que se leyó el mercado. */

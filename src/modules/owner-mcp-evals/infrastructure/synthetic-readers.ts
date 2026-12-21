@@ -79,5 +79,6 @@ export function syntheticEngineReaders(
     }),
     properties: async () => propertiesTableOf(portal.properties.model),
     propertiesModel: async () => portal.properties.model,
+    listingByUrl: portal.properties.listingByUrl,
   };
 }

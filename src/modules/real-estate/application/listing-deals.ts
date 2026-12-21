@@ -516,22 +516,34 @@ function newPremium(band: AvmBand, p: DealParameters): AvmBand {
   };
 }
 
+/**
+ * Los alquileres parecidos que respaldan el de una vivienda: en su barrio o los
+ * que lo tocan, de la mitad al doble de superficie. `null` sin barrio o sin
+ * unidad.
+ */
+export function similarRentals(
+  valuation: ListingValuationReading,
+  unit: AvmUnit | undefined,
+  zone: ReadonlySet<string> | null,
+): readonly AvmUnit[] | null {
+  if (unit === undefined || zone === null) return null;
+  return valuation.rentals.units.filter(
+    (rental) =>
+      rental.barrio !== null &&
+      zone.has(rental.barrio) &&
+      rental.areaM2 >= unit.areaM2 * RENTAL.peerAreaRange.from &&
+      rental.areaM2 <= unit.areaM2 * RENTAL.peerAreaRange.to,
+  );
+}
+
 /** Por cuánto se alquila una vivienda así, según los avisos guardados. */
 function homeRent(
   valuation: ListingValuationReading,
   unit: AvmUnit | undefined,
   zone: ReadonlySet<string> | null,
 ): RentMarket {
-  const { segment, units } = valuation.rentals;
+  const { segment } = valuation.rentals;
   const published = segment?.status === "published" ? segment : null;
-  const similar = (area: number) =>
-    units.filter(
-      (rental) =>
-        rental.barrio !== null &&
-        zone!.has(rental.barrio) &&
-        rental.areaM2 >= area * RENTAL.peerAreaRange.from &&
-        rental.areaM2 <= area * RENTAL.peerAreaRange.to,
-    ).length;
   return {
     monthlyUsd:
       published === null ||
@@ -541,7 +553,7 @@ function homeRent(
         : predictBand(published, { ...unit, landAreaM2: null }).total,
     basis: "listings",
     n: published?.n ?? null,
-    peers: zone === null || unit === undefined ? null : similar(unit.areaM2),
+    peers: similarRentals(valuation, unit, zone)?.length ?? null,
   };
 }
 
@@ -662,9 +674,12 @@ export type UnitDealReading = {
  */
 export function readUnitDeals(
   input: MarketDealsInput,
+  /** Los negocios de cada casa, para quien publica su evidencia (`F15-15`). */
+  onDeals?: (key: string, deals: ListingDeals) => void,
 ): ReadonlyMap<string, UnitDealReading> {
   const readings = new Map<string, UnitDealReading>();
   for (const { unitKey, key, deals } of activeSaleDeals(input)) {
+    onDeals?.(key, deals);
     const facts = input.market.listings.get(key)!.revisions.at(-1)!.facts;
     const use = bestUseOfDeals(deals);
     const verdict = bestUseVerdict(use);

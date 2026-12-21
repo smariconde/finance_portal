@@ -1,0 +1,2 @@
+ALTER TABLE "re_unit_evaluations" ADD COLUMN "evidence_brotli" text;--> statement-breakpoint
+ALTER TABLE "re_unit_evaluations" ADD CONSTRAINT "re_unit_evaluations_evidence_check" CHECK ("re_unit_evaluations"."evidence_brotli" is null or length("re_unit_evaluations"."evidence_brotli") > 0);

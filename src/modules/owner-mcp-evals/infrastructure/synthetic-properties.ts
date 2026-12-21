@@ -2,7 +2,15 @@ import type { PropertiesModel } from "@/modules/owner-mcp/application/properties
 import { unitDisplayOf } from "@/modules/real-estate/application/real-estate-evaluation";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ThesisDefinition } from "@/modules/real-estate/domain/real-estate-thesis";
-import { readUnitDeals } from "@/modules/real-estate/application/listing-deals";
+import {
+  readUnitDeals,
+  type ListingDeals,
+} from "@/modules/real-estate/application/listing-deals";
+import {
+  evidenceRentals,
+  unitAliases,
+  unitEvidenceOf,
+} from "@/modules/real-estate/application/unit-evidence";
 import { loadListingMarket } from "@/modules/real-estate/application/listing-market";
 import { readListingOpportunities } from "@/modules/real-estate/application/listing-opportunities";
 import { readListingValuation } from "@/modules/real-estate/application/listing-valuation";
@@ -207,8 +215,23 @@ export async function syntheticProperties(now: string) {
     };
   };
   /** Lo que el MCP lee: la corrida y el modelo vivo dan lo mismo acá. */
+  const parameters = dealParameters(NO_SETTINGS);
+  const deals = new Map<string, ListingDeals>();
+  readUnitDeals({ ...data, valuation, parameters }, (key, own) =>
+    deals.set(key, own),
+  );
   const model: PropertiesModel = {
     now,
+    evidenceOf: (key) => {
+      const own = deals.get(key);
+      return own === undefined
+        ? null
+        : unitEvidenceOf({ ...data, valuation }, key, own);
+    },
+    rentals: evidenceRentals({ ...data, valuation }),
+    aliases: unitAliases(
+      [...deals.keys()].map((key) => unitDisplayOf(key, market, locations)),
+    ),
     opportunities: opportunitiesWith(dealParameters(NO_SETTINGS)),
     displayOf: (key) =>
       market.listings.has(key) ? unitDisplayOf(key, market, locations) : null,
@@ -221,6 +244,10 @@ export async function syntheticProperties(now: string) {
     ...data,
     valuation,
     model,
+    listingByUrl: async (urls: readonly string[]) => {
+      const found = await store.findByUrl(urls);
+      return found === null ? null : `${found.source}.${found.externalId}`;
+    },
     /** Los números del portal, sin cambios del owner. */
     parameters: dealParameters(NO_SETTINGS),
     /** La lista de oportunidades con esos números, como Configuración la prueba. */

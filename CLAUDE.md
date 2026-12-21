@@ -2854,6 +2854,22 @@ owner's 2026-12-21 proposal: `F15-15` MCP find and audit, `F15-16` clean rents,
 what is particular to one is an agent's job over the MCP, so there is no
 per-house simulator.
 
+Since `F15-15` (in progress until the first `real-estate-evaluation-1.7.0` run in
+Production, ADR 0089 amendment of 2026-12-21, migration `0091`) the assistant finds
+a home by address or listing link and can redo its math. `property-search-1.0.0`
+matches street and number («al 2500», «N° 2.500»; the same block scores lower
+because Remax rounds, another number never matches) and reduces a link to its
+canonical URL (`findByUrl`) or La Voz id, never opening it; a duplicate listing
+resolves to its home (`aliases`). The run publishes per home `unit-evidence-1.0.0`
+—links, expenses, price history, sale and rent model samples, FX, and
+`deal-ledger-1.0.0`: every factor and amount of each business, base and strict—
+in `re_unit_evaluations.evidence_brotli`, outside the content hash and read only by
+`get_record` `full`/`evidence` and by `property_comparables` (`subject eq`
+required; groups `direct`, `local`, `model`, `rental_local`, `rental_model`, never
+the home itself). An older run answers `evidence_not_published`. The guide
+`property:math` holds the formulas, which `deal-ledger.test.ts` recomputes. There is
+no per-home simulator (owner). Before merging, apply `0091` to Neon.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

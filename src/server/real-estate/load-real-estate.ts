@@ -62,11 +62,12 @@ export type RealEstate = Awaited<ReturnType<typeof loadRealEstate>>;
 export function opportunitiesOf(
   data: RealEstate,
   baseline: string | null,
+  onDeals?: Parameters<typeof readUnitDeals>[1],
 ): OpportunityReading {
   return readListingOpportunities({
     ...data,
     baseline,
-    unitDeals: readUnitDeals(data),
+    unitDeals: readUnitDeals(data, onDeals),
   });
 }
 
