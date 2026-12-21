@@ -1900,3 +1900,13 @@ Decisiones del owner, sin cambiar `listing-location-1.0.0`:
 Un aviso ya capturado recibe la propuesta en su próxima captura; las lecturas
 de pin compartido se rehacen en la próxima ubicación, sin red. Se despliega el
 servidor y `0090` antes de recargar la extensión.
+
+### Enmienda del 2026-12-21: en qué portales está una casa (`F15-14`)
+
+El owner pidió ver de dónde sale cada casa. Cada vista de inmuebles lleva un
+ícono por portal donde la casa **sigue activa**; un aviso dado de baja no cuenta.
+Los íconos se sirven desde `public/portals/`, nunca del portal: pedírselos le
+contaría cada visita y abriría la CSP. Identifican la fuente, sin otro uso de la
+marca. `real-estate-evaluation-1.6.0` guarda los portales de una casa sólo cuando
+no son únicamente el que ya dice su clave, así que casi no suma bytes (3 de 2.132
+casas están en dos portales). Una corrida anterior muestra el portal de la clave.

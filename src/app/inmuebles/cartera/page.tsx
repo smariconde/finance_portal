@@ -25,6 +25,7 @@ import {
   LISTING_PORTFOLIO_VERSION,
   PORTFOLIO_STAGES,
 } from "@/modules/real-estate/domain/listing-portfolio";
+import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
@@ -33,6 +34,7 @@ import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { formatListingPrice } from "../_components/listing-format";
 import { PortfolioAlertBadge as AlertBadge } from "../_components/portfolio-alert-badge";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
+import { PortalMarks } from "../_components/portal-marks";
 import { SCOPE_LABELS, STAGE_LABELS } from "../_components/portfolio-labels";
 import { RealEstateNav } from "../_components/real-estate-nav";
 
@@ -144,7 +146,8 @@ function PortfolioTable({ rows }: { readonly rows: readonly PortfolioRow[] }) {
               >
                 {row.address ?? "Sin dirección publicada"}
               </Link>
-              <span className="block text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <PortalMarks portals={shownPortals(row.key, row.portals)} />
                 {[PROPERTY_TYPE_LABELS[row.propertyType], row.barrio]
                   .filter((part) => part !== null)
                   .join(" · ")}

@@ -10,6 +10,7 @@ import { formatDateTime } from "@/app/_components/trading-format";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
+import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
 import { isCandidate } from "@/modules/real-estate/domain/best-use-verdict";
@@ -208,6 +209,7 @@ async function Opportunities({
     addressOf: (key) => displayOf(key)?.address ?? null,
     barrioNameOf: (key) => (key === null ? null : (names.get(key) ?? null)),
     photoOf: (key) => displayOf(key)?.photoUrl ?? null,
+    portalsOf: (key) => shownPortals(key, displayOf(key)?.portals),
     proposalOf: (key) => displayOf(key)?.proposal ?? null,
     tagsOf: (key) => displayOf(key)?.sellerTags ?? [],
     passingSinceOf,

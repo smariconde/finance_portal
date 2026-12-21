@@ -1,4 +1,8 @@
-import type { ListingCurrency, PropertyType } from "../domain/listing-capture";
+import type {
+  ListingCurrency,
+  PropertyType,
+  RealEstatePortal,
+} from "../domain/listing-capture";
 import type { LocationReading } from "../domain/listing-location";
 import {
   foldPortfolio,
@@ -8,7 +12,7 @@ import {
   type VisitScope,
 } from "../domain/listing-portfolio";
 import { unitVisits } from "./listing-deals";
-import type { ListingMarketReading } from "./listing-market";
+import { unitPortalsOf, type ListingMarketReading } from "./listing-market";
 import type { ListingValuationReading } from "./listing-valuation";
 
 /**
@@ -46,6 +50,8 @@ export type PortfolioAlert =
 export type PortfolioRow = {
   readonly key: string;
   readonly address: string | null;
+  /** Dónde está publicada, sólo si no es únicamente en el portal de su clave. */
+  readonly portals?: readonly RealEstatePortal[];
   readonly propertyType: PropertyType;
   readonly barrio: string | null;
   readonly stage: PortfolioStage;
@@ -140,9 +146,11 @@ export function readPortfolioView(input: {
         : null;
 
     const visits = unitVisits(market, key, input.portfolio);
+    const portals = unitPortalsOf(market, key);
     rows.push({
       key,
       address: facts.addressDeclared,
+      ...(portals === undefined ? {} : { portals }),
       propertyType: facts.propertyType,
       barrio:
         input.locations.get(key)?.barrio?.name ?? facts.neighborhood ?? null,

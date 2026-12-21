@@ -14,7 +14,10 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
-import type { SellerTag } from "@/modules/real-estate/domain/listing-capture";
+import type {
+  RealEstatePortal,
+  SellerTag,
+} from "@/modules/real-estate/domain/listing-capture";
 import type { ExclusionProposal } from "@/modules/real-estate/domain/listing-exclusion";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
@@ -32,6 +35,7 @@ import {
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
 import { ListingPhoto } from "./listing-photo";
+import { PortalMarks } from "./portal-marks";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import { PriceCutBadge, cutDay, cutPercent } from "./price-cut-badge";
 import { SaleObjectMark } from "./sale-object-mark";
@@ -58,6 +62,8 @@ export type ListingLookup = {
   readonly addressOf: (key: string) => string | null;
   readonly barrioNameOf: (key: string | null) => string | null;
   readonly photoOf: (key: string) => string | null;
+  /** Dónde está publicada la casa. */
+  readonly portalsOf: (key: string) => readonly RealEstatePortal[];
   /** Lo que la regla cree que no es una venta (`F13-26`). */
   readonly proposalOf: (key: string) => ExclusionProposal | null;
   /** Lo que dice el vendedor, sin peso (`listing-features-1.1.0`). */
@@ -201,6 +207,7 @@ export function OpportunityCards({
           band={item.band}
           cut={item.lastPriceCut}
           photo={photos ? lookup.photoOf(item.key) : undefined}
+          portals={lookup.portalsOf(item.key)}
           tier={item.locationTier}
           marks={
             <Marks
@@ -396,10 +403,13 @@ function OpportunityRow({
             >
               {lookup.addressOf(item.key) ?? "Sin dirección publicada"}
             </Link>
-            <span className="block truncate text-xs text-muted-foreground">
-              {metaOf(item, lookup)
-                .filter((part) => part !== null)
-                .join(" · ")}
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <PortalMarks portals={lookup.portalsOf(item.key)} />
+              <span className="truncate">
+                {metaOf(item, lookup)
+                  .filter((part) => part !== null)
+                  .join(" · ")}
+              </span>
             </span>
             {proposal === null ? null : (
               <SaleObjectMark proposal={proposal} listing={item.key} />

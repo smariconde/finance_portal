@@ -40,6 +40,7 @@ import {
   type ListingConfidence,
 } from "@/modules/real-estate/domain/listing-confidence";
 import type { PriceCut } from "@/modules/real-estate/domain/listing-price-history";
+import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
   FIRST_THESIS_PROPOSAL,
@@ -66,6 +67,7 @@ import {
   THESIS_DEAL_KIND_LABELS,
   STAGE_LABELS,
 } from "../_components/portfolio-labels";
+import { PortalMarks } from "../_components/portal-marks";
 import { PriceCutBadge } from "../_components/price-cut-badge";
 import { RealEstateNav } from "../_components/real-estate-nav";
 import { ThesisEditor } from "../_components/thesis-editor";
@@ -295,18 +297,21 @@ function FollowedChanges({ rows }: { readonly rows: readonly PortfolioRow[] }) {
             key={row.key}
             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
           >
-            <Link
-              href={`/inmuebles/${row.key}` as Route}
-              className="min-w-0 font-medium underline-offset-4 hover:underline"
-            >
-              {row.address ?? "Sin dirección publicada"}
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
-                {[PROPERTY_TYPE_LABELS[row.propertyType], row.barrio]
-                  .filter((part) => part !== null)
-                  .join(" · ")}{" "}
-                · {STAGE_LABELS[row.stage]}
-              </span>
-            </Link>
+            <span className="flex min-w-0 items-center gap-2">
+              <PortalMarks portals={shownPortals(row.key, row.portals)} />
+              <Link
+                href={`/inmuebles/${row.key}` as Route}
+                className="min-w-0 font-medium underline-offset-4 hover:underline"
+              >
+                {row.address ?? "Sin dirección publicada"}
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  {[PROPERTY_TYPE_LABELS[row.propertyType], row.barrio]
+                    .filter((part) => part !== null)
+                    .join(" · ")}{" "}
+                  · {STAGE_LABELS[row.stage]}
+                </span>
+              </Link>
+            </span>
             <span className="flex flex-wrap gap-1">
               {row.alerts.map((alert) => (
                 <PortfolioAlertBadge key={alert.kind} alert={alert} />
@@ -382,7 +387,13 @@ function RecentCuts({
                     {formatListingPrice(row.cut.to.amount, row.cut.to.currency)}
                   </span>
                 </p>
-                <PriceCutBadge fraction={row.cut.fraction} at={row.cut.at} />
+                <div className="flex w-full items-center gap-2">
+                  <PriceCutBadge fraction={row.cut.fraction} at={row.cut.at} />
+                  <PortalMarks
+                    portals={shownPortals(row.key, listing.portals)}
+                    className="ml-auto"
+                  />
+                </div>
               </div>
             </li>
           );
@@ -410,6 +421,8 @@ function ThesisSection({
     0,
   );
   const photoOf = (key: string) => lookup.listing(key).photoUrl;
+  const portalsOf = (key: string) =>
+    shownPortals(key, lookup.listing(key).portals);
   const decided = [...today.passes, ...today.almost];
   // Si nada pasa, lo más cerca: el «No» de cada tarjeta dice cuánto le falta.
   const rows = decided.length > 0 ? decided : today.nearest;
@@ -493,6 +506,7 @@ function ThesisSection({
               home={home}
               barrio={nameOf.get(home.barrio) ?? home.barrio}
               photo={photos ? photoOf(home.key) : undefined}
+              portals={portalsOf(home.key)}
               marks={
                 <RowMarks
                   row={home}
@@ -529,6 +543,7 @@ function ThesisSection({
               band={null}
               cut={lookup.cutOf(row.unitKey)}
               photo={photos ? photoOf(row.key) : undefined}
+              portals={portalsOf(row.key)}
               marks={
                 <RowMarks
                   row={row}

@@ -22,7 +22,8 @@ import {
   type OwnerMatchDecision,
 } from "../domain/listing-units";
 import { listingSlug } from "../domain/listing-view";
-import type { SellerTag } from "../domain/listing-capture";
+import { portalOfKey } from "../domain/listing-portals";
+import type { RealEstatePortal, SellerTag } from "../domain/listing-capture";
 import type {
   ListingMarket,
   ListingStore,
@@ -178,6 +179,27 @@ function membersOf(
   return unit === undefined
     ? [key]
     : (reading.units.members.get(unit) ?? [key]);
+}
+
+/**
+ * Los portales donde la casa sigue publicada (`F15-14`), el del aviso primero:
+ * uno dado de baja no cuenta. `undefined` si es sólo el suyo, que su clave ya
+ * dice (`shownPortals`).
+ */
+export function unitPortalsOf(
+  reading: Pick<ListingMarketReading, "units" | "listings">,
+  key: string,
+): readonly RealEstatePortal[] | undefined {
+  const own = portalOfKey(key);
+  const portals = new Set<RealEstatePortal>();
+  for (const member of [key, ...membersOf(reading, key)]) {
+    const listing = reading.listings.get(member);
+    if (listing?.revisions.at(-1)?.status === "active")
+      portals.add(listing.source);
+  }
+  if (portals.size === 0 || (portals.size === 1 && portals.has(own!)))
+    return undefined;
+  return [...portals];
 }
 
 /** La foto de una casa (`F13-18`): la de su aviso o la de otro que la publica. */
