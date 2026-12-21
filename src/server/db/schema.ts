@@ -259,6 +259,7 @@ export const sourceRegistry = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    /** Sin uso desde el 2026-12-21: una aceptación de derechos no vence. */
     rightsReviewDueAt: timestamp("rights_review_due_at", {
       withTimezone: true,
       mode: "date",

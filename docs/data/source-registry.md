@@ -92,13 +92,16 @@ type SourceRegistryEntry = {
   approvalStatus: string;
   reviewedAt: string | null;
   rightsReviewedAt: string | null;
-  rightsReviewDueAt: string | null;
   reviewEvidence: string[];
   retentionClasses: Array<"R0" | "R1" | "R2" | "R3" | "R4">;
   quotaPolicyId: string | null;
   ownerNotes: string;
 };
 ```
+
+Una revisión de derechos **no vence**: `rightsReviewedAt` dice cuándo se decidió y
+esa decisión rige hasta que el owner la cambie (owner, 2026-12-21). La columna
+`rights_review_due_at` quedó sin uso, en `null`.
 
 `unknown` falla cerrado. No equivale a permiso. Si el raw no puede persistirse,
 las observaciones usan `raw_value_status=license_restricted` y conservan hash,

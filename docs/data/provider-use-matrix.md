@@ -3,7 +3,8 @@
 - Estado: baseline de gobierno; ningún proveedor real está aprobado ni integrado
 - Versión: 0.1
 - Revisión primaria: 2026-08-21
-- Próxima revisión: antes de cada `approved_for_spike` o, como máximo, 90 días
+- Próxima revisión: antes de cada `approved_for_spike`. Una aceptación no vence
+  por tiempo (owner, 2026-12-21)
 - Registro relacionado: [`source-registry.md`](source-registry.md)
 - Alcance: instancia de un solo owner en `personal`; `demo` usa únicamente fixtures
 
@@ -107,7 +108,7 @@ payload real exige ese gate posterior.
 
 Una página pública, un botón de descarga o un endpoint funcional no convierten
 `desconocido` en `confirmado`. Ante conflicto, manda el contrato o plan concreto más
-restrictivo. El estado se degrada a `suspended` cuando vence la revisión, cambian los
+restrictivo. El estado se degrada a `suspended` cuando cambian los
 términos o no puede reconstruirse la evidencia.
 
 ## Clases de persistencia del portal
@@ -366,7 +367,7 @@ no habilita scraping; obliga a elegir una alternativa o mantener la capacidad `d
 ## Gate para cambiar una fila a `approved_for_spike`
 
 1. Dataset, endpoint, plan y versión de términos están identificados.
-2. La revisión primaria tiene menos de 90 días y sus URLs/hash están registrados.
+2. La revisión primaria está registrada y sus URLs/hash están registrados.
 3. Raw, normalizados, derivados, export, display e IA tienen valor no ambiguo.
 4. El owner aprueba cuenta, términos, costo máximo y alcance de la prueba.
 5. Existen schema Zod, fixture permitida, identidad, point-in-time y casos de `429`,

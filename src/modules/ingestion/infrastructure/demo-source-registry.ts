@@ -19,16 +19,11 @@ import {
 
 const RECORDED_AT = "2026-08-23T00:00:00.000Z";
 const SOY_RIGHTS_REVIEWED_AT = "2026-11-04T00:00:00.000Z";
-const SOY_RIGHTS_REVIEW_DUE_AT = "2027-02-04T00:00:00.000Z";
 const COUNTRY_RISK_RIGHTS_REVIEWED_AT = "2026-11-17T00:00:00.000Z";
-const COUNTRY_RISK_RIGHTS_REVIEW_DUE_AT = "2027-02-17T00:00:00.000Z";
 const REAL_ESTATE_RIGHTS_REVIEWED_AT = "2026-11-27T00:00:00.000Z";
-const REAL_ESTATE_RIGHTS_REVIEW_DUE_AT = "2027-02-27T00:00:00.000Z";
 // Ubicación y zonificación (`F13-06`): Georef, IDECOR y los barrios municipales.
 const LOCATION_RIGHTS_REVIEWED_AT = "2026-11-28T00:00:00.000Z";
-const LOCATION_RIGHTS_REVIEW_DUE_AT = "2027-02-28T00:00:00.000Z";
 const CONSENSUS_RIGHTS_REVIEWED_AT = "2026-11-18T00:00:00.000Z";
-const CONSENSUS_RIGHTS_REVIEW_DUE_AT = "2027-02-18T00:00:00.000Z";
 
 /** Fecha en que el owner revisó y aprobó las rights rows de Fase 2. */
 const RIGHTS_REVIEWED_AT = "2026-09-05T00:00:00.000Z";
@@ -41,7 +36,6 @@ const RIGHTS_REVIEWED_AT = "2026-09-05T00:00:00.000Z";
  * ([ADR 0023](../../../../docs/architecture/adr/0023-frozen-sec-extracts-rights.md)).
  */
 const AI_LAYER_RIGHTS_REVIEWED_AT = "2026-10-02T00:00:00.000Z";
-const AI_LAYER_RIGHTS_REVIEW_DUE_AT = "2027-04-01T00:00:00.000Z";
 
 /**
  * Schwab (ADR 0076). El 2026-11-13 se leyeron los términos del sitio de
@@ -54,7 +48,6 @@ const AI_LAYER_RIGHTS_REVIEW_DUE_AT = "2027-04-01T00:00:00.000Z";
  * pública, el export y la transferencia a IA quedan `restricted`.
  */
 const SCHWAB_RECORDED_AT = "2026-11-13T00:00:00.000Z";
-const SCHWAB_RIGHTS_REVIEW_DUE_AT = "2027-05-13T00:00:00.000Z";
 
 function schwabSource(input: {
   sourceId: string;
@@ -100,7 +93,6 @@ function schwabSource(input: {
     approvalStatus: "approved_personal",
     reviewedAt: SCHWAB_RECORDED_AT,
     rightsReviewedAt: SCHWAB_RECORDED_AT,
-    rightsReviewDueAt: SCHWAB_RIGHTS_REVIEW_DUE_AT,
     reviewEvidence: [
       "docs/architecture/adr/0076-schwab-read-only-account-trading-journal.md",
       "https://developer.schwab.com/terms-and-conditions",
@@ -123,7 +115,6 @@ const OWNER_ASSISTANT = "owner_accepted";
 
 /** Revisión de las condiciones del Bot API de Telegram (ADR 0092). */
 const TELEGRAM_RIGHTS_REVIEWED_AT = "2026-12-17T12:00:00.000Z";
-const TELEGRAM_RIGHTS_REVIEW_DUE_AT = "2027-12-17T12:00:00.000Z";
 
 /**
  * Registro de fuentes del modo demo.
@@ -183,7 +174,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-16T00:00:00.000Z",
       rightsReviewedAt: "2026-11-16T00:00:00.000Z",
-      rightsReviewDueAt: "2027-02-16T00:00:00.000Z",
       reviewEvidence: ["docs/architecture/adr/0077-persisted-company-logos.md"],
       retentionClasses: ["R3"],
       quotaPolicyId: null,
@@ -226,7 +216,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_public_demo",
       reviewedAt: RECORDED_AT,
       rightsReviewedAt: RECORDED_AT,
-      rightsReviewDueAt: null,
       reviewEvidence: [
         "src/modules/ingestion/infrastructure/demo-ingestion-fixtures.ts",
         "docs/data/source-registry.md#fixtures-y-modo-demo",
@@ -296,7 +285,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-09-14T00:00:00.000Z",
       rightsReviewedAt: AI_LAYER_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: null,
       reviewEvidence: [
         "docs/data/source-registry.md#sec-edgar",
         "docs/architecture/adr/0023-frozen-sec-extracts-rights.md",
@@ -352,7 +340,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-08-21T00:00:00.000Z",
       rightsReviewedAt: RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: null,
       reviewEvidence: [
         "docs/data/source-registry.md#identidad-y-mercados",
         "docs/data/provider-use-matrix.md",
@@ -414,7 +401,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-09-23T00:00:00.000Z",
       rightsReviewedAt: "2026-09-23T00:00:00.000Z",
-      rightsReviewDueAt: "2026-12-22T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0027-cedear-registry-sources.md",
         "docs/data/provider-use-matrix.md#cedear",
@@ -467,7 +453,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-09-23T00:00:00.000Z",
       rightsReviewedAt: "2026-09-23T00:00:00.000Z",
-      rightsReviewDueAt: "2026-12-22T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0027-cedear-registry-sources.md",
         "docs/data/provider-use-matrix.md#cedear",
@@ -533,7 +518,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-09-22T00:00:00.000Z",
       rightsReviewedAt: "2026-09-22T00:00:00.000Z",
-      rightsReviewDueAt: "2026-12-21T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0026-daily-prices-source.md",
         "docs/data/provider-use-matrix.md#yahoo-finance",
@@ -573,7 +557,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "rights_review_pending",
       reviewedAt: "2026-08-21T00:00:00.000Z",
       rightsReviewedAt: null,
-      rightsReviewDueAt: null,
       reviewEvidence: ["docs/data/source-registry.md#alpaca"],
       retentionClasses: [],
       quotaPolicyId: null,
@@ -692,7 +675,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-10-20T00:00:00.000Z",
       rightsReviewedAt: "2026-10-20T00:00:00.000Z",
-      rightsReviewDueAt: "2027-01-31T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0032-damodaran-reference-datasets.md",
         "docs/architecture/adr/0040-failure-probability-employee-options.md",
@@ -752,7 +734,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-03T00:00:00.000Z",
       rightsReviewedAt: "2026-11-03T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-03T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0069-argentina-activity-fiscal-external.md",
         "docs/data/provider-use-matrix.md",
@@ -805,7 +786,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-03T00:00:00.000Z",
       rightsReviewedAt: "2026-11-03T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-03T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0069-argentina-activity-fiscal-external.md",
         "docs/data/provider-use-matrix.md",
@@ -859,7 +839,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-12T00:00:00.000Z",
       rightsReviewedAt: "2026-11-12T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-12T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0074-bcra-itcrm-history.md",
         "docs/data/provider-use-matrix.md",
@@ -913,7 +892,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-13T00:00:00.000Z",
       rightsReviewedAt: "2026-11-13T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-13T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0075-bcra-rem-release-forecasts.md",
         "docs/data/provider-use-matrix.md",
@@ -978,7 +956,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-02T00:00:00.000Z",
       rightsReviewedAt: "2026-11-02T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-01T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0065-bcra-monetary-catalog-vintages.md",
         "docs/data/provider-use-matrix.md",
@@ -1039,7 +1016,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-03T00:00:00.000Z",
       rightsReviewedAt: "2026-11-03T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-01T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0067-bcra-official-fx-quotes.md",
         "docs/data/provider-use-matrix.md",
@@ -1099,7 +1075,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: AI_LAYER_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: AI_LAYER_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: AI_LAYER_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0033-ai-layer-industry-resolution.md",
         "docs/data/provider-use-matrix.md#openrouter",
@@ -1158,7 +1133,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: AI_LAYER_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: AI_LAYER_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: AI_LAYER_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0033-ai-layer-industry-resolution.md",
         "docs/data/provider-use-matrix.md#tavily",
@@ -1216,7 +1190,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: TELEGRAM_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: TELEGRAM_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: TELEGRAM_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0092-real-estate-telegram-alerts.md",
       ],
@@ -1291,7 +1264,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: CONSENSUS_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: CONSENSUS_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: CONSENSUS_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0083-consensus-estimates-forward-pe.md",
         "docs/data/provider-use-matrix.md#consenso-de-analistas",
@@ -1341,7 +1313,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-26T00:00:00.000Z",
       rightsReviewedAt: "2026-11-26T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-25T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0088-market-calendar-agenda.md",
         "docs/data/provider-use-matrix.md",
@@ -1391,7 +1362,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-26T00:00:00.000Z",
       rightsReviewedAt: "2026-11-26T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-25T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0088-market-calendar-agenda.md",
         "docs/data/provider-use-matrix.md",
@@ -1452,7 +1422,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-25T00:00:00.000Z",
       rightsReviewedAt: "2026-11-25T00:00:00.000Z",
-      rightsReviewDueAt: "2027-05-25T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0087-foreign-private-issuers.md",
         "docs/data/provider-use-matrix.md",
@@ -1504,7 +1473,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: COUNTRY_RISK_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: COUNTRY_RISK_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: COUNTRY_RISK_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0080-argentina-country-risk-source.md",
         "docs/data/provider-use-matrix.md#riesgo-pais",
@@ -1552,7 +1520,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-11-27T00:00:00.000Z",
       rightsReviewedAt: "2026-11-27T00:00:00.000Z",
-      rightsReviewDueAt: COUNTRY_RISK_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0080-argentina-country-risk-source.md",
       ],
@@ -1600,7 +1567,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: REAL_ESTATE_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: REAL_ESTATE_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: REAL_ESTATE_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0089-real-estate-intelligence-cordoba.md",
       ],
@@ -1649,7 +1615,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: "2026-12-18T00:00:00.000Z",
       rightsReviewedAt: "2026-12-18T00:00:00.000Z",
-      rightsReviewDueAt: "2027-03-18T00:00:00.000Z",
       reviewEvidence: [
         "docs/architecture/adr/0089-real-estate-intelligence-cordoba.md",
       ],
@@ -1699,7 +1664,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: LOCATION_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: LOCATION_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: LOCATION_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0089-real-estate-intelligence-cordoba.md",
         "https://datosgobar.github.io/georef-ar-api/terms/",
@@ -1757,7 +1721,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: LOCATION_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: LOCATION_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: LOCATION_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0089-real-estate-intelligence-cordoba.md",
         "https://www.idecor.gob.ar/terminos-y-condiciones/",
@@ -1810,7 +1773,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: LOCATION_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: LOCATION_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: LOCATION_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0089-real-estate-intelligence-cordoba.md",
       ],
@@ -1860,7 +1822,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: SOY_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: SOY_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: SOY_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0071-soy-basis-sources.md",
         "docs/data/provider-use-matrix.md#soja",
@@ -1910,7 +1871,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: SOY_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: SOY_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: SOY_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0071-soy-basis-sources.md",
         "docs/data/provider-use-matrix.md#soja",
@@ -1964,7 +1924,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: SOY_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: SOY_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: SOY_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0071-soy-basis-sources.md",
         "docs/data/provider-use-matrix.md#soja",
@@ -2017,7 +1976,6 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       approvalStatus: "approved_personal",
       reviewedAt: SOY_RIGHTS_REVIEWED_AT,
       rightsReviewedAt: SOY_RIGHTS_REVIEWED_AT,
-      rightsReviewDueAt: SOY_RIGHTS_REVIEW_DUE_AT,
       reviewEvidence: [
         "docs/architecture/adr/0071-soy-basis-sources.md",
         "docs/data/provider-use-matrix.md#soja",
