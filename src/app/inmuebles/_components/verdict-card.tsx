@@ -4,6 +4,7 @@ import {
   FileWarning,
   HardHat,
   Scale,
+  UsersRound,
   SignalHigh,
   SignalLow,
   SignalMedium,
@@ -48,6 +49,10 @@ import {
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 import type { PriceCut } from "@/modules/real-estate/domain/listing-price-history";
+import {
+  pairsQuestionSale,
+  type ZonePairs,
+} from "@/modules/real-estate/domain/zone-pairs";
 
 import { BreakevenStrip } from "./breakeven";
 import { ListingPhoto } from "./listing-photo";
@@ -137,6 +142,8 @@ export type ListingFlags = {
   readonly ifFullWorks?: Verdict | null;
   readonly title?: TitleMarks;
   readonly almostWithin?: number;
+  /** Los pares de la zona al lado del p50 (`zone-pairs-1.0.0`). */
+  readonly zonePairs?: ZonePairs;
 };
 
 /** Lo que una tarjeta necesita para decir su veredicto. */
@@ -151,6 +158,11 @@ export type VerdictReading = {
   readonly title: TitleMarks;
   /** Qué tiene que salir bien en el negocio (`F15-02`), si se calculó. */
   readonly breakeven: DealBreakeven | null;
+  /**
+   * Cuánto menos piden los pares de la zona, si pasa o casi vendiendo la casa a
+   * una referencia que ellos no acompañan; si no, `null`.
+   */
+  readonly pairsGap: number | null;
 };
 
 function flagged(
@@ -173,6 +185,13 @@ function flagged(
       flags.ifFullWorks != null &&
       flags.ifFullWorks !== verdict,
     title: flags.title ?? CLEAN_TITLE,
+    pairsGap:
+      !review &&
+      isCandidate(verdict) &&
+      flags.zonePairs?.status === "compared" &&
+      pairsQuestionSale(flags.zonePairs, base.kind)
+        ? flags.zonePairs.gap
+        : null,
   };
 }
 
@@ -216,12 +235,40 @@ export function flagsOf(item: {
   readonly quality: { readonly reasons: readonly QualityReason[] };
   readonly ifFullWorks: Verdict | null;
   readonly title: TitleMarks;
+  readonly zonePairs?: ZonePairs;
 }): ListingFlags {
   return {
     reasons: item.quality.reasons,
     ifFullWorks: item.ifFullWorks,
     title: item.title,
+    zonePairs: item.zonePairs,
   };
+}
+
+/** La marca de los pares: cuánto menos piden, con su explicación. */
+export function PairsMark({
+  gap,
+  compact = false,
+}: {
+  readonly gap: number;
+  readonly compact?: boolean;
+}) {
+  const text = `Pares −${integer.format(Math.abs(gap) * 100)} %`;
+  const title = `${text}: las viviendas parecidas de la zona piden menos que la referencia con que se calcula la venta`;
+  return compact ? (
+    <span title={title} className="inline-flex shrink-0 text-warning">
+      <UsersRound role="img" aria-label={text} className="size-3.5" />
+    </span>
+  ) : (
+    <Badge
+      variant="outline"
+      title={title}
+      className="numeric border-warning-border text-warning"
+    >
+      <UsersRound aria-hidden="true" />
+      {text}
+    </Badge>
+  );
 }
 
 function VerdictPill({ verdict }: { readonly verdict: ShownVerdict }) {
@@ -236,8 +283,14 @@ function VerdictPill({ verdict }: { readonly verdict: ShownVerdict }) {
 
 /** Lo que condiciona el veredicto: el título y el estado sin publicar. */
 function VerdictQualifiers({ reading }: { readonly reading: VerdictReading }) {
-  const { title, ifGood } = reading;
-  if (title.verdictMark === null && !title.succession && !ifGood) return null;
+  const { title, ifGood, pairsGap } = reading;
+  if (
+    title.verdictMark === null &&
+    !title.succession &&
+    !ifGood &&
+    pairsGap === null
+  )
+    return null;
   return (
     <ul aria-label="Condiciones" className="flex flex-wrap gap-1">
       {title.verdictMark === null ? null : (
@@ -262,6 +315,11 @@ function VerdictQualifiers({ reading }: { readonly reading: VerdictReading }) {
           </Badge>
         </li>
       ) : null}
+      {pairsGap === null ? null : (
+        <li>
+          <PairsMark gap={pairsGap} />
+        </li>
+      )}
       {title.succession ? (
         <li>
           <Badge variant="outline" className="text-muted-foreground">

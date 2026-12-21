@@ -26,7 +26,7 @@ Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 | `prepare_change` | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
 | `apply_change`   | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
 
-Los datasets (`owner-mcp-datasets-1.3.0`) son `companies` —la última valuación
+Los datasets (`owner-mcp-datasets-1.4.0`) son `companies` —la última valuación
 de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
 banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa— y, desde
 `F14-03`, `trades` (`/diario`), `trade_ideas` (`/plan`), `sector_risk` y
@@ -52,7 +52,8 @@ Desde `F15-15`, una casa se audita: `get_record` en `full` trae dirección, enla
 expensas e historial de precios, y en `evidence` el desglose de cada negocio;
 `property_comparables` (con `subject eq property:…`) lista con qué se la compara, y
 la guía `property:math` da las fórmulas para probar una oferta. No hay simulador
-por casa. `evidence_not_published`: la última corrida es anterior; se rehace al
+por casa. Desde `F15-17`, `pairsUsd` y `pairsNotice` ponen los pares de la zona al
+lado de `bandP50`, e `isPair` dice cuáles son. `evidence_not_published`: la última corrida es anterior; se rehace al
 consultar inmuebles.
 
 Desde `F14-04`, `simulate` usa los motores de las páginas con otros supuestos

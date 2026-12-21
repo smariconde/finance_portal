@@ -47,6 +47,7 @@ function unit(index: number, overrides: Partial<AvmUnit> = {}): AvmUnit {
     areaM2,
     landAreaM2: null,
     rooms: 1 + (index % 4),
+    bedrooms: null,
     bathrooms: index % 3 === 0 ? null : 1,
     parkingSpaces: null,
     ageYears: index % 5 === 0 ? null : (index * 7) % 40,

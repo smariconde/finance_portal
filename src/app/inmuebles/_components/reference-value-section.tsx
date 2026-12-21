@@ -28,6 +28,11 @@ import {
 } from "@/modules/real-estate/domain/avm-comparable";
 import type { ListingFacts } from "@/modules/real-estate/domain/listing-revisions";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
+import {
+  ZONE_PAIRS_PARAMETERS,
+  ZONE_PAIRS_VERSION,
+  type ZonePairs,
+} from "@/modules/real-estate/domain/zone-pairs";
 
 const usd = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (value: number) => `USD ${usd.format(value)}`;
@@ -84,6 +89,69 @@ function scaleOf(values: readonly number[]) {
   return (value: number) => ((value - low) / (high - low)) * 100;
 }
 
+const beside = (gap: number) =>
+  `${pct(Math.abs(gap))} ${gap < 0 ? "debajo" : "arriba"}`;
+
+/**
+ * Lo que piden las viviendas más parecidas de la zona, al lado de la referencia
+ * (`zone-pairs-1.0.0`, `F15-17`). Lejos de ella se marca; no la corrige.
+ */
+function ZonePairsRow({ pairs }: { readonly pairs: ZonePairs | null }) {
+  if (
+    pairs === null ||
+    (pairs.status === "not_comparable" && pairs.reason === "not_a_home")
+  )
+    return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className="flex items-center gap-0.5 text-muted-foreground">
+        Pares de la zona
+        <InfoTip title="Pares de la zona">
+          <p>
+            La mediana por m² de las viviendas en venta del mismo tipo y los
+            mismos dormitorios, con superficie ±
+            {pct(ZONE_PAIRS_PARAMETERS.areaTolerance)}, en el barrio y los que
+            lo tocan, llevada a esta superficie.
+          </p>
+          <p>
+            Erran más que la referencia, así que no la corrigen: a{" "}
+            {ZONE_PAIRS_PARAMETERS.noticePercent} % o más de distancia, conviene
+            mirar la casa. Hacen falta {ZONE_PAIRS_PARAMETERS.minPairs}. Regla{" "}
+            <code className="font-mono">{ZONE_PAIRS_VERSION}</code>.
+          </p>
+        </InfoTip>
+      </span>
+      {pairs.status === "compared" ? (
+        <>
+          <span className="numeric font-medium">{money(pairs.medianUsd)}</span>
+          <span className="numeric text-muted-foreground">
+            {beside(pairs.gap)} de la referencia · {pairs.n} pares ·{" "}
+            {usd.format(pairs.medianUsdPerM2)} USD/m²
+          </span>
+          {pairs.notice === null ? null : (
+            <Badge
+              variant="outline"
+              className="border-warning-border bg-warning-surface text-warning"
+            >
+              {pairs.notice === "below"
+                ? "Piden bastante menos"
+                : "Piden bastante más"}
+            </Badge>
+          )}
+        </>
+      ) : (
+        <span className="numeric text-muted-foreground">
+          {pairs.status === "too_few"
+            ? `Hay ${pairs.n}, hacen falta ${ZONE_PAIRS_PARAMETERS.minPairs}`
+            : pairs.reason === "no_bedrooms"
+              ? "El aviso no publica dormitorios"
+              : "Sin barrio ubicado"}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
  * Dónde cae lo que pide este aviso frente a lo que se pide por avisos como él
  * (`F13-07`, `avm-comparable-1.0.0`). La banda es **predictiva**: el rango en
@@ -95,12 +163,14 @@ export function ReferenceValueSection({
   facts,
   active,
   valuation,
+  zonePairs,
   addressOf,
 }: {
   readonly listingKey: string;
   readonly facts: ListingFacts;
   readonly active: boolean;
   readonly valuation: ListingValuationReading;
+  readonly zonePairs: ZonePairs | null;
   /** La dirección publicada de otro aviso, para los comparables. */
   readonly addressOf: (key: string) => string | null;
 }) {
@@ -290,6 +360,8 @@ export function ReferenceValueSection({
             </span>
           </p>
         </div>
+
+        <ZonePairsRow pairs={zonePairs} />
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">

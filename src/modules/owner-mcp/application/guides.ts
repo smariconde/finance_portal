@@ -180,6 +180,7 @@ const BUSINESSES: Guide = {
     "titleRisk boleto_only o possession condiciona el veredicto; succession se escritura al terminar la sucesión.",
     "discarded dice por qué un negocio no se calculó (horizontal_property_unit, no_apartment_market, lot_too_large, zoning_unknown…).",
     "percentile bajo: pide poco contra sus comparables. farBelowBand: revisar el precio, no una oportunidad.",
+    "pairsUsd: lo que piden los pares de la zona, al lado de bandP50. Los pares erran más que el modelo: pairsNotice below pide mirar por qué la casa valdría más que sus pares antes de creer un flip o una ampliación, no baja la referencia.",
     "locationTier: tercil del valor de la tierra de IDECOR entre los puntos guardados (high es la mejor ubicación).",
   ],
   crossWith: ["dataset:properties", "property:parameters", "property:math"],
@@ -214,7 +215,7 @@ const PROPERTY_MATH: Guide = {
     "Para probar una oferta: reemplazá el precio, la obra o el cierre en la fórmula y dejá lo demás del desglose. Si tenés el precio de cierre, no apliques closingDiscount otra vez.",
     "Si te dan la obra total ya con su colchón, no la multipliques por worksFactor.",
     "Mostrá la cuenta con sus cifras y decí cuáles puso el owner y cuáles son del portal.",
-    "query_data property_comparables dice contra qué se compara: direct y local son el respaldo cercano; model, la muestra que ajusta la banda.",
+    "query_data property_comparables dice contra qué se compara: direct y local son el respaldo cercano; model, la muestra que ajusta la banda. isPair marca los pares de la zona, los de pairsUsd.",
     "El alquiler sale de avisos sin muebles o que no lo dicen (rentalKind unknown). rentModel.leftOut cuenta los que quedaron afuera: furnished y temporary, y los imposibles por su precio (implausible_rent) o su superficie (implausible_area).",
   ],
   crossWith: [

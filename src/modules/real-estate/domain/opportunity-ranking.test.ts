@@ -70,7 +70,7 @@ function bestUseOf(
   };
 }
 
-describe("opportunity-ranking-1.7.0", () => {
+describe("opportunity-ranking-1.8.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
@@ -83,7 +83,7 @@ describe("opportunity-ranking-1.7.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.7.0");
+    expect(result.version).toBe("opportunity-ranking-1.8.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.
@@ -95,6 +95,8 @@ describe("opportunity-ranking-1.7.0", () => {
     ]);
     expect(result.ranked[0].bestUse?.best?.kind).toBe("develop");
     expect(result.ranked.at(-2)!.bestUse).toBeNull();
+    // Los pares van al lado: cuatro no alcanzan para una cifra.
+    expect(result.ranked[0].zonePairs).toEqual({ status: "too_few", n: 4 });
   });
 
   it("cuenta lo que pasa en el estricto dentro del alcance", () => {

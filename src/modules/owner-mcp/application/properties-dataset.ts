@@ -479,6 +479,45 @@ export const PROPERTIES_DATASET: DatasetSpec = {
       sources: [...MODEL, ...BARRIO],
     }),
     field({
+      name: "pairsUsd",
+      type: "integer",
+      description:
+        "Lo que piden los pares de la zona llevado a su superficie: viviendas en venta del mismo tipo y dormitorios, superficie ±20 %, en su barrio y los que lo tocan (mediana por m²). Null con menos de cinco.",
+      unit: "USD",
+      kind: "computed",
+      sources: [...MODEL, ...BARRIO],
+    }),
+    field({
+      name: "pairsCount",
+      type: "integer",
+      description:
+        "Cuántos pares tiene en la zona; null si no es vivienda, no publica dormitorios o no tiene barrio.",
+      unit: null,
+      kind: "computed",
+      sources: [...LISTING, ...BARRIO],
+    }),
+    field({
+      name: "pairsGapPct",
+      type: "decimal",
+      decimals: 1,
+      description:
+        "pairsUsd contra bandP50: negativo si los pares piden menos que la referencia.",
+      unit: "%",
+      kind: "computed",
+      sources: [...MODEL, ...BARRIO],
+    }),
+    field({
+      name: "pairsNotice",
+      type: "enum",
+      values: ["below", "above"],
+      description:
+        "Aviso desde 25 % de diferencia: los pares piden menos (below) o más (above) que bandP50. No cambia el valor ni el veredicto.",
+      unit: null,
+      kind: "computed",
+      sources: [...MODEL, ...BARRIO],
+      groupable: true,
+    }),
+    field({
       name: "rooms",
       type: "integer",
       description: "Ambientes publicados.",
@@ -543,6 +582,7 @@ function rowOf(
   const rent = item.bestUse?.rent ?? null;
   const ranked = item.status === "ranked" ? item : null;
   const cut = item.lastPriceCut;
+  const pairs = ranked?.zonePairs;
 
   return {
     ref: propertyRef(item.key),
@@ -592,6 +632,11 @@ function rowOf(
       ranked?.barrioComparison.status === "compared"
         ? percent(ranked.barrioComparison.gap)
         : null,
+    pairsUsd: pairs?.status === "compared" ? pairs.medianUsd : null,
+    pairsCount:
+      pairs === undefined || pairs.status === "not_comparable" ? null : pairs.n,
+    pairsGapPct: pairs?.status === "compared" ? percent(pairs.gap) : null,
+    pairsNotice: pairs?.status === "compared" ? pairs.notice : null,
     rooms: display?.rooms ?? null,
     bedrooms: display?.bedrooms ?? null,
     landAreaM2: decimal(display?.landAreaM2),

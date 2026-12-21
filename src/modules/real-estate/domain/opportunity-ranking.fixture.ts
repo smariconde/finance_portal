@@ -51,6 +51,7 @@ export function avmUnit(
     areaM2: 60,
     landAreaM2: null,
     rooms: 2,
+    bedrooms: 1,
     bathrooms: 1,
     parkingSpaces: null,
     ageYears: null,

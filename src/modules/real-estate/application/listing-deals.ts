@@ -342,6 +342,7 @@ export function readListingDeals(input: {
             areaM2: typical.areaM2,
             landAreaM2: null,
             rooms: typical.rooms,
+            bedrooms: null,
             bathrooms: typical.bathrooms,
             parkingSpaces: null,
             ageYears: null,

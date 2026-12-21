@@ -7,6 +7,7 @@ import type {
   UnitEvidence,
 } from "@/modules/real-estate/application/unit-evidence";
 import { RENTAL_TERMS } from "@/modules/real-estate/domain/rental-terms";
+import { isPairArea } from "@/modules/real-estate/domain/zone-pairs";
 
 import {
   datasetField,
@@ -22,6 +23,7 @@ import { propertyRef } from "../domain/record-ref";
  * resto de la muestra con que se ajustó el modelo. Nunca incluye a la propia
  * casa ni a otro aviso de ella: una fila es una casa. Desde `1.3.0` (`F15-16`)
  * los alquileres amoblados van en su grupo y cada alquiler dice cómo se alquila.
+ * Desde `1.4.0` (`F15-17`) `isPair` dice cuáles son los pares de la zona.
  */
 export const COMPARABLE_GROUPS = [
   "direct",
@@ -226,6 +228,16 @@ export const PROPERTY_COMPARABLES_DATASET: DatasetSpec = {
       groupable: true,
     }),
     datasetField({
+      name: "isPair",
+      type: "boolean",
+      description:
+        "Es un par de la zona, los de pairsUsd: mismo tipo y dormitorios, superficie ±20 % e inZone. Null en un alquiler.",
+      unit: null,
+      kind: "computed",
+      sources: [...LISTING, ...BARRIO],
+      groupable: true,
+    }),
+    datasetField({
       name: "possibleDuplicate",
       type: "boolean",
       description:
@@ -266,6 +278,12 @@ export function comparableRows(input: {
   const localRentals = new Set(evidence.comparables.rentals);
   const inZone = (barrio: unknown) =>
     typeof barrio === "string" && zone.has(barrio);
+  // `pairsCount` es null en lo que no tiene pares: ni vivienda, ni sin barrio.
+  const isPair = (row: Row) =>
+    subject.pairsCount !== null &&
+    row.bedrooms === subject.bedrooms &&
+    inZone(row.barrio) &&
+    isPairArea(Number(subject.areaM2), Number(row.areaM2));
   const homes = input.rows
     .filter(
       (row) =>
@@ -303,6 +321,7 @@ export function comparableRows(input: {
             ? null
             : peer.differences.join(","),
         rentalKind: null,
+        isPair: isPair(row),
         possibleDuplicate: duplicates.has(
           String(row.ref).slice(propertyRef("").length),
         ),
@@ -336,6 +355,7 @@ export function comparableRows(input: {
       distanceM: null,
       differences: null,
       rentalKind: rental.kind,
+      isPair: null,
       possibleDuplicate: duplicates.has(rental.key),
       farBelowBand: null,
     }));

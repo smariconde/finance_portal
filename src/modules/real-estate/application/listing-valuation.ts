@@ -15,6 +15,7 @@ import {
   rentalKindOf,
   type RentalKind,
 } from "../domain/rental-terms";
+import { zonePairsReader, type ZonePairs } from "../domain/zone-pairs";
 import type { ListingMarketReading } from "./listing-market";
 
 /**
@@ -289,6 +290,7 @@ function unitOf(
         ? null
         : Number(facts.landAreaM2),
     rooms: facts.rooms,
+    bedrooms: facts.bedrooms,
     bathrooms: facts.bathrooms,
     parkingSpaces: facts.parkingSpaces,
     ageYears: facts.ageYears,
@@ -313,6 +315,25 @@ function unitOf(
         ? null
         : Number(facts.longitude)),
   };
+}
+
+/**
+ * Los pares de la zona de un aviso, como los lee la lista; `null` si no entra al
+ * modelo o su segmento no publica banda.
+ */
+export function zonePairsOf(
+  reading: ListingValuationReading,
+  listingKey: string,
+  neighbors?: BarrioNeighbors,
+): ZonePairs | null {
+  const subject = reading.units.get(listingKey);
+  if (subject === undefined) return null;
+  const segment = reading.segments.get(subject.propertyType);
+  if (segment?.status !== "published") return null;
+  return zonePairsReader(new Set(reading.units.values()), neighbors)(
+    subject,
+    segment.units.get(subject.key)!.bandTotal.p50,
+  );
 }
 
 /** Los comparables de un aviso, dentro de su segmento. */
