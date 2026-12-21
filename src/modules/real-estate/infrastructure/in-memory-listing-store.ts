@@ -11,11 +11,13 @@ import {
 import { planOwnerStatus, planPortalRemoval } from "../domain/listing-removal";
 import type { SellerTag } from "../domain/listing-capture";
 import {
+  nextRentalTerms,
   nextSellerTags,
   planListingCapture,
   planPhotoFingerprint,
   type StoredListing,
 } from "../domain/listing-revisions";
+import type { RentalTerms } from "../domain/rental-terms";
 
 /** Doble de prueba de `ListingStore`: ninguna raíz de composición lo construye. */
 export function createInMemoryListingStore(): ListingStore & {
@@ -28,6 +30,7 @@ export function createInMemoryListingStore(): ListingStore & {
   const exclusions = new Map<string, LatestExclusionEntries>();
   const photos = new Map<string, string>();
   const sellerTags = new Map<string, readonly SellerTag[]>();
+  const rentalTerms = new Map<string, RentalTerms | null>();
   const keyOf = (source: string, externalId: string) =>
     `${source}\u0000${externalId}`;
 
@@ -56,6 +59,10 @@ export function createInMemoryListingStore(): ListingStore & {
           photos.set(key, capture.coverPhotoUrl);
         const tags = nextSellerTags(sellerTags.get(key) ?? null, capture);
         if (tags !== null) sellerTags.set(key, tags);
+        rentalTerms.set(
+          key,
+          nextRentalTerms(rentalTerms.get(key) ?? null, capture),
+        );
         const fingerprint = planPhotoFingerprint(
           fingerprints.get(key) ?? null,
           capture,
@@ -151,6 +158,7 @@ export function createInMemoryListingStore(): ListingStore & {
           portalSequence: sequences.get(key) ?? null,
           coverPhotoUrl: photos.get(key) ?? null,
           sellerTags: sellerTags.get(key) ?? null,
+          rentalTerms: rentalTerms.get(key) ?? null,
         })),
         decisions: [...decisions.values()],
         exclusions: [...exclusions.entries()].map(([key, latest]) => {

@@ -484,7 +484,8 @@ renta_neta    = neto_anual / (precio × (1 + buy_cost_pct + commission_pct) + ob
 precio_maximo = (neto_anual / 8 % − obra) / (1 + buy_cost_pct + commission_pct)
 ```
 
-El alquiler sale del modelo de los alquileres de vivienda guardados, y sólo con
+El alquiler sale del modelo de los alquileres de vivienda guardados —sin los
+amoblados, los temporarios ni los imposibles (`rental-terms-1.0.0`)—, y sólo con
 tres parecidos cerca (`no_rent_market`). Una cochera en venta usa el alquiler de
 la playa y no lleva obra. Es una foto del día: sin indexación ni sendero de tipo
 de cambio.

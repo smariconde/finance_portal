@@ -667,6 +667,7 @@ export function assistantRowsOf(
 export function readableAssistantRows(rows: AssistantRows): boolean {
   return (
     rows.rentals !== undefined &&
+    rows.rentals.every((rental) => rental.kind !== undefined) &&
     rows.aliases !== undefined &&
     rows.fields.length === PROPERTY_ROW_FIELDS.length &&
     rows.fields.every((name, index) => name === PROPERTY_ROW_FIELDS[index])

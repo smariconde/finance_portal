@@ -12,6 +12,7 @@ import {
   type PropertyType,
 } from "../../../../src/modules/real-estate/domain/listing-capture";
 import type { PortalRemoval } from "../../../../src/modules/real-estate/domain/listing-removal-contract";
+import { rentalTermsSignal } from "../../../../src/modules/real-estate/domain/rental-terms";
 import { listingFeatures } from "../../../../src/modules/real-estate/domain/listing-features";
 
 import {
@@ -74,8 +75,12 @@ import type {
  * constructora», «lote con casa» y «valor lote» son a reciclar— y manda
  * `sellerTags`: la ficha siempre (vacío borra), la tarjeta sólo si su título
  * dice alguna.
+ *
+ * `1.6.0` (`F15-16`) manda `rentalTerms` en un alquiler: temporario, amoblado o
+ * sin muebles (`rental-terms-1.0.0`). La ficha dice también «no lo dice»; la
+ * tarjeta sólo tiene el título y manda lo que encuentre.
  */
-export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.5.0";
+export const REMAX_ADAPTER_VERSION = "remax-ng-state-1.6.0";
 
 const ORIGIN = "https://www.remax.com.ar";
 const DETAIL_API = "/api/listings/findBySlug/";
@@ -397,6 +402,11 @@ export function mapRemaxListing(
     portalLegalFlags,
   });
 
+  const rentalTerms = rentalTermsSignal([
+    raw.title ?? null,
+    raw.description ?? null,
+  ]);
+
   const capture = {
     source: "remax-ar",
     externalId,
@@ -450,6 +460,10 @@ export function mapRemaxListing(
     ...coverPhotoOf(raw.photos ?? []),
     ...(pageKind === "listing_detail" || features.sellerTags.length > 0
       ? { sellerTags: [...features.sellerTags] }
+      : {}),
+    ...(operation === "rent" &&
+    (pageKind === "listing_detail" || rentalTerms !== null)
+      ? { rentalTerms }
       : {}),
     capturedAt,
   };
@@ -772,6 +786,10 @@ export const remaxAdapter: PortalAdapter = {
     sellerTags: {
       basis: "embedded_state",
       path: "title + description (listing-features-1.1.0; la tarjeta, sólo title)",
+    },
+    rentalTerms: {
+      basis: "embedded_state",
+      path: "title + description de un alquiler (rental-terms-1.0.0; la tarjeta, sólo title)",
     },
   },
   pageKindOf,

@@ -18,6 +18,7 @@ import type {
   LatestExclusionEntries,
 } from "../domain/listing-exclusion";
 import type { MatchDecision } from "../domain/listing-units";
+import type { RentalTerms } from "../domain/rental-terms";
 
 /**
  * Dónde viven los avisos (`re_listings`, `re_listing_revisions`), sus huellas
@@ -100,6 +101,8 @@ export type MarketListing = StoredListingHistory & {
   readonly coverPhotoUrl: string | null;
   /** Etiquetas sin peso (`F15-01`), o `null` si ninguna página las evaluó. */
   readonly sellerTags: readonly SellerTag[] | null;
+  /** Cómo se alquila (`F15-16`), o `null` si ninguna página lo dijo. */
+  readonly rentalTerms: RentalTerms | null;
 };
 
 export type StoredMatchDecision = {

@@ -187,7 +187,7 @@ function searchDocument(
   };
 }
 
-describe("lavoz-next-1.0.0", () => {
+describe("lavoz-next-1.1.0", () => {
   it("un departamento sin cubierta publicada toma la total; una casa nunca", () => {
     const mapped = mapLavozCard(
       card({
@@ -265,6 +265,24 @@ describe("lavoz-next-1.0.0", () => {
       agency: "Inmobiliaria Ejemplo",
       sellerTags: [],
     });
+  });
+
+  it("dice cómo se alquila, sólo en un alquiler (F15-16)", () => {
+    const terms = (own: Record<string, unknown>) => {
+      const mapped = mapLavozCard(card(own), CAPTURED_AT);
+      if (!mapped.ok) throw new Error(mapped.reason);
+      return mapped.capture.rentalTerms;
+    };
+    const rent = { third_level: { name: "Alquileres" } };
+    expect(terms({ ...rent, body: "Totalmente amoblado, con balcón" })).toBe(
+      "furnished",
+    );
+    expect(terms({ ...rent, body: "Valor $60.000 por noche" })).toBe(
+      "temporary",
+    );
+    // Leyó la descripción entera y no lo dice.
+    expect(terms({ ...rent, body: "Cocina amoblada y balcón" })).toBeNull();
+    expect(terms({ body: "Se vende amoblado" })).toBeUndefined();
   });
 
   it("«a consultar» sin moneda es consultar precio; pesos con puntos de miles", () => {
@@ -553,7 +571,7 @@ describe("lavoz-next-1.0.0", () => {
     const reducedDetail = reducePage({
       exportVersion: "listing-page-export-1.0.0",
       source: "lavoz-clasificados",
-      adapterVersion: "lavoz-next-1.0.0",
+      adapterVersion: "lavoz-next-1.1.0",
       document: flightDocument(
         detail({
           business_data: { type: "Particular", name: "Juana Ejemplo" },
@@ -564,7 +582,7 @@ describe("lavoz-next-1.0.0", () => {
     const reducedSearch = reducePage({
       exportVersion: "listing-page-export-1.0.0",
       source: "lavoz-clasificados",
-      adapterVersion: "lavoz-next-1.0.0",
+      adapterVersion: "lavoz-next-1.1.0",
       document: searchDocument([card()]),
     });
     const text = JSON.stringify([reducedDetail, reducedSearch]);

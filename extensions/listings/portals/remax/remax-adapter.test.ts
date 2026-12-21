@@ -174,6 +174,35 @@ describe("remax-ng-state-1.0.0", () => {
     expect(reading.captures[0].descriptionSimhash).toMatch(/^[0-9a-f]{16}$/u);
   });
 
+  it("dice cómo se alquila, sólo en un alquiler (F15-16)", () => {
+    const terms = (
+      own: Record<string, unknown>,
+      kind: "search_result" | "listing_detail",
+    ) => {
+      const mapped = mapRemaxListing(
+        kind === "search_result"
+          ? cardListing(1, own)
+          : { ...detailListing(), ...own },
+        kind,
+        CAPTURED_AT,
+      );
+      if (!mapped.ok) throw new Error(mapped.reason);
+      return mapped.capture.rentalTerms;
+    };
+    const rent = { operation: { value: "rent" } };
+    expect(terms({ ...rent, title: "DEPTO AMOBLADO" }, "search_result")).toBe(
+      "furnished",
+    );
+    // La tarjeta sólo tiene el título: callar no es decir que no.
+    expect(terms(rent, "search_result")).toBeUndefined();
+    expect(
+      terms({ ...rent, description: "Sin nada que decir" }, "listing_detail"),
+    ).toBeNull();
+    expect(
+      terms({ title: "VENTA DEPTO AMOBLADO" }, "search_result"),
+    ).toBeUndefined();
+  });
+
   it("nunca deja salir texto ni contacto", () => {
     const mapped = mapRemaxListing(
       detailListing(),

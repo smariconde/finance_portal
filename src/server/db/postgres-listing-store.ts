@@ -32,6 +32,7 @@ import {
 } from "@/modules/real-estate/domain/listing-capture";
 import {
   LISTING_REVISION_VERSION,
+  nextRentalTerms,
   nextSellerTags,
   planListingCapture,
   planPhotoFingerprint,
@@ -39,6 +40,7 @@ import {
   type StoredListing,
 } from "@/modules/real-estate/domain/listing-revisions";
 import { PHOTO_DHASH_VERSION } from "@/modules/real-estate/domain/photo-dhash";
+import type { RentalTerms } from "@/modules/real-estate/domain/rental-terms";
 
 import * as schema from "./schema";
 
@@ -328,6 +330,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
               portalSequence: capture.portalSequence ?? null,
               coverPhotoUrl: capture.coverPhotoUrl ?? null,
               sellerTags: nextSellerTags(null, capture)?.slice() ?? null,
+              rentalTerms: nextRentalTerms(null, capture),
             });
             await tx
               .insert(revisions)
@@ -408,6 +411,17 @@ export function createPostgresListingStore(database: Database): ListingStore {
             await tx
               .update(listings)
               .set({ sellerTags: [...tags] })
+              .where(eq(listings.listingId, listing.listingId));
+        }
+
+        // Cómo se alquila (`F15-16`): lo que dijo la última página que lo leyó.
+        if (plan.kind !== "out_of_order" && listing !== undefined) {
+          const stored = (listing.rentalTerms as RentalTerms | null) ?? null;
+          const rentalTerms = nextRentalTerms(stored, capture);
+          if (rentalTerms !== stored)
+            await tx
+              .update(listings)
+              .set({ rentalTerms })
               .where(eq(listings.listingId, listing.listingId));
         }
 
@@ -562,6 +576,7 @@ export function createPostgresListingStore(database: Database): ListingStore {
           portalSequence: row.portalSequence,
           coverPhotoUrl: row.coverPhotoUrl,
           sellerTags: (row.sellerTags as SellerTag[] | null) ?? null,
+          rentalTerms: (row.rentalTerms as RentalTerms | null) ?? null,
         });
       }
       const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap(
