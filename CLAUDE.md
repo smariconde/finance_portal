@@ -2842,6 +2842,18 @@ zone); otherwise it stays as it was. `sale-object-1.1.0` proposes
 **title** only (not after «camino a», «ruta», «a N minutos de»…), confirmed by
 the owner like any proposal.
 
+Since `F15-14` (in progress until the first `real-estate-evaluation-1.6.0` run in
+Production, ADR 0089 amendment of 2026-12-21, no migration) every real-estate view
+shows one icon per portal where the house is **still active** (`PortalMarks`,
+`unitPortalsOf`), and the sheet one link per portal. A listing key already names
+its portal, so `portals` is stored only when it says more; `shownPortals` reads
+both. Icons live in `public/portals/`, never loaded from the portal; adding a
+portal means adding its icon to `portal-marks.tsx`. The queue after it, from the
+owner's 2026-12-21 proposal: `F15-15` MCP find and audit, `F15-16` clean rents,
+`F15-17` bedrooms, `F15-18` wording. The engine does what applies to every house;
+what is particular to one is an agent's job over the MCP, so there is no
+per-house simulator.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
+import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 import type {
   HomeCost,
   HomeCostGap,
@@ -14,6 +15,7 @@ import type {
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 
 import { SCOPE_LABELS } from "./portfolio-labels";
+import { PortalMarks } from "./portal-marks";
 import { PriceCutBadge } from "./price-cut-badge";
 import {
   CardPhoto,
@@ -141,6 +143,7 @@ export function HomeCard({
   home,
   barrio,
   photo,
+  portals,
   marks,
   actions,
 }: {
@@ -148,6 +151,7 @@ export function HomeCard({
   readonly barrio: string;
   /** Sin la propiedad no hay lugar para la foto; `null`, el lugar vacío. */
   readonly photo?: string | null;
+  readonly portals: readonly RealEstatePortal[];
   readonly marks: ReactNode;
   readonly actions: ReactNode;
 }) {
@@ -211,19 +215,22 @@ export function HomeCard({
         >
           {home.address ?? "Sin dirección publicada"}
         </Link>
-        <p className="numeric truncate text-xs text-muted-foreground">
-          {[
-            PROPERTY_TYPE_LABELS[home.propertyType],
-            barrio,
-            home.coveredAreaM2 === null
-              ? null
-              : `${integer.format(home.coveredAreaM2)} m²`,
-            home.bedrooms === null ? null : `${home.bedrooms} dorm.`,
-            `${daysListedLabel(home.history)} d`,
-          ]
-            .filter((part) => part !== null)
-            .join(" · ")}
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="numeric truncate text-xs text-muted-foreground">
+            {[
+              PROPERTY_TYPE_LABELS[home.propertyType],
+              barrio,
+              home.coveredAreaM2 === null
+                ? null
+                : `${integer.format(home.coveredAreaM2)} m²`,
+              home.bedrooms === null ? null : `${home.bedrooms} dorm.`,
+              `${daysListedLabel(home.history)} d`,
+            ]
+              .filter((part) => part !== null)
+              .join(" · ")}
+          </p>
+          <PortalMarks portals={portals} className="ml-auto" />
+        </div>
       </div>
       <div className="mt-auto">
         {home.cost.status === "computed" ? (

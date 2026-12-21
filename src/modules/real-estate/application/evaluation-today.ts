@@ -4,11 +4,13 @@ import {
   type LeanBestUse,
   type LeanStress,
 } from "../domain/best-use";
+import type { RealEstatePortal } from "../domain/listing-capture";
 import type { ExclusionProposal } from "../domain/listing-exclusion";
 import type { PriceCut } from "../domain/listing-price-history";
 import type { ThesisRow, ThesisToday } from "../domain/thesis-today";
 import {
   unitPhotoOf,
+  unitPortalsOf,
   unitProposalOf,
   type ListingMarketReading,
 } from "./listing-market";
@@ -45,6 +47,8 @@ export type StoredThesisReading = Omit<ThesisReading, "today"> & {
 export type TodayListing = {
   readonly address: string | null;
   readonly photoUrl: string | null;
+  /** Dónde está publicada, sólo si no es únicamente en el portal de su clave. */
+  readonly portals?: readonly RealEstatePortal[];
   readonly proposal: ExclusionProposal | null;
 };
 
@@ -97,14 +101,17 @@ export function evaluationTodayOf(input: {
   for (const row of input.recentCuts) listingKeys.add(row.key);
 
   const listings: Record<string, TodayListing> = {};
-  for (const key of [...listingKeys].sort())
+  for (const key of [...listingKeys].sort()) {
+    const portals = unitPortalsOf(market, key);
     listings[key] = {
       address:
         market.listings.get(key)?.revisions.at(-1)?.facts.addressDeclared ??
         null,
       photoUrl: unitPhotoOf(market, key),
       proposal: unitProposalOf(market, key),
+      ...(portals === undefined ? {} : { portals }),
     };
+  }
   const cuts: Record<string, PriceCut | null> = {};
   for (const unitKey of [...unitKeys].sort())
     cuts[unitKey] = market.histories.get(unitKey)?.lastPriceCut ?? null;

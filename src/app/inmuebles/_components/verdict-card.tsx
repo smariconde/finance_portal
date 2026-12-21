@@ -46,10 +46,12 @@ import {
   type DealStress,
 } from "@/modules/real-estate/domain/deal-stress";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
+import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 import type { PriceCut } from "@/modules/real-estate/domain/listing-price-history";
 
 import { BreakevenStrip } from "./breakeven";
 import { ListingPhoto } from "./listing-photo";
+import { PortalMarks } from "./portal-marks";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import {
   DEAL_KIND_ICONS,
@@ -600,6 +602,7 @@ export function VerdictCard({
   band,
   cut,
   photo,
+  portals,
   marks,
   actions,
   tier,
@@ -613,6 +616,7 @@ export function VerdictCard({
   readonly cut?: PriceCut | null;
   /** Sin la propiedad no hay lugar para la foto; `null`, el lugar vacío. */
   readonly photo?: string | null;
+  readonly portals: readonly RealEstatePortal[];
   readonly marks?: ReactNode;
   readonly actions?: ReactNode;
   /** El tercil de ubicación; ausente donde no se mide. */
@@ -634,6 +638,7 @@ export function VerdictCard({
           <p className="numeric truncate text-xs text-muted-foreground">
             {meta.filter((part) => part !== null).join(" · ")}
           </p>
+          <PortalMarks portals={portals} className="ml-auto" />
         </div>
       </div>
       <div className="mt-auto flex flex-col gap-3">

@@ -20,6 +20,7 @@ import {
 import type { SweepDirectives } from "../domain/sweep-directives-contract";
 import {
   unitPhotoOf,
+  unitPortalsOf,
   unitProposalOf,
   unitSellerTagsOf,
   type ListingMarketReading,
@@ -48,8 +49,10 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * Desde `1.5.0` (`F15-13`) los negocios que construyen pagan la obra en su
  * momento (`deal-stress-4.0.0`): una corrida anterior decidía con la obra el
  * primer día y se rehace.
+ *
+ * Desde `1.6.0` (`F15-14`) dice en qué portales sigue publicada cada casa.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.5.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.6.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -58,6 +61,8 @@ export type UnitDisplay = {
   readonly address: string | null;
   readonly barrioName: string | null;
   readonly photoUrl: string | null;
+  /** Dónde está publicada, sólo si no es únicamente en el portal de su clave. */
+  readonly portals?: readonly RealEstatePortal[];
   readonly proposal: ExclusionProposal | null;
   readonly sellerTags: readonly SellerTag[];
   readonly rooms: number | null;
@@ -161,11 +166,13 @@ export function unitDisplayOf(
           (member) => member !== key,
         );
   const facts = market.listings.get(key)?.revisions.at(-1)?.facts;
+  const portals = unitPortalsOf(market, key);
   return {
     members: [key, ...others],
     address: facts?.addressDeclared ?? null,
     barrioName: locations.get(key)?.barrio?.name ?? null,
     photoUrl: unitPhotoOf(market, key),
+    ...(portals === undefined ? {} : { portals }),
     proposal: unitProposalOf(market, key),
     sellerTags: unitSellerTagsOf(market, key),
     rooms: facts?.rooms ?? null,
@@ -321,6 +328,8 @@ export type IndexEntry = {
   readonly address: string | null;
   /** Los avisos de la casa, sólo si son más de uno. */
   readonly members?: readonly string[];
+  /** Dónde está publicada, como en `UnitDisplay`. */
+  readonly portals?: readonly RealEstatePortal[];
 };
 
 export type EvaluationIndex = {
@@ -378,6 +387,7 @@ export function evaluationIndexOf(
       placement: display.placement,
       address: display.address,
       ...(display.members.length > 1 ? { members: display.members } : {}),
+      ...(display.portals === undefined ? {} : { portals: display.portals }),
     })),
   };
 }

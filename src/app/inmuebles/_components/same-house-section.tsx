@@ -7,6 +7,7 @@ import { InfoTip } from "@/app/_components/info-tip";
 import { StatTile } from "@/app/_components/stat-tile";
 import { formatDateTime } from "@/app/_components/trading-format";
 import { Badge } from "@/components/ui/badge";
+import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 import type { ListingMarketReading } from "@/modules/real-estate/application/listing-market";
 import {
   DEDUP_THRESHOLDS,
@@ -25,6 +26,7 @@ import { PORTAL_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { formatPercent } from "@/modules/valuation/domain/display-format";
 
 import { formatListingPrice } from "./listing-format";
+import { PortalIcon } from "./portal-marks";
 import { MatchDecision } from "./match-decision";
 
 const BASIS_LABELS: Readonly<Record<LinkBasis, string>> = {
@@ -247,6 +249,7 @@ export function SameHouseSection({
             return (
               <SameHouseRow
                 key={key}
+                portal={listing.source}
                 slug={key}
                 address={facts.addressDeclared}
                 detail={[PORTAL_LABELS[listing.source], facts.agency]}
@@ -278,6 +281,7 @@ export function SameHouseSection({
             return (
               <SameHouseRow
                 key={other}
+                portal={listing.source}
                 slug={other}
                 address={facts.addressDeclared}
                 detail={[PORTAL_LABELS[listing.source], facts.agency]}
@@ -317,6 +321,7 @@ export function SameHouseSection({
 }
 
 function SameHouseRow({
+  portal,
   slug,
   address,
   detail,
@@ -327,6 +332,7 @@ function SameHouseRow({
   readonly slug: string;
   readonly address: string | null;
   readonly detail: readonly (string | null)[];
+  readonly portal: RealEstatePortal;
   readonly price: string;
   readonly marks: ReactNode;
   readonly decision: ReactNode;
@@ -341,7 +347,8 @@ function SameHouseRow({
           >
             {address ?? "Sin dirección publicada"}
           </Link>
-          <span className="text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <PortalIcon portal={portal} decorative />
             {detail.filter((part) => part !== null).join(" · ")}
           </span>
         </div>

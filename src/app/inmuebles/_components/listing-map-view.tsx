@@ -13,6 +13,9 @@ import type {
   ListingVerdict,
   Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
+import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
+
+import { PortalMarks } from "./portal-marks";
 
 /** Un punto ya formateado por el servidor: el cliente no conoce reglas. */
 export type MapViewPoint = {
@@ -25,6 +28,7 @@ export type MapViewPoint = {
   readonly followed: boolean;
   readonly title: string;
   readonly lines: readonly string[];
+  readonly portals: readonly RealEstatePortal[];
 };
 
 type Theme = "light" | "dark";
@@ -445,7 +449,10 @@ export function ListingMapView({
           <MapLegend />
         ) : (
           <>
-            <p className="font-medium">{chosen.title}</p>
+            <p className="flex items-center gap-2 font-medium">
+              <PortalMarks portals={chosen.portals} />
+              {chosen.title}
+            </p>
             <ul className="flex flex-col gap-1 text-muted-foreground">
               {chosen.lines.map((line) => (
                 <li key={line}>{line}</li>
@@ -509,6 +516,10 @@ export function ListingMapView({
                     </Link>
                   </td>
                   <td className="px-4 py-2 text-muted-foreground">
+                    <PortalMarks
+                      portals={point.portals}
+                      className="mr-1.5 align-middle"
+                    />
                     {point.lines.join(" · ")}
                   </td>
                   <td className="px-4 py-2 text-right">

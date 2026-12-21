@@ -58,8 +58,7 @@ export async function GET(
       DEMO_SOURCE_REGISTRY.map((entry) => [entry.sourceId, entry]),
     );
     const now = new Date().toISOString();
-    if (!canExportSectorRiskSources(sources, now))
-      return refusal(403, requestId);
+    if (!canExportSectorRiskSources(sources)) return refusal(403, requestId);
 
     const reading = await loadSectorRiskMatrix(
       { sectorCode: sector, asOf: null },

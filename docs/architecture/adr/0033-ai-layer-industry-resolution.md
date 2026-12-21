@@ -293,3 +293,4 @@ repositorio: la medición queda en el reporte local de los evals.
 - El gasto de la capa IA tiene techo en código, en la base y en la cuenta del
   proveedor.
 - La revisión de derechos de `openrouter` y `tavily` vence el 2027-04-01.
+  Sin efecto desde el 2026-12-21: el owner quitó los vencimientos de derechos.

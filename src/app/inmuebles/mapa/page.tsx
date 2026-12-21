@@ -16,7 +16,11 @@ import {
   foldPortfolio,
   type PortfolioStage,
 } from "@/modules/real-estate/domain/listing-portfolio";
-import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
+import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
+import {
+  PORTAL_LABELS,
+  PROPERTY_TYPE_LABELS,
+} from "@/modules/real-estate/domain/listing-view";
 import { LOCATION_PRECISION_VERSION } from "@/modules/real-estate/domain/location-precision";
 import { PRECISION_LABELS } from "@/modules/real-estate/domain/location-view";
 import { parseOpportunityQuery } from "@/modules/real-estate/domain/opportunity-query";
@@ -165,6 +169,7 @@ async function ListingMap({
       drawn: point.drawn,
       verdict: point.verdict,
       followed: point.stage !== null,
+      portals: shownPortals(point.key, entryOf(point.key)?.portals),
       title: point.address ?? PROPERTY_TYPE_LABELS[point.propertyType],
       lines: [
         [PROPERTY_TYPE_LABELS[point.propertyType], barrio]
@@ -187,6 +192,9 @@ async function ListingMap({
       ],
     };
   });
+  const sources = [...new Set(points.flatMap((point) => point.portals))]
+    .map((portal) => PORTAL_LABELS[portal])
+    .sort();
   const omitted =
     map.omitted.neighborhood_only +
     map.omitted.unlocated +
@@ -211,7 +219,7 @@ async function ListingMap({
         {omitted === 0
           ? null
           : ` · ${integer.format(omitted)} sin punto que los ubique`}{" "}
-        · Remax · evaluado{" "}
+        {sources.length === 0 ? null : `· ${sources.join(", ")} `}· evaluado{" "}
         <time dateTime={evaluation.evaluatedAt}>
           {formatDateTime(evaluation.evaluatedAt)}
         </time>{" "}

@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import {
   unitPhotoOf,
+  unitPortalsOf,
   unitSellerTagsOf,
   type ListingMarketReading,
 } from "@/modules/real-estate/application/listing-market";
@@ -103,6 +104,7 @@ import { NegotiationSection } from "../_components/negotiation-section";
 import { ExclusionControl } from "../_components/exclusion-control";
 import { ListingStatusControl } from "../_components/listing-status-control";
 import { PortfolioSection } from "../_components/portfolio-section";
+import { PortalIcon } from "../_components/portal-marks";
 import { PriceCutBadge } from "../_components/price-cut-badge";
 import { SellerTagBadges } from "../_components/seller-tags";
 import { ReferenceValueSection } from "../_components/reference-value-section";
@@ -266,6 +268,27 @@ async function ListingSheet({
           )
           .join(" · ") || null;
   const portal = PORTAL_LABELS[listing.source];
+  // Dónde más está publicada: un enlace por portal.
+  const elsewhere =
+    market === null
+      ? []
+      : (unitPortalsOf(market, listingKey) ?? [])
+          .filter((source) => source !== listing.source)
+          .flatMap((source) => {
+            const unit = market.units.unitOf.get(listingKey);
+            const other = (
+              unit === undefined ? [] : (market.units.members.get(unit) ?? [])
+            )
+              .map((key) => market.listings.get(key))
+              .find(
+                (item) =>
+                  item?.source === source &&
+                  item.revisions.at(-1)?.status === "active",
+              );
+            return other === undefined
+              ? []
+              : [{ source, url: other.canonicalUrl }];
+          });
   const photo = market === null ? null : unitPhotoOf(market, listingKey);
   const sellerTags =
     market === null ? [] : unitSellerTagsOf(market, listingKey);
@@ -300,15 +323,22 @@ async function ListingSheet({
             {market !== null && plainExclusion && removal === null ? (
               <ExclusionControl listing={listingKey} state={exclusion} />
             ) : null}
-            <a
-              href={listing.canonicalUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              Ver en {portal}
-              <ExternalLink aria-hidden="true" className="size-3.5" />
-            </a>
+            {[
+              { source: listing.source, url: listing.canonicalUrl },
+              ...elsewhere,
+            ].map(({ source, url }) => (
+              <a
+                key={source}
+                href={url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <PortalIcon portal={source} decorative />
+                Ver en {PORTAL_LABELS[source]}
+                <ExternalLink aria-hidden="true" className="size-3.5" />
+              </a>
+            ))}
           </>
         }
       />

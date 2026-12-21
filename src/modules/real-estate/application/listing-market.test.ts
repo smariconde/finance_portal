@@ -14,6 +14,7 @@ import type { ListingMarket } from "./listing-store";
 import {
   loadListingMarket,
   readListingMarket,
+  unitPortalsOf,
   unitProposalOf,
 } from "./listing-market";
 
@@ -278,5 +279,50 @@ describe("propuesta por casa (F13-26)", () => {
     expect(
       unitProposalOf(reading, listingSlug(first.source, first.externalId)),
     ).toMatchObject({ reason: "business_goodwill", phrase: "valor_llave" });
+  });
+});
+
+describe("portales de una casa (F15-14)", () => {
+  const key = "remax-ar.1";
+  const other = "lavoz-clasificados.2";
+  const readingOf = (
+    statuses: Readonly<Record<string, "active" | "removed">>,
+  ) =>
+    ({
+      units: {
+        unitOf: new Map(Object.keys(statuses).map((item) => [item, "u"])),
+        members: new Map([["u", Object.keys(statuses)]]),
+      },
+      listings: new Map(
+        Object.entries(statuses).map(([item, status]) => [
+          item,
+          { source: item.split(".")[0], revisions: [{ status }] },
+        ]),
+      ),
+    }) as unknown as Parameters<typeof unitPortalsOf>[0];
+
+  it("nombra los dos portales, el del aviso primero y sin repetir", () => {
+    const reading = readingOf({
+      [other]: "active",
+      [key]: "active",
+      "remax-ar.3": "active",
+    });
+    expect(unitPortalsOf(reading, key)).toEqual([
+      "remax-ar",
+      "lavoz-clasificados",
+    ]);
+  });
+
+  it("no guarda nada si es sólo el portal de la clave", () => {
+    expect(unitPortalsOf(readingOf({ [key]: "active" }), key)).toBeUndefined();
+  });
+
+  it("un aviso dado de baja no cuenta", () => {
+    expect(
+      unitPortalsOf(readingOf({ [key]: "active", [other]: "removed" }), key),
+    ).toBeUndefined();
+    expect(
+      unitPortalsOf(readingOf({ [key]: "removed", [other]: "active" }), key),
+    ).toEqual(["lavoz-clasificados"]);
   });
 });
