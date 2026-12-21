@@ -26,7 +26,7 @@ Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 | `prepare_change` | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
 | `apply_change`   | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
 
-Los datasets (`owner-mcp-datasets-1.2.0`) son `companies` —la última valuación
+Los datasets (`owner-mcp-datasets-1.3.0`) son `companies` —la última valuación
 de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
 banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa— y, desde
 `F14-03`, `trades` (`/diario`), `trade_ideas` (`/plan`), `sector_risk` y

@@ -1,4 +1,6 @@
-import { inArray } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+
+import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -419,6 +421,61 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
       expect((await read()).sellerTags).toEqual(["owner_direct"]);
       expect((await read()).revisions).toHaveLength(1);
     }
+  });
+
+  it("guarda cómo se alquila fuera de las revisiones, como el doble (F15-16)", async () => {
+    await cleanup();
+    const store = createPostgresListingStore(database);
+    const memory = createInMemoryListingStore();
+    const rent = { ...houses[0], operation: "rent" as const };
+    for (const target of [store, memory]) {
+      const read = async () =>
+        (await target.readMarket()).listings.find(
+          (entry) => entry.externalId === rent.externalId,
+        )!;
+      const see = (day: string, own: object) =>
+        target.applyCapture(
+          { ...rent, capturedAt: `${day}T15:00:00.000Z`, ...own },
+          RECORDED_AT,
+        );
+      await target.applyCapture(rent, RECORDED_AT);
+      expect((await read()).rentalTerms).toBeNull();
+      await see("2026-11-05", { rentalTerms: "furnished" });
+      expect((await read()).rentalTerms).toBe("furnished");
+      // Una página que no lo evaluó no mueve nada; tampoco una tardía.
+      await see("2026-11-06", {});
+      await see("2020-01-01", { rentalTerms: "temporary" });
+      expect((await read()).rentalTerms).toBe("furnished");
+      // El texto entero que ya no lo dice, lo borra.
+      await see("2026-11-07", { rentalTerms: null });
+      expect((await read()).rentalTerms).toBeNull();
+      expect((await read()).revisions).toHaveLength(1);
+    }
+  });
+
+  it("deshace 0092 y la vuelve a aplicar", async () => {
+    const column = sql`select count(*)::int as n from information_schema.columns
+      where table_name = 're_listings' and column_name = 'rental_terms'`;
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql.raw(
+            readFileSync(
+              "drizzle/rollback/0092_real_estate_rental_terms.down.sql",
+              "utf8",
+            ).replace(/^(BEGIN|COMMIT);$/gm, ""),
+          ),
+        );
+        expect(await transaction.execute(column)).toEqual([{ n: 0 }]);
+        for (const statement of readFileSync(
+          "drizzle/0092_real_estate_rental_terms.sql",
+          "utf8",
+        ).split("--> statement-breakpoint"))
+          await transaction.execute(sql.raw(statement));
+        expect(await transaction.execute(column)).toEqual([{ n: 1 }]);
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
   });
 
   it("guarda propuestas y decisiones de exclusión fuera de las revisiones, como el doble (F13-26)", async () => {

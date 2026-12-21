@@ -8,6 +8,7 @@ import {
   type RealEstatePortal,
   type SellerTag,
 } from "./listing-capture";
+import type { RentalTerms } from "./rental-terms";
 
 /**
  * Un aviso es una cadena de revisiones append-only, y hay revisión **sólo
@@ -40,6 +41,7 @@ export type ListingFacts = Omit<
   | "saleObject"
   | "coverPhotoUrl"
   | "sellerTags"
+  | "rentalTerms"
 >;
 
 export type ListingStatus = "active" | "removed";
@@ -153,10 +155,12 @@ export function factsOf(capture: ListingCapture): ListingFacts {
     saleObject: _saleObject,
     coverPhotoUrl: _coverPhotoUrl,
     sellerTags: _sellerTags,
+    rentalTerms: _rentalTerms,
     ...facts
   } = capture;
   void [_source, _externalId, _canonicalUrl, _pageKind, _parseBasis];
   void [_capturedAt, _portalSequence, _saleObject, _coverPhotoUrl, _sellerTags];
+  void _rentalTerms;
   return {
     ...facts,
     amenities: [...facts.amenities].sort(),
@@ -398,4 +402,15 @@ export function nextSellerTags(
       ? capture.sellerTags
       : [...(stored ?? []), ...capture.sellerTags];
   return [...new Set(tags)].sort();
+}
+
+/**
+ * Cómo se alquila después de una captura (`F15-16`): una página que no lo
+ * evaluó no mueve nada; una que leyó el texto entero y no lo dice, lo borra.
+ */
+export function nextRentalTerms(
+  stored: RentalTerms | null,
+  capture: Pick<ListingCapture, "rentalTerms">,
+): RentalTerms | null {
+  return capture.rentalTerms === undefined ? stored : capture.rentalTerms;
 }

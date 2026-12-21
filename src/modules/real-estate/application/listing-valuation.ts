@@ -10,6 +10,11 @@ import {
 import type { PropertyType } from "../domain/listing-capture";
 import type { UnitHistory } from "../domain/listing-price-history";
 import { pointKey, type LocationReading } from "../domain/listing-location";
+import {
+  implausibleRent,
+  rentalKindOf,
+  type RentalKind,
+} from "../domain/rental-terms";
 import type { ListingMarketReading } from "./listing-market";
 
 /**
@@ -30,8 +35,14 @@ import type { ListingMarketReading } from "./listing-market";
  * avisos, error mediano 19,4 %, cobertura 49 %. Un precio hecho sólo de unos
  * (USD 111.111, el que se carga para no publicar ninguno) cuenta como
  * `no_price`: si entra, abre la lista como el mejor negocio.
+ *
+ * `1.3.0` (`F15-16`): la renta de una casa sale sólo de alquileres a dos años
+ * que pueden ser un precio por mes (`rental-terms-1.0.0`). Lo amoblado va
+ * aparte, a la vista; lo temporario —que cobra por noche— y lo imposible quedan
+ * afuera por su motivo. Un aviso que no dice cómo se alquila entra como
+ * `unknown`: son casi todos.
  */
-export const LISTING_VALUATION_VERSION = "listing-valuation-1.2.0";
+export const LISTING_VALUATION_VERSION = "listing-valuation-1.3.0";
 
 const FX_MAX_AGE_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -41,6 +52,10 @@ export type UsdArsRate = { readonly on: string; readonly arsPerUsd: number };
 
 export type ExclusionReason =
   "not_for_sale" | "not_active" | "no_price" | "no_area" | "fx_unavailable";
+
+/** Por qué un alquiler publicado no entra a ninguna muestra. */
+export type RentalExclusion =
+  "temporary" | "implausible_rent" | "implausible_area";
 
 export type ListingValuationReading = {
   readonly version: typeof LISTING_VALUATION_VERSION;
@@ -53,6 +68,12 @@ export type ListingValuationReading = {
   /** Los alquileres de vivienda: `usdPerM2` y `priceUsd` son por mes. */
   readonly rentals: {
     readonly units: readonly AvmUnit[];
+    /** Los amoblados, fuera del modelo y del respaldo local. */
+    readonly furnished: readonly AvmUnit[];
+    /** Cómo se alquila cada una de las de arriba, por su clave. */
+    readonly kinds: ReadonlyMap<string, RentalKind>;
+    /** Los que no pueden leerse como un alquiler mensual, por su clave. */
+    readonly excluded: ReadonlyMap<string, RentalExclusion>;
     /** `null` sin ningún aviso de alquiler. */
     readonly segment: AvmSegment | null;
   };
@@ -104,6 +125,9 @@ export function readListingValuation(
   const byType = new Map<PropertyType, AvmUnit[]>();
   const windows = new Map<PropertyType, Window>();
   const rentals: AvmUnit[] = [];
+  const furnished: AvmUnit[] = [];
+  const kinds = new Map<string, RentalKind>();
+  const excludedRentals = new Map<string, RentalExclusion>();
   let rentalWindow: Window | undefined;
   const unitOfListing = new Map<string, AvmUnit>();
   const excludedUnits = new Map<string, ExclusionReason>();
@@ -122,6 +146,27 @@ export function readListingValuation(
       if (operation !== "rent" || !RENTS.has(propertyType)) continue;
       const rental = unitOf(members, history, input);
       if (typeof rental === "string") continue;
+      const kind = rentalKindOf(
+        members
+          .map((key) => market.listings.get(key)!)
+          .filter(({ revisions }) => revisions.at(-1)!.status === "active"),
+      );
+      const exclusion =
+        kind === "temporary"
+          ? kind
+          : implausibleRent({
+              monthlyUsd: rental.priceUsd,
+              areaM2: rental.areaM2,
+            });
+      if (exclusion !== null) {
+        excludedRentals.set(rental.key, exclusion);
+        continue;
+      }
+      kinds.set(rental.key, kind);
+      if (kind === "furnished") {
+        furnished.push({ ...rental, landAreaM2: null });
+        continue;
+      }
       rentals.push({ ...rental, landAreaM2: null });
       rentalWindow = widen(rentalWindow, history);
       continue;
@@ -161,6 +206,9 @@ export function readListingValuation(
     excludedUnits,
     rentals: {
       units: rentals,
+      furnished,
+      kinds,
+      excluded: excludedRentals,
       segment:
         rentalWindow === undefined
           ? null

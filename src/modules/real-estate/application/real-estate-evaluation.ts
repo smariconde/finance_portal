@@ -56,8 +56,12 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * Desde `1.7.0` (`F15-15`) publica la evidencia de cada casa
  * (`unit-evidence-1.0.0`) en su propia columna, y con las filas del asistente
  * los alquileres de la muestra y a qué casa pertenece cada aviso repetido.
+ *
+ * Desde `1.8.0` (`F15-16`) la renta sale sin los alquileres amoblados,
+ * temporarios ni imposibles (`listing-valuation-1.3.0`): una corrida anterior
+ * los mezclaba y se rehace.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.7.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.8.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {

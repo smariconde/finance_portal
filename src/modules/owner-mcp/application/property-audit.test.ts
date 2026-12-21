@@ -135,7 +135,7 @@ describe("get_record de una casa", () => {
     const result = await record("evidence");
     const { text } = boundedJson(result);
     expect(text.length).toBeLessThan(40_000);
-    expect(text).toContain("unit-evidence-1.0.0");
+    expect(text).toContain("unit-evidence-1.1.0");
     expect(text).toContain('"ledgers":[{"kind":"flip"');
     expect(text).toContain('"requiredGrowth"');
     expect(text).toContain('"medianAbsErrorPct"');
@@ -226,8 +226,12 @@ describe("property_comparables", () => {
 
   it("los alquileres van aparte, con su enlace y sin precio de venta", async () => {
     const evidence = (await table.evidence(KEY))!;
-    const rental = (key: string) => ({
+    const rental = (
+      key: string,
+      kind: "unknown" | "furnished" = "unknown",
+    ) => ({
       key,
+      kind,
       url: `https://www.remax.com.ar/listings/${key}`,
       address: null,
       propertyType: "house" as const,
@@ -249,6 +253,12 @@ describe("property_comparables", () => {
         missing: 28,
         monthlyUsd: null,
         peers: 1,
+        leftOut: {
+          furnished: 1,
+          temporary: 0,
+          implausible_rent: 0,
+          implausible_area: 0,
+        },
       },
       comparables: { ...evidence.comparables, rentals: ["remax-ar.r1"] },
     };
@@ -256,7 +266,12 @@ describe("property_comparables", () => {
       subject: table.rows.find((row) => row.ref === REF)!,
       evidence: withRent,
       rows: table.rows,
-      rentals: [rental("remax-ar.r1"), rental("remax-ar.r2"), rental(KEY)],
+      rentals: [
+        rental("remax-ar.r1"),
+        rental("remax-ar.r2"),
+        rental("remax-ar.r3", "furnished"),
+        rental(KEY),
+      ],
     }).filter((row) => String(row.group).startsWith("rental"));
     expect(
       rows.map((row) => [
@@ -264,10 +279,12 @@ describe("property_comparables", () => {
         row.priceUsd,
         row.usdPerM2,
         row.possibleDuplicate,
+        row.rentalKind,
       ]),
     ).toEqual([
-      ["rental_local", null, 5, false],
-      ["rental_model", null, 5, true],
+      ["rental_local", null, 5, false, "unknown"],
+      ["rental_model", null, 5, true, "unknown"],
+      ["rental_furnished", null, 5, false, "furnished"],
     ]);
   });
 });

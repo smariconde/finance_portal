@@ -1,0 +1,2 @@
+ALTER TABLE "re_listings" ADD COLUMN "rental_terms" varchar(16);--> statement-breakpoint
+ALTER TABLE "re_listings" ADD CONSTRAINT "re_listings_rental_terms_check" CHECK ("re_listings"."rental_terms" is null or "re_listings"."rental_terms" in ('temporary', 'furnished', 'unfurnished'));

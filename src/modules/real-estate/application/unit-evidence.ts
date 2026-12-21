@@ -16,10 +16,12 @@ import type { ListingStatus } from "../domain/listing-revisions";
 import { priceHistory } from "../domain/listing-view";
 import { similarRentals, type ListingDeals } from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
+import type { RentalKind } from "../domain/rental-terms";
 import {
   comparablesOf,
   rateOn,
   type ListingValuationReading,
+  type RentalExclusion,
   type UsdArsRate,
 } from "./listing-valuation";
 
@@ -33,8 +35,11 @@ import {
  *
  * Todo sale de las mismas lecturas que la ficha. No guarda la descripción ni la
  * galería, que el portal no conserva: para eso va el enlace.
+ *
+ * `1.1.0` (`F15-16`): el modelo de alquiler dice cuántos quedaron afuera y por
+ * qué, y cada alquiler, cómo se alquila.
  */
-export const UNIT_EVIDENCE_VERSION = "unit-evidence-1.0.0";
+export const UNIT_EVIDENCE_VERSION = "unit-evidence-1.1.0";
 
 export type EvidencePrice = {
   readonly amount: string;
@@ -110,6 +115,10 @@ export type UnitEvidence = {
         readonly monthlyUsd: AvmBand | null;
         /** Alquileres parecidos en el barrio y los que lo tocan. */
         readonly peers: number | null;
+        /** Los alquileres publicados que el modelo no usa, por motivo. */
+        readonly leftOut: Readonly<
+          Record<"furnished" | RentalExclusion, number>
+        >;
       })
     | null;
   readonly deals: readonly DealLedger[];
@@ -138,6 +147,8 @@ export type EvidenceRental = {
   readonly rooms: number | null;
   readonly bedrooms: number | null;
   readonly condition: AvmUnit["condition"];
+  /** Cómo se alquila (`rental-terms-1.0.0`); lo amoblado no es de la muestra. */
+  readonly kind: RentalKind;
 };
 
 export type EvidenceInput = {
@@ -299,6 +310,7 @@ export function unitEvidenceOf(
             monthlyUsd:
               rent.status === "computed" ? rent.market.monthlyUsd : null,
             peers: rentals.length,
+            leftOut: leftOutRentals(valuation),
           },
     deals: dealLedgers(deals.context, deals.cases),
     comparables: {
@@ -315,11 +327,26 @@ export function unitEvidenceOf(
   };
 }
 
-/** Los alquileres con que se armó el modelo, una vez para todo el mercado. */
+function leftOutRentals({ rentals }: ListingValuationReading) {
+  const count = (reason: RentalExclusion) =>
+    [...rentals.excluded.values()].filter((own) => own === reason).length;
+  return {
+    furnished: rentals.furnished.length,
+    temporary: count("temporary"),
+    implausible_rent: count("implausible_rent"),
+    implausible_area: count("implausible_area"),
+  };
+}
+
+/**
+ * Los alquileres con que se armó el modelo y, aparte, los amoblados: una vez
+ * para todo el mercado.
+ */
 export function evidenceRentals(
   input: Pick<EvidenceInput, "market" | "valuation" | "locations">,
 ): readonly EvidenceRental[] {
-  return input.valuation.rentals.units.map((unit) => {
+  const { rentals } = input.valuation;
+  return [...rentals.units, ...rentals.furnished].map((unit) => {
     const listing = input.market.listings.get(unit.key)!;
     const { facts } = listing.revisions.at(-1)!;
     return {
@@ -334,6 +361,7 @@ export function evidenceRentals(
       rooms: unit.rooms,
       bedrooms: facts.bedrooms,
       condition: unit.condition,
+      kind: rentals.kinds.get(unit.key)!,
     };
   });
 }

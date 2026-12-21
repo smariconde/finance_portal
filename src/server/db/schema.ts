@@ -3936,11 +3936,20 @@ export const reListings = pgTable(
      * `null` hasta que una página lo evalúa; no es un hecho ni una revisión.
      */
     sellerTags: text("seller_tags").array(),
+    /**
+     * Cómo se alquila (`F15-16`, `rental-terms-1.0.0`): lo que dijo la última
+     * página que lo leyó; `null` si no lo dice o nadie lo leyó.
+     */
+    rentalTerms: varchar("rental_terms", { length: 16 }),
   },
   (table) => [
     check(
       "re_listings_seller_tags_check",
       sql`${table.sellerTags} is null or ${table.sellerTags} <@ array['owner_direct', 'urgent', 'swap']::text[]`,
+    ),
+    check(
+      "re_listings_rental_terms_check",
+      sql`${table.rentalTerms} is null or ${table.rentalTerms} in ('temporary', 'furnished', 'unfurnished')`,
     ),
     check(
       "re_listings_cover_photo_check",

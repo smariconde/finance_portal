@@ -2870,6 +2870,19 @@ the home itself). An older run answers `evidence_not_published`. The guide
 `property:math` holds the formulas, which `deal-ledger.test.ts` recomputes. There is
 no per-home simulator (owner). Before merging, apply `0091` to Neon.
 
+Since `F15-16` (in progress until the first `real-estate-evaluation-1.8.0` run in
+Production, ADR 0089 amendment of 2026-12-21, migration `0092`) a home's rent comes
+only from listings that can be a monthly rent. `rental-terms-1.0.0` reads
+`temporary`, `furnished` or `unfurnished` in the browser from title and description
+(«cocina amoblada» does not count), sent as `rentalTerms` only on a rental, outside
+the facts and the hash (`re_listings.rental_terms`); an older listing is read from
+its URL, and silence is `unknown`, which stays in the model. `listing-valuation-1.3.0`
+keeps furnished homes apart (`rentals.furnished`), drops temporary ones and names an
+impossible price or area (`implausible_rent`, `implausible_area`,
+`MONTHLY_RENT_BOUNDS`). The MCP shows group `rental_furnished`, `rentalKind` and
+`rentModel.leftOut`. Measured: median error 17.3 → 14.6 %. Apply `0092` and deploy
+before reloading the extension.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { RENTAL_TERMS } from "./rental-terms";
 import { NOT_PROPERTY_REASONS, SALE_OBJECT_PHRASES } from "./sale-object";
 
 /**
@@ -255,6 +256,12 @@ export const listingCaptureSchema = z
      * Ausente: no se evaluó.
      */
     sellerTags: closedSet(SELLER_TAGS, SELLER_TAGS.length).optional(),
+    /**
+     * Cómo se alquila (`F15-16`, `rental-terms-1.0.0`), sólo en un alquiler.
+     * Tampoco es un hecho ni entra en el hash. Ausente: no se evaluó; `null`:
+     * se leyó el texto entero y no lo dice.
+     */
+    rentalTerms: z.enum(RENTAL_TERMS).nullish(),
     coverPhotoUrl: z
       .string()
       .max(256)
@@ -312,6 +319,9 @@ export const listingCaptureSchema = z
       if (url.username !== "" || url.password !== "")
         issue("canonicalUrl", "credentials_in_url");
     }
+
+    if (capture.operation !== "rent" && capture.rentalTerms != null)
+      issue("rentalTerms", "rental_terms_outside_rent");
 
     // Un portal no fecha en el futuro lo que ya vimos publicado.
     if (

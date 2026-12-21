@@ -215,6 +215,7 @@ const PROPERTY_MATH: Guide = {
     "Si te dan la obra total ya con su colchón, no la multipliques por worksFactor.",
     "Mostrá la cuenta con sus cifras y decí cuáles puso el owner y cuáles son del portal.",
     "query_data property_comparables dice contra qué se compara: direct y local son el respaldo cercano; model, la muestra que ajusta la banda.",
+    "El alquiler sale de avisos sin muebles o que no lo dicen (rentalKind unknown). rentModel.leftOut cuenta los que quedaron afuera: furnished y temporary, y los imposibles por su precio (implausible_rent) o su superficie (implausible_area).",
   ],
   crossWith: [
     "property:businesses",

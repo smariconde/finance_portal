@@ -21,7 +21,7 @@ async function marketOf(captures: readonly unknown[]) {
   return loadListingMarket(store, NOW);
 }
 
-describe("listing-valuation-1.2.0", () => {
+describe("listing-valuation-1.3.0", () => {
   it("toma el tipo del día o el último antes, hasta siete días", () => {
     const rates = [
       { on: "2026-11-20", arsPerUsd: 1500 },
@@ -88,7 +88,51 @@ describe("listing-valuation-1.2.0", () => {
       locations: new Map(),
       rates: [],
     });
-    expect(none.rentals).toEqual({ units: [], segment: null });
+    expect(none.rentals).toEqual({
+      units: [],
+      furnished: [],
+      kinds: new Map(),
+      excluded: new Map(),
+      segment: null,
+    });
+  });
+
+  it("lo amoblado va aparte y lo temporario o imposible queda afuera por nombre (1.3.0)", async () => {
+    const [house] = SAME_HOUSE_THREE_AGENCIES.captures;
+    const read = async (own: object) =>
+      readListingValuation({
+        market: await marketOf([
+          {
+            ...(house as object),
+            operation: "rent",
+            priceAmount: "900",
+            ...own,
+          },
+        ]),
+        locations: new Map(),
+        rates: [],
+      }).rentals;
+
+    const plain = await read({});
+    expect(plain.units).toHaveLength(1);
+    expect([...plain.kinds.values()]).toEqual(["unknown"]);
+
+    const furnished = await read({ rentalTerms: "furnished" });
+    expect(furnished.units).toHaveLength(0);
+    expect(furnished.furnished).toHaveLength(1);
+    expect(furnished.segment).toBeNull();
+
+    // Un valor por noche nunca entra, aunque el número pase por mensual.
+    const nightly = await read({ rentalTerms: "temporary" });
+    expect(nightly.units).toHaveLength(0);
+    expect([...nightly.excluded.values()]).toEqual(["temporary"]);
+
+    expect([
+      ...(await read({ priceAmount: "280000" })).excluded.values(),
+    ]).toEqual(["implausible_rent"]);
+    expect([
+      ...(await read({ coveredAreaM2: "44675" })).excluded.values(),
+    ]).toEqual(["implausible_area"]);
   });
 
   it("un precio de puros unos es «sin precio», no un negocio (1.2.0)", async () => {

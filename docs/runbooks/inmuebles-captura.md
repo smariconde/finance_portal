@@ -203,6 +203,9 @@ cada aviso, unos seis días para toda la ciudad.
 Lo mismo con las bajas (`F13-33`, adapter `remax-ng-state-1.4.0`): migración
 `0079` y servidor primero.
 
+Lo mismo con `rentalTerms` (`F15-16`, adapters `remax-ng-state-1.6.0` y
+`lavoz-next-1.1.0`): migración `0092` y servidor primero.
+
 Lo mismo con `saleObject` (`F13-26`, adapter `remax-ng-state-1.2.0`):
 migración `0070` en Neon y servidor desplegados antes de recargar la
 extensión. Para ver qué propone la regla después de un barrido:

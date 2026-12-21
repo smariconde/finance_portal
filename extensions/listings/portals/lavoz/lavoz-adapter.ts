@@ -12,6 +12,7 @@ import {
   type PropertyType,
   type SellerTag,
 } from "../../../../src/modules/real-estate/domain/listing-capture";
+import { rentalTermsSignal } from "../../../../src/modules/real-estate/domain/rental-terms";
 import { listingFeatures } from "../../../../src/modules/real-estate/domain/listing-features";
 
 import {
@@ -87,8 +88,12 @@ import type {
  *   con el `notFound()` de Next (`portal_not_found`). La ficha ignora tipo y
  *   slug de la URL —el 5300000 pedido como casa era un camión—, así que la
  *   baja va por la URL del propio aviso y sólo si es de inmuebles.
+ *
+ * `1.1.0` (`F15-16`) manda `rentalTerms` en un alquiler: temporario, amoblado o
+ * sin muebles (`rental-terms-1.0.0`), leído en el título y la descripción, que
+ * la tarjeta trae entera.
  */
-export const LAVOZ_ADAPTER_VERSION = "lavoz-next-1.0.0";
+export const LAVOZ_ADAPTER_VERSION = "lavoz-next-1.1.0";
 
 const ORIGIN = "https://clasificados.lavoz.com.ar";
 const SEARCH_API = PORTAL_FETCH_CAPTURES["lavoz-clasificados"].paths[0];
@@ -524,6 +529,7 @@ function mapCommon(
   // sólo suma; con ella, la tarjeta lee lo mismo que la ficha.
   const fullText = pageKind === "listing_detail" || common.body !== null;
   const saleObject = listingSaleObject(common.title, [common.body]);
+  const rentalTerms = rentalTermsSignal([common.title, common.body]);
   const total = positiveDecimal(common.totalArea);
   const photoUrls = photoUrlsOf(common.photos);
 
@@ -572,6 +578,9 @@ function mapCommon(
     portalSequence: null,
     ...(fullText ? { saleObject } : saleObject === null ? {} : { saleObject }),
     ...(fullText || sellerTags.length > 0 ? { sellerTags } : {}),
+    ...(operation === "rent" && (fullText || rentalTerms !== null)
+      ? { rentalTerms }
+      : {}),
     ...(photoUrls[0] === undefined ? {} : { coverPhotoUrl: photoUrls[0] }),
     capturedAt,
   };
@@ -1139,6 +1148,10 @@ export const lavozAdapter: PortalAdapter = {
     sellerTags: {
       basis: "embedded_state",
       path: "role «Particular» → owner_direct + title y body (listing-features-1.1.0)",
+    },
+    rentalTerms: {
+      basis: "embedded_state",
+      path: "title + body de un alquiler (rental-terms-1.0.0)",
     },
   },
   pageKindOf,

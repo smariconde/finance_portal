@@ -6,6 +6,7 @@ import type {
   EvidenceRental,
   UnitEvidence,
 } from "@/modules/real-estate/application/unit-evidence";
+import { RENTAL_TERMS } from "@/modules/real-estate/domain/rental-terms";
 
 import {
   datasetField,
@@ -19,7 +20,8 @@ import { propertyRef } from "../domain/record-ref";
  * qué se compara **una** casa, de a una. Separa lo que la ficha mezcla: los
  * parecidos más cercanos, el respaldo de su barrio y los que lo tocan, y el
  * resto de la muestra con que se ajustó el modelo. Nunca incluye a la propia
- * casa ni a otro aviso de ella: una fila es una casa.
+ * casa ni a otro aviso de ella: una fila es una casa. Desde `1.3.0` (`F15-16`)
+ * los alquileres amoblados van en su grupo y cada alquiler dice cómo se alquila.
  */
 export const COMPARABLE_GROUPS = [
   "direct",
@@ -27,6 +29,7 @@ export const COMPARABLE_GROUPS = [
   "model",
   "rental_local",
   "rental_model",
+  "rental_furnished",
 ] as const;
 export type ComparableGroup = (typeof COMPARABLE_GROUPS)[number];
 
@@ -39,7 +42,7 @@ export const PROPERTY_COMPARABLES_DATASET: DatasetSpec = {
   rowIs:
     "una casa en venta o un alquiler con que se compara la casa subject, sin ella ni sus avisos repetidos",
   description:
-    "Los comparables de una casa (filtro subject eq property:<ref>): direct, los ocho más cercanos con superficie ±30 %; local, los demás de su tipo en su barrio y los que lo tocan; model, el resto de la muestra del modelo de valor; rental_local, los alquileres parecidos que respaldan el suyo; rental_model, el resto de los alquileres del modelo.",
+    "Los comparables de una casa (filtro subject eq property:<ref>): direct, los ocho más cercanos con superficie ±30 %; local, los demás de su tipo en su barrio y los que lo tocan; model, el resto de la muestra del modelo de valor; rental_local, los alquileres parecidos que respaldan el suyo; rental_model, el resto de los alquileres del modelo; rental_furnished, los amoblados, que no entran en su renta.",
   guide: "dataset:property_comparables",
   defaultFields: [
     "group",
@@ -71,7 +74,7 @@ export const PROPERTY_COMPARABLES_DATASET: DatasetSpec = {
       type: "enum",
       values: COMPARABLE_GROUPS,
       description:
-        "El grupo más estrecho en que entra: direct, local, model, rental_local o rental_model. El respaldo local de la venta es direct o local con inZone; la muestra del modelo, los tres.",
+        "El grupo más estrecho en que entra: direct, local, model, rental_local o rental_model; rental_furnished es un amoblado, fuera de la muestra. El respaldo local de la venta es direct o local con inZone; la muestra del modelo, los tres.",
       unit: null,
       kind: "computed",
       sources: MODEL,
@@ -212,6 +215,17 @@ export const PROPERTY_COMPARABLES_DATASET: DatasetSpec = {
       sources: LISTING,
     }),
     datasetField({
+      name: "rentalKind",
+      type: "enum",
+      values: [...RENTAL_TERMS, "unknown"],
+      description:
+        "Cómo se alquila según el aviso; unknown si no lo dice, null en una venta. Un temporario no aparece: cobra por noche.",
+      unit: null,
+      kind: "reported",
+      sources: LISTING,
+      groupable: true,
+    }),
+    datasetField({
       name: "possibleDuplicate",
       type: "boolean",
       description:
@@ -288,6 +302,7 @@ export function comparableRows(input: {
           peer === undefined || peer.differences.length === 0
             ? null
             : peer.differences.join(","),
+        rentalKind: null,
         possibleDuplicate: duplicates.has(
           String(row.ref).slice(propertyRef("").length),
         ),
@@ -299,7 +314,12 @@ export function comparableRows(input: {
     .filter((rental) => !own.has(rental.key))
     .map((rental): Row => ({
       subject: subject.ref,
-      group: localRentals.has(rental.key) ? "rental_local" : "rental_model",
+      group:
+        rental.kind === "furnished"
+          ? "rental_furnished"
+          : localRentals.has(rental.key)
+            ? "rental_local"
+            : "rental_model",
       ref: null,
       url: rental.url,
       address: rental.address,
@@ -315,6 +335,7 @@ export function comparableRows(input: {
       condition: rental.condition,
       distanceM: null,
       differences: null,
+      rentalKind: rental.kind,
       possibleDuplicate: duplicates.has(rental.key),
       farBelowBand: null,
     }));

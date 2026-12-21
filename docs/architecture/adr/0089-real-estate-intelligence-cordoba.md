@@ -1936,3 +1936,50 @@ reabre sólo si se mide que se equivoca.
   resto de la muestra— y los alquileres aparte. Sin ella ni sus avisos repetidos;
   un duplicado sin confirmar se marca, no se esconde.
 - La descripción y la galería siguen sin guardarse: va el enlace.
+
+### Enmienda del 2026-12-21: alquileres limpios (`F15-16`)
+
+La renta de una casa sale de un modelo sobre los alquileres publicados, y ese
+modelo mezclaba lo que no es un alquiler mensual a dos años. Medido sobre una copia de
+Production de ese día (136 casas en alquiler con precio y superficie):
+
+- un monoambiente de 20 m² a **USD 280.000**, pesos cargados como dólares;
+- dos departamentos de **44.675 y 74.221 m²**, un punto decimal perdido;
+- **once amoblados**, que piden más por los muebles;
+- ningún temporario: La Voz los publica con otra operación («Temporario»), que
+  el adaptador ya dejaba afuera por nombre.
+
+Decisión:
+
+- **`rental-terms-1.0.0`** lee cómo se alquila —temporario, amoblado o sin
+  muebles— en el título y la descripción, en el navegador: viaja el código, nunca
+  el texto. «Cocina amoblada», «con o sin muebles» y «no se acepta temporario» no
+  cuentan. Va fuera de los hechos y del hash (`re_listings.rental_terms`,
+  migración `0092`; `remax-ng-state-1.6.0`, `lavoz-next-1.1.0`). Un aviso ya
+  guardado se lee por su URL, que repite el título. Uno que no lo dice es
+  `unknown`, explícito, y entra al modelo: son casi todos.
+- **Lo imposible se nombra** (`MONTHLY_RENT_BOUNDS`): un total fuera de USD
+  100–20.000 por mes es `implausible_rent`; un total posible con el m² fuera de USD
+  1,5–50 es `implausible_area`. Lo real va de 290 a 6.000 y de 3,3 a 22,1: los
+  límites separan lo imposible, no lo caro.
+- **Un valor por noche nunca se lee como mensual**: lo temporario queda afuera
+  siempre, y el que no lo dice cae debajo de los límites.
+- **Lo amoblado va aparte** (`listing-valuation-1.3.0`): ni en el modelo ni entre
+  los parecidos del barrio. El MCP lo muestra en su grupo (`rental_furnished`) y
+  `rentModel.leftOut` cuenta lo que quedó afuera y por qué
+  (`owner-mcp-datasets-1.3.0`, `unit-evidence-1.1.0`).
+
+| Modelo de alquiler             | Antes  | Después |
+| ------------------------------ | ------ | ------- |
+| Casas en la muestra            | 136    | 122     |
+| Error mediano fuera de muestra | 17,3 % | 14,6 %  |
+| Cobertura de la banda (50 %)   | 49,3 % | 50,8 %  |
+| Ancho mediano (p75 ÷ p25)      | 1,43   | 1,37    |
+
+De 563 viviendas en venta con renta calculada, 27 dejan de tenerla porque les
+quedan menos de tres alquileres parecidos cerca (`no_rent_market`). En las otras
+536 el alquiler p50 baja 2,4 % en la mediana, y en 388 se mueve más de 10 %. Al
+precio pedido, 70 pasan a rendir el 5 % neto y 70 dejan de hacerlo.
+
+La muestra todavía tiene casas ofrecidas para uso comercial (un salón de fiestas,
+un piso de oficinas, un coworking): son pocas y no estaban en el alcance.
