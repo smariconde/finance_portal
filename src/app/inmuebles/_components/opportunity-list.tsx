@@ -45,6 +45,7 @@ import {
   VerdictCard,
   VerdictGrid,
   flagsOf,
+  PairsMark,
   LocationTierMark,
   readBestUseVerdict,
 } from "./verdict-card";
@@ -441,6 +442,9 @@ function OpportunityRow({
                 className="size-3.5 text-muted-foreground"
               />
               {DEAL_KIND_LABELS[reading.kind]}
+              {reading.pairsGap === null ? null : (
+                <PairsMark gap={reading.pairsGap} compact />
+              )}
             </>
           )}
         </span>

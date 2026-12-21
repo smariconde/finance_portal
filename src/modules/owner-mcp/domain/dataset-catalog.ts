@@ -3,12 +3,12 @@
  * [ADR 0091](../../../../docs/architecture/adr/0091-owner-assistant-mcp-engine.md),
  * sección 2; `1.1.0` en `F14-03` suma trades, ideas, matrices, Argentina y
  * agenda; `1.2.0` en `F15-15`, la dirección de cada casa y
- * `property_comparables`). Cada dataset declara qué es una fila, sus campos con unidad y
+ * `property_comparables`; `1.4.0` en `F15-17`, los pares de la zona). Cada dataset declara qué es una fila, sus campos con unidad y
  * decimales, qué se puede filtrar, agrupar y sumar, de qué fuentes sale cada
  * campo y qué clase de dato es. `query_data` sólo acepta lo que está acá: nunca
  * SQL ni un nombre que el catálogo no declare (`TM-07`).
  */
-export const OWNER_MCP_DATASETS_VERSION = "owner-mcp-datasets-1.3.0";
+export const OWNER_MCP_DATASETS_VERSION = "owner-mcp-datasets-1.4.0";
 
 /** Qué clase de dato es un campo. */
 export const DATA_KINDS = [

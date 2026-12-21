@@ -62,7 +62,11 @@ import {
   readListingNegotiation,
   type ListingNegotiation,
 } from "@/modules/real-estate/application/listing-negotiation";
-import type { ListingValuationReading } from "@/modules/real-estate/application/listing-valuation";
+import {
+  zonePairsOf,
+  type ListingValuationReading,
+} from "@/modules/real-estate/application/listing-valuation";
+import type { ZonePairs } from "@/modules/real-estate/domain/zone-pairs";
 import type { StoredListingLocation } from "@/modules/real-estate/application/location-store";
 import {
   AMENITY_LABELS,
@@ -184,6 +188,7 @@ async function ListingSheet({
   // se puede leer, la ficha se ve igual sin esas dos secciones.
   let market: ListingMarketReading | null = null;
   let valuation: ListingValuationReading | null = null;
+  let zonePairs: ZonePairs | null = null;
   let deals: ListingDeals | null = null;
   let negotiation: ListingNegotiation | null = null;
   let portfolio: PortfolioState | null = null;
@@ -196,6 +201,7 @@ async function ListingSheet({
       getNegotiationStore().readEntries({ source, externalId }),
     ]);
     ({ market, valuation } = data);
+    zonePairs = zonePairsOf(valuation, key, data.neighbors);
     deals = readListingDeals({ ...data, listingKey: key });
     // Las visitas de la casa, aunque se hayan anotado en otro aviso de la unidad.
     const visits = unitVisits(market, key, data.portfolio);
@@ -256,6 +262,7 @@ async function ListingSheet({
           reasons: deals.quality.reasons,
           ifFullWorks: fullWorksVerdict(deals),
           title: deals.title,
+          zonePairs: zonePairs ?? undefined,
         });
   const rent = best?.rent ?? null;
   const usesFigure =
@@ -453,6 +460,7 @@ async function ListingSheet({
               facts={facts}
               active={latest.status === "active"}
               valuation={valuation}
+              zonePairs={zonePairs}
               addressOf={(key) =>
                 market!.listings.get(key)?.revisions.at(-1)?.facts
                   .addressDeclared ?? null

@@ -23,7 +23,7 @@ const MOVED = { ...NO_INPUT_VERSIONS, re_listings: 2 };
 const EMPTY_PAYLOAD: EvaluationPayload = {
   summary: {
     version: REAL_ESTATE_EVALUATION_VERSION,
-    rankingVersion: "opportunity-ranking-1.7.0" as never,
+    rankingVersion: "opportunity-ranking-1.8.0" as never,
     staleGap: null as never,
     coverageStart: null,
     listingCount: 0,

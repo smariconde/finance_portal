@@ -2882,6 +2882,17 @@ impossible price or area (`implausible_rent`, `implausible_area`,
 `rentModel.leftOut`. Measured: median error 17.3 → 14.6 %. Apply `0092` and deploy
 before reloading the extension.
 
+Since `F15-17` (in progress until the first `real-estate-evaluation-1.9.0` run in
+Production, ADR 0089 amendment of 2026-12-21, no migration) `zone-pairs-1.0.0` sits
+next to a home's p50: the median USD/m² of homes for sale with the same type and
+bedrooms, ±20 % surface, in its barrio and the ones touching it (five at least). From
+25 % apart it is a notice, never a correction: pairs err more than the model. The
+list marks only a passing or almost home whose business sells it (flip, expand) and
+whose pairs ask less. The MCP carries `pairsUsd`, `pairsCount`, `pairsGapPct`,
+`pairsNotice` and `isPair`; its `direct` group is another rule. Bedrooms were
+measured as a model feature and left out (owner): only apartments improved (19.1 →
+18.7 %), moving the bias to three-bedroom ones. `AvmUnit.bedrooms` is for pairs only.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

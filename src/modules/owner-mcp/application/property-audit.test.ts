@@ -185,6 +185,26 @@ describe("property_comparables", () => {
     ).toBe(true);
   });
 
+  it("isPair marca los pares que cuenta pairsCount", async () => {
+    const zone = table.rows.filter(
+      (row) => row.ranked === true && row.pairsCount !== null,
+    );
+    expect(zone.length).toBeGreaterThan(0);
+    for (const subject of zone.slice(0, 12)) {
+      const rows = comparableRows({
+        subject,
+        evidence: (await table.evidence(
+          String(subject.ref).slice("property:".length),
+        ))!,
+        rows: table.rows,
+        rentals: [],
+      });
+      expect(rows.filter((row) => row.isPair === true)).toHaveLength(
+        Number(subject.pairsCount),
+      );
+    }
+  });
+
   it("pide la casa y rechaza la que no existe o es un aviso repetido", async () => {
     expect(
       (

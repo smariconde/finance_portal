@@ -75,6 +75,11 @@ import { metersBetween } from "./listing-dedup";
  * la mitad del segmento, y sin indicador: casas 23,1 → 22,3 % de error, PH
  * 29,8 → 21,2 %, departamentos 18,7 → 19,1 %. Un segmento de varios tipos —el
  * alquiler de vivienda— lleva el tipo como atributo.
+ *
+ * **Dormitorios, medidos y afuera** (`F15-17`, 2026-12-21). En vez de ambientes
+ * empeoraban departamentos (19,1 → 20,3 %) y PH; sumados bajaban
+ * departamentos a 18,7 % y nada más, y corrían el sesgo a los de tres
+ * dormitorios (26 → 34 % debajo del p25). El owner dejó el modelo como estaba.
  */
 export const AVM_COMPARABLE_VERSION = "avm-comparable-1.3.0";
 
@@ -142,6 +147,8 @@ export type AvmUnit = {
   readonly areaM2: number;
   readonly landAreaM2: number | null;
   readonly rooms: number | null;
+  /** Para elegir pares (`zone-pairs-1.0.0`); no es atributo del modelo. */
+  readonly bedrooms: number | null;
   readonly bathrooms: number | null;
   readonly parkingSpaces: number | null;
   readonly ageYears: number | null;

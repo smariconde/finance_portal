@@ -1983,3 +1983,43 @@ precio pedido, 70 pasan a rendir el 5 % neto y 70 dejan de hacerlo.
 
 La muestra todavía tiene casas ofrecidas para uso comercial (un salón de fiestas,
 un piso de oficinas, un coworking): son pocas y no estaban en el alcance.
+
+### Enmienda del 2026-12-21: dormitorios y pares de la zona (`F15-17`)
+
+El modelo usa ambientes, que La Voz no publica en ningún aviso y Remax cuenta de
+varias maneras para un mismo departamento de un dormitorio. Medido sobre la copia
+de Production de ese día, con los diez grupos del modelo y otros nueve
+repartos; el error mediano fuera de muestra, promedio de los diez:
+
+| Segmento (avisos)   | Ambientes | Dormitorios | Los dos |
+| ------------------- | --------- | ----------- | ------- |
+| Departamentos (468) | 19,1 %    | 20,3 %      | 18,7 %  |
+| Casas (666)         | 20,5 %    | 20,5 %      | 20,5 %  |
+| PH (69)             | 18,5 %    | 19,8 %      | 19,3 %  |
+| Alquileres (122)    | 14,9 %    | 15,2 %      | 14,9 %  |
+
+La cobertura queda entre 48 y 50 % en todos. Con los dos, los departamentos
+mejoran en nueve de diez repartos, pero el sesgo se corre: debajo del p25 caen
+25 % de los de un dormitorio (antes 29) y 34 % de los de tres (antes 26).
+
+Decisión del owner, con la tabla:
+
+- **El modelo no se toca** (`avm-comparable-1.3.0`): 0,4 puntos en un solo
+  segmento no compensan mostrar más baratos los de tres dormitorios.
+- **`zone-pairs-1.0.0`**: al lado del p50, la mediana por m² de las viviendas en
+  venta del mismo tipo y dormitorios, superficie ±20 %, en el barrio y los que lo
+  tocan, llevada a la superficie de la casa. Pide cinco pares; con menos dice
+  cuántos hay. Contra toda la ciudad no servía: en casas erraba 38,5 %.
+- **Avisa desde 25 %** y no cambia ni el valor ni el veredicto, porque los pares
+  erran más que el modelo (departamentos 19,5 contra 17,3 %; casas 22,1 contra
+  16,3 %), también donde más difieren.
+- La lista marca sólo lo que pasa o casi con un negocio que **vende la casa**
+  (flip o ampliar) y cuyos pares piden menos. Demoler o alquilar no usa ese p50.
+
+Medido: 484 de 1.203 viviendas tienen cinco pares; 62 los tienen 25 % o más por
+debajo y 92 por encima; la lista marca 34. El MCP lleva `pairsUsd`, `pairsCount`,
+`pairsGapPct` y `pairsNotice`, e `isPair` en `property_comparables`
+(`owner-mcp-datasets-1.4.0`): su grupo `direct` ya era otra cosa, los ocho más
+cercanos con ±30 % de superficie. Sin migración; `opportunity-ranking-1.8.0` y
+`real-estate-evaluation-1.9.0`. El mercado se agrupa una vez por corrida, así
+ninguna casa se compara con la cartera entera.

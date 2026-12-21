@@ -36,6 +36,7 @@ import {
   type LocationTier,
   type LocationTierCuts,
 } from "./location-tier";
+import { zonePairsReader, type ZonePairs } from "./zone-pairs";
 
 /**
  * Las oportunidades de `/inmuebles` (`opportunity-ranking-1.0.0`, `F13-11`,
@@ -107,13 +108,16 @@ import {
  * completa** cuando no publica estado (`ifFullWorks`) y el **tercil de su
  * ubicación** (`location-tier-1.0.0`), por el que se filtra y ordena.
  *
+ * Desde `1.8.0` (`F15-17`) cada casa con banda lleva los **pares de su zona**
+ * (`zone-pairs-1.0.0`) al lado del p50: no mueven el orden ni el veredicto.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.7.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.8.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -242,6 +246,8 @@ export type RankedOpportunity = OpportunityBase & {
   /** Pide menos de la mitad del p25. */
   readonly farBelowBand: boolean;
   readonly barrioComparison: BarrioComparison;
+  /** Ausente en una corrida anterior a `1.8.0`. */
+  readonly zonePairs?: ZonePairs;
 };
 
 export type UnrankedOpportunity = OpportunityBase & {
@@ -518,6 +524,7 @@ export function rankOpportunities(input: {
   const valued = input.candidates.flatMap((candidate) =>
     candidate.valuation.status === "excluded" ? [] : [candidate.valuation.unit],
   );
+  const zonePairs = zonePairsReader(valued, input.neighbors);
   const ranked: RankedOpportunity[] = [];
   const unranked: UnrankedOpportunity[] = [];
   let staleGap: OpportunityReading["staleGap"] = null;
@@ -552,6 +559,7 @@ export function rankOpportunities(input: {
         zone,
         farBelowBand,
         barrioComparison: barrioComparison(unit, valued, input.neighbors),
+        zonePairs: zonePairs(unit, reading.bandTotal.p50),
       });
     } else {
       unranked.push({
