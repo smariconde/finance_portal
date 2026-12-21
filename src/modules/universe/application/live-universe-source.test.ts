@@ -69,7 +69,6 @@ function entry(
     approvalStatus: "approved_personal",
     reviewedAt: "2026-09-05T00:00:00.000Z",
     rightsReviewedAt: "2026-09-05T00:00:00.000Z",
-    rightsReviewDueAt: null,
     reviewEvidence: [],
     retentionClasses: ["R2"],
     quotaPolicyId: null,

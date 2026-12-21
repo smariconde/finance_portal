@@ -155,7 +155,6 @@ export const sourceRegistryEntrySchema = z
     approvalStatus: approvalStatusSchema,
     reviewedAt: utcTimestampSchema.nullable(),
     rightsReviewedAt: utcTimestampSchema.nullable(),
-    rightsReviewDueAt: utcTimestampSchema.nullable(),
     reviewEvidence: z.array(z.string().trim().min(1).max(512)).max(32),
     retentionClasses: z.array(retentionClassSchema).max(5),
     quotaPolicyId: shortTextSchema.nullable(),

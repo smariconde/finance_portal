@@ -81,3 +81,4 @@ un replay. Ninguna página se guarda ni se commitea; las fixtures son sintética
 - Las betas son de EE. UU.: una empresa del índice con operaciones globales
   usa la beta de su industria norteamericana y lo declara su nivel de rigor.
 - La revisión de derechos vence el 2027-01-31, antes de la actualización anual.
+  Sin efecto desde el 2026-12-21: el owner quitó los vencimientos de derechos.

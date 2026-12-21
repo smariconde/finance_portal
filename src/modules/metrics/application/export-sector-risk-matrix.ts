@@ -17,7 +17,6 @@ export type SectorRiskExportSources = ReadonlyMap<string, SourceRegistryEntry>;
 /** Todos aportan a la matriz, incluso los dos emisores que prueban una ausencia CEDEAR. */
 export function canExportSectorRiskSources(
   sources: SectorRiskExportSources,
-  at: string,
 ): boolean {
   return SECTOR_RISK_EXPORT_SOURCE_IDS.every((id) => {
     const source = sources.get(id);
@@ -27,8 +26,7 @@ export function canExportSectorRiskSources(
         source.approvalStatus,
       ) &&
       ["allowed", "owner_accepted"].includes(source.rights.export) &&
-      source.rightsReviewedAt !== null &&
-      (source.rightsReviewDueAt === null || source.rightsReviewDueAt > at)
+      source.rightsReviewedAt !== null
     );
   });
 }

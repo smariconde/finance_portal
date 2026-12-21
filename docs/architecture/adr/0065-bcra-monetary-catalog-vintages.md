@@ -202,3 +202,4 @@ manual:
 - No hay superficie: `F9-06` dibuja las series. Las transformaciones real y en
   dólares son `F9-02`.
 - La revisión de derechos vence el 2027-05-01.
+  Sin efecto desde el 2026-12-21: el owner quitó los vencimientos de derechos.

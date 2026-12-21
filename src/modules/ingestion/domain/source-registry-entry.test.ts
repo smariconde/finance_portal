@@ -46,7 +46,6 @@ function entry(
     approvalStatus: "approved_public_demo",
     reviewedAt: RECORDED_AT,
     rightsReviewedAt: RECORDED_AT,
-    rightsReviewDueAt: null,
     reviewEvidence: [],
     retentionClasses: ["R0"],
     quotaPolicyId: null,

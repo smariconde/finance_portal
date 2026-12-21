@@ -154,25 +154,18 @@ function parseCsv(text: string): string[][] {
 }
 
 describe("sector risk CSV export", () => {
-  it("fails closed when a contributing source is missing, restricted or past review", () => {
-    expect(canExportSectorRiskSources(sources, AT)).toBe(true);
+  it("fails closed when a contributing source is missing or restricted", () => {
+    expect(canExportSectorRiskSources(sources)).toBe(true);
     const missing = new Map(sources);
     missing.delete("caja-valores-cedear");
-    expect(canExportSectorRiskSources(missing, AT)).toBe(false);
+    expect(canExportSectorRiskSources(missing)).toBe(false);
 
     const restricted = new Map(sources);
     restricted.set("yahoo-finance", {
       ...sources.get("yahoo-finance")!,
       rights: { ...sources.get("yahoo-finance")!.rights, export: "restricted" },
     });
-    expect(canExportSectorRiskSources(restricted, AT)).toBe(false);
-
-    const expired = new Map(sources);
-    expired.set("comafi-cedear", {
-      ...sources.get("comafi-cedear")!,
-      rightsReviewDueAt: "2026-09-30T00:00:00.000Z",
-    });
-    expect(canExportSectorRiskSources(expired, AT)).toBe(false);
+    expect(canExportSectorRiskSources(restricted)).toBe(false);
   });
 
   it("exports the reference, exact values, null reasons and source attribution in rectangular CSV", () => {
