@@ -2842,8 +2842,7 @@ zone); otherwise it stays as it was. `sale-object-1.1.0` proposes
 **title** only (not after «camino a», «ruta», «a N minutos de»…), confirmed by
 the owner like any proposal.
 
-Since `F15-14` (in progress until the first `real-estate-evaluation-1.6.0` run in
-Production, ADR 0089 amendment of 2026-12-21, no migration) every real-estate view
+Since `F15-14` (done 2026-12-21; ADR 0089 amendment of 2026-12-21, no migration) every real-estate view
 shows one icon per portal where the house is **still active** (`PortalMarks`,
 `unitPortalsOf`), and the sheet one link per portal. A listing key already names
 its portal, so `portals` is stored only when it says more; `shownPortals` reads
@@ -2854,8 +2853,8 @@ owner's 2026-12-21 proposal: `F15-15` MCP find and audit, `F15-16` clean rents,
 what is particular to one is an agent's job over the MCP, so there is no
 per-house simulator.
 
-Since `F15-15` (in progress until the first `real-estate-evaluation-1.7.0` run in
-Production, ADR 0089 amendment of 2026-12-21, migration `0091`) the assistant finds
+Since `F15-15` (done 2026-12-21, first `real-estate-evaluation-1.7.0` run seen in
+Production; ADR 0089 amendment of 2026-12-21, migration `0091`) the assistant finds
 a home by address or listing link and can redo its math. `property-search-1.0.0`
 matches street and number («al 2500», «N° 2.500»; the same block scores lower
 because Remax rounds, another number never matches) and reduces a link to its
@@ -2868,10 +2867,10 @@ in `re_unit_evaluations.evidence_brotli`, outside the content hash and read only
 required; groups `direct`, `local`, `model`, `rental_local`, `rental_model`, never
 the home itself). An older run answers `evidence_not_published`. The guide
 `property:math` holds the formulas, which `deal-ledger.test.ts` recomputes. There is
-no per-home simulator (owner). Before merging, apply `0091` to Neon.
+no per-home simulator (owner).
 
-Since `F15-16` (in progress until the first `real-estate-evaluation-1.8.0` run in
-Production, ADR 0089 amendment of 2026-12-21, migration `0092`) a home's rent comes
+Since `F15-16` (done 2026-12-21; the extension's `rentalTerms` still to be seen in a
+sweep; ADR 0089 amendment of 2026-12-21, migration `0092`) a home's rent comes
 only from listings that can be a monthly rent. `rental-terms-1.0.0` reads
 `temporary`, `furnished` or `unfurnished` in the browser from title and description
 («cocina amoblada» does not count), sent as `rentalTerms` only on a rental, outside
