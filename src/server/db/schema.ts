@@ -4899,6 +4899,11 @@ export const reUnitEvaluations = pgTable(
     passingSince: instant("passing_since"),
     /** La lectura de la casa sin escenarios ni marcas de visita, y lo que se muestra. */
     reading: jsonb("reading").notNull(),
+    /**
+     * La evidencia de la casa (`UnitEvidence`, `F15-15`), JSON en brotli y
+     * base64: sólo la baja quien audita esa casa por el MCP.
+     */
+    evidenceBrotli: text("evidence_brotli"),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.unitKey] }),
@@ -4915,6 +4920,10 @@ export const reUnitEvaluations = pgTable(
     check(
       "re_unit_evaluations_passing_check",
       sql`${table.passingSince} is null or ${table.verdict} = 'passes'`,
+    ),
+    check(
+      "re_unit_evaluations_evidence_check",
+      sql`${table.evidenceBrotli} is null or length(${table.evidenceBrotli}) > 0`,
     ),
     check(
       "re_unit_evaluations_reading_check",

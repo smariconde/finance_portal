@@ -18,7 +18,7 @@ Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 | ---------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `get_overview`   | Áreas, filas, fecha, qué quedó por revisar, datasets y guías                                | nada                                                                                 |
 | `get_guide`      | Cómo se calcula y se lee algo, sus trampas y qué no puede decir; los campos de cada dataset | `topic` (sin él, la lista)                                                           |
-| `search`         | De un ticker, nombre, código de aviso, barrio o tema a su referencia                        | `text`, `kinds`, `limit` ≤ 20                                                        |
+| `search`         | De un ticker, nombre, dirección, enlace o código de aviso, barrio o tema a su referencia    | `text`, `kinds`, `limit` ≤ 20                                                        |
 | `query_data`     | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
 | `get_record`     | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
 | `simulate`       | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
@@ -26,7 +26,7 @@ Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
 | `prepare_change` | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
 | `apply_change`   | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
 
-Los datasets (`owner-mcp-datasets-1.1.0`) son `companies` —la última valuación
+Los datasets (`owner-mcp-datasets-1.2.0`) son `companies` —la última valuación
 de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
 banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa— y, desde
 `F14-03`, `trades` (`/diario`), `trade_ideas` (`/plan`), `sector_risk` y
@@ -47,6 +47,13 @@ declara tipo, unidad, decimales, clase (`reported`, `computed`, `estimate`,
 operador, valor o resumen fuera del catálogo se rechaza con `valid` y `fix`.
 Un campo cuya fuente no admite `ownerAssistant` sale en `withheld` y no se puede
 pedir. Las filas viajan como listas en el orden de `columns`.
+
+Desde `F15-15`, una casa se audita: `get_record` en `full` trae dirección, enlaces,
+expensas e historial de precios, y en `evidence` el desglose de cada negocio;
+`property_comparables` (con `subject eq property:…`) lista con qué se la compara, y
+la guía `property:math` da las fórmulas para probar una oferta. No hay simulador
+por casa. `evidence_not_published`: la última corrida es anterior; se rehace al
+consultar inmuebles.
 
 Desde `F14-04`, `simulate` usa los motores de las páginas con otros supuestos
 y no escribe nada; cada respuesta trae `simulation` con su versión

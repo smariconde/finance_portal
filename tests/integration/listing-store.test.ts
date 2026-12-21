@@ -91,6 +91,13 @@ describe("PostgreSQL listing store (ADR 0089)", () => {
     const reference = await memory.readListing(source, externalId);
     expect(stored).toEqual(reference);
 
+    // Por el enlace, como el doble (F15-15).
+    const urls = ["https://nadie.example/x", reference!.canonicalUrl];
+    expect(await store.findByUrl(urls)).toEqual({ source, externalId });
+    expect(await memory.findByUrl(urls)).toEqual({ source, externalId });
+    expect(await store.findByUrl(urls.slice(0, 1))).toBeNull();
+    expect(await store.findByUrl([])).toBeNull();
+
     // Reenviar la última captura es `out_of_order` y no agrega revisiones.
     expect(await store.applyCapture(captures.at(-1)!, RECORDED_AT)).toBe(
       "out_of_order",

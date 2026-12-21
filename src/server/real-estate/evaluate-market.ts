@@ -11,6 +11,11 @@ import {
   type EvaluationSummary,
 } from "@/modules/real-estate/application/real-estate-evaluation";
 import { readSweepDirectives } from "@/modules/real-estate/application/sweep-directive-reading";
+import {
+  evidenceRentals,
+  unitEvidenceOf,
+  type UnitEvidence,
+} from "@/modules/real-estate/application/unit-evidence";
 import { REAL_ESTATE_PORTALS } from "@/modules/real-estate/domain/listing-capture";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 
@@ -29,7 +34,10 @@ export const evaluateMarket: EvaluationInputs = async ({
     loadRealEstate(evaluatedAt),
     getThesisStore().listLatest(),
   ]);
-  const opportunities = opportunitiesOf(data, null);
+  const evidence = new Map<string, UnitEvidence>();
+  const opportunities = opportunitiesOf(data, null, (key, deals) =>
+    evidence.set(key, unitEvidenceOf(data, key, deals)),
+  );
   const thesesToday = readThesesToday({ ...data, theses });
   const directives: Partial<
     Record<
@@ -60,5 +68,9 @@ export const evaluateMarket: EvaluationInputs = async ({
     previous,
   });
   // Las filas de `properties` del asistente, de la misma lectura (`1.3.0`).
-  return { ...payload, assistantRows: assistantRowsOf(payload) };
+  return {
+    ...payload,
+    assistantRows: assistantRowsOf(payload, evidenceRentals(data)),
+    evidence,
+  };
 };

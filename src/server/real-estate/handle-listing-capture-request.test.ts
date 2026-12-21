@@ -290,6 +290,7 @@ describe("POST /api/inmuebles/captura", () => {
         applyRemoval: async () => "unknown_listing",
         recordOwnerStatus: async () => "unknown_listing",
         readListing: async () => null,
+        findByUrl: async () => null,
         listRecent: async () => [],
         readMarket: async () => ({
           listings: [],

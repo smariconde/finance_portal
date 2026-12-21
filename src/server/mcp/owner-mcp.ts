@@ -27,6 +27,12 @@ import type {
 } from "@/modules/owner-mcp/application/calendar-events-dataset";
 import { createMcpEngine } from "@/modules/owner-mcp/application/mcp-engine";
 import { loadBarrioCatalog } from "@/modules/real-estate/application/barrio-neighbors";
+import type { ListingDeals } from "@/modules/real-estate/application/listing-deals";
+import {
+  evidenceRentals,
+  unitAliases,
+  unitEvidenceOf,
+} from "@/modules/real-estate/application/unit-evidence";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import type { ResolvedNote } from "@/modules/owner-mcp/application/notes-dataset";
 import {
@@ -66,6 +72,7 @@ import {
 import { getPreMarketStore } from "@/server/persistence/trading/get-pre-market-store";
 import { getNotebookStore } from "@/server/persistence/get-notebook-store";
 import { getDealSettingsStore } from "@/server/persistence/get-deal-settings-store";
+import { getListingStore } from "@/server/persistence/get-listing-store";
 import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 import { requestEvaluation } from "@/server/jobs/real-estate-evaluation";
@@ -137,15 +144,20 @@ async function readProperties(): Promise<PropertiesTable> {
           parameters,
         };
       },
+      evidence: (key) => store.readEvidence(stored.runId, key),
+      rentals: stored.assistantRows.rentals ?? [],
+      aliases: stored.assistantRows.aliases ?? {},
     };
   const evaluation = await store.readLatest();
   if (evaluation === null)
     return propertiesTableOf(await readPropertiesModel());
+  // Una corrida anterior a la evidencia: la lista sirve y la evidencia falta.
   const displays = displaysByKey(evaluation);
   return propertiesTableOf({
     now: evaluation.evaluatedAt,
     opportunities: opportunityReadingOf(evaluation, null),
     displayOf: (key) => displays.get(key) ?? null,
+    aliases: unitAliases(displays.values()),
     parameters,
   });
 }
@@ -153,9 +165,22 @@ async function readProperties(): Promise<PropertiesTable> {
 /** Las casas con el modelo vivo: lo que `simulate` y `prepare_change` recalculan. */
 async function readPropertiesModel(): Promise<PropertiesModel> {
   const data = await loadRealEstate(new Date().toISOString());
+  const deals = new Map<string, ListingDeals>();
+  const opportunities = opportunitiesOf(data, null, (key, own) =>
+    deals.set(key, own),
+  );
+  const displays = [...deals.keys()].map((key) =>
+    unitDisplayOf(key, data.market, data.locations),
+  );
   return {
     now: data.now,
-    opportunities: opportunitiesOf(data, null),
+    opportunities,
+    evidenceOf: (key) => {
+      const own = deals.get(key);
+      return own === undefined ? null : unitEvidenceOf(data, key, own);
+    },
+    rentals: evidenceRentals(data),
+    aliases: unitAliases(displays),
     displayOf: (key) =>
       data.market.listings.has(key)
         ? unitDisplayOf(key, data.market, data.locations)
@@ -301,6 +326,10 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
     valuation: readValuationResultForRequest,
     properties: readProperties,
     propertiesModel: readPropertiesModel,
+    listingByUrl: async (urls) => {
+      const found = await getListingStore().findByUrl(urls);
+      return found === null ? null : `${found.source}.${found.externalId}`;
+    },
     sectorRisk: readSectorRisk,
     sectorDivergence: async (sector) =>
       (await loadStoredSectorDivergenceMatrix(sector)).matrix,

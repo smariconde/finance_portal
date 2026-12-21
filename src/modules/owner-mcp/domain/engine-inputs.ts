@@ -52,9 +52,9 @@ export const searchInputSchema = z.strictObject({
     .string()
     .trim()
     .min(1)
-    .max(100)
+    .max(600)
     .describe(
-      "Ticker, nombre, código de aviso, barrio, símbolo de un trade o tema.",
+      "Ticker, nombre, código, dirección, barrio o enlace de un aviso, símbolo de un trade o tema.",
     ),
   kinds: z
     .array(z.enum(SEARCH_KINDS))
