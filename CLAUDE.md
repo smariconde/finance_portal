@@ -2893,8 +2893,8 @@ whose pairs ask less. The MCP carries `pairsUsd`, `pairsCount`, `pairsGapPct`,
 measured as a model feature and left out (owner): only apartments improved (19.1 →
 18.7 %), moving the bias to three-bedroom ones. `AvmUnit.bedrooms` is for pairs only.
 
-Since `F15-19` (in progress until seen with real data, ADR 0089 amendment of
-2026-12-22, migration `0093`) a parking case whose **only** gap is
+Since `F15-19` (done 2026-12-22, ADR 0089 amendment of that day, migration
+`0093`) a parking case whose **only** gap is
 `no_parking_market` stays `unavailable` but carries `assumed`, the whole
 calculation (`assumedParking`): the sheet shows it last as «Supuesto», without a
 verdict, and nothing else reads it —best use, theses, alerts, evaluation and
@@ -2904,6 +2904,14 @@ chooses without a visit, or `null` for automatic; the latest choice on any
 listing of the **unit** wins (`unitRemodelScope`), it beats the visit's rule and
 never puts the listing in the portfolio. The sheet shows flip under the three
 scopes at once (`scopeOutcomes`).
+
+Since `F15-20` (in progress until a real sweep counts them, ADR 0089 amendment of
+2026-12-22, no migration) La Voz is also swept for parking and retail rentals.
+Every daily search spends its first page out of the 13 listing pages, so thirteen
+searches would have left no rotation: `listing-sweep-1.5.0` adds the adapter's
+`turnSearches`, slow searches that share two pages a day, each moving to its next
+page, derived from the date with no stored cursor. Add a slow search there, never
+to `defaultSearches`.
 
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings

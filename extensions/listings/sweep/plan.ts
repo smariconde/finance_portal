@@ -1,5 +1,7 @@
+import { buenosAiresDate } from "../capture/status";
+
 /**
- * Qué visita el barrido de un portal en un día (`listing-sweep-1.3.0`). Puro:
+ * Qué visita el barrido de un portal en un día (`listing-sweep-1.5.0`). Puro:
  * recibe lo que la extensión sabe y devuelve la lista de páginas en orden,
  * nunca más que el tope.
  *
@@ -16,6 +18,10 @@
  *    sin ficha, en el orden en que los pide y dejando lugar a lo no visto.
  * 3. **Búsquedas, primera página**, por «más recientes»: lo nuevo aparece
  *    arriba. Las del adapter siempre, más las que guardó el owner.
+ *    Después las **búsquedas por turnos** (`1.5.0`, `F15-20`): las que cambian
+ *    poco —locales, cocheras, oficinas— comparten `TURN_PAGES` por día y cada
+ *    una sigue por su página siguiente. Cada búsqueda diaria le saca una página
+ *    a la rotación: con trece en La Voz no quedaba ninguna.
  * 4. **Rotación** por las páginas profundas, con un cursor que avanza de un
  *    día a otro hasta la última página de cada búsqueda (`searchPageCounts`).
  * 5. **No vistos**: avisos que ni un listado ni su ficha mostraron en
@@ -32,7 +38,7 @@
  * Lo que un cupo no usa lo toma el otro, y una URL no se visita dos veces en
  * el mismo día.
  */
-export const LISTING_SWEEP_VERSION = "listing-sweep-1.3.0";
+export const LISTING_SWEEP_VERSION = "listing-sweep-1.5.0";
 
 /** El tope declarado; uno guardado sólo puede bajarlo. */
 export const MAX_PAGES_PER_PORTAL_PER_DAY = 25;
@@ -46,10 +52,14 @@ export const UNSEEN_RESERVE = 4;
  */
 export const MAX_ROTATION_PAGE = 200;
 
+/** Páginas por día para todas las búsquedas por turnos de un portal. */
+export const TURN_PAGES = 2;
+
 export type VisitReason =
   | "followed"
   | "directed"
   | "search_first"
+  | "search_turn"
   | "search_rotation"
   | "unseen"
   | "undetailed";
@@ -89,6 +99,8 @@ export type PlanInput = {
   readonly directed: readonly string[];
   /** Búsquedas, ya con «más recientes» y sin página. */
   readonly searches: readonly string[];
+  /** Búsquedas que se turnan en lugar de leerse todos los días. */
+  readonly turns?: readonly string[];
   /** Cuántas páginas tiene cada búsqueda, la última vez que se leyó. */
   readonly pageCounts: Readonly<Record<string, number>>;
   readonly searchPageUrl: (search: string, page: number) => string;
@@ -140,6 +152,27 @@ export function rotationAfterEmptyPage(
 ): RotationCursor {
   if (searchCount === 0) return INITIAL_ROTATION;
   return { search: (cursor.search + 1) % searchCount, page: 1 };
+}
+
+/**
+ * Las páginas que le tocan hoy a las búsquedas por turnos. Sale de la fecha, sin
+ * estado: un día perdido se recupera en la vuelta siguiente. Sin la cuenta de
+ * páginas leída se pide la primera, que la trae.
+ */
+export function turnPages(
+  now: string,
+  turns: readonly string[],
+  pageCounts: Readonly<Record<string, number>>,
+): readonly { readonly search: string; readonly page: number }[] {
+  if (turns.length === 0) return [];
+  const day = Math.floor(Date.parse(buenosAiresDate(now)) / 86_400_000);
+  return Array.from({ length: TURN_PAGES }, (_, index) => {
+    const turn = day * TURN_PAGES + index;
+    const search = turns[turn % turns.length];
+    const pages =
+      pageCounts[search] === undefined ? 1 : lastPageOf(search, pageCounts) + 1;
+    return { search, page: Math.floor(turn / turns.length) % pages };
+  });
 }
 
 export function planSweep(input: PlanInput): readonly PlannedVisit[] {
@@ -194,6 +227,15 @@ export function planSweep(input: PlanInput): readonly PlannedVisit[] {
   for (const search of input.searches)
     push(
       { url: input.searchPageUrl(search, 0), reason: "search_first" },
+      listsUpTo,
+    );
+  for (const { search, page } of turnPages(
+    input.now,
+    input.turns ?? [],
+    input.pageCounts,
+  ))
+    push(
+      { url: input.searchPageUrl(search, page), reason: "search_turn" },
       listsUpTo,
     );
   let cursor = input.rotation;

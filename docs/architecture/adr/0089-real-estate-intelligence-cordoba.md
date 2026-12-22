@@ -2048,3 +2048,19 @@ valen para cualquier casa. Migración `0093`.
   visita. `visit-remodel-scope-1.1.0` queda igual. La ficha muestra remodelar y
   vender con las tres obras a la vez, porque en un aviso sin estado publicado el
   veredicto depende de eso.
+
+### Enmienda del 2026-12-22: búsquedas por turnos (`F15-20`)
+
+El caso de la playa deja el alquiler declarado cuando hay 30 cocheras en alquiler
+propias, y La Voz sólo las barría en venta. Sumar búsquedas no era gratis: la
+primera página de cada una se lee todos los días y sale del cupo de 13 listados,
+así que con 11 búsquedas quedaban 2 páginas de rotación por día y con 13,
+ninguna: las casas y los departamentos habrían dejado de releerse.
+
+`listing-sweep-1.5.0` agrega `turnSearches` al adapter: búsquedas que cambian
+poco y comparten dos páginas por día, cada una por su página siguiente. La vuelta
+sale de la fecha, sin estado que guardar; un día sin barrido se recupera en la
+vuelta siguiente. En La Voz se turnan cocheras y locales en alquiler, y cocheras,
+locales y oficinas en venta, que dejan de leerse a diario. Remax no usa turnos.
+La rotación de La Voz pasa de 2 a 3 páginas por día. Los locales en alquiler se
+guardan y hoy ningún caso los lee.

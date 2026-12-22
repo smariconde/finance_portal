@@ -80,6 +80,7 @@ export function sweepSummary(
       : run.visits.filter(
           (visit) =>
             visit.reason === "search_first" ||
+            visit.reason === "search_turn" ||
             visit.reason === "search_rotation",
         ).length;
   const unseenBefore = Date.parse(now) - UNSEEN_DAYS * 86_400_000;

@@ -133,6 +133,8 @@ export type PortalAdapter = {
   readonly searchPageUrl: (search: string, page: number) => string;
   /** Lo que el barrido recorre si el owner no guardó ninguna búsqueda. */
   readonly defaultSearches: readonly string[];
+  /** Búsquedas que cambian poco y se turnan (`listing-sweep-1.5.0`). */
+  readonly turnSearches: readonly string[];
   readonly read: (document: PortalDocument) => PortalReading;
   /**
    * Las fotos chicas de cada aviso de la página, hasta cinco, por su id

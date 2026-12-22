@@ -810,8 +810,7 @@ const OWNER = "tipo-de-vendedor=particular";
  * Primero los particulares (orden del owner, 2026-12-18): 670 casas, 551
  * departamentos y los terrenos en venta en la ciudad. Después cada subrubro
  * entero (terrenos 1.875, 79 páginas), los alquileres (4.313 departamentos,
- * 180 páginas), que dan la banda de renta, y por último locales (667),
- * cocheras (381) y oficinas (472). Todo medido el mismo día.
+ * 180 páginas), que dan la banda de renta. Todo medido el mismo día.
  */
 const DEFAULT_SEARCHES = [
   `${ORIGIN}/inmuebles/casas?${CITY}&${OWNER}`,
@@ -822,8 +821,20 @@ const DEFAULT_SEARCHES = [
   `${ORIGIN}/inmuebles/terrenos-y-lotes?${CITY}`,
   `${ORIGIN}/inmuebles/departamentos?${CITY_RENT}`,
   `${ORIGIN}/inmuebles/casas?${CITY_RENT}`,
-  `${ORIGIN}/inmuebles/locales?${CITY}`,
+].map((search) => normalizeSearch(search)!);
+
+/**
+ * Lo que cambia poco, por turnos: locales (667), cocheras (381) y oficinas
+ * (472) en venta y, desde `F15-20`, cocheras y locales en alquiler. Con 30
+ * cocheras en alquiler el caso de la playa deja el alquiler declarado y usa el
+ * de avisos reales; los locales se guardan para medir su renta, y hoy ningún
+ * caso los lee.
+ */
+const TURN_SEARCHES = [
+  `${ORIGIN}/inmuebles/cocheras?${CITY_RENT}`,
+  `${ORIGIN}/inmuebles/locales?${CITY_RENT}`,
   `${ORIGIN}/inmuebles/cocheras?${CITY}`,
+  `${ORIGIN}/inmuebles/locales?${CITY}`,
   `${ORIGIN}/inmuebles/oficinas?${CITY}`,
 ].map((search) => normalizeSearch(search)!);
 
@@ -1158,6 +1169,7 @@ export const lavozAdapter: PortalAdapter = {
   normalizeSearch,
   searchPageUrl,
   defaultSearches: DEFAULT_SEARCHES,
+  turnSearches: TURN_SEARCHES,
   read,
   readPhotos,
 };
