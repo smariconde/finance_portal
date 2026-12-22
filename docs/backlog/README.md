@@ -9630,6 +9630,26 @@ segundos. Telegram se atrasaba lo mismo. Ahora la cadena espera al worker
 (`located-evaluation.test.ts`, que falla sin el cambio). Cierra con un barrido que
 evalúe enseguida después de ubicar.
 
+**Medición previa de `F15-06`** (2026-12-22, sin código; espera la decisión del owner).
+El plan decía que el parcelario no publica lo construido, y sí lo publica: `idecor:parcelas`
+trae `Superficie_Mejoras`, además de la superficie de tierra, el valor unitario y el estado.
+Capital tiene 378.207 filas: 334.464 `EDIFICADO NoPH` (4 sin mejoras publicadas), 23.053
+`BALDIO` y 20.690 `EDIFICADO PH`. Con el filtro del lado del servidor (250 a 2.500 m² de
+tierra; baldía, o casa sin PH con hasta 200 m² construidos) son 156.317 filas en ocho
+pedidos y 54 segundos. El cruce en memoria con la 8256 y `buildable-envelope-1.1.0` tarda
+7 segundos y no lee Neon; 144 parcelas quedan fuera de toda zona.
+
+- **Marcadas** (tres plantas equivalentes o más y hasta 25 % de lo construible usado):
+  8.619, 820 baldías y 7.799 con casa; 7.644 de las que admiten tres plantas o más, sin
+  mirar lo usado, son zona D. La mediana tiene 310 m² de tierra, 138 construidos y 688 libres.
+- **Avisos encima**: 45, sobre 26 parcelas; 18 son casas o terrenos y el resto,
+  departamentos y locales.
+- **El catastro atrasa**: de los 16 avisos sobre una marcada «baldía», 15 son
+  departamentos o locales, o sea edificios ya hechos. Una lista de baldíos sin aviso
+  traería obras terminadas.
+- **Veredicto**: de 41 con evaluación pasa uno, por cochera, y otro está a negociar, por
+  flip. Ninguno por desarrollo, que con los costos de hoy no cierra (`F15-13`).
+
 **Evidencia de `F15-18`** (`in_progress`; sin migración). El titular sale de
 `marginHeadline`, ahora en el dominio: «Hasta +43 %», «Bajar 10 %», «Cierra justo» si no
 llega a un punto y «No cierra». Lo usan las tarjetas, el mapa, la ficha y el mensaje
