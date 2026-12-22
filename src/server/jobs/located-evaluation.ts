@@ -32,11 +32,17 @@ export function startLocatedEvaluation(
   activeChain = locateThenEvaluate(trigger, {
     ensureLocation,
     runLocation: () => startLocationRefreshWorker(),
-    // Ya fuera del request: el worker de la evaluación corre en esta misma cadena.
-    evaluate: (next) =>
-      requestEvaluation(next, (task) => {
-        void task();
-      }),
+    // Ya fuera del request: la cadena espera al worker de la evaluación. `after()`
+    // sostiene la función sólo hasta que esta promesa termina; sin esperarlo, el
+    // job quedaba encolado hasta la próxima visita (medido: hasta 6 h 44).
+    evaluate: async (next) => {
+      let worker: Promise<void> = Promise.resolve();
+      const status = await requestEvaluation(next, (task) => {
+        worker = task();
+      });
+      await worker;
+      return status;
+    },
   })
     .then(() => undefined)
     .catch((error: unknown) => {

@@ -825,7 +825,7 @@ filer's original 20-F, never a 10-K), so the operations-mix task reads SPOT's
 «Revenue by country» against its EUR revenue with the same prompts (359.17 EUR,
 rigor `standard`); IFRS options with a USD strike are `F6-57`.
 
-Since `F12-01` (in progress until Schwab is measured, [ADR 0088](docs/architecture/adr/0088-market-calendar-agenda.md))
+Since `F12-01` (done 2026-12-22, [ADR 0088](docs/architecture/adr/0088-market-calendar-agenda.md))
 the portal knows when New York trades. `declared-market-sessions.ts` holds the
 NYSE's 2026–2028 holidays and early closes as the exchange published them;
 `market-sessions-1.0.0` says whether a date trades and its regular hours in New
@@ -839,11 +839,12 @@ and `/plan`. Extended hours depend on the broker and are not declared. Increment
 Schwab (`/marketdata/v1/markets?markets=equity&date=`, one `GET` per date, today
 and the next session, never stored) through `checkMarketHours`, a Server Action
 with no input, on `/calendario` and `/cuenta`: `schwab-market-hours-1.0.0` is a
-closed parser built from a third-party schema, unmeasured with the owner's
-account, so a refusal names the key path (no values) in the page and the log;
+closed parser built from a third-party schema and confirmed by the owner's
+account; a refusal names the key path (no values) in the page and the log;
 `session-corroboration-1.0.0` compares the regular session to the instant, says
 «Schwab coincide» with Schwab's extended hours, or names the difference (for
-that day Schwab wins). The first real response is measured in Production.
+that day Schwab wins). The phase's gate still needs it on an early close and a
+holiday (2026-12-24 and 25).
 
 The agenda (`F12-02`–`F12-04`, migration `0059`) stores every dated event as an
 append-only revision chain in `calendar_event_revisions` —a moved date, time or
@@ -2144,7 +2145,7 @@ uses the matrices only when the record names one. Final measurement: 25/25,
 gate is met (`F14-08` deferred). Before merging the stacked branches, apply
 `0080` and `0081` to Neon.
 
-Since `F14-09` (in progress until ChatGPT and an xAI bot are measured, ADR 0078
+Since `F14-09` (done 2026-12-22, ADR 0078
 amendment of 2026-12-10, no migration) any agent connects. `MCP_READ_TOKEN`
 (same rule as `MCP_ACCESS_TOKEN`, a different value: equal or broken is
 `degraded`) gets a server without `write_note`, `prepare_change` or
@@ -2157,7 +2158,7 @@ keeps only the path (measured); each client gets its own bypass secret.
 URL, both tokens by name and a snippet per client with `<…>` holes, never a
 value.
 
-Since `F11-10` (in progress, ADR 0076 amendment, no migration) `/lecciones`
+Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks
 the test). Owner decisions: a lesson is an annotated chart plus one-line rules
@@ -2798,7 +2799,8 @@ locate in up to four passes and then evaluate with the same trigger. A location
 source out of quota stops the chain without evaluating (`blocked`, with
 `resumesAt`) and the page stops polling. With no published run, and on
 `owner_change`, it evaluates at once. Telegram follows the published run, so it
-waits too. Measured: La Voz's 12:22 sweep evaluated 518 units with no parcel or
+waits too. The chain must await the evaluation worker: `after()` only holds the
+function until its promise settles, and an unawaited worker sat queued for hours. Measured: La Voz's 12:22 sweep evaluated 518 units with no parcel or
 land value.
 
 Since `F15-13` (ADR 0089 amendment of 2026-12-19, no migration, owner's
