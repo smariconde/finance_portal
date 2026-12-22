@@ -2798,7 +2798,8 @@ locate in up to four passes and then evaluate with the same trigger. A location
 source out of quota stops the chain without evaluating (`blocked`, with
 `resumesAt`) and the page stops polling. With no published run, and on
 `owner_change`, it evaluates at once. Telegram follows the published run, so it
-waits too. Measured: La Voz's 12:22 sweep evaluated 518 units with no parcel or
+waits too. The chain must await the evaluation worker: `after()` only holds the
+function until its promise settles, and an unawaited worker sat queued for hours. Measured: La Voz's 12:22 sweep evaluated 518 units with no parcel or
 land value.
 
 Since `F15-13` (ADR 0089 amendment of 2026-12-19, no migration, owner's
