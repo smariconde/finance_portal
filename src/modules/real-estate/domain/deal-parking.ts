@@ -2,9 +2,14 @@ import { dealInputHash, type DealContext, type DealGap } from "./deal-cases";
 import { BUSINESS_TERMS, DEVELOPMENT, PARKING } from "./deal-parameters";
 import { buyFactor, type DealParameters } from "./deal-settings";
 import type { PropertyType } from "./listing-capture";
+import {
+  hasParkingDemand,
+  PARKING_DEMAND_VERSION,
+  type ParkingDemand,
+} from "./parking-demand";
 
 /**
- * Playa de cocheras mensuales (`deal-parking-1.0.0`, `F13-24`, owner 2026-12-07
+ * Playa de cocheras mensuales (`deal-parking-1.1.0`, `F13-24`, owner 2026-12-07
  * con la tabla medida): se demuele lo que haya y el lote se alquila por plaza.
  *
  * - **Plazas**: el terreno ÷ `parkingSpaceM2`, que incluye circulación. Con
@@ -12,22 +17,24 @@ import type { PropertyType } from "./listing-capture";
  * - **Descubierta**, lo más barato que admite la ordenanza para una playa
  *   mensual; en el barrio Centro, con techo sobre los boxes. Es una
  *   aproximación: el radio céntrico lo define otra norma que no se leyó.
- * - **Dónde**: sólo con tres cocheras en venta en el barrio o los que lo tocan
- *   (`no_parking_market`). Sin eso el caso elegía terrenos baldíos baratos del
- *   borde de la ciudad, donde nadie alquila una cochera.
+ * - **Dónde**: sólo con edificios alrededor (`parking-demand-1.0.0`, `F15-07`):
+ *   300 unidades en tres edificios o más a 300 m (`low_parking_demand`). `1.0.0`
+ *   pedía tres cocheras en venta en el barrio o los que lo tocan, que mide
+ *   oferta y dejaba pasar terrenos sin un edificio cerca. Sin un punto propio o
+ *   sin la capa, la demanda no se sabe (`parking_demand_unknown`).
  * - **Alquiler**: el declarado, hasta que haya 30 avisos propios.
  *
- * Cuando lo único que falta es ese mercado, el caso sigue sin calcularse —no
- * compite, no entra en tesis ni alertas y ningún hash se mueve— pero lleva la
- * cuenta **supuesta** (`assumed`, `F15-19`): lo que daría si las plazas se
- * alquilaran. Cocheras en venta miden oferta, no demanda, así que su falta no
- * prueba que ahí no se alquile; lo dice quien mira la zona.
+ * Cuando lo único que falta es esa demanda, el caso sigue sin calcularse —no
+ * compite ni entra en tesis o alertas— pero lleva la cuenta **supuesta**
+ * (`assumed`, `F15-19`): lo que daría si las plazas se alquilaran. Un hospital o
+ * una terminal también llenan una playa y no son departamentos: lo dice quien
+ * mira la zona.
  *
  * No se vende: rinde para siempre, así que el precio máximo es el que deja el
  * alquiler neto en la renta que pide el owner (`parkingYield`) sobre todo lo
  * invertido.
  */
-export const DEAL_PARKING_VERSION = "deal-parking-1.0.0";
+export const DEAL_PARKING_VERSION = "deal-parking-1.1.0";
 
 const OWN_LOT: ReadonlySet<PropertyType> = new Set(["house", "ph", "land"]);
 
@@ -45,8 +52,8 @@ export type ParkingRent = {
 export type ParkingMarket = {
   /** `null` sin tipo de cambio. */
   readonly rent: ParkingRent | null;
-  /** Cocheras en venta en el barrio y los que lo tocan; `null` sin barrio. */
-  readonly peers: number | null;
+  /** Los edificios alrededor; `null` sin un punto propio o sin la capa. */
+  readonly demand: ParkingDemand | null;
   readonly roofRequired: boolean;
 };
 
@@ -57,8 +64,8 @@ export type ComputedParkingCase = {
   readonly spaces: number;
   readonly roofed: boolean;
   readonly rent: ParkingRent;
-  /** Cocheras en venta cerca; `null` sólo en una cuenta supuesta sin barrio. */
-  readonly peers: number | null;
+  /** Los edificios alrededor; `null` sólo en una cuenta supuesta. */
+  readonly demand: ParkingDemand | null;
   readonly demolitionUsd: number;
   /** Demolición, piso, portón y, si corresponde, techo. */
   readonly capexUsd: number;
@@ -75,7 +82,7 @@ export type ParkingCase =
   | {
       readonly status: "unavailable";
       readonly gaps: readonly DealGap[];
-      /** La cuenta si las plazas se alquilaran: sólo falta mercado comprobado. */
+      /** La cuenta si las plazas se alquilaran: sólo falta demanda comprobada. */
       readonly assumed?: ComputedParkingCase;
     }
   | ComputedParkingCase;
@@ -110,8 +117,8 @@ export function parkingCase(
   if (context.priceUsd === null || !(context.priceUsd > 0))
     gaps.push("no_price");
   if (envelope.status === "unavailable") gaps.push(envelope.reason);
-  if (market.peers === null || market.peers < PARKING.minPeers)
-    gaps.push("no_parking_market");
+  if (market.demand === null) gaps.push("parking_demand_unknown");
+  else if (!hasParkingDemand(market.demand)) gaps.push("low_parking_demand");
   if (market.rent === null) gaps.push("fx_unavailable");
   const p = context.parameters;
   const landM2 =
@@ -121,7 +128,11 @@ export function parkingCase(
     if (landM2 > DEVELOPMENT.maxLotM2) gaps.push("lot_too_large");
     else if (spaces < PARKING.minSpaces) gaps.push("lot_too_small");
   }
-  if (gaps.some((gap) => gap !== "no_parking_market"))
+  if (
+    gaps.some(
+      (gap) => gap !== "low_parking_demand" && gap !== "parking_demand_unknown",
+    )
+  )
     return unavailable(...gaps);
 
   const rent = market.rent!;
@@ -150,13 +161,16 @@ export function parkingCase(
       parking: PARKING.version,
       terms: BUSINESS_TERMS.version,
       rent: RENT_QUANTILES.map((q) => rent.usdPerMonth[q].toFixed(4)).join("/"),
-      peers: String(market.peers),
+      demand:
+        market.demand === null
+          ? "unknown"
+          : `${PARKING_DEMAND_VERSION}/${market.demand.units}/${market.demand.buildings}`,
       roof: String(market.roofRequired),
     }),
     spaces,
     roofed: market.roofRequired,
     rent,
-    peers: market.peers,
+    demand: market.demand,
     demolitionUsd: Math.round(demolition),
     capexUsd: Math.round(capex),
     netYearUsd: {

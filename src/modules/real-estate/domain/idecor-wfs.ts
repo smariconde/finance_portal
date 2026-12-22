@@ -12,6 +12,12 @@ import {
   LAND_VALUE_LAYER,
   type LandValueParcel,
 } from "./land-value";
+import {
+  apartmentCells,
+  PARKING_DEMAND,
+  type ApartmentBuilding,
+  type ApartmentCellProperties,
+} from "./parking-demand";
 
 /**
  * Las capas de IDECOR que lee la Fase 13, por su WFS
@@ -109,7 +115,7 @@ const collectionSchema = z.looseObject({
   ),
 });
 
-function readCollection(text: string) {
+function readCollection(text: string, maxFeatures = MAX_LAYER_FEATURES) {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -124,7 +130,7 @@ function readCollection(text: string) {
     collection.numberReturned !== collection.features.length
   )
     throw new IdecorParseError("wfs_truncated");
-  if (collection.features.length > MAX_LAYER_FEATURES)
+  if (collection.features.length > maxFeatures)
     throw new IdecorParseError("wfs_too_many_features");
   return collection.features;
 }
@@ -391,4 +397,74 @@ export function parseLandValuesNear(text: string): LandValueParcel[] {
   return [...byNomenclature.values()].sort((a, b) =>
     a.nomenclature < b.nomenclature ? -1 : 1,
   );
+}
+
+// ── Edificios en propiedad horizontal (`F15-07`) ────────────────────────────
+
+/**
+ * `idecor-wfs-apartments-1.0.0`: las parcelas en PH de Capital con ocho cuentas
+ * o más, de `idecor:parcelas`, en un solo pedido. `Cantidad_Cuentas` es un
+ * conteo; el número de cuenta y la valuación no se piden. Medido el 2026-12-22:
+ * 4.999 parcelas de 16 dígitos. Las unidades de 21 dígitos repiten a su parcela
+ * y se saltean.
+ */
+export const APARTMENTS_PARSER_VERSION = "idecor-wfs-apartments-1.0.0";
+const APARTMENTS_MAX_PARCELS = 15_000;
+const APARTMENT_COLUMNS = [
+  "Nomenclatura",
+  "Superficie_Tierra_Urbana",
+  "Cantidad_Cuentas",
+] as const;
+
+export function apartmentBuildingsUrl(): string {
+  return wfsQuery({
+    typeNames: PARCELS_TYPE,
+    propertyName: ["geom", ...APARTMENT_COLUMNS].join(","),
+    count: String(APARTMENTS_MAX_PARCELS),
+    cql_filter: `departamento='CAPITAL' AND Estado='EDIFICADO PH' AND Cantidad_Cuentas>=${PARKING_DEMAND.minUnitsPerBuilding}`,
+  });
+}
+
+/**
+ * Los edificios, agrupados en celdas. Una parcela sin tierra publicada no se
+ * puede distinguir de un barrio cerrado: queda afuera, no se supone edificio.
+ */
+export function parseApartmentBuildings(
+  text: string,
+): ParsedLayerFeature<ApartmentCellProperties>[] {
+  const features = readCollection(text, APARTMENTS_MAX_PARCELS);
+  const buildings = new Map<string, ApartmentBuilding>();
+  for (const { geometry, properties } of features) {
+    for (const column of APARTMENT_COLUMNS)
+      if (!(column in properties))
+        throw new IdecorParseError("wfs_columns_changed");
+    const nomenclature = properties.Nomenclatura;
+    const units = properties.Cantidad_Cuentas;
+    if (
+      typeof nomenclature !== "string" ||
+      !/^\d{16}(?:\d{5})?$/u.test(nomenclature) ||
+      typeof units !== "number" ||
+      !Number.isInteger(units) ||
+      units < PARKING_DEMAND.minUnitsPerBuilding
+    )
+      throw new IdecorParseError("wfs_body_invalid");
+    if (nomenclature.length !== 16) continue;
+    const land = positiveValue(properties.Superficie_Tierra_Urbana);
+    if (land === null || land > units * PARKING_DEMAND.maxLandPerUnitM2)
+      continue;
+    if (geometry === null) throw new IdecorParseError("wfs_geometry_invalid");
+    const box = boundingBoxOf(geometryOf(geometry));
+    const middle = (low: number, high: number) =>
+      // Cinco decimales son ~1 m: sobra para contar a 300.
+      Number(((low + high) / 2).toFixed(5));
+    // La capa repite una parcela por versión: cuenta la de más unidades.
+    if ((buildings.get(nomenclature)?.units ?? 0) < units)
+      buildings.set(nomenclature, {
+        latitude: middle(box.minLat, box.maxLat),
+        longitude: middle(box.minLon, box.maxLon),
+        units,
+      });
+  }
+  if (buildings.size === 0) throw new IdecorParseError("wfs_body_invalid");
+  return [...apartmentCells([...buildings.values()])];
 }

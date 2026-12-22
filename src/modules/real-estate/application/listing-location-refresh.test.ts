@@ -7,11 +7,16 @@ import { createInMemoryIngestionJobStore } from "@/modules/ingestion/infrastruct
 import { createInMemorySourceBudgetStore } from "@/modules/ingestion/infrastructure/in-memory-source-budget-store";
 
 import { parseBarriosKml } from "../domain/cordoba-barrios";
-import { parseZoningLayer, type ParcelAtPoint } from "../domain/idecor-wfs";
+import {
+  parseApartmentBuildings,
+  parseZoningLayer,
+  type ParcelAtPoint,
+} from "../domain/idecor-wfs";
 import { LAND_VALUE_LAYER, landValueIndexes } from "../domain/land-value";
 import type { LocationListing } from "../domain/listing-location";
 import { createInMemoryLocationStore } from "../infrastructure/in-memory-location-store";
 import {
+  syntheticApartments,
   syntheticBarriosKml,
   syntheticZoningLayer,
 } from "../infrastructure/synthetic-location";
@@ -79,6 +84,13 @@ function setup(options: { failParcels?: boolean; failLand?: boolean } = {}) {
       return {
         observedAt: NOW,
         features: parseBarriosKml(syntheticBarriosKml()),
+      };
+    },
+    async apartmentBuildings() {
+      calls.push("apartments");
+      return {
+        observedAt: NOW,
+        features: parseApartmentBuildings(syntheticApartments()),
       };
     },
     async parcelsAt(point) {
@@ -157,13 +169,14 @@ describe("listing-location-refresh-1.0.0", () => {
   it("plans what is missing, runs layers before Georef before IDECOR, then is fresh", async () => {
     const { store, calls, runOpen, ensure } = setup();
     const first = await ensure();
-    expect(first.status).toEqual({ state: "running", pending: 7, done: 0 });
+    expect(first.status).toEqual({ state: "running", pending: 8, done: 0 });
     expect(first.runWorker).toBe(true);
 
     await runOpen();
     expect(calls).toEqual([
       "barrios",
       "zoning",
+      "apartments",
       "georef:2",
       "parcel:-31.425",
       "parcel:-31.428",
@@ -190,7 +203,7 @@ describe("listing-location-refresh-1.0.0", () => {
     // Todo respondido: nada que pedir ni que releer.
     expect((await ensure()).status).toEqual({ state: "fresh" });
     await runOpen();
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
   });
 
   it("plans and reports without reading a layer's polygons (F10-09)", async () => {
@@ -207,7 +220,7 @@ describe("listing-location-refresh-1.0.0", () => {
     await ensure();
     expect((await ensure()).status).toMatchObject({
       state: "running",
-      pending: 7,
+      pending: 8,
     });
   });
 
@@ -222,7 +235,7 @@ describe("listing-location-refresh-1.0.0", () => {
         reason: "daily_budget_exhausted",
         label: "Ocupación del Suelo (IDECOR)",
         resumesAt: "2026-11-29T00:00:00.000Z",
-        pending: 7,
+        pending: 8,
         done: 0,
       },
       runWorker: false,
@@ -296,13 +309,13 @@ describe("listing-location-refresh-1.0.0", () => {
     // Rechazados por esta versión: no se vuelven a pedir solos.
     expect((await failOnce(land.parserVersion)).status).toEqual({
       state: "running",
-      pending: 5,
+      pending: 6,
       done: 0,
     });
     // Rechazados por la versión anterior: se piden de nuevo.
     expect((await failOnce("idecor-wfs-geojson-1.0.0")).status).toEqual({
       state: "running",
-      pending: 7,
+      pending: 8,
       done: 0,
     });
   });

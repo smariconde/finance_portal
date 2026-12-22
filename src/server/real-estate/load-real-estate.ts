@@ -1,5 +1,6 @@
 import "server-only";
 
+import { loadApartmentCells } from "@/modules/real-estate/application/apartment-buildings";
 import { loadBarrioNeighbors } from "@/modules/real-estate/application/barrio-neighbors";
 import { loadLandValues } from "@/modules/real-estate/application/land-values";
 import { readUnitDeals } from "@/modules/real-estate/application/listing-deals";
@@ -26,16 +27,25 @@ import { readUsdArsRates } from "./usd-ars-rates";
  */
 export async function loadRealEstate(now: string) {
   const locationStore = getLocationStore();
-  const [market, locations, rates, neighbors, landValues, portfolio, settings] =
-    await Promise.all([
-      loadListingMarket(getListingStore(), now),
-      locationStore.listListingLocations(),
-      readUsdArsRates(now),
-      loadBarrioNeighbors(locationStore),
-      loadLandValues(locationStore),
-      getPortfolioStore().listAll(),
-      getDealSettingsStore().readLatest(),
-    ]);
+  const [
+    market,
+    locations,
+    rates,
+    neighbors,
+    landValues,
+    apartments,
+    portfolio,
+    settings,
+  ] = await Promise.all([
+    loadListingMarket(getListingStore(), now),
+    locationStore.listListingLocations(),
+    readUsdArsRates(now),
+    loadBarrioNeighbors(locationStore),
+    loadLandValues(locationStore),
+    loadApartmentCells(locationStore),
+    getPortfolioStore().listAll(),
+    getDealSettingsStore().readLatest(),
+  ]);
   const valuation = readListingValuation({
     market,
     locations,
@@ -50,6 +60,7 @@ export async function loadRealEstate(now: string) {
     rates,
     neighbors,
     landValues,
+    apartments,
     portfolio,
     parameters: dealParameters(settings?.settings ?? NO_SETTINGS),
     valuation,

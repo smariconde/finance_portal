@@ -78,6 +78,8 @@ export type DealGap =
   | "no_yard_surplus"
   | "units_leave_nothing"
   | "no_parking_market"
+  | "low_parking_demand"
+  | "parking_demand_unknown"
   | "no_rent_market"
   | "lot_too_small"
   | "not_applicable";

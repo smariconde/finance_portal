@@ -35,6 +35,7 @@ import {
   DEVELOPMENT,
   EXPANSION,
 } from "@/modules/real-estate/domain/deal-parameters";
+import { PARKING_DEMAND } from "@/modules/real-estate/domain/parking-demand";
 
 import { DEAL_KIND_LABELS, SCOPE_LABELS } from "./portfolio-labels";
 import { BreakevenTable } from "./breakeven";
@@ -275,6 +276,19 @@ function Parking({ result }: { readonly result: Computed<ParkingCase> }) {
           value={money(result.capexUsd)}
           detail={`${result.roofed ? "con techo" : "descubierta"} · vuelve en ${oneDecimal.format(result.paybackYears)} años`}
         />
+        <StatTile
+          variant="inset"
+          size="sm"
+          label="Demanda"
+          value={
+            result.demand === null ? "—" : integer.format(result.demand.units)
+          }
+          detail={
+            result.demand === null
+              ? "sin ubicación propia"
+              : `unidades en ${integer.format(result.demand.buildings)} ${result.demand.buildings === 1 ? "edificio" : "edificios"} a ${PARKING_DEMAND.radiusM} m`
+          }
+        />
       </div>
     </>
   );
@@ -437,7 +451,7 @@ function caseView(
 }
 
 /**
- * La playa cuando sólo falta mercado comprobado (`F15-19`): la misma cuenta, sin
+ * La playa cuando sólo falta demanda comprobada (`F15-19`): la misma cuenta, sin
  * veredicto y con el alquiler que haría falta, porque es una pregunta para la
  * visita y no un negocio que pasa. Va al final y nunca compite.
  */
@@ -475,8 +489,11 @@ function AssumedParking({
         </summary>
         <div className="flex flex-col gap-3 px-3 pt-1 pb-4">
           <p className="max-w-prose text-sm text-muted-foreground">
-            No hay tres cocheras en venta cerca, así que no se sabe si ahí se
-            alquilan. No cuenta como negocio: averiguá cuánto se paga por plaza.
+            {result.demand === null
+              ? "No se sabe cuántos edificios hay cerca."
+              : `Hay pocos edificios cerca: hacen falta ${PARKING_DEMAND.minUnits} unidades en ${PARKING_DEMAND.minBuildings} o más a ${PARKING_DEMAND.radiusM} m.`}{" "}
+            No cuenta como negocio: averiguá si ahí se alquilan cocheras y a
+            cuánto.
           </p>
           <Parking result={result} />
           <div className="flex max-w-md flex-col gap-4">

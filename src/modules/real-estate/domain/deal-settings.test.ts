@@ -234,7 +234,7 @@ describe("los hashes siguen a los números que mueven cada caso", () => {
           n: null,
           usdPerMonth: { p25: 40, p50: 60, p75: 80 },
         },
-        peers: 3,
+        demand: { units: 300, buildings: 9 },
         roofRequired: true,
       },
     });

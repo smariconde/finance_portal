@@ -32,6 +32,7 @@ import {
   type ParkingRent,
 } from "../domain/deal-parking";
 import type { Condition } from "../domain/listing-capture";
+import { parkingDemandAt, type ParkingDemand } from "../domain/parking-demand";
 import { expandCase, expandPlan, remainingLandM2 } from "../domain/deal-expand";
 import { DEAL_KINDS, type DealKind } from "../domain/deal-kinds";
 import { rentCase, type RentMarket } from "../domain/deal-rent";
@@ -67,6 +68,7 @@ import { unitLimitOf } from "../domain/declared-unit-density";
 import { envelopeOf } from "../domain/location-view";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import { ownsWholeParcel, purchasedObjectOf } from "../domain/purchased-object";
+import type { ApartmentCells } from "./apartment-buildings";
 import type { ListingMarketReading } from "./listing-market";
 import {
   rateOn,
@@ -174,8 +176,8 @@ export function scopeOutcomes(deals: ListingDeals): readonly ScopeOutcome[] {
 }
 
 /**
- * La playa supuesta (`F15-19`): la cuenta cuando sólo falta mercado de cocheras
- * comprobado, con su estrés y sus quiebres. No compite ni se guarda.
+ * La playa supuesta (`F15-19`): la cuenta cuando sólo falta demanda de cocheras
+ * comprobada, con su estrés y sus quiebres. No compite ni se guarda.
  */
 export function assumedParking(deals: ListingDeals): {
   readonly result: ComputedParkingCase;
@@ -365,6 +367,20 @@ function unitsIn(
   return count;
 }
 
+/**
+ * La demanda de cocheras alrededor del aviso. Un pin que comparten varios
+ * avisos no dice dónde está el lote —el «Córdoba» de un geocodificador cae en
+ * el Centro, donde sobra demanda—, así que ahí no se sabe.
+ */
+function parkingDemandOf(
+  location: LocationReading | null,
+  cells: ApartmentCells | null | undefined,
+): ParkingDemand | null {
+  if (cells == null || location?.point == null) return null;
+  if (location.precision === "portal_pin_shared") return null;
+  return parkingDemandAt(cells, location.point);
+}
+
 export function readListingDeals(input: {
   readonly listingKey: string;
   /** Precalculadas para todo el mercado; sin ellas se calculan acá. */
@@ -383,6 +399,8 @@ export function readListingDeals(input: {
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
   /** El valor de la tierra por punto (`land-value-index-1.0.0`). */
   readonly landValues?: ReadonlyMap<string, number>;
+  /** Los edificios en PH por celda (`parking-demand-1.0.0`); `null` sin capa. */
+  readonly apartments?: ApartmentCells | null;
   /** Precalculada para todo el mercado; sin ella se mide acá. */
   readonly landRatio?: MarketLandRatio;
 }): ListingDeals | null {
@@ -536,7 +554,7 @@ export function readListingDeals(input: {
     expand: expandCase(context, houseFactorOf(context, unit, segment)),
     parking: parkingCase(context, {
       rent: spaceRent,
-      peers: parkingPeers,
+      demand: parkingDemandOf(location, input.apartments),
       roofRequired: barrio === ROOFED_BARRIO,
     }),
   };
@@ -733,6 +751,7 @@ type MarketDealsInput = {
   readonly neighbors?: BarrioNeighbors;
   readonly portfolio?: ReadonlyMap<string, readonly PortfolioEntry[]>;
   readonly landValues?: ReadonlyMap<string, number>;
+  readonly apartments?: ApartmentCells | null;
 };
 
 /** Una vez por unidad activa en venta, con el aviso que pide el precio vigente. */

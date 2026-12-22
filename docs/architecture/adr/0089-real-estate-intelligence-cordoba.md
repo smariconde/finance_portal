@@ -2064,3 +2064,46 @@ vuelta siguiente. En La Voz se turnan cocheras y locales en alquiler, y cocheras
 locales y oficinas en venta, que dejan de leerse a diario. Remax no usa turnos.
 La rotación de La Voz pasa de 2 a 3 páginas por día. Los locales en alquiler se
 guardan y hoy ningún caso los lee.
+
+### Enmienda del 2026-12-22: la demanda de una playa (`F15-07`)
+
+La playa pedía tres cocheras en venta en el barrio o los que lo tocan (`F13-24`). Eso
+mide oferta: de los 94 lotes donde se calculaba, algunos no tenían un solo edificio
+cerca. Medido en Production sobre 482 lotes donde entra una playa y las cocheras en
+venta con ubicación:
+
+| Unidades en edificios a 300 m | p10 | p25 | p50   |
+| ----------------------------- | --- | --- | ----- |
+| Cocheras en venta             | 186 | 582 | 1.973 |
+| Lotes donde entra una playa   |     |     | 8     |
+
+| Mínimo exigido | Lotes con caso | Pasan |
+| -------------- | -------------- | ----- |
+| 100            | 96             | 11    |
+| 200            | 72             | 8     |
+| 300            | 56             | 7     |
+| 500            | 43             | 5     |
+
+Decisiones:
+
+1. **Demanda es gente en edificios** (`parking-demand-1.0.0`): 300 unidades a 300 m, en
+   tres edificios o más. Un edificio es una parcela en propiedad horizontal con ocho
+   cuentas o más y hasta 100 m² de tierra por cuenta; sin ese tope entran los barrios
+   cerrados, y sin los tres edificios, un complejo solo. Con los dos filtros quedan 50
+   lotes. Una cuenta es a veces una cochera o un local: mide densidad, no hogares.
+2. **La fuente es IDECOR**, un pedido cada 30 días en el job de ubicación. Se guarda el
+   centro y la cantidad de unidades de cada edificio, agrupados en celdas de un
+   kilómetro (112 KB); ni la nomenclatura ni la valuación. Migración `0094`.
+3. **Lo que no se sabe se nombra**: sin la capa, sin punto o con el pin que comparten
+   varios avisos, `parking_demand_unknown`; con la capa y sin edificios,
+   `low_parking_demand`. En los dos, si es lo único que falta, la ficha muestra la playa
+   como «Supuesto» (`F15-19`): un hospital también llena una playa y no es un edificio.
+4. **La demanda decide si hay caso, no el orden**: la lista sigue por lo que deja el
+   negocio. Entra en el hash de la playa (`deal-parking-1.1.0`) y en ningún otro.
+5. **No se suma OpenStreetMap**: 359 playas y 271 lugares que atraen autos agregaban dos
+   lotes y ningún negocio. Tampoco la variante de alquilar el lote: de 27 alquileres con
+   lugar para diez plazas, ninguno con la superficie bien cargada deja más de USD 1.127
+   por mes antes de la obra.
+
+`no_parking_market` queda para alquilar una cochera suelta (`deal-rent-1.0.0`), que sigue
+pidiendo avisos parecidos cerca.

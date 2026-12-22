@@ -659,6 +659,13 @@
       "when": 1797966990883,
       "tag": "0093_real_estate_owner_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797972818669,
+      "tag": "0094_real_estate_apartment_buildings",
+      "breakpoints": true
     }
   ]
 }

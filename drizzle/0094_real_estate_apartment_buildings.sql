@@ -1,0 +1,2 @@
+ALTER TABLE "re_geo_layer_releases" DROP CONSTRAINT "re_geo_layer_releases_layer_check";--> statement-breakpoint
+ALTER TABLE "re_geo_layer_releases" ADD CONSTRAINT "re_geo_layer_releases_layer_check" CHECK ("re_geo_layer_releases"."layer_id" in ('idecor.cba-ordenanza-8256', 'cordoba.barrios', 'idecor.edificios-ph'));

@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { parseBarriosKml } from "@/modules/real-estate/domain/cordoba-barrios";
 import {
+  parseApartmentBuildings,
   parseZoningLayer,
   type ParcelAtPoint,
 } from "@/modules/real-estate/domain/idecor-wfs";
@@ -19,6 +20,7 @@ import {
 } from "@/modules/real-estate/domain/listing-location";
 import { SAME_HOUSE_THREE_AGENCIES } from "@/modules/real-estate/infrastructure/synthetic-listings";
 import {
+  syntheticApartments,
   syntheticBarriosKml,
   syntheticZoningLayer,
 } from "@/modules/real-estate/infrastructure/synthetic-location";
@@ -201,6 +203,18 @@ describe("PostgreSQL location store (migration 0061)", () => {
       "cordoba.barrios",
       parseBarriosKml(syntheticBarriosKml()),
     );
+    // Los edificios de `F15-07` son una capa más, por celda.
+    const cells = parseApartmentBuildings(syntheticApartments());
+    await store.recordLayer(
+      run("idecor.edificios-ph", "layer"),
+      "idecor.edificios-ph",
+      cells,
+    );
+    expect(
+      (await store.readLayer("idecor.edificios-ph")).release?.features.map(
+        ({ key, properties }) => ({ key, properties }),
+      ),
+    ).toEqual(cells.map(({ key, properties }) => ({ key, properties })));
     const layer = await store.readLayer("idecor.cba-ordenanza-8256");
     expect(layer.checkedAt).toBe(at(5));
     expect(
