@@ -2893,6 +2893,18 @@ whose pairs ask less. The MCP carries `pairsUsd`, `pairsCount`, `pairsGapPct`,
 measured as a model feature and left out (owner): only apartments improved (19.1 →
 18.7 %), moving the bias to three-bedroom ones. `AvmUnit.bedrooms` is for pairs only.
 
+Since `F15-19` (in progress until seen with real data, ADR 0089 amendment of
+2026-12-22, migration `0093`) a parking case whose **only** gap is
+`no_parking_market` stays `unavailable` but carries `assumed`, the whole
+calculation (`assumedParking`): the sheet shows it last as «Supuesto», without a
+verdict, and nothing else reads it —best use, theses, alerts, evaluation and
+hashes do not move—. `re_portfolio` has a third kind, `scope`
+(`listing-portfolio-1.2.0`, `owner-remodel-scope-1.0.0`): the works the owner
+chooses without a visit, or `null` for automatic; the latest choice on any
+listing of the **unit** wins (`unitRemodelScope`), it beats the visit's rule and
+never puts the listing in the portfolio. The sheet shows flip under the three
+scopes at once (`scopeOutcomes`).
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

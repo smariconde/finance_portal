@@ -210,6 +210,58 @@ describe("PostgreSQL owner portfolio (F13-10, migration 0065)", () => {
     ).rejects.toThrow(/re_portfolio_discard_reason_check/u);
   });
 
+  it("keeps the scope chosen without a visit, and 0093 refuses to roll back over it (F15-19)", async () => {
+    const store = createPostgresPortfolioStore(database);
+    for (const chosenScope of ["full", "full", null] as const)
+      expect(await store.append(ref, { kind: "scope", chosenScope }, AT)).toBe(
+        "recorded",
+      );
+    const entries = (await store.readEntries(ref))!;
+    expect(entries.slice(-3)).toEqual(
+      (["full", "full", null] as const).map((chosenScope, index) => ({
+        sequence: entries.length - 2 + index,
+        recordedAt: AT,
+        kind: "scope",
+        chosenScope,
+      })),
+    );
+    const [row] = await database
+      .select({ listingId: schema.reListings.listingId })
+      .from(schema.reListings)
+      .where(inArray(schema.reListings.externalId, [capture.externalId]));
+    await expect(
+      client`insert into re_portfolio (listing_id, sequence, kind, chosen_scope, notes, recorded_at)
+             values (${row!.listingId}, 907, 'scope', 'full', 'x', now())`,
+    ).rejects.toThrow(/re_portfolio_kind_check/u);
+
+    const scopeDown = readFileSync(
+      "drizzle/rollback/0093_real_estate_owner_scope.down.sql",
+      "utf8",
+    )
+      .replace(/^BEGIN;$/mu, "")
+      .replace(/^COMMIT;$/mu, "");
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(sql.raw(scopeDown));
+      }),
+    ).rejects.toThrow(/owner scope entries exist/u);
+    await expect(
+      database.transaction(async (transaction) => {
+        await transaction.execute(
+          sql`delete from re_portfolio where kind = 'scope'`,
+        );
+        await transaction.execute(sql.raw(scopeDown));
+        const scopeUp = readFileSync(
+          "drizzle/0093_real_estate_owner_scope.sql",
+          "utf8",
+        );
+        for (const statement of scopeUp.split("--> statement-breakpoint"))
+          await transaction.execute(sql.raw(statement));
+        throw new Error("rollback-test-complete");
+      }),
+    ).rejects.toThrow("rollback-test-complete");
+  });
+
   it("rolls 0065 back and reapplies it, and refuses while an entry exists", async () => {
     await expect(
       database.transaction(async (transaction) => {

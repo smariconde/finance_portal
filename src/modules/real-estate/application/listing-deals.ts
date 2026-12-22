@@ -18,9 +18,20 @@ import {
   LIVES_IN,
   type DealContext,
 } from "../domain/deal-cases";
-import { DEVELOPMENT, PARKING, RENTAL } from "../domain/deal-parameters";
+import {
+  DEVELOPMENT,
+  PARKING,
+  REMODEL_SCOPES,
+  RENTAL,
+  type RemodelScope,
+} from "../domain/deal-parameters";
 import type { DealParameters } from "../domain/deal-settings";
-import { parkingCase, type ParkingRent } from "../domain/deal-parking";
+import {
+  parkingCase,
+  type ComputedParkingCase,
+  type ParkingRent,
+} from "../domain/deal-parking";
+import type { Condition } from "../domain/listing-capture";
 import { expandCase, expandPlan, remainingLandM2 } from "../domain/deal-expand";
 import { DEAL_KINDS, type DealKind } from "../domain/deal-kinds";
 import { rentCase, type RentMarket } from "../domain/deal-rent";
@@ -43,10 +54,12 @@ import type { CandidateSignals } from "../domain/opportunity-ranking";
 import { pointKey, type LocationReading } from "../domain/listing-location";
 import {
   foldPortfolio,
+  remodelScopeDecision,
   VISIT_REMODEL_SCOPE_VERSION,
-  visitRemodelScope,
   type PortfolioEntry,
   type PortfolioState,
+  type ScopeChoice,
+  type VisitScope,
 } from "../domain/listing-portfolio";
 import { unitLimitOf } from "../domain/declared-unit-density";
 import { envelopeOf } from "../domain/location-view";
@@ -99,30 +112,83 @@ export function fullWorksVerdict(deals: ListingDeals): Verdict | null {
   const { context } = deals;
   if (context.condition !== "unknown" || context.visitScope !== undefined)
     return null;
-  const full: DealContext = {
-    ...context,
+  const { cases, stresses } = dealsWithScope(deals, "full");
+  return bestUseVerdict(
+    bestUse(cases, stresses, context.parameters.businesses),
+  );
+}
+
+/** Los casos y sus estreses con otra obra; sólo vivir y remodelar cambian. */
+function dealsWithScope(deals: ListingDeals, scope: RemodelScope) {
+  const context: DealContext = {
+    ...deals.context,
     visitScope: {
       version: VISIT_REMODEL_SCOPE_VERSION,
-      scope: "full",
+      scope,
       basis: "visit_rule",
       visitedOn: "",
       reasons: [],
     },
   };
-  // Sólo vivir y remodelar leen el alcance; los demás casos no cambian.
+  // Alquilar también la lee, pero no compite en el mejor uso.
   const cases: DealCases = {
     ...deals.cases,
-    livein: liveInCase(full),
-    flip: flipCase(full),
+    livein: liveInCase(context),
+    flip: flipCase(context),
   };
   const stresses = {
     ...deals.stresses,
-    livein: dealStress({ kind: "livein", context: full, cases }),
-    flip: dealStress({ kind: "flip", context: full, cases }),
+    livein: dealStress({ kind: "livein", context, cases }),
+    flip: dealStress({ kind: "flip", context, cases }),
   };
-  return bestUseVerdict(
-    bestUse(cases, stresses, context.parameters.businesses),
-  );
+  return { cases, stresses };
+}
+
+export type ScopeOutcome = {
+  readonly scope: RemodelScope;
+  /** Remodelar y vender con esa obra; `null` sin caso. */
+  readonly flip: Extract<DealStress, { status: "computed" }> | null;
+};
+
+/**
+ * Qué da remodelar con cada obra (`F15-19`): el veredicto de un aviso sin estado
+ * publicado depende de esto, así que la ficha muestra las tres cuentas y deja
+ * elegir. Vacío donde no hay casa que remodelar.
+ */
+export function scopeOutcomes(deals: ListingDeals): readonly ScopeOutcome[] {
+  if (!LIVES_IN.has(deals.context.propertyType)) return [];
+  return REMODEL_SCOPES.map((scope) => {
+    const { flip } = dealsWithScope(deals, scope).stresses;
+    return { scope, flip: flip.status === "computed" ? flip : null };
+  });
+}
+
+/**
+ * La playa supuesta (`F15-19`): la cuenta cuando sólo falta mercado de cocheras
+ * comprobado, con su estrés y sus quiebres. No compite ni se guarda.
+ */
+export function assumedParking(deals: ListingDeals): {
+  readonly result: ComputedParkingCase;
+  readonly stress: Extract<DealStress, { status: "computed" }>;
+  readonly breakeven: DealBreakeven;
+} | null {
+  const { context } = deals;
+  const { parking } = deals.cases;
+  if (parking.status === "computed" || parking.assumed === undefined)
+    return null;
+  const cases: DealCases = { ...deals.cases, parking: parking.assumed };
+  const stress = dealStress({ kind: "parking", context, cases });
+  if (stress.status !== "computed") return null;
+  return {
+    result: parking.assumed,
+    stress,
+    breakeven: dealBreakeven({
+      kind: "parking",
+      context,
+      cases,
+      saleCurve: null,
+    }),
+  };
 }
 
 /** El último día del mes, para leer el tipo de cambio con el que se convierte el ICC. */
@@ -400,8 +466,10 @@ export function readListingDeals(input: {
       };
   }
 
-  const visitScope = visitRemodelScope(
-    unitVisits(market, listingKey, input.portfolio),
+  const visitScope = unitRemodelScope(
+    market,
+    listingKey,
+    input.portfolio,
     facts.condition,
   );
   const context: DealContext = {
@@ -597,12 +665,7 @@ export function unitVisits(
   portfolio: ReadonlyMap<string, readonly PortfolioEntry[]> | undefined,
 ): PortfolioState["visits"] {
   if (portfolio === undefined || portfolio.size === 0) return [];
-  const unitId = market.units.unitOf.get(listingKey);
-  const members =
-    unitId === undefined
-      ? [listingKey]
-      : (market.units.members.get(unitId) ?? [listingKey]);
-  const visits = members.flatMap(
+  const visits = unitMembers(market, listingKey).flatMap(
     (member) => foldPortfolio(portfolio.get(member) ?? []).visits,
   );
   return [...visits].sort((a, b) =>
@@ -611,6 +674,42 @@ export function unitVisits(
       : a.visitedOn < b.visitedOn
         ? 1
         : -1,
+  );
+}
+
+/** Los avisos de la misma casa. */
+function unitMembers(
+  market: ListingMarketReading,
+  listingKey: string,
+): readonly string[] {
+  const unitId = market.units.unitOf.get(listingKey);
+  return unitId === undefined
+    ? [listingKey]
+    : (market.units.members.get(unitId) ?? [listingKey]);
+}
+
+/**
+ * La obra que decidió el owner para la casa, por sus visitas o a mano
+ * (`owner-remodel-scope-1.0.0`): la última elección en cualquier aviso de la
+ * unidad. `null`, el estado publicado.
+ */
+export function unitRemodelScope(
+  market: ListingMarketReading,
+  listingKey: string,
+  portfolio: ReadonlyMap<string, readonly PortfolioEntry[]> | undefined,
+  condition: Condition,
+): VisitScope | null {
+  if (portfolio === undefined || portfolio.size === 0) return null;
+  let choice: ScopeChoice | null = null;
+  for (const member of unitMembers(market, listingKey)) {
+    const own = foldPortfolio(portfolio.get(member) ?? []).scopeChoice;
+    if (own !== null && (choice === null || own.recordedAt > choice.recordedAt))
+      choice = own;
+  }
+  return remodelScopeDecision(
+    unitVisits(market, listingKey, portfolio),
+    choice,
+    condition,
   );
 }
 

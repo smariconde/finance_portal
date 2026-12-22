@@ -6,12 +6,11 @@ import type {
 import type { LocationReading } from "../domain/listing-location";
 import {
   foldPortfolio,
-  visitRemodelScope,
   type PortfolioEntry,
   type PortfolioStage,
   type VisitScope,
 } from "../domain/listing-portfolio";
-import { unitVisits } from "./listing-deals";
+import { unitRemodelScope, unitVisits } from "./listing-deals";
 import { unitPortalsOf, type ListingMarketReading } from "./listing-market";
 import type { ListingValuationReading } from "./listing-valuation";
 
@@ -167,7 +166,7 @@ export function readPortfolioView(input: {
         visits.length === 0
           ? null
           : { on: visits[0].visitedOn, count: visits.length },
-      scope: visitRemodelScope(visits, facts.condition),
+      scope: unitRemodelScope(market, key, input.portfolio, facts.condition),
       alerts,
     });
     counts[state.stage] += 1;

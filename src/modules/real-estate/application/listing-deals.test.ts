@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { DECLARED_ICC_CORDOBA, PARKING } from "../domain/deal-parameters";
-import { iccInUsd, parkingRent } from "./listing-deals";
+import type { DealContext } from "../domain/deal-cases";
+import { dealCases } from "../domain/deal-cases.fixture";
+import { dealStress } from "../domain/deal-stress";
+import type { PortfolioEntry } from "../domain/listing-portfolio";
+import {
+  iccInUsd,
+  parkingRent,
+  scopeOutcomes,
+  unitRemodelScope,
+  type ListingDeals,
+} from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
 import {
   dealParameters,
@@ -153,5 +163,109 @@ describe("parkingRent", () => {
         parameters: DEFAULT_DEAL_PARAMETERS,
       }),
     ).toBeNull();
+  });
+});
+
+describe("unitRemodelScope", () => {
+  const market = {
+    units: {
+      unitOf: new Map([
+        ["a.1", "u"],
+        ["a.2", "u"],
+      ]),
+      members: new Map([["u", ["a.1", "a.2"]]]),
+    },
+  } as unknown as ListingMarketReading;
+  const scope = (
+    chosenScope: "finishes" | "full" | null,
+    recordedAt: string,
+  ): PortfolioEntry => ({
+    sequence: 1,
+    recordedAt,
+    kind: "scope",
+    chosenScope,
+  });
+
+  it("vale para la casa: la última elección en cualquiera de sus avisos", () => {
+    const portfolio = new Map([
+      ["a.1", [scope("finishes", "2026-12-01T12:00:00.000Z")]],
+      ["a.2", [scope("full", "2026-12-02T12:00:00.000Z")]],
+    ]);
+    for (const key of ["a.1", "a.2"])
+      expect(unitRemodelScope(market, key, portfolio, "unknown")).toMatchObject(
+        { scope: "full", basis: "owner" },
+      );
+    expect(unitRemodelScope(market, "a.3", portfolio, "unknown")).toBeNull();
+  });
+
+  it("volver a la automática desde un aviso deshace la elección del otro", () => {
+    const portfolio = new Map([
+      ["a.1", [scope("full", "2026-12-01T12:00:00.000Z")]],
+      ["a.2", [scope(null, "2026-12-02T12:00:00.000Z")]],
+    ]);
+    expect(unitRemodelScope(market, "a.1", portfolio, "unknown")).toBeNull();
+  });
+});
+
+describe("scopeOutcomes", () => {
+  const context: DealContext = {
+    listingKey: "remax-ar.a",
+    parameters: DEFAULT_DEAL_PARAMETERS,
+    propertyType: "house",
+    purchasedObject: {
+      kind: "whole_parcel",
+      basis: "listing_type",
+      parcel: null,
+    },
+    condition: "unknown",
+    priceUsd: 60_000,
+    coveredAreaM2: 100,
+    icc: {
+      month: "2026-10",
+      usdPerM2: 700,
+      rateOn: "2026-10-30",
+      arsPerUsd: 1_500,
+    },
+    band: { p25: 80_000, p50: 100_000, p75: 130_000, areaM2: 100 },
+    newApartmentPerM2: null,
+    apartmentPeers: 0,
+    envelope: null,
+    barrioIncidence: null,
+    located: true,
+  };
+  const dealsOf = (ctx: DealContext) => {
+    const cases = dealCases(ctx);
+    return {
+      context: ctx,
+      cases,
+      stresses: { flip: dealStress({ kind: "flip", context: ctx, cases }) },
+    } as unknown as ListingDeals;
+  };
+
+  it("las tres obras, y la vigente da lo mismo que el caso de la ficha", () => {
+    const deals = dealsOf(context);
+    const outcomes = scopeOutcomes(deals);
+    expect(outcomes.map(({ scope }) => scope)).toEqual([
+      "finishes",
+      "systems",
+      "full",
+    ]);
+    const current = deals.stresses.flip;
+    if (current.status !== "computed") throw new Error("flip must compute");
+    // Sin estado publicado se supone la más barata.
+    expect(outcomes[0]!.flip!.strict).toEqual(current.strict);
+    const max = outcomes.map(({ flip }) => flip!.strict.maxPurchaseUsd);
+    expect(new Set(max).size).toBe(3);
+  });
+
+  it("sin precio no hay cuenta, y un terreno no se remodela", () => {
+    expect(
+      scopeOutcomes(dealsOf({ ...context, priceUsd: null })).map(
+        ({ flip }) => flip,
+      ),
+    ).toEqual([null, null, null]);
+    expect(
+      scopeOutcomes(dealsOf({ ...context, propertyType: "land" })),
+    ).toEqual([]);
   });
 });

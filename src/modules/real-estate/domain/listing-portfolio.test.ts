@@ -4,6 +4,7 @@ import {
   foldPortfolio,
   isRedundantPortfolioEntry,
   portfolioRequestSchema,
+  remodelScopeDecision,
   visitRemodelScope,
   type PortfolioEntry,
   type VisitNote,
@@ -335,5 +336,95 @@ describe("visit-remodel-scope-1.1.0", () => {
         "good",
       ),
     ).toMatchObject({ scope: "finishes", visitedOn: "2026-11-29" });
+  });
+});
+
+describe("owner-remodel-scope-1.0.0: la obra elegida sin visita", () => {
+  const LATER = "2026-12-02T12:00:00.000Z";
+  const BEFORE = "2026-11-30T12:00:00.000Z";
+  const choice = (
+    scope: "finishes" | "systems" | "full" | null,
+    at = LATER,
+  ) => ({
+    scope,
+    recordedAt: at,
+  });
+
+  it("una elección sola no pone el aviso en la cartera ni es una visita", () => {
+    const state = foldPortfolio([
+      { sequence: 1, recordedAt: AT, kind: "scope", chosenScope: "full" },
+      { sequence: 2, recordedAt: LATER, kind: "scope", chosenScope: "systems" },
+    ]);
+    expect(state.stage).toBeNull();
+    expect(state.visits).toEqual([]);
+    expect(state.scopeChoice).toEqual(choice("systems"));
+  });
+
+  it("nunca es redundante: la vigente puede estar en otro aviso de la casa", () => {
+    const state = foldPortfolio([
+      { sequence: 1, recordedAt: AT, kind: "scope", chosenScope: "full" },
+    ]);
+    expect(
+      isRedundantPortfolioEntry(state, { kind: "scope", chosenScope: "full" }),
+    ).toBe(false);
+  });
+
+  it("sin elección decide la visita, y sin visita el estado publicado", () => {
+    expect(remodelScopeDecision([], null, "unknown")).toBeNull();
+    expect(
+      remodelScopeDecision(
+        visitsOf(visit({ structure: "compromised" })),
+        null,
+        "good",
+      ),
+    ).toMatchObject({ scope: "full", basis: "visit_rule" });
+  });
+
+  it("la elección pisa la regla de la visita, aunque la visita sea posterior", () => {
+    for (const at of [BEFORE, LATER])
+      expect(
+        remodelScopeDecision(
+          visitsOf(visit({ structure: "compromised" })),
+          choice("finishes", at),
+          "good",
+        ),
+      ).toEqual({
+        version: "owner-remodel-scope-1.0.0",
+        scope: "finishes",
+        basis: "owner",
+        chosenAt: at,
+      });
+  });
+
+  it("entre dos obras elegidas vale la última", () => {
+    const visits = visitsOf(visit({ chosenScope: "systems" }));
+    expect(
+      remodelScopeDecision(visits, choice("full", BEFORE), "good"),
+    ).toMatchObject({ scope: "systems", visitedOn: "2026-11-30" });
+    expect(
+      remodelScopeDecision(visits, choice("full", LATER), "good"),
+    ).toMatchObject({ scope: "full", chosenAt: LATER });
+  });
+
+  it("volver a la automática olvida la obra elegida y deja lo que la visita vio", () => {
+    expect(
+      remodelScopeDecision(
+        visitsOf(visit({ structure: "compromised", chosenScope: "finishes" })),
+        choice(null),
+        "good",
+      ),
+    ).toMatchObject({ scope: "full", basis: "visit_rule" });
+    expect(remodelScopeDecision([], choice(null), "good")).toBeNull();
+  });
+
+  it("el esquema pide la obra o null, y nada más", () => {
+    const base = { kind: "scope", listing: "remax-ar.a" };
+    const ok = (extra: object) =>
+      portfolioRequestSchema.safeParse({ ...base, ...extra }).success;
+    expect(ok({ chosenScope: "full" })).toBe(true);
+    expect(ok({ chosenScope: null })).toBe(true);
+    expect(ok({})).toBe(false);
+    expect(ok({ chosenScope: "demolish" })).toBe(false);
+    expect(ok({ chosenScope: "full", notes: "x" })).toBe(false);
   });
 });

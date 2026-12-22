@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   LISTING_PORTFOLIO_VERSION,
+  OWNER_REMODEL_SCOPE_VERSION,
   VISIT_REMODEL_SCOPE_VERSION,
   type PortfolioState,
   type VisitScope,
@@ -72,8 +73,15 @@ function ScopeLine({ scope }: { readonly scope: VisitScope | null }) {
           : scope.reasons
               .map((reason) => SCOPE_REASON_LABELS[reason])
               .join(", ")}
-        {" · visita del "}
-        <time dateTime={scope.visitedOn}>{longDate(scope.visitedOn)}</time>
+        {" · "}
+        {"visitedOn" in scope ? (
+          <>
+            visita del{" "}
+            <time dateTime={scope.visitedOn}>{longDate(scope.visitedOn)}</time>
+          </>
+        ) : (
+          "sin visita"
+        )}
       </span>
     </p>
   );
@@ -114,11 +122,12 @@ export function PortfolioSection({
               mirar alguna, la visita sólo sube la obra del aviso.
             </p>
             <p>
-              Orientación y ruido no mueven la obra. La obra elegida a mano pisa
-              la regla.
+              Orientación y ruido no mueven la obra. La obra elegida a mano, en
+              la visita o arriba sin haber ido, pisa la regla.
             </p>
             <p className="numeric text-xs text-muted-foreground">
-              {LISTING_PORTFOLIO_VERSION} · {VISIT_REMODEL_SCOPE_VERSION}
+              {LISTING_PORTFOLIO_VERSION} · {VISIT_REMODEL_SCOPE_VERSION} ·{" "}
+              {OWNER_REMODEL_SCOPE_VERSION}
             </p>
           </InfoTip>
         </h2>

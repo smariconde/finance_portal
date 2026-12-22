@@ -652,6 +652,13 @@
       "when": 1797886411005,
       "tag": "0092_real_estate_rental_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797966990883,
+      "tag": "0093_real_estate_owner_scope",
+      "breakpoints": true
     }
   ]
 }
