@@ -104,6 +104,7 @@ export async function sweepTick(
         followed: state.followed,
         directed,
         searches,
+        turns: adapter.turnSearches,
         pageCounts: state.searchPageCounts,
         searchPageUrl: adapter.searchPageUrl,
         index: state.index,

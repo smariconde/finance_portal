@@ -796,6 +796,7 @@ export const remaxAdapter: PortalAdapter = {
   normalizeSearch,
   searchPageUrl,
   defaultSearches: [DEFAULT_SEARCH, DEFAULT_RENT_SEARCH],
+  turnSearches: [],
   read,
   readPhotos,
 };

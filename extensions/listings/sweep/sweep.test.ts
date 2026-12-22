@@ -1,3 +1,4 @@
+import { lavozAdapter } from "../portals/lavoz/lavoz-adapter";
 import { describe, expect, it } from "vitest";
 
 import type { ListingCapture } from "../../../src/modules/real-estate/domain/listing-capture";
@@ -9,6 +10,7 @@ import {
   effectiveCap,
   nextRotation,
   planSweep,
+  turnPages,
   rotationAfterEmptyPage,
   sweepSearches,
   type IndexedListing,
@@ -717,5 +719,68 @@ describe("listing-sweep-1.0.0 · «Barrer ahora»", () => {
     expect(
       runNowButton({ ...done, ownerPaused: true }, due, PORTAL).enabled,
     ).toBe(false);
+  });
+});
+
+describe("listing-sweep-1.5.0 · búsquedas por turnos", () => {
+  const TURNS = ["a", "b", "c", "d", "e"];
+  const day = (offset: number) =>
+    new Date(Date.parse(NOW) + offset * 86_400_000).toISOString();
+
+  it("dos páginas por día, y en cinco días cada búsqueda avanzó dos", () => {
+    const counts = { a: 2, b: 16, c: 28, d: 20, e: 9 };
+    const seen = Array.from({ length: 5 }, (_, offset) =>
+      turnPages(day(offset), TURNS, counts),
+    ).flat();
+    expect(seen).toHaveLength(10);
+    for (const search of TURNS)
+      expect(
+        new Set(
+          seen.filter((turn) => turn.search === search).map(({ page }) => page),
+        ).size,
+      ).toBe(2);
+  });
+
+  it("recorre todas las páginas y nunca una que no existe", () => {
+    const counts = { a: 2, b: 5, c: 1, d: 3, e: 4 };
+    const seen = Array.from({ length: 60 }, (_, offset) =>
+      turnPages(day(offset), TURNS, counts),
+    ).flat();
+    for (const [search, pages] of Object.entries(counts))
+      expect(
+        [
+          ...new Set(
+            seen
+              .filter((turn) => turn.search === search)
+              .map(({ page }) => page),
+          ),
+        ].sort(),
+      ).toEqual(Array.from({ length: pages }, (_, page) => page));
+  });
+
+  it("sin la cuenta leída pide la primera; sin turnos, nada", () => {
+    expect(turnPages(NOW, TURNS, {}).map(({ page }) => page)).toEqual([0, 0]);
+    expect(turnPages(NOW, [], {})).toEqual([]);
+  });
+
+  it("La Voz conserva la rotación aunque sobren fichas por ver", () => {
+    const visits = planSweep({
+      now: NOW,
+      cap: 25,
+      followed: [],
+      directed: [],
+      searches: lavozAdapter.defaultSearches,
+      turns: lavozAdapter.turnSearches,
+      pageCounts: {},
+      searchPageUrl: lavozAdapter.searchPageUrl,
+      index: Array.from({ length: 400 }, (_, i) => listing(i, 9, 20)),
+      rotation: INITIAL_ROTATION,
+    });
+    const count = (reason: string) =>
+      visits.filter((visit) => visit.reason === reason).length;
+    expect(visits).toHaveLength(25);
+    expect(count("search_first")).toBe(8);
+    expect(count("search_turn")).toBe(2);
+    expect(count("search_rotation")).toBe(3);
   });
 });

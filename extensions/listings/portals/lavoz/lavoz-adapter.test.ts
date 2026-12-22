@@ -553,6 +553,13 @@ describe("lavoz-next-1.1.0", () => {
     expect(lavozAdapter.defaultSearches[0]).toContain(
       "tipo-de-vendedor=particular",
     );
+    // Los alquileres de cocheras y locales se turnan (`F15-20`).
+    for (const kind of ["cocheras", "locales"])
+      expect(
+        lavozAdapter.turnSearches.filter(
+          (url) => url.includes(`/${kind}?`) && url.includes("=alquiler"),
+        ),
+      ).toHaveLength(1);
   });
 
   it("solo arma la foto con la ruta medida de su CDN", () => {

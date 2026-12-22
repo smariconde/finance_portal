@@ -2905,6 +2905,14 @@ listing of the **unit** wins (`unitRemodelScope`), it beats the visit's rule and
 never puts the listing in the portfolio. The sheet shows flip under the three
 scopes at once (`scopeOutcomes`).
 
+Since `F15-20` (in progress until a real sweep counts them, ADR 0089 amendment of
+2026-12-22, no migration) La Voz is also swept for parking and retail rentals.
+Every daily search spends its first page out of the 13 listing pages, so thirteen
+searches would have left no rotation: `listing-sweep-1.5.0` adds the adapter's
+`turnSearches`, slow searches that share two pages a day, each moving to its next
+page, derived from the date with no stored cursor. Add a slow search there, never
+to `defaultSearches`.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

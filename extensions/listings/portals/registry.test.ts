@@ -45,7 +45,10 @@ describe("portals/registry", () => {
       expect(adapter.defaultSearches.length, adapter.sourceId).toBeGreaterThan(
         0,
       );
-      for (const search of adapter.defaultSearches) {
+      for (const search of [
+        ...adapter.defaultSearches,
+        ...adapter.turnSearches,
+      ]) {
         expect(adapter.normalizeSearch(search), search).toBe(search);
         expect(adapterFor(adapter.searchPageUrl(search, 1))?.sourceId).toBe(
           adapter.sourceId,

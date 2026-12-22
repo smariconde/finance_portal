@@ -106,7 +106,7 @@ búsqueda, vuelve solo.
 
 ## Barrido programado
 
-`listing-sweep-1.3.0`: una vez por día, entre las 08:30 y las 11:30 de Buenos
+`listing-sweep-1.5.0`: una vez por día, entre las 08:30 y las 11:30 de Buenos
 Aires, la extensión abre una pestaña en segundo plano (sin foco) y recorre hasta 25 páginas por
 portal a paso humano. Orden: los seguidos, las fichas que pide el portal
 (`GET /api/inmuebles/barrido`: la cartera activa y los mejores candidatos sin
@@ -115,6 +115,8 @@ y alquiler en Capital, **siempre**, más las guardadas—, fichas de lo que nadi
 en diez días y la rotación, que llega a la última página de cada búsqueda. La mitad
 de las páginas va a búsquedas. Una ficha que no se pudo leer no se repite por diez
 días.
+Las búsquedas que cambian poco —en La Voz, cocheras, locales y oficinas— se turnan:
+dos páginas por día entre todas, cada una por la siguiente.
 Si el portal no responde los pedidos, barre igual sin ellos. Necesita Brave abierto con el perfil Inmuebles; si a esa
 hora estaba cerrado, corre al abrirlo ese mismo día.
 
