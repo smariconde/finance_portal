@@ -40,6 +40,8 @@ import {
   type DealCases,
   type DealStress,
 } from "../domain/deal-stress";
+import { dealFigures } from "../domain/deal-figures";
+import { dealLedgers } from "../domain/deal-ledger";
 import { bestUse, type BestUse } from "../domain/best-use";
 import { bestUseVerdict, type Verdict } from "../domain/best-use-verdict";
 import { surfacesCoherent } from "../domain/listing-confidence";
@@ -98,7 +100,15 @@ export function bestUseOfDeals(deals: ListingDeals): BestUse {
     deals.cases,
     deals.stresses,
     deals.context.parameters.businesses,
-    deals.breakevens,
+    {
+      breakevens: deals.breakevens,
+      figures: Object.fromEntries(
+        dealLedgers(deals.context, deals.cases).map((ledger) => [
+          ledger.kind,
+          dealFigures(ledger),
+        ]),
+      ),
+    },
   );
 }
 

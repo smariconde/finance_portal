@@ -54,6 +54,22 @@ export function isCandidate(verdict: ListingVerdict): boolean {
   return verdict === "passes" || verdict === "almost";
 }
 
+const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
+
+/**
+ * El margen en palabras (`F15-18`): cuánto más de lo que pide se puede pagar, o
+ * cuánto tiene que bajar. No dice «margen», que se lee como ganancia, ni
+ * «holgura», que nombra los quiebres. Desde −100 % el máximo es cero o menos y
+ * ninguna baja lo cierra.
+ */
+export function marginHeadline(margin: number): string {
+  if (margin <= -1) return "No cierra";
+  const points = Math.round(Math.abs(margin) * 100);
+  if (margin >= 0)
+    return points === 0 ? "Cierra justo" : `Hasta +${integer.format(points)} %`;
+  return `Bajar ${points === 0 ? "<1" : integer.format(points)} %`;
+}
+
 /**
  * Las posiciones del medidor de precio, 0–100 desde cero dólares: hasta dónde
  * cierra y lo que pide. Un máximo negativo se dibuja en cero: no cierra a

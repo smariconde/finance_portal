@@ -55,6 +55,7 @@ import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 
+import { figuresOf } from "../_components/deal-figures";
 import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { HomeCard } from "../_components/home-card";
 import { barrioLabel, formatListingPrice } from "../_components/listing-format";
@@ -535,10 +536,11 @@ function ThesisSection({
                   : (nameOf.get(row.barrio) ?? row.barrio),
                 `${daysListedLabel(row)} d`,
               ]}
-              reading={readStressVerdict(row.stress, {
-                almostWithin: thesis.almostWithin,
-                title: row.title,
-              })}
+              reading={readStressVerdict(
+                row.stress,
+                { almostWithin: thesis.almostWithin, title: row.title },
+                { figures: figuresOf(row.bestUse, row.stress.kind) },
+              )}
               priceUsd={row.priceUsd}
               band={null}
               cut={lookup.cutOf(row.unitKey)}

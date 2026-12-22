@@ -165,7 +165,7 @@ const BUSINESSES: Guide = {
     "Se calculan seis escenarios (valor terminado p25/p50/p75 × obra al costo o más cara); decide el estricto: p50 con la obra más cara (worksOverrun).",
     "La obra más cara es +25 % en una reforma (worksOverrun) y +10 % en obra nueva, al desarrollar o ampliar (newWorksOverrun).",
     "Desarrollar y ampliar pagan en su momento: el lote el primer día, la obra pareja entre el 20 y el 80 % del plazo y la venta al final, todo descontado al retorno exigido.",
-    "El mejor uso es el negocio de mayor margen (máximo estricto − precio) / precio. Alquilar se lee aparte, en la lista de Renta.",
+    "El mejor uso es el negocio de mayor margen (máximo estricto − precio) / precio; la página lo escribe «Hasta +X %» si es positivo y «Bajar X %» si es negativo: no es ganancia ni ROI. Alquilar se lee aparte, en la lista de Renta.",
     "Valor de referencia: un modelo de comparables (ridge sobre log USD/m² con barrio, vecinos y valor de la tierra) con banda predictiva fuera de muestra.",
   ],
   versions: [

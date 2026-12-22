@@ -1,5 +1,6 @@
 import type { DealBreakeven } from "./deal-breakeven";
 import type { DealGap } from "./deal-cases";
+import type { DealFigures } from "./deal-figures";
 import { BUSINESS_KINDS, type BusinessKind } from "./deal-kinds";
 import type { DealCases, DealStress } from "./deal-stress";
 
@@ -48,6 +49,8 @@ export type BestUseOptionOf<S extends LeanStress> = {
    * se calculó, así una corrida anterior se sigue leyendo.
    */
   readonly breakeven?: DealBreakeven;
+  /** Capital, plazo y ganancia (`F15-18`); una corrida anterior no los tiene. */
+  readonly figures?: DealFigures;
 };
 
 export type BestUseOption = BestUseOptionOf<ComputedStress>;
@@ -131,6 +134,7 @@ function leanOption(
     margin: option.margin,
     stress: leanStress(option.stress),
     ...(option.breakeven === undefined ? {} : { breakeven: option.breakeven }),
+    ...(option.figures === undefined ? {} : { figures: option.figures }),
   };
 }
 
@@ -146,11 +150,21 @@ export function leanBestUse(use: LeanBestUse): LeanBestUse {
   };
 }
 
+/** Lo que viaja con cada opción si se calculó: no ordena ni decide. */
+export type BestUseExtras = {
+  readonly breakevens?: Readonly<
+    Partial<Record<BestUseOption["kind"], DealBreakeven>>
+  >;
+  readonly figures?: Readonly<
+    Partial<Record<BestUseOption["kind"], DealFigures | null>>
+  >;
+};
+
 function readOption(
   kind: BestUseOption["kind"],
   cases: DealCases,
   stresses: Readonly<Record<BestUseOption["kind"], DealStress>>,
-  breakevens?: Readonly<Partial<Record<BestUseOption["kind"], DealBreakeven>>>,
+  { breakevens, figures }: BestUseExtras,
 ): BestUseOption | BestUseDiscard {
   const result = cases[kind];
   const stress = stresses[kind];
@@ -159,11 +173,13 @@ function readOption(
   if (stress.status === "unavailable") return { kind, reason: stress.reason };
   if (!(stress.priceUsd > 0)) return { kind, reason: "no_price" };
   const breakeven = breakevens?.[kind];
+  const shown = figures?.[kind];
   return {
     kind,
     margin: (stress.strict.maxPurchaseUsd - stress.priceUsd) / stress.priceUsd,
     stress,
     ...(breakeven?.status === "computed" ? { breakeven } : {}),
+    ...(shown == null ? {} : { figures: shown }),
   };
 }
 
@@ -172,20 +188,19 @@ export function bestUse(
   stresses: Readonly<Record<BestUseOption["kind"], DealStress>>,
   /** Los negocios que compiten. */
   businesses: readonly BestUseKind[] = BEST_USE_KINDS,
-  /** Sus quiebres, si se calcularon: viajan con cada opción. */
-  breakevens?: Readonly<Partial<Record<BestUseOption["kind"], DealBreakeven>>>,
+  extras: BestUseExtras = {},
 ): BestUse {
   const options: BestUseOption[] = [];
   const discarded: BestUseDiscard[] = [];
   for (const kind of BEST_USE_KINDS) {
     if (!businesses.includes(kind)) continue;
-    const option = readOption(kind, cases, stresses, breakevens);
+    const option = readOption(kind, cases, stresses, extras);
     if ("stress" in option) options.push(option);
     else discarded.push(option);
   }
   // Estable: a igual margen queda el orden de `BEST_USE_KINDS`.
   options.sort((a, b) => b.margin - a.margin);
-  const rent = readOption("rent", cases, stresses, breakevens);
+  const rent = readOption("rent", cases, stresses, extras);
   return {
     version: BEST_USE_VERSION,
     best: options[0] ?? null,

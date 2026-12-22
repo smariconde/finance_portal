@@ -1,5 +1,5 @@
 import type { BestUseKind } from "./best-use";
-import type { ListingVerdict } from "./best-use-verdict";
+import { marginHeadline, type ListingVerdict } from "./best-use-verdict";
 import type { ListingCurrency, PropertyType } from "./listing-capture";
 import { PROPERTY_TYPE_LABELS } from "./listing-view";
 
@@ -12,7 +12,7 @@ import { PROPERTY_TYPE_LABELS } from "./listing-view";
  *
  * Qué se dice, en este orden:
  * - lo que **entró** en «pasa» o en «casi» (también lo que subió de «casi» a
- *   «pasa»), con su negocio y su margen;
+ *   «pasa»), con su negocio y hasta dónde cierra;
  * - lo que entró en cada **tesis** del owner;
  * - las **bajas de precio** de lo que el owner sigue y de los candidatos, en la
  *   misma moneda;
@@ -235,7 +235,8 @@ function place(unit: AlertUnit, context: AlertMessageContext): string {
 
 function business(unit: AlertUnit): string {
   const kind = unit.bestKind === null ? null : KIND_LABELS[unit.bestKind];
-  const margin = unit.margin === null ? null : `margen ${percent(unit.margin)}`;
+  const margin =
+    unit.margin === null ? null : marginHeadline(unit.margin).toLowerCase();
   return [kind, margin].filter((part) => part !== null).join(" · ");
 }
 

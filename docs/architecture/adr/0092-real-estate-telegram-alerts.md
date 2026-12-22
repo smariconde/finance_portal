@@ -63,7 +63,7 @@ El token **va en la ruta**, una forma de credencial que la puerta no conocía.
    falla ahí no deshace ni falla la corrida. El paso compara la corrida con la
    **última base avisada**, no con la anterior, y dice, en este orden:
    - lo que entró en «pasa» o «casi», y lo que subió de «casi» a «pasa», con
-     su negocio, su margen, su precio y el enlace a la ficha;
+     su negocio, hasta dónde cierra, su precio y el enlace a la ficha;
    - lo que entró en cada tesis del owner;
    - las bajas de precio, en la misma moneda, de lo que el owner sigue y de los
      candidatos;

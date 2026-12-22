@@ -22,6 +22,8 @@ import type {
   ScopeBasis,
 } from "@/modules/real-estate/domain/deal-cases";
 import type { ExpandCase } from "@/modules/real-estate/domain/deal-expand";
+import { dealFigures } from "@/modules/real-estate/domain/deal-figures";
+import { dealLedger } from "@/modules/real-estate/domain/deal-ledger";
 import {
   DEAL_KINDS,
   type DealKind,
@@ -36,6 +38,7 @@ import {
 
 import { DEAL_KIND_LABELS, SCOPE_LABELS } from "./portfolio-labels";
 import { BreakevenTable } from "./breakeven";
+import { figuresText } from "./deal-figures";
 import { ScenarioTable, VERDICT_STYLE } from "./verdict-card";
 import { DEAL_KIND_ICONS, gapLabel } from "./verdict-labels";
 
@@ -130,12 +133,12 @@ function Flip({ result }: { readonly result: Computed<FlipCase> }) {
               {signedMoney(result.profitUsd)}
             </span>
           }
-          detail={`vendida a ${money(result.resaleUsd)}`}
+          detail={`obra al costo · vendida a ${money(result.resaleUsd)}`}
         />
         <StatTile
           variant="inset"
           size="sm"
-          label="Margen anual"
+          label="ROI anual"
           value={
             result.annualMargin === null ? (
               "—"
@@ -494,12 +497,38 @@ function breakevenOf(deals: ListingDeals, kind: DealKind) {
     : null;
 }
 
+/** Lo que deja un negocio que no es el mejor, donde se decide (`F15-18`). */
+function DecisiveFigures({
+  deals,
+  kind,
+}: {
+  readonly deals: ListingDeals;
+  readonly kind: DealKind;
+}) {
+  if (!(BREAKEVEN_KINDS as readonly DealKind[]).includes(kind)) return null;
+  const ledger = dealLedger(kind as BreakevenKind, deals.context, deals.cases);
+  const figures = ledger === null ? null : dealFigures(ledger);
+  if (ledger === null || figures === null) return null;
+  const overrun = Math.round((ledger.strict.worksFactor - 1) * 100);
+  return (
+    <p className="numeric text-sm">
+      {figuresText(figures)}
+      {overrun === 0 ? null : (
+        <span className="text-muted-foreground">
+          {" "}
+          · con la obra +{integer.format(overrun)} %
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** Los negocios primero (−1); después tenerla: alquilar y vivir. */
 const AFTER_BUSINESSES: readonly DealKind[] = ["rent", "livein"];
 
 /**
- * Las cuentas del aviso: una fila por caso calculado, los negocios del que más
- * margen deja al que menos, alquilar y vivir al final, con hasta qué precio cierra. El
+ * Las cuentas del aviso: una fila por caso calculado, los negocios del que cierra
+ * más arriba al que menos, alquilar y vivir al final, con hasta qué precio. El
  * detalle va plegado; los escenarios del mejor uso ya están en el veredicto.
  */
 export function DealsSection({
@@ -570,6 +599,9 @@ export function DealsSection({
                 </summary>
                 <div className="flex flex-col gap-3 px-3 pt-1 pb-4">
                   {detail}
+                  {kind === best ? null : (
+                    <DecisiveFigures deals={deals} kind={kind} />
+                  )}
                   {kind === best ? null : (
                     <div className="flex max-w-md flex-col gap-4">
                       <ScenarioTable stress={stress} />

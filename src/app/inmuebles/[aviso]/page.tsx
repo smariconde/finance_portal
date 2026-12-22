@@ -87,6 +87,7 @@ import {
   priceHistory,
   type PriceHistoryEntry,
 } from "@/modules/real-estate/domain/listing-view";
+import { dealLedger } from "@/modules/real-estate/domain/deal-ledger";
 import { daysListedLabel } from "@/modules/real-estate/domain/days-listed-label";
 import type { ListingFacts } from "@/modules/real-estate/domain/listing-revisions";
 import { formatPercent } from "@/modules/valuation/domain/display-format";
@@ -104,6 +105,7 @@ import {
 import { ListingPhoto } from "../_components/listing-photo";
 import { LocationRefresh } from "../_components/location-refresh";
 import { LocationSection } from "../_components/location-section";
+import { FiguresTiles } from "../_components/deal-figures";
 import { DealsSection } from "../_components/deals-section";
 import { NegotiationSection } from "../_components/negotiation-section";
 import { ExclusionControl } from "../_components/exclusion-control";
@@ -308,6 +310,10 @@ async function ListingSheet({
   // deja afuera (`LeanStress`, `F15-03`).
   const scenarios =
     offMarket || verdict?.stress == null ? null : (best?.best?.stress ?? null);
+  const bestLedger =
+    deals === null || offMarket || best?.best == null
+      ? null
+      : dealLedger(best.best.kind, deals.context, deals.cases);
 
   return (
     <PageContainer>
@@ -426,6 +432,12 @@ async function ListingSheet({
               </ul>
             )}
           </div>
+          {bestLedger === null ? null : (
+            <FiguresTiles
+              ledger={bestLedger}
+              className="lg:order-last lg:col-span-full"
+            />
+          )}
           {scenarios === null ? null : (
             <div
               className={cn(

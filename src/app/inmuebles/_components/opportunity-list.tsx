@@ -239,8 +239,9 @@ type Column = {
 
 const MARGIN_COLUMN: Column = {
   key: "margen",
-  label: "Margen",
-  title: "Lo que sobra sobre lo que pide",
+  label: "Hasta %",
+  title:
+    "Cuánto más de lo que pide podés pagar; en negativo, lo que hay que bajar",
 };
 
 const RENT_COLUMN: Column = {
@@ -378,7 +379,7 @@ function OpportunityRow({
   readonly item: RankedOpportunity;
   readonly lookup: ListingLookup;
   readonly photos: boolean;
-  /** Se lee alquilada: sin negocio ni margen. */
+  /** Se lee alquilada: sin negocio. */
   readonly rent: boolean;
 }) {
   const reading = readBestUseVerdict(item.bestUse, flagsOf(item));
