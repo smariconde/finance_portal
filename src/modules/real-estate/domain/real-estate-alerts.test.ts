@@ -176,11 +176,11 @@ describe("alertMessage", () => {
         '🏠 <a href="https://portal.example/inmuebles">Inmuebles</a> · 17/12 10:42',
         [
           "<b>✅ Pasan (1)</b>",
-          '• Flip · margen +12 % · US$ 85.000 · <a href="https://portal.example/inmuebles/remax-ar.uno">Av. &lt;Colón&gt; &amp; 1, Sintético Norte</a>',
+          '• Flip · hasta +12 % · US$ 85.000 · <a href="https://portal.example/inmuebles/remax-ar.uno">Av. &lt;Colón&gt; &amp; 1, Sintético Norte</a>',
         ].join("\n"),
         [
           "<b>🟡 Casi (1)</b>",
-          '• Desarrollo · margen −8 % · US$ 120.000 · <a href="https://portal.example/inmuebles/remax-ar.b">Calle 1 100, Sintético Norte</a>',
+          '• Desarrollo · bajar 8 % · US$ 120.000 · <a href="https://portal.example/inmuebles/remax-ar.b">Calle 1 100, Sintético Norte</a>',
         ].join("\n"),
       ].join("\n\n"),
     );

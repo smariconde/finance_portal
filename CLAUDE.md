@@ -2913,6 +2913,13 @@ searches would have left no rotation: `listing-sweep-1.5.0` adds the adapter's
 page, derived from the date with no stored cursor. Add a slow search there, never
 to `defaultSearches`.
 
+Since `F15-18` (in progress until the first `real-estate-evaluation-1.10.0` run in
+Production, no migration) the margin reads «Hasta +12 %» / «Bajar 8 %»
+(`marginHeadline`, in the domain, shared by every view and Telegram); never write
+«Margen», which reads as profit. `deal-figures.ts` takes capital, term and profit
+—or net rent— from `deal-ledger-1.0.0` in the **strict** scenario, the one that
+decides the verdict, and each best-use option carries them. Holding costs stay out.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

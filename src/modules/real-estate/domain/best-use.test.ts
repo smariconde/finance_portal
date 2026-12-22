@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bestUse } from "./best-use";
+import { bestUse, leanBestUse, packBestUse, unpackBestUse } from "./best-use";
 import type { BuildableEnvelope } from "./buildable-envelope";
 import type { DealContext } from "./deal-cases";
 import {
@@ -220,5 +220,23 @@ describe("best-use-2.0.0", () => {
       "develop",
       "expand",
     ]);
+  });
+
+  it("lleva las cifras de cada negocio sin que ordenen, y se guardan con él", () => {
+    const ctx = context();
+    const cases = dealCases(ctx, { rent: TEST_NO_RENT });
+    const stresses = dealStresses(ctx, cases);
+    const figures = { investedUsd: 1, months: 6, profitUsd: 999_999 };
+    const plain = bestUse(cases, stresses);
+    const last = plain.options.at(-1)!.kind;
+    const reading = bestUse(cases, stresses, undefined, {
+      figures: { [last]: figures },
+    });
+    expect(reading.options.map((option) => option.kind)).toEqual(
+      plain.options.map((option) => option.kind),
+    );
+    expect(plain.options.at(-1)).not.toHaveProperty("figures");
+    const stored = unpackBestUse(packBestUse(leanBestUse(reading)));
+    expect(stored.options.at(-1)!.figures).toEqual(figures);
   });
 });

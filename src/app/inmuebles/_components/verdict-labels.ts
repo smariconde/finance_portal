@@ -13,10 +13,10 @@ import type {
   IndexBestUse,
   IndexStress,
 } from "@/modules/real-estate/domain/best-use";
+import { marginHeadline } from "@/modules/real-estate/domain/best-use-verdict";
 import type { DealKind } from "@/modules/real-estate/domain/deal-kinds";
 
 const oneDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
-const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 
 /** El ícono de cada negocio; el nombre va siempre al lado. */
 export const DEAL_KIND_ICONS: Readonly<Record<DealKind, LucideIcon>> = {
@@ -72,19 +72,7 @@ export function noBusinessText(
 export const yieldText = (fraction: number): string =>
   `${oneDecimal.format(fraction * 100)} %`;
 
-/**
- * El margen en palabras: lo que sobra o lo que hay que bajar. Desde −100 % el
- * máximo es cero o menos y ninguna baja lo cierra.
- */
-export function marginHeadline(margin: number): string {
-  if (margin <= -1) return "No cierra";
-  const points = Math.round(Math.abs(margin) * 100);
-  const text =
-    points === 0 && margin !== 0 ? "<1 %" : `${integer.format(points)} %`;
-  return margin >= 0 ? `Margen ${text}` : `Bajar ${text}`;
-}
-
-/** Lo primero que dice un caso: alquilar, lo que rinde; los demás, su margen. */
+/** Lo primero que dice un caso: alquilar, lo que rinde; los demás, hasta dónde. */
 export function stressHeadline(
   stress: Pick<IndexStress, "rentYield" | "priceUsd" | "strict">,
 ): string {

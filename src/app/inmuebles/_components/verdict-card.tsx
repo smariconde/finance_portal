@@ -35,6 +35,7 @@ import {
   type Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
 import type { DealBreakeven } from "@/modules/real-estate/domain/deal-breakeven";
+import type { DealFigures } from "@/modules/real-estate/domain/deal-figures";
 import type { QualityReason } from "@/modules/real-estate/domain/listing-quality";
 import {
   CLEAN_TITLE,
@@ -55,6 +56,7 @@ import {
 } from "@/modules/real-estate/domain/zone-pairs";
 
 import { BreakevenStrip } from "./breakeven";
+import { FiguresLine } from "./deal-figures";
 import { ListingPhoto } from "./listing-photo";
 import { PortalMarks } from "./portal-marks";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
@@ -158,6 +160,8 @@ export type VerdictReading = {
   readonly title: TitleMarks;
   /** Qué tiene que salir bien en el negocio (`F15-02`), si se calculó. */
   readonly breakeven: DealBreakeven | null;
+  /** Capital, plazo y ganancia (`F15-18`), si se calcularon. */
+  readonly figures: DealFigures | null;
   /**
    * Cuánto menos piden los pares de la zona, si pasa o casi vendiendo la casa a
    * una referencia que ellos no acompañan; si no, `null`.
@@ -166,7 +170,10 @@ export type VerdictReading = {
 };
 
 function flagged(
-  base: Pick<VerdictReading, "kind" | "headline" | "stress" | "breakeven">,
+  base: Pick<
+    VerdictReading,
+    "kind" | "headline" | "stress" | "breakeven" | "figures"
+  >,
   verdict: Verdict,
   flags: ListingFlags,
 ): VerdictReading {
@@ -198,14 +205,18 @@ function flagged(
 export function readStressVerdict(
   stress: LeanStress,
   flags: ListingFlags = {},
-  breakeven: DealBreakeven | null = null,
+  extras: {
+    readonly breakeven?: DealBreakeven | null;
+    readonly figures?: DealFigures | null;
+  } = {},
 ): VerdictReading {
   return flagged(
     {
       kind: stress.kind,
       headline: stressHeadline(stress),
       stress,
-      breakeven,
+      breakeven: extras.breakeven ?? null,
+      figures: extras.figures ?? null,
     },
     stressVerdict(stress, flags.almostWithin),
     flags,
@@ -223,11 +234,12 @@ export function readBestUseVerdict(
         headline: noBusinessText(use),
         stress: null,
         breakeven: null,
+        figures: null,
       },
       bestUseVerdict(use),
       flags,
     );
-  return readStressVerdict(use.best.stress, flags, use.best.breakeven ?? null);
+  return readStressVerdict(use.best.stress, flags, use.best);
 }
 
 /** Las señales de una casa de la lista, como las lee la tarjeta. */
@@ -648,8 +660,8 @@ export function CardPhoto({ url }: { readonly url: string | null }) {
 }
 
 /**
- * Un inmueble de un vistazo (`F13-21`): veredicto, mejor uso, margen y el
- * medidor de precio. Toda la tarjeta abre la ficha, donde está lo demás.
+ * Un inmueble de un vistazo (`F13-21`): veredicto, mejor uso, hasta
+ * dónde cierra, lo que deja y el medidor de precio. Toda la tarjeta abre la ficha, donde está lo demás.
  */
 export function VerdictCard({
   listing,
@@ -707,7 +719,10 @@ export function VerdictCard({
           cut={cut}
         />
         {isCandidate(reading.verdict) ? (
-          <BreakevenStrip breakeven={reading.breakeven} />
+          <>
+            <FiguresLine figures={reading.figures} />
+            <BreakevenStrip breakeven={reading.breakeven} />
+          </>
         ) : null}
       </div>
       {marks}

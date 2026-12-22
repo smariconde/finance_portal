@@ -63,8 +63,11 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  *
  * Desde `1.9.0` (`F15-17`) cada casa lleva los pares de su zona
  * (`zone-pairs-1.0.0`) al lado del p50.
+ *
+ * Desde `1.10.0` (`F15-18`) cada negocio lleva su capital, plazo y ganancia
+ * (`deal-figures.ts`): una corrida anterior no los tiene y se rehace.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.9.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.10.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {

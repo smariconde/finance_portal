@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { BestUse } from "./best-use";
-import { bestUseVerdict, priceGauge } from "./best-use-verdict";
+import { bestUseVerdict, marginHeadline, priceGauge } from "./best-use-verdict";
 
 function use(
   passes: boolean,
@@ -42,5 +42,23 @@ describe("priceGauge", () => {
   it("un máximo negativo queda en cero y nada sale de la barra", () => {
     expect(priceGauge(100, -400).max).toBe(0);
     expect(priceGauge(0, -1)).toEqual({ price: 0, max: 0 });
+  });
+});
+
+describe("marginHeadline", () => {
+  it("dice hasta dónde se puede pagar o cuánto hay que bajar", () => {
+    expect(marginHeadline(0.1234)).toBe("Hasta +12 %");
+    expect(marginHeadline(-0.081)).toBe("Bajar 8 %");
+  });
+
+  it("sin un punto entero de diferencia no inventa uno", () => {
+    expect(marginHeadline(0)).toBe("Cierra justo");
+    expect(marginHeadline(0.004)).toBe("Cierra justo");
+    expect(marginHeadline(-0.003)).toBe("Bajar <1 %");
+  });
+
+  it("desde −100 % ninguna baja cierra", () => {
+    expect(marginHeadline(-1)).toBe("No cierra");
+    expect(marginHeadline(-1.67)).toBe("No cierra");
   });
 });

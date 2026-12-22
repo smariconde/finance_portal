@@ -296,7 +296,7 @@ function reviewTitle(summary: OpportunitySummary): string {
 
 /** El orden de las tarjetas; la tabla se ordena desde sus encabezados. */
 const SORT_LABELS: Readonly<Record<OpportunitySortKey, string>> = {
-  margen: "Margen",
+  margen: "Mejor negocio",
   renta: "Mayor renta",
   precio: "Menor precio",
   m2: "Menor USD/m²",
