@@ -401,8 +401,8 @@ export type PortfolioEntryResult =
  * Anota una etapa de la cartera o una visita del owner (`F13-10`,
  * `listing-portfolio-1.0.0`). Endpoint público (`TM-03`): esquema cerrado
  * por clase —una etapa es un código; una visita, rubros de conjuntos
- * cerrados, un alcance opcional y notas en texto plano—, nunca una URL ni un
- * precio. Escribe una fila append-only, no abre red y responde un código.
+ * cerrados, un alcance opcional y notas en texto plano; una obra elegida sin
+ * visita, un código o `null` (`F15-19`)—, nunca una URL ni un precio. Escribe una fila append-only, no abre red y responde un código.
  */
 export async function recordPortfolioEntry(
   input: unknown,
@@ -430,17 +430,19 @@ export async function recordPortfolioEntry(
             stage: data.stage,
             discardReason: data.discardReason,
           }
-        : {
-            kind: "visit",
-            visitedOn: data.visitedOn,
-            humidity: data.humidity,
-            structure: data.structure,
-            installations: data.installations,
-            orientation: data.orientation,
-            noise: data.noise,
-            chosenScope: data.chosenScope,
-            notes: data.notes,
-          };
+        : data.kind === "scope"
+          ? { kind: "scope", chosenScope: data.chosenScope }
+          : {
+              kind: "visit",
+              visitedOn: data.visitedOn,
+              humidity: data.humidity,
+              structure: data.structure,
+              installations: data.installations,
+              orientation: data.orientation,
+              noise: data.noise,
+              chosenScope: data.chosenScope,
+              notes: data.notes,
+            };
     const result = await getPortfolioStore().append(
       ref,
       entry,

@@ -48,12 +48,13 @@ import {
   bestUseOfDeals,
   fullWorksVerdict,
   readListingDeals,
+  scopeOutcomes,
+  unitRemodelScope,
   unitVisits,
   type ListingDeals,
 } from "@/modules/real-estate/application/listing-deals";
 import {
   foldPortfolio,
-  visitRemodelScope,
   type PortfolioState,
   type VisitScope,
 } from "@/modules/real-estate/domain/listing-portfolio";
@@ -110,6 +111,7 @@ import { ListingStatusControl } from "../_components/listing-status-control";
 import { PortfolioSection } from "../_components/portfolio-section";
 import { PortalIcon } from "../_components/portal-marks";
 import { PriceCutBadge } from "../_components/price-cut-badge";
+import { ScopeSection } from "../_components/scope-section";
 import { SellerTagBadges } from "../_components/seller-tags";
 import { ReferenceValueSection } from "../_components/reference-value-section";
 import {
@@ -206,8 +208,10 @@ async function ListingSheet({
     // Las visitas de la casa, aunque se hayan anotado en otro aviso de la unidad.
     const visits = unitVisits(market, key, data.portfolio);
     portfolio = { ...foldPortfolio(data.portfolio.get(key) ?? []), visits };
-    visitScope = visitRemodelScope(
-      visits,
+    visitScope = unitRemodelScope(
+      market,
+      key,
+      data.portfolio,
       market.listings.get(key)?.revisions.at(-1)?.facts.condition ?? "unknown",
     );
     negotiation = readListingNegotiation({
@@ -434,6 +438,13 @@ async function ListingSheet({
             </div>
           )}
         </div>
+        {deals === null || offMarket ? null : (
+          <ScopeSection
+            listing={listingKey}
+            context={deals.context}
+            outcomes={scopeOutcomes(deals)}
+          />
+        )}
         <Facts facts={facts} />
       </section>
 

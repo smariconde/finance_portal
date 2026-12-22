@@ -20,13 +20,19 @@ import type { Condition } from "./listing-capture";
  * El alcance que sugiere la visita (`visit-remodel-scope-1.1.0`) lo usan los
  * casos de vivir y de remodelar; la regla está abajo.
  *
+ * Desde `1.2.0` (`F15-19`) hay una tercera clase, `scope`: la obra que el owner
+ * elige sin haber ido —por las fotos o lo que le contaron—, o `null` para
+ * volver a la automática. No pone el aviso en la cartera ni cuenta como visita.
+ *
  * Desde `1.1.0` (`F13-17`) descartar puede llevar un motivo de un conjunto
  * cerrado. El precio de ese momento no se guarda: es el de la última
  * revisión del aviso antes del descarte, y un aviso descartado vuelve a
  * «Hoy» sólo si su precio bajó desde ahí (`thesis-today-1.0.0`).
  */
-export const LISTING_PORTFOLIO_VERSION = "listing-portfolio-1.1.0";
+export const LISTING_PORTFOLIO_VERSION = "listing-portfolio-1.2.0";
 export const VISIT_REMODEL_SCOPE_VERSION = "visit-remodel-scope-1.1.0";
+/** La obra elegida sin visita (`F15-19`). */
+export const OWNER_REMODEL_SCOPE_VERSION = "owner-remodel-scope-1.0.0";
 
 export const PORTFOLIO_STAGES = [
   "following",
@@ -98,7 +104,9 @@ export type PortfolioEntryInput =
       /** Sólo al descartar; `null` sin motivo (y en las filas de `1.0.0`). */
       readonly discardReason?: DiscardReason | null;
     }
-  | ({ readonly kind: "visit" } & VisitNote);
+  | ({ readonly kind: "visit" } & VisitNote)
+  /** La obra elegida sin visita; `null` vuelve a la automática. */
+  | { readonly kind: "scope"; readonly chosenScope: RemodelScope | null };
 
 export type PortfolioEntry = {
   readonly sequence: number;
@@ -158,6 +166,13 @@ export const portfolioRequestSchema = z.discriminatedUnion("kind", [
       notes: plainText,
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("scope"),
+      listing,
+      chosenScope: z.enum(REMODEL_SCOPES).nullable(),
+    })
+    .strict(),
 ]);
 
 export type PortfolioRequest = z.output<typeof portfolioRequestSchema>;
@@ -177,7 +192,14 @@ export type PortfolioState = {
     readonly sequence: number;
     readonly recordedAt: string;
   })[];
+  /** La última obra elegida sin visita; con `scope` nulo, volvió a la automática. */
+  readonly scopeChoice: ScopeChoice | null;
   readonly entries: number;
+};
+
+export type ScopeChoice = {
+  readonly scope: RemodelScope | null;
+  readonly recordedAt: string;
 };
 
 /** Lee la cartera de un aviso en el orden en que se cargó. */
@@ -188,6 +210,7 @@ export function foldPortfolio(
   let stage: PortfolioStage | null = null;
   let stageSince: string | null = null;
   let discardReason: DiscardReason | null = null;
+  let scopeChoice: ScopeChoice | null = null;
   const visits: (VisitNote & { sequence: number; recordedAt: string })[] = [];
   for (const entry of ordered) {
     if (entry.kind === "stage") {
@@ -195,6 +218,8 @@ export function foldPortfolio(
       stageSince = entry.recordedAt;
       discardReason =
         entry.stage === "discarded" ? (entry.discardReason ?? null) : null;
+    } else if (entry.kind === "scope") {
+      scopeChoice = { scope: entry.chosenScope, recordedAt: entry.recordedAt };
     } else {
       visits.push({
         sequence: entry.sequence,
@@ -226,13 +251,15 @@ export function foldPortfolio(
     stageSince,
     discardReason,
     visits,
+    scopeChoice,
     entries: ordered.length,
   };
 }
 
 /**
  * `true` si la entrada no cambia nada: la misma etapa elegida otra vez (y, al
- * descartar, el mismo motivo).
+ * descartar, el mismo motivo). Una obra elegida se guarda siempre: la decisión
+ * es de la casa y la vigente puede estar en otro aviso de la unidad.
  */
 export function isRedundantPortfolioEntry(
   state: PortfolioState,
@@ -257,14 +284,22 @@ export type VisitScopeReason =
   | "installations_dated"
   | "all_sound";
 
-export type VisitScope = {
-  readonly version: typeof VISIT_REMODEL_SCOPE_VERSION;
-  readonly scope: RemodelScope;
-  /** `owner`: lo eligió él; `visit_rule`: lo propuso la regla. */
-  readonly basis: "owner" | "visit_rule";
-  readonly visitedOn: string;
-  readonly reasons: readonly VisitScopeReason[];
-};
+export type VisitScope =
+  | {
+      readonly version: typeof VISIT_REMODEL_SCOPE_VERSION;
+      readonly scope: RemodelScope;
+      /** `owner`: lo eligió él; `visit_rule`: lo propuso la regla. */
+      readonly basis: "owner" | "visit_rule";
+      readonly visitedOn: string;
+      readonly reasons: readonly VisitScopeReason[];
+    }
+  | {
+      /** Elegida sin visita (`F15-19`). */
+      readonly version: typeof OWNER_REMODEL_SCOPE_VERSION;
+      readonly scope: RemodelScope;
+      readonly basis: "owner";
+      readonly chosenAt: string;
+    };
 
 const RANK: Record<RemodelScope, number> = {
   finishes: 0,
@@ -338,4 +373,37 @@ export function visitRemodelScope(
   // Sin ver los tres rubros, la visita sólo sube el alcance publicado.
   if (RANK[ruled] <= RANK[published]) return null;
   return { ...base, scope: ruled, basis: "visit_rule", reasons };
+}
+
+/**
+ * La obra de los casos (`owner-remodel-scope-1.0.0`, `F15-19`): la que el owner
+ * eligió a mano pisa todo hasta que la cambie, vuelva a la automática o anote
+ * después una visita con otra obra elegida. Una visita posterior que no elige
+ * obra no la pisa: el owner decidió y la regla sólo sugiere. Volver a la
+ * automática olvida también la obra elegida en una visita anterior, y deja la
+ * regla sobre lo que la visita vio.
+ */
+export function remodelScopeDecision(
+  visits: PortfolioState["visits"],
+  choice: ScopeChoice | null,
+  condition: Condition,
+): VisitScope | null {
+  const latest = visits[0];
+  const chosenInVisit = latest !== undefined && latest.chosenScope !== null;
+  if (
+    choice === null ||
+    (chosenInVisit && latest.recordedAt > choice.recordedAt)
+  )
+    return visitRemodelScope(visits, condition);
+  if (choice.scope !== null)
+    return {
+      version: OWNER_REMODEL_SCOPE_VERSION,
+      scope: choice.scope,
+      basis: "owner",
+      chosenAt: choice.recordedAt,
+    };
+  return visitRemodelScope(
+    visits.map((visit) => ({ ...visit, chosenScope: null })),
+    condition,
+  );
 }

@@ -8,8 +8,12 @@ import Link from "next/link";
 
 import { Fold } from "@/app/_components/fold";
 import { StatTile } from "@/app/_components/stat-tile";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { ListingDeals } from "@/modules/real-estate/application/listing-deals";
+import {
+  assumedParking,
+  type ListingDeals,
+} from "@/modules/real-estate/application/listing-deals";
 import { stressVerdict } from "@/modules/real-estate/domain/best-use-verdict";
 import type {
   DevelopCase,
@@ -429,6 +433,60 @@ function caseView(
   }
 }
 
+/**
+ * La playa cuando sólo falta mercado comprobado (`F15-19`): la misma cuenta, sin
+ * veredicto y con el alquiler que haría falta, porque es una pregunta para la
+ * visita y no un negocio que pasa. Va al final y nunca compite.
+ */
+function AssumedParking({
+  assumed,
+}: {
+  readonly assumed: NonNullable<ReturnType<typeof assumedParking>>;
+}) {
+  const { result, stress, breakeven } = assumed;
+  const Icon = DEAL_KIND_ICONS.parking;
+  const max = stress.strict.maxPurchaseUsd;
+  return (
+    <li>
+      <details className="group/deal">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+          <Icon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+          <span className="font-medium">{DEAL_KIND_LABELS.parking}</span>
+          <Badge variant="outline" className="text-muted-foreground">
+            Supuesto
+          </Badge>
+          <span className="numeric text-muted-foreground">
+            {result.spaces} plazas · {percent(result.yieldOnCost)} por año si se
+            alquilan
+          </span>
+          <span className="numeric ml-auto font-medium whitespace-nowrap text-muted-foreground">
+            {max > 0 ? `hasta ${money(max)}` : "no cierra"}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-open/deal:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <div className="flex flex-col gap-3 px-3 pt-1 pb-4">
+          <p className="max-w-prose text-sm text-muted-foreground">
+            No hay tres cocheras en venta cerca, así que no se sabe si ahí se
+            alquilan. No cuenta como negocio: averiguá cuánto se paga por plaza.
+          </p>
+          <Parking result={result} />
+          <div className="flex max-w-md flex-col gap-4">
+            <ScenarioTable stress={stress} />
+            <BreakevenTable breakeven={breakeven} />
+          </div>
+          <Provenance version={result.version} hash={result.inputHash} />
+        </div>
+      </details>
+    </li>
+  );
+}
+
 /** Qué tiene que salir bien en un negocio; vivir no tiene (`F15-02`). */
 function breakevenOf(deals: ListingDeals, kind: DealKind) {
   return (BREAKEVEN_KINDS as readonly DealKind[]).includes(kind)
@@ -451,6 +509,7 @@ export function DealsSection({
   readonly deals: ListingDeals;
   readonly best: DealKind | null;
 }) {
+  const assumed = assumedParking(deals);
   const rows = DEAL_KINDS.flatMap((kind) => {
     const view = caseView(kind, deals.cases);
     const stress = deals.stresses[kind];
@@ -468,8 +527,11 @@ export function DealsSection({
   const missing = DEAL_KINDS.flatMap((kind) => {
     const result = deals.cases[kind];
     return result.status === "unavailable" &&
-      !result.gaps.includes("not_applicable")
-      ? [`${DEAL_KIND_LABELS[kind]}: ${lowerFirst(gapLabel(result.gaps[0]))}`]
+      !result.gaps.includes("not_applicable") &&
+      !(kind === "parking" && assumed !== null)
+      ? [
+          `${DEAL_KIND_LABELS[kind]}: ${result.gaps.map((gap) => lowerFirst(gapLabel(gap))).join(", ")}`,
+        ]
       : [];
   });
   return (
@@ -523,6 +585,7 @@ export function DealsSection({
             </li>
           );
         })}
+        {assumed === null ? null : <AssumedParking assumed={assumed} />}
       </ul>
       {missing.length === 0 ? null : (
         <p className="text-xs text-muted-foreground">

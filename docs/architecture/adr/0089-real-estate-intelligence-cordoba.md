@@ -2023,3 +2023,28 @@ debajo y 92 por encima; la lista marca 34. El MCP lleva `pairsUsd`, `pairsCount`
 cercanos con ±30 % de superficie. Sin migración; `opportunity-ranking-1.8.0` y
 `real-estate-evaluation-1.9.0`. El mercado se agrupa una vez por corrida, así
 ninguna casa se compara con la cartera entera.
+
+### Enmienda del 2026-12-22: la playa supuesta y la obra sin visita (`F15-19`)
+
+Un agente usó el MCP para analizar una casa a refaccionar y propuso una docena de
+cambios al portal. La mayoría pide que el portal sepa lo que sólo se ve en la
+calle, y queda para un asistente mirando una casa concreta. Se toman dos que
+valen para cualquier casa. Migración `0093`.
+
+- **La playa supuesta.** `no_parking_market` cuenta cocheras en venta cerca: mide
+  oferta, no demanda, y su falta borraba el caso entero. `parkingCase` sigue
+  `unavailable` con ese motivo, y lleva además `assumed` —la cuenta completa—
+  sólo cuando es el único. No compite en el mejor uso, ni en tesis, alertas,
+  negociación o corridas de evaluación, así que `deal-parking-1.0.0` no cambia de
+  versión ni mueve un hash. La ficha la muestra última, como «Supuesto», sin
+  veredicto y con el alquiler por plaza que la haría cerrar. La condición de
+  verdad sigue siendo `F15-07`.
+- **La obra sin visita** (`owner-remodel-scope-1.0.0`, `listing-portfolio-1.2.0`).
+  Una tercera clase de entrada en `re_portfolio`, `scope`, guarda la obra que el
+  owner elige por las fotos o lo que le contaron, o `null` para volver a la
+  automática. Vale para la unidad: manda la última elección en cualquiera de sus
+  avisos. Pisa la regla de la visita, y sólo la reemplaza otra elección, en la
+  ficha o en una visita posterior. No pone el aviso en la cartera ni inventa una
+  visita. `visit-remodel-scope-1.1.0` queda igual. La ficha muestra remodelar y
+  vender con las tres obras a la vez, porque en un aviso sin estado publicado el
+  veredicto depende de eso.

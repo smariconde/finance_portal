@@ -126,6 +126,35 @@ describe("deal-parking-1.0.0", () => {
     ).toBe(10);
   });
 
+  it("si sólo falta mercado de cocheras lleva la cuenta supuesta, sin calcularse", () => {
+    const real = computed();
+    for (const peers of [0, 2, null]) {
+      const result = parkingCase(context(), { ...MARKET, peers });
+      if (result.status !== "unavailable") throw new Error("must not compete");
+      expect(result.gaps).toEqual(["no_parking_market"]);
+      expect(result.assumed).toMatchObject({
+        status: "computed",
+        peers,
+        spaces: real.spaces,
+        capexUsd: real.capexUsd,
+        maxPurchaseUsd: real.maxPurchaseUsd,
+      });
+    }
+  });
+
+  it("con cualquier otra falta no supone nada", () => {
+    for (const [ctx, market] of [
+      [context({ priceUsd: null }), MARKET],
+      [context(), { ...MARKET, rent: null }],
+      [context({ envelope: { ...ENVELOPE, landAreaM2: "249.99" } }), MARKET],
+      [context({ propertyType: "apartment" }), MARKET],
+    ] as const) {
+      const result = parkingCase(ctx, { ...market, peers: 0 });
+      if (result.status !== "unavailable") throw new Error("must be missing");
+      expect(result.assumed).toBeUndefined();
+    }
+  });
+
   it("el estricto: alquiler medio y la obra 25 % más cara", () => {
     const ctx = context();
     const stress = dealStress({

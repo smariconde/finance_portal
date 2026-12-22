@@ -16,15 +16,12 @@ import { assessListing } from "../domain/listing-quality";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import { ownsWholeParcel, purchasedObjectOf } from "../domain/purchased-object";
 import type { LocationReading } from "../domain/listing-location";
-import {
-  visitRemodelScope,
-  type PortfolioEntry,
-} from "../domain/listing-portfolio";
+import { type PortfolioEntry } from "../domain/listing-portfolio";
 import {
   thesisMatches,
   type ThesisDefinition,
 } from "../domain/real-estate-thesis";
-import { iccInUsd, unitVisits } from "./listing-deals";
+import { iccInUsd, unitRemodelScope } from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
 import type { ListingValuationReading, UsdArsRate } from "./listing-valuation";
 import { ownerDecision } from "./owner-decision";
@@ -96,8 +93,10 @@ export function readHomeSearch(input: {
       segment?.status === "published" ? segment.units.get(key) : undefined;
     const coveredAreaM2 =
       facts.coveredAreaM2 === null ? null : Number(facts.coveredAreaM2);
-    const visitScope = visitRemodelScope(
-      unitVisits(market, key, input.portfolio),
+    const visitScope = unitRemodelScope(
+      market,
+      key,
+      input.portfolio,
       facts.condition,
     );
     const { scope, basis } = scopeOf({

@@ -42,7 +42,7 @@ const RESULT_COPY: Partial<Record<PortfolioEntryResult, string>> = {
   unavailable: "No se guardó",
 };
 
-function useEntry() {
+export function useEntry() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<PortfolioEntryResult | null>(null);
@@ -58,7 +58,11 @@ function useEntry() {
   return { pending, result, send };
 }
 
-function Status({ result }: { readonly result: PortfolioEntryResult | null }) {
+export function EntryStatus({
+  result,
+}: {
+  readonly result: PortfolioEntryResult | null;
+}) {
   const copy = result === null ? null : (RESULT_COPY[result] ?? null);
   return (
     <span
@@ -107,7 +111,7 @@ export function StageChooser({
           onChange={(next) => send({ kind: "stage", listing, stage: next })}
         />
       )}
-      <Status result={result} />
+      <EntryStatus result={result} />
     </div>
   );
 }
@@ -302,7 +306,7 @@ export function VisitForm({
           <Plus aria-hidden="true" />
           Anotar visita
         </Button>
-        <Status result={result} />
+        <EntryStatus result={result} />
       </div>
     </form>
   );

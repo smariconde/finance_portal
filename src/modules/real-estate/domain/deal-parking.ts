@@ -17,6 +17,12 @@ import type { PropertyType } from "./listing-capture";
  *   borde de la ciudad, donde nadie alquila una cochera.
  * - **Alquiler**: el declarado, hasta que haya 30 avisos propios.
  *
+ * Cuando lo único que falta es ese mercado, el caso sigue sin calcularse —no
+ * compite, no entra en tesis ni alertas y ningún hash se mueve— pero lleva la
+ * cuenta **supuesta** (`assumed`, `F15-19`): lo que daría si las plazas se
+ * alquilaran. Cocheras en venta miden oferta, no demanda, así que su falta no
+ * prueba que ahí no se alquile; lo dice quien mira la zona.
+ *
  * No se vende: rinde para siempre, así que el precio máximo es el que deja el
  * alquiler neto en la renta que pide el owner (`parkingYield`) sobre todo lo
  * invertido.
@@ -44,27 +50,35 @@ export type ParkingMarket = {
   readonly roofRequired: boolean;
 };
 
+export type ComputedParkingCase = {
+  readonly status: "computed";
+  readonly version: typeof DEAL_PARKING_VERSION;
+  readonly inputHash: string;
+  readonly spaces: number;
+  readonly roofed: boolean;
+  readonly rent: ParkingRent;
+  /** Cocheras en venta cerca; `null` sólo en una cuenta supuesta sin barrio. */
+  readonly peers: number | null;
+  readonly demolitionUsd: number;
+  /** Demolición, piso, portón y, si corresponde, techo. */
+  readonly capexUsd: number;
+  /** Alquiler neto por año, según lo que pague cada plaza. */
+  readonly netYearUsd: Readonly<Record<RentQuantile, number>>;
+  /** Alquiler neto sobre todo lo invertido, al precio pedido. */
+  readonly yieldOnCost: number;
+  /** Años en recuperar la obra, sin el lote. */
+  readonly paybackYears: number;
+  readonly maxPurchaseUsd: number;
+};
+
 export type ParkingCase =
-  | { readonly status: "unavailable"; readonly gaps: readonly DealGap[] }
   | {
-      readonly status: "computed";
-      readonly version: typeof DEAL_PARKING_VERSION;
-      readonly inputHash: string;
-      readonly spaces: number;
-      readonly roofed: boolean;
-      readonly rent: ParkingRent;
-      readonly peers: number;
-      readonly demolitionUsd: number;
-      /** Demolición, piso, portón y, si corresponde, techo. */
-      readonly capexUsd: number;
-      /** Alquiler neto por año, según lo que pague cada plaza. */
-      readonly netYearUsd: Readonly<Record<RentQuantile, number>>;
-      /** Alquiler neto sobre todo lo invertido, al precio pedido. */
-      readonly yieldOnCost: number;
-      /** Años en recuperar la obra, sin el lote. */
-      readonly paybackYears: number;
-      readonly maxPurchaseUsd: number;
-    };
+      readonly status: "unavailable";
+      readonly gaps: readonly DealGap[];
+      /** La cuenta si las plazas se alquilaran: sólo falta mercado comprobado. */
+      readonly assumed?: ComputedParkingCase;
+    }
+  | ComputedParkingCase;
 
 /** El precio de compra más alto para un alquiler neto y una obra. */
 export function parkingMaxPurchase(
@@ -107,7 +121,8 @@ export function parkingCase(
     if (landM2 > DEVELOPMENT.maxLotM2) gaps.push("lot_too_large");
     else if (spaces < PARKING.minSpaces) gaps.push("lot_too_small");
   }
-  if (gaps.length > 0) return unavailable(...gaps);
+  if (gaps.some((gap) => gap !== "no_parking_market"))
+    return unavailable(...gaps);
 
   const rent = market.rent!;
   const priceUsd = context.priceUsd!;
@@ -128,7 +143,7 @@ export function parkingCase(
     p.parkingOccupancy *
     (1 - p.parkingExpenses);
   const cost = priceUsd * buyFactor(p) + capex;
-  return {
+  const result: ComputedParkingCase = {
     status: "computed",
     version: DEAL_PARKING_VERSION,
     inputHash: dealInputHash("parking", DEAL_PARKING_VERSION, context, {
@@ -141,7 +156,7 @@ export function parkingCase(
     spaces,
     roofed: market.roofRequired,
     rent,
-    peers: market.peers!,
+    peers: market.peers,
     demolitionUsd: Math.round(demolition),
     capexUsd: Math.round(capex),
     netYearUsd: {
@@ -153,4 +168,7 @@ export function parkingCase(
     paybackYears: capex / netAt("p50"),
     maxPurchaseUsd: Math.round(parkingMaxPurchase(netAt("p50"), capex, p)),
   };
+  return gaps.length === 0
+    ? result
+    : { status: "unavailable", gaps, assumed: result };
 }

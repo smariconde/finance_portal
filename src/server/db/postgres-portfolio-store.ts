@@ -41,6 +41,12 @@ function entryOf(row: Row): PortfolioEntry {
       stage: row.stage as PortfolioStage,
       discardReason: row.discardReason as DiscardReason | null,
     };
+  if (row.kind === "scope")
+    return {
+      ...base,
+      kind: "scope",
+      chosenScope: row.chosenScope as RemodelScope | null,
+    };
   return {
     ...base,
     kind: "visit",
@@ -62,6 +68,8 @@ function valuesOf(entry: PortfolioEntryInput) {
       stage: entry.stage,
       discardReason: entry.discardReason ?? null,
     };
+  if (entry.kind === "scope")
+    return { kind: "scope", chosenScope: entry.chosenScope };
   return {
     kind: "visit",
     visitedOn: entry.visitedOn,

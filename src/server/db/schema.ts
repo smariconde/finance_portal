@@ -4561,6 +4561,12 @@ export const rePortfolio = pgTable(
         and (${table.installations} is null or ${table.installations} in ('current', 'dated'))
         and (${table.orientation} is null or ${table.orientation} in ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'))
         and (${table.noise} is null or ${table.noise} in ('low', 'moderate', 'high'))
+        and (${table.chosenScope} is null or ${table.chosenScope} in ('finishes', 'systems', 'full')))
+      or (${table.kind} = 'scope'
+        and ${table.stage} is null and ${table.visitedOn} is null
+        and ${table.humidity} is null and ${table.structure} is null
+        and ${table.installations} is null and ${table.orientation} is null
+        and ${table.noise} is null and ${table.notes} is null
         and (${table.chosenScope} is null or ${table.chosenScope} in ('finishes', 'systems', 'full')))`,
     ),
     check(
