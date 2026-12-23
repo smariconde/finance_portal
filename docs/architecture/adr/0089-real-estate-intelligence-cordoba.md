@@ -2077,12 +2077,15 @@ venta con ubicación:
 | Cocheras en venta             | 186 | 582 | 1.973 |
 | Lotes donde entra una playa   |     |     | 8     |
 
-| Mínimo exigido | Lotes con caso | Pasan |
-| -------------- | -------------- | ----- |
-| 100            | 96             | 11    |
-| 200            | 72             | 8     |
-| 300            | 56             | 7     |
-| 500            | 43             | 5     |
+| Mínimo exigido | Lotes con caso | Cierran |
+| -------------- | -------------- | ------- |
+| 100            | 96             | 11      |
+| 200            | 72             | 8       |
+| 300            | 56             | 7       |
+| 500            | 43             | 5       |
+
+«Cierran» es la cuenta de la playa; el veredicto manda parte de esos lotes a «revisar» por
+su precio.
 
 Decisiones:
 
