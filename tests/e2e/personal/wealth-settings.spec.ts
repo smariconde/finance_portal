@@ -21,10 +21,11 @@ test("el patrimonio dice que la base no respondió y no pide credenciales", asyn
       name: "Base de trading no disponible",
     }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Patrimonio" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    page
+      .getByRole("navigation", { name: "Secciones de configuración" })
+      .getByRole("link", { name: "Patrimonio" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /titular/iu })).toHaveCount(0);
 });
