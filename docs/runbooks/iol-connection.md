@@ -51,6 +51,21 @@ avisa tres días antes.
 - **Borrar** quita al titular, su conexión y sus eventos en una transacción. Queda
   una fila con la fecha, sin decir de quién era.
 
+## La cartera
+
+`/patrimonio` muestra lo guardado y después le pide a IOL sólo lo que falta. La
+primera vez trae un año de patrimonio y todos los movimientos que IOL entregue,
+así que tarda más; la página se va completando sola.
+
+- **«Falta una parte»**: el ⓘ dice de quién, qué y el código. «Reintentar» vuelve a
+  pedir sólo lo que falló.
+- **`schema_changed:…`**: IOL cambió una respuesta. Lo que sigue al código es el
+  camino de claves; con eso se corrige el parser, sin mirar valores.
+- **«No coincide con IOL»**: el ⓘ da la diferencia en pesos.
+- **`mass_change_guard`**: más de un décimo de los movimientos dejó de venir y no se
+  escribió nada. Mirá en IOL si es cierto antes de tocar algo; no hay un comando
+  para aceptarlo.
+
 ## Kill switch y cuota
 
 Los topes son 100 pedidos por día para `iol-oauth` y 700 para `iol-api`, sumando
@@ -76,6 +91,8 @@ Apagar `iol-oauth` frena logins y renovaciones; apagar `iol-api`, las lecturas.
 
 ## Qué falta medir
 
+- Si los saldos por plazo son tramos o acumulados: si son acumulados, «No coincide
+  con IOL» lo va a decir.
 - El login con segundo factor.
 - Una renovación real y si los 30 días tienen un tope desde el login.
 - El login desde la Function de Production. Desde el build de Vercel la API

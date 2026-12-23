@@ -8,6 +8,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -34,7 +35,8 @@ import {
  * anotaciones del diario y los setups propios (migración `0003`) y la rutina
  * de cada sesión (migración `0004`); `F11-13`, las estrategias del screener
  * de Finviz (migración `0007`); `F16-02`, los titulares del patrimonio y su
- * conexión con IOL (migración `0009`, ADR 0093).
+ * conexión con IOL (migración `0009`, ADR 0093); `F16-03`, lo leído de cada
+ * cuenta (migración `0010`).
  */
 
 function instant(name: string) {
@@ -914,4 +916,186 @@ export const wealthConnectionEvents = pgTable(
 export const wealthHolderDeletions = pgTable("wealth_holder_deletions", {
   deletionId: uuid("deletion_id").primaryKey(),
   deletedAt: instant("deleted_at").notNull(),
+});
+
+/**
+ * La foto de una cuenta de IOL: una por titular y día (`F16-03`, ADR 0093). La
+ * última del día reemplaza a la anterior. Lleva los datos ya leídos, nunca la
+ * respuesta.
+ */
+export const wealthAccountSnapshots = pgTable(
+  "wealth_account_snapshots",
+  {
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    capturedOn: date("captured_on", { mode: "string" }).notNull(),
+    capturedAt: instant("captured_at").notNull(),
+    balances: jsonb("balances").notNull(),
+    positions: jsonb("positions").notNull(),
+    reportedPositionsArs: numeric("reported_positions_ars", {
+      mode: "string",
+    }).notNull(),
+    performance: jsonb("performance"),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "wealth_account_snapshots_pk",
+      columns: [table.holderId, table.capturedOn],
+    }),
+    check(
+      "wealth_account_snapshots_shape_check",
+      sql`jsonb_typeof(${table.balances}) = 'object' and jsonb_typeof(${table.positions}) = 'array'`,
+    ),
+  ],
+);
+
+/** El patrimonio de cada día como lo publica IOL, con su MEP y sus aportes. */
+export const wealthAccountDays = pgTable(
+  "wealth_account_days",
+  {
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    equityArs: numeric("equity_ars", { mode: "string" }).notNull(),
+    equityMep: numeric("equity_mep", { mode: "string" }).notNull(),
+    equityCcl: numeric("equity_ccl", { mode: "string" }).notNull(),
+    mep: numeric("mep", { mode: "string" }).notNull(),
+    ccl: numeric("ccl", { mode: "string" }).notNull(),
+    depositsArs: numeric("deposits_ars", { mode: "string" }).notNull(),
+    depositsUsd: numeric("deposits_usd", { mode: "string" }).notNull(),
+    withdrawalsArs: numeric("withdrawals_ars", { mode: "string" }).notNull(),
+    withdrawalsUsd: numeric("withdrawals_usd", { mode: "string" }).notNull(),
+    pledged: boolean("pledged").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "wealth_account_days_pk",
+      columns: [table.holderId, table.day],
+    }),
+  ],
+);
+
+/** Movimientos y operaciones: cadenas de revisiones, nunca un cambio en el lugar. */
+export const wealthMovements = pgTable(
+  "wealth_movements",
+  {
+    revisionId: uuid("revision_id").primaryKey(),
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    externalId: varchar("external_id", { length: 64 }).notNull(),
+    revision: integer("revision").notNull(),
+    state: varchar("state", { length: 16 }).notNull(),
+    movedOn: date("moved_on", { mode: "string" }).notNull(),
+    movement: jsonb("movement").notNull(),
+    contentHash: varchar("content_hash", { length: 64 }).notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+    supersededAt: instant("superseded_at"),
+  },
+  (table) => [
+    uniqueIndex("wealth_movements_revision_uidx").on(
+      table.holderId,
+      table.kind,
+      table.externalId,
+      table.revision,
+    ),
+    uniqueIndex("wealth_movements_current_uidx")
+      .on(table.holderId, table.kind, table.externalId)
+      .where(sql`${table.supersededAt} is null`),
+    index("wealth_movements_moved_idx").on(table.holderId, table.movedOn),
+    check(
+      "wealth_movements_kind_check",
+      sql`${table.kind} in ('activity', 'operation')`,
+    ),
+    check(
+      "wealth_movements_state_check",
+      sql`${table.state} in ('recorded', 'withdrawn')`,
+    ),
+    check("wealth_movements_revision_check", sql`${table.revision} >= 1`),
+    check(
+      "wealth_movements_hash_check",
+      sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "wealth_movements_superseded_check",
+      sql`${table.supersededAt} is null or ${table.supersededAt} >= ${table.recordedAt}`,
+    ),
+  ],
+);
+
+/** Quién está leyendo cada cuenta y hasta dónde se verificaron sus movimientos. */
+export const wealthAccountSync = pgTable(
+  "wealth_account_sync",
+  {
+    holderId: uuid("holder_id")
+      .primaryKey()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    claimedUntil: instant("claimed_until"),
+    movementsFrom: date("movements_from", { mode: "string" }),
+    movementsThrough: date("movements_through", { mode: "string" }),
+  },
+  (table) => [
+    check(
+      "wealth_account_sync_window_check",
+      sql`(${table.movementsFrom} is null) = (${table.movementsThrough} is null) and (${table.movementsFrom} is null or ${table.movementsThrough} >= ${table.movementsFrom})`,
+    ),
+  ],
+);
+
+/** Log append-only de cada lectura de IOL (`TM-16`); se va con el titular. */
+export const wealthSyncRuns = pgTable(
+  "wealth_sync_runs",
+  {
+    runId: uuid("run_id").primaryKey(),
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    part: varchar("part", { length: 16 }).notNull(),
+    startedAt: instant("started_at").notNull(),
+    finishedAt: instant("finished_at").notNull(),
+    requests: integer("requests").notNull(),
+    status: varchar("status", { length: 16 }).notNull(),
+    code: varchar("code", { length: 64 }),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    index("wealth_sync_runs_latest_idx").on(
+      table.holderId,
+      table.part,
+      table.finishedAt,
+    ),
+    check(
+      "wealth_sync_runs_part_check",
+      sql`${table.part} in ('account', 'history', 'movements', 'sheets')`,
+    ),
+    check(
+      "wealth_sync_runs_status_check",
+      sql`${table.status} in ('succeeded', 'failed', 'quarantined')`,
+    ),
+    check(
+      "wealth_sync_runs_code_check",
+      sql`(${table.status} = 'succeeded') = (${table.code} is null) and (${table.code} is null or ${table.code} ~ '^[a-z0-9_:.-]{1,64}$')`,
+    ),
+    check(
+      "wealth_sync_runs_timeline_check",
+      sql`${table.finishedAt} >= ${table.startedAt} and ${table.requests} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * La ficha de cada emisión de renta fija. Es dato de mercado: no dice quién la
+ * tiene, así que no se borra con un titular.
+ */
+export const wealthInstrumentSheets = pgTable("wealth_instrument_sheets", {
+  symbol: varchar("symbol", { length: 64 }).primaryKey(),
+  /** Nula si IOL no publica ficha. */
+  sheet: jsonb("sheet"),
+  checkedAt: instant("checked_at").notNull(),
+  parserVersion: varchar("parser_version", { length: 64 }).notNull(),
 });

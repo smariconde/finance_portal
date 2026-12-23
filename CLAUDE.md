@@ -2178,6 +2178,23 @@ permission turns on only by connecting. Deleting a holder cascades and leaves a
 dated row with no holder. `logging.serverFunctions` is off because Next's dev log
 prints Server Action arguments, passwords included.
 
+Since `F16-03` (in progress until both real accounts reconcile, ADR 0093
+amendment, trading migration `0010`) `/patrimonio` reads both accounts as one
+portfolio (`wealth-portfolio-1.0.0`): total in IOL's own dated MEP with pesos
+beside, cash, one row per issue that opens per holder, and four cuts that always
+add up to the total (`cash` and `unclassified` included). The render reads only
+the trading database; `syncWealth` then runs one step per call —one part
+(`account`, `history`, `movements`, `sheets`) of one holder, under an expiring
+claim— and takes only `retryBefore`, an instant the server gave, so a retry never
+loops on the same failure. A parser failure's code carries the key path, never a
+value. IOL publishes no value per position: it is quantity × price ÷ lot, checked
+against IOL's total, else cost plus result, else the difference is shown. A holder
+never read makes the total «Total parcial». `iol-species-1.0.0` drops the final
+`D`/`C` only when IOL says the species trades in dollars. Ten ETF CEDEARs are
+declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A
+company CEDEAR reaches its ticker through the registry (`readCedearCompanies`),
+because the BYMA symbol is not always the ticker.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks
@@ -2215,7 +2232,7 @@ archived ideas behind a toggle, greys them, and archives or restores per row
 
 The shell reads one map, `src/app/_components/navigation.ts`: Inicio and
 Calendario, «Análisis» (Valuación, Matrices, Argentina), «Trading» (Cuenta, Plan, Diario,
-Lecciones) and Configuración at the sidebar's foot. The header shows where the
+Lecciones), «Familia» (Patrimonio) and Configuración at the sidebar's foot. The header shows where the
 owner is (`PageLocation`, built by `breadcrumbsFor`), not the brand again, and
 the home page is one card per section with a row per page. Nothing planned is
 listed: a page enters the map only once it exists.

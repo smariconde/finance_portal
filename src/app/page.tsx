@@ -7,6 +7,7 @@ import {
   Landmark,
   ListChecks,
   NotebookPen,
+  PiggyBank,
   ShieldCheck,
   Wallet,
   type LucideIcon,
@@ -80,6 +81,15 @@ const tradingLinks = [
     label: "Lecciones",
     icon: GraduationCap,
     detail: "Conceptos y setups de análisis técnico",
+  },
+] as const;
+
+const familyLinks = [
+  {
+    href: "/patrimonio",
+    label: "Patrimonio",
+    icon: PiggyBank,
+    detail: "Las cuentas de IOL como una sola cartera, en dólar MEP",
   },
 ] as const;
 
@@ -160,18 +170,33 @@ export default async function HomePage({
           </Card>
         </section>
 
-        <section aria-labelledby="trading-title">
-          <Card className="gap-0">
-            <CardHeader className="border-b">
-              <CardTitle as="h2" id="trading-title">
-                Trading
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="px-0">
-              <LinkList links={tradingLinks} />
-            </CardContent>
-          </Card>
-        </section>
+        <div className="flex flex-col gap-6">
+          <section aria-labelledby="trading-title">
+            <Card className="gap-0">
+              <CardHeader className="border-b">
+                <CardTitle as="h2" id="trading-title">
+                  Trading
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-0">
+                <LinkList links={tradingLinks} />
+              </CardContent>
+            </Card>
+          </section>
+
+          <section aria-labelledby="family-title">
+            <Card className="gap-0">
+              <CardHeader className="border-b">
+                <CardTitle as="h2" id="family-title">
+                  Familia
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-0">
+                <LinkList links={familyLinks} />
+              </CardContent>
+            </Card>
+          </section>
+        </div>
       </div>
 
       <div className="grid items-start gap-6 border-t pt-6 lg:grid-cols-2">

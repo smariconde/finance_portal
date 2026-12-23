@@ -19,6 +19,7 @@ import {
 } from "@/modules/cedears/infrastructure/fixture-cedear-publications";
 import { normalizeSymbol } from "@/modules/identity/domain/identity-graph";
 import { pointInTimeQuerySchema } from "@/modules/temporal/domain/point-in-time-query";
+import { readCedearCompanies } from "@/server/db/postgres-cedear-company-reader";
 import { createPostgresCedearRegistryRepository } from "@/server/db/postgres-cedear-registry-repository";
 import { createPostgresIngestionRunRepository } from "@/server/db/postgres-ingestion-run-repository";
 import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
@@ -295,6 +296,45 @@ describe("CEDEAR registry on PostgreSQL", () => {
       ["10", "1"],
       ["144", "1"],
     ]);
+  });
+
+  it("resolves the company behind a CEDEAR by its BYMA symbol", async () => {
+    await record(FIRST_SEEN, {}, "FXLOCAL");
+    const ticker = fixtureCedearGraph().listingSymbols.find(
+      (row) => row.listingId === FIXTURE_UNDERLYING_IDS.alphaListing,
+    )!.symbol;
+    const read = (symbols: string[]) =>
+      readCedearCompanies(database, symbols, WITHDRAWAL_SEEN);
+
+    expect(await read(["FXLOCAL", "NADA"])).toEqual([
+      { symbol: "FXLOCAL", ticker, sector: null, valued: false },
+    ]);
+
+    await database.insert(schema.classificationAssignments).values({
+      classificationAssignmentId: randomUUID(),
+      subjectType: "legal_entity",
+      subjectId: FIXTURE_UNDERLYING_IDS.alphaEntity,
+      taxonomyId: "sp500-wikipedia-gics-sector",
+      taxonomyVersion: "fixture",
+      sourceId: "datahub-sp500",
+      contentHash: "a".repeat(64),
+      code: "energy",
+      label: "Energy",
+      validFrom: new Date(FIRST_SEEN),
+      validTo: null,
+      availableAt: new Date(FIRST_SEEN),
+      recordedAt: new Date(FIRST_SEEN),
+      supersededAt: null,
+    });
+    try {
+      expect((await read(["FXLOCAL"]))[0]?.sector).toEqual({
+        code: "energy",
+        label: "Energy",
+      });
+      expect(await read([])).toEqual([]);
+    } finally {
+      await database.delete(schema.classificationAssignments);
+    }
   });
 
   it("puts the open programs in the persisted graph", async () => {

@@ -16,6 +16,17 @@ describe("isWithin", () => {
 });
 
 describe("breadcrumbsFor", () => {
+  it("el patrimonio y su configuración se nombran igual", () => {
+    expect(breadcrumbsFor("/patrimonio")).toEqual([
+      { label: "Familia", href: null },
+      { label: "Patrimonio", href: null },
+    ]);
+    expect(breadcrumbsFor("/configuracion/patrimonio")).toEqual([
+      { label: "Configuración", href: "/configuracion" },
+      { label: "Patrimonio", href: null },
+    ]);
+  });
+
   it("el inicio, el calendario, el cuaderno y la configuración no tienen sección", () => {
     expect(breadcrumbsFor("/")).toEqual([{ label: "Inicio", href: null }]);
     expect(breadcrumbsFor("/calendario")).toEqual([
