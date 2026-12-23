@@ -294,7 +294,15 @@ OpenRouter y Tavily no reciben tenencias.
   rueda y cada hora fuera; movimientos cada hora; historia una vez por día; fichas
   una vez por semana. Se decide por el último intento, y sólo con la página
   abierta. Una falla no se repite sola durante 5 minutos.
-- **De a un paso** (`wealth-sync-1.0.0`): cada Server Action lee una parte de un
+- **La historia se pide hasta ayer** (`wealth-sync-1.1.0`): con el día de hoy
+  adentro, la primera cuenta real recibió un `400`; el mismo rango terminado ayer
+  había respondido en `F16-01`. Un `400` guarda además el nombre del parámetro que
+  IOL rechaza, nunca su mensaje.
+- **Resultado por tenencia** (`wealth-portfolio-1.1.0`, pedido del owner): valor
+  menos costo de IOL, en pesos, por emisión, por titular y en total. Sin costo
+  informado es nulo y se nombra. No es el rendimiento: el dólar, la inflación y lo
+  cobrado entran con `F16-09`.
+- **De a un paso** (`wealth-sync-1.1.0`): cada Server Action lee una parte de un
   titular bajo un reclamo con vencimiento. Una parte que falla no frena a las otras.
 - **El valor de cada tenencia se calcula**: IOL sólo publica el total. Es cantidad
   × precio ÷ lote; si la suma no da el total de IOL se prueba con costo más

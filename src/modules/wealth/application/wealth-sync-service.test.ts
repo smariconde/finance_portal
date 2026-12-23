@@ -144,6 +144,33 @@ describe("wealth sync", () => {
     ).toHaveLength(2);
   });
 
+  it("asks the daily history up to yesterday, the last closed day", async () => {
+    const { drain, asked } = setup();
+    await drain();
+    expect(
+      asked
+        .filter((row) => row.holder === "A" && row.path.includes("/history"))
+        .map((row) => row.path),
+    ).toEqual([
+      "/accounts/AR/portfolio/history?start_date=2025-12-24&end_date=2026-12-22",
+    ]);
+  });
+
+  it("names the parameter IOL refused, never its message", async () => {
+    const message = JSON.stringify({ errors: { From: ["texto de IOL"] } });
+    const { drain } = setup((path) =>
+      path.includes("/portfolio/history")
+        ? {
+            status: 400,
+            body: new TextEncoder().encode(
+              JSON.stringify({ data: null, error: { message } }),
+            ),
+          }
+        : null,
+    );
+    expect((await drain()).steps).toContain("A:history:http_400:from");
+  });
+
   it("starts the history where IOL stops giving it", async () => {
     const { drain, store } = setup((path) =>
       path.startsWith("/accounts/activities?") &&

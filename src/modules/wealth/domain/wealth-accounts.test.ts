@@ -402,6 +402,52 @@ describe("two accounts as one portfolio", () => {
     });
   });
 
+  it("compares each holding with what it cost, and never guesses a cost", () => {
+    const row = (symbol: string, quantity: string, totalCost: string) =>
+      syntheticPosition({ symbol, quantity, totalCost });
+    const book = (id: string, positions: ReturnType<typeof row>[]) =>
+      account(
+        id,
+        syntheticSnapshot({
+          positions,
+          reportedPositionsArs: String(
+            positions.reduce((all, { quantity }) => all + +quantity * 1000, 0),
+          ),
+        }),
+      );
+    const read = build([
+      book("A", [
+        row("SPY", "10", "8000"),
+        row("GLD", "3", "4000"),
+        row("QQQ", "1", "0"),
+      ]),
+      book("B", [row("SPY", "2", "2500"), row("DIA", "1", "1000")]),
+    ]);
+    const of = (symbol: string) =>
+      read.holdings.find((holding) => holding.symbol === symbol)!;
+    // 12.000 contra 10.500; por titular, 10.000 contra 8.000 y 2.000 contra 2.500.
+    expect(of("SPY").result).toEqual({
+      amountArs: "1500.00",
+      percent: "14.29",
+    });
+    expect(of("SPY").parts.map((part) => part.result?.percent)).toEqual([
+      "25.00",
+      "-20.00",
+    ]);
+    expect(of("GLD").result).toEqual({
+      amountArs: "-1000.00",
+      percent: "-25.00",
+    });
+    expect(of("DIA").result).toEqual({ amountArs: "0.00", percent: "0.00" });
+    expect(of("QQQ").result).toBeNull();
+    // 16.000 contra 15.500, sin la que no tiene costo.
+    expect(read.result).toEqual({
+      total: { amountArs: "500.00", percent: "3.23" },
+      withoutCost: ["QQQ"],
+    });
+    expect(build([book("A", [])]).result.total).toBeNull();
+  });
+
   it("checks each account against IOL and names the difference", () => {
     const [first, second] = build([a, b]).accounts;
     expect(first).toMatchObject({
