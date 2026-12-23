@@ -2178,7 +2178,7 @@ permission turns on only by connecting. Deleting a holder cascades and leaves a
 dated row with no holder. `logging.serverFunctions` is off because Next's dev log
 prints Server Action arguments, passwords included.
 
-Since `F16-03` (in progress until both real accounts reconcile, ADR 0093
+Since `F16-03` (in progress until both accounts' movements load, ADR 0093
 amendment, trading migration `0010`) `/patrimonio` reads both accounts as one
 portfolio (`wealth-portfolio-1.1.0`): total in IOL's own dated MEP with pesos
 beside, cash, one row per issue that opens per holder, and four cuts that always
@@ -2191,7 +2191,9 @@ value. IOL publishes no value per position: it is quantity × price ÷ lot, chec
 against IOL's total, else cost plus result, else the difference is shown. Each
 holding's result is value minus IOL's cost **in pesos** (`null` without a cost),
 never called a return: dollars, coupons and dividends are `F16-09`. The history is
-asked up to yesterday: with today in the range the real account got a `400`. A holder
+asked up to yesterday: with today in the range the real account got a `400`. IOL repeats movement
+IDs, so a movement is its ID plus its day, with an ordinal
+(`iol-movements-1.1.0`). A holder
 never read makes the total «Total parcial». `iol-species-1.0.0` drops the final
 `D`/`C` only when IOL says the species trades in dollars. Ten ETF CEDEARs are
 declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A

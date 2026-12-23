@@ -9946,7 +9946,12 @@ La historia dio `400` por pedir también el día de hoy: ahora se pide hasta aye
 falta verla en Production. A pedido del owner, cada tenencia muestra su resultado
 en pesos contra el costo, con color, flecha y signo.
 
-Cierra cuando las dos cuentas reales concilien o la diferencia quede explicada.
+Con las dos cuentas conectadas (2026-12-23) la historia hasta ayer se leyó entera en
+las dos y ninguna muestra diferencias con IOL. Los movimientos de una fallaban
+porque IOL repite IDs: `iol-movements-1.1.0` los guarda todos, falta verlo en
+Production.
+
+Cierra cuando los movimientos de las dos cuentas se lean en Production.
 Sin confirmar con ellas: que los plazos de saldo sean tramos y no acumulados,
 cómo nombra IOL cada tipo de instrumento y cuántos años de movimientos entrega.
 

@@ -227,6 +227,38 @@ describe("wealth sync", () => {
     expect(snapshot?.performance).toBeNull();
   });
 
+  it("stores an account whose movements share an ID and then finds no news", async () => {
+    const rows = [
+      bodies.activity("7", "2026-12-20"),
+      bodies.activity("7", "2026-12-20", "-1"),
+      bodies.activity("7", "2026-06-01"),
+    ];
+    const { drain, store, wait } = setup((path) =>
+      path.startsWith("/accounts/activities?") &&
+      path.includes("end_date=2026-12-23")
+        ? {
+            status: 200,
+            // La segunda lectura sólo cubre los últimos 21 días.
+            body: bodies.list(
+              path.includes("start_date=2025") ? rows : rows.slice(0, 2),
+            ),
+          }
+        : null,
+    );
+    expect((await drain()).steps).toContain("A:movements:succeeded");
+    const first = (await store.listMovements("A", "2000-01-01")).filter(
+      (row) => row.movement.kind === "activity",
+    );
+    expect(first).toHaveLength(3);
+    wait(61);
+    await drain();
+    expect(
+      (await store.listMovements("A", "2000-01-01")).filter(
+        (row) => row.movement.kind === "activity",
+      ),
+    ).toEqual(first);
+  });
+
   it("does not write when many movements vanish", async () => {
     const many = Array.from({ length: 20 }, (_, index) =>
       bodies.activity(String(index), "2026-12-20"),

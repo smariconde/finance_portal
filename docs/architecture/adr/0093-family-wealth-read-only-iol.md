@@ -281,6 +281,10 @@ OpenRouter y Tavily no reciben tenencias.
 - **Vercel:** desde un build, `/health` y `/auth/token` responden. Falta
   verlo desde la Function. El doble factor y una renovación real quedan para la
   primera conexión, según el [runbook](../../runbooks/iol-connection.md).
+- **Primera renovación real:** el 2026-12-23 IOL rechazó con `401` el refresh token
+  de una cuenta, unas cuatro horas y media después de conectarla.
+  La sonda de `F16-01` renovaba con el mismo cuerpo. La causa no se conoce: los 30
+  días documentados no están confirmados.
 - La derivación de claves y el sellado pasan a `src/modules/account-security/`,
   que usan Schwab e IOL.
 
@@ -312,6 +316,11 @@ OpenRouter y Tavily no reciben tenencias.
   dólares.
 - **Especies** (`iol-species-1.0.0`): la letra final se saca sólo si IOL dice que
   esa especie cotiza en dólares. Una letra del Tesoro queda como vino.
+- **Identidad de un movimiento** (`iol-movements-1.1.0`): IOL documenta el ID como
+  único, pero en la segunda cuenta real se repite con contenidos distintos y la
+  carga entera se rechazaba. La identidad es ID y día, con un ordinal si ese día se
+  repite; no se descarta ninguno. Falta mirar en lo guardado si son movimientos
+  distintos o versiones del mismo antes de sumarlos en `F16-09`.
 - **Movimientos en baja masiva**: si más de un décimo deja de venir, la corrida
   queda en cuarentena y no escribe.
 - **ETF** (`declared-etf-cedears-1.0.0`): diez programas de la tabla de Caja de

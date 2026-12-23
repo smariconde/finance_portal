@@ -9,14 +9,19 @@ import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
 import { iolDateSchema, iolTextSchema, parseIolData } from "./iol-response";
 
 /**
- * Movimientos y operaciones de una cuenta de IOL (`iol-movements-1.0.0`). El
+ * Movimientos y operaciones de una cuenta de IOL (`iol-movements-1.1.0`). El
  * movimiento trae la plata, las comisiones y ningún símbolo; la operación trae
  * el símbolo. Se guardan los dos y se unen por `ticketId`. Un tipo que no se
  * conoce se guarda como vino.
+ *
+ * El ID de IOL no alcanza para identificar una fila: en una cuenta real se
+ * repite con contenidos distintos. La identidad es ID y día, y un ordinal si
+ * ese día se repite.
  */
-export const IOL_MOVEMENTS_PARSER_VERSION = "iol-movements-1.0.0";
+export const IOL_MOVEMENTS_PARSER_VERSION = "iol-movements-1.1.0";
 
-const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/u);
+/** Deja lugar para el día y el ordinal en los 64 caracteres de la columna. */
+const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,48}$/u);
 /** Un movimiento sin boleto puede traer el campo vacío o en cero. */
 const ticket = z
   .string()
@@ -126,36 +131,65 @@ export type IolMovement = {
 const list = <Row extends z.ZodType<IolMovement>>(row: Row) =>
   z.array(row).max(20_000);
 
-/** Copias idénticas se juntan; dos contenidos con un mismo ID se rechazan. */
-function unique(
+/** Lo que no cambia al liquidar: ordena las filas que comparten ID y día. */
+const stableOrder = (row: IolMovement) =>
+  [
+    row.type,
+    row.currency,
+    row.accountType ?? "",
+    row.symbol ?? "",
+    row.ticketId ?? "",
+    row.quantity,
+    row.price,
+    row.amount,
+  ].join("|");
+
+/**
+ * Le da identidad a cada fila. El día va siempre, no sólo si el ID se repite: así
+ * una ventana más corta, que ve una sola de las filas, llega a la misma clave.
+ * Dos copias idénticas son una, salvo que el ID sea puro cero y no diga nada.
+ */
+function identified(
   parsed: AccountParseResult<IolMovement[]>,
 ): AccountParseResult<readonly IolMovement[]> {
   if (!parsed.ok) return parsed;
-  const seen = new Map<string, string>();
-  const rows: IolMovement[] = [];
+  const groups = new Map<string, IolMovement[]>();
   for (const row of parsed.value) {
-    const hash = movementHash(row);
-    const previous = seen.get(row.externalId);
-    if (previous === undefined) {
-      seen.set(row.externalId, hash);
-      rows.push(row);
-    } else if (previous !== hash) {
-      return { ok: false, code: "duplicate_id", path: null };
-    }
+    const key = `${row.externalId}@${row.on}`;
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
   }
+  const rows = [...groups].flatMap(([key, group]) => {
+    const seen = new Set<string>();
+    return group
+      .filter((row) => {
+        if (/^0+$/u.test(row.externalId)) return true;
+        const hash = movementHash(row);
+        if (seen.has(hash)) return false;
+        seen.add(hash);
+        return true;
+      })
+      .map((row) => ({ row, order: stableOrder(row) }))
+      .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
+      .map(({ row }, index) => ({
+        ...row,
+        externalId: index === 0 ? key : `${key}:${index + 1}`,
+      }));
+  });
   return { ok: true, value: rows };
 }
 
 export function parseIolActivities(
   body: Uint8Array,
 ): AccountParseResult<readonly IolMovement[]> {
-  return unique(parseIolData(body, list(activity)));
+  return identified(parseIolData(body, list(activity)));
 }
 
 export function parseIolOperations(
   body: Uint8Array,
 ): AccountParseResult<readonly IolMovement[]> {
-  return unique(parseIolData(body, list(operation)));
+  return identified(parseIolData(body, list(operation)));
 }
 
 export function movementHash(movement: IolMovement): string {

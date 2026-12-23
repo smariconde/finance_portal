@@ -95,6 +95,6 @@ Apagar `iol-oauth` frena logins y renovaciones; apagar `iol-api`, las lecturas.
 - Si los saldos por plazo son tramos o acumulados: si son acumulados, «No coincide
   con IOL» lo va a decir.
 - El login con segundo factor.
-- Una renovación real y si los 30 días tienen un tope desde el login.
-- El login desde la Function de Production. Desde el build de Vercel la API
-  responde (2026-12-23), pero no es la misma red.
+- Cuánto vive de verdad un refresh token. La primera renovación en Production dio
+  `401` unas cuatro horas y media después del login. Si se repite, comparar en
+  `wealth_connection_events` cuánto pasó desde `connected` o `access_refreshed`.
