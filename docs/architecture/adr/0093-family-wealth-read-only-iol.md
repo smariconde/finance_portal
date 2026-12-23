@@ -1,9 +1,9 @@
 # ADR 0093: patrimonio familiar — dos titulares, cuentas de IOL en sólo lectura y un plan de aportes
 
-- Estado: **propuesta** (2026-12-22, ajustada el 2026-12-23 con el objetivo del
-  owner). La acepta el owner al cerrar `F16-01`, con la tabla de lo medido.
+- Estado: **aceptada** (owner, 2026-12-23), con la API REST como puerta de las dos
+  cuentas y lo medido en `F16-01` a la vista.
 - Fecha: 2026-12-22
-- Alcance: abre la Fase 16. Al aceptarse enmienda
+- Alcance: abre la Fase 16. Enmienda
   [`01_PRODUCT_AND_SCOPE.md`](../../finance-portal-masterplan/01_PRODUCT_AND_SCOPE.md):
   entra la lectura de un segundo broker y sale de «fuera de alcance» la
   recomendación basada en patrimonio, acotada al reparto de aportes de la
@@ -86,6 +86,57 @@ Dos medidas que cambian cómo se muestra la liquidez:
   40 de renta fija corta 3,55 %, con una en −10,43 %. «Conservador» no es una
   sola cosa.
 
+### Qué se midió con una cuenta conectada (`F16-01`, 2026-12-23)
+
+Las dos puertas, con la cuenta del titular A y sin guardar nada en una base. La
+sonda sólo podía leer. El owner eligió la API REST después de ver esta tabla.
+
+|                                 | MCP                                                 | REST                                                      |
+| ------------------------------- | --------------------------------------------------- | --------------------------------------------------------- |
+| Cliente propio                  | registro y login completos                          | usuario y contraseña; login completo                      |
+| Sólo lectura                    | funciona: 41 herramientas expuestas y ninguna opera | no existe                                                 |
+| Renovación                      | access 15 minutos; el refresh rota                  | igual; conviven las dos sesiones                          |
+| Saldos, posiciones, movimientos | iguales a los de REST                               | iguales a los del MCP; suma comisión e IVA por movimiento |
+| Patrimonio por día              | un año hacia atrás; pedir más se recorta            | un año hacia atrás; pedir más da `400`                    |
+| Panel de ON                     | no hay                                              | 1.073 símbolos en un pedido de 0,9 s                      |
+| Emisor, ley, moneda, sector     | no vienen en lo consultado                          | en todas las fichas; calificación en 177 de 209           |
+| Calendario de pagos de ON       | 133                                                 | 208 de 414 especies en pesos; incluye los 133             |
+| Cauciones                       | tasas nulas ese día                                 | puntas con tasa y monto por plazo                         |
+| Límite visto                    | ninguno en 648 pedidos                              | ninguno en 1.072 pedidos en 64 s                          |
+
+La ficha de REST hay que auditarla antes de calcular con ella:
+
+- 205 de las 414 especies de ON responden `404`. Las 193 con calendario vigente
+  suman 66 % de lo operado en especies en pesos del 15 al 22/12. De las 165 que
+  operaron las seis ruedas, 109 tienen un calendario coherente.
+- 5 calendarios no terminan en la fecha de vencimiento, 15 ya terminaron y uno
+  amortiza 340 %. IRCPO dice 8 % a 2035 y su calendario paga 7 % hasta 2026.
+- El cupón viene redondeado a un decimal (8,75 % figura como 8,8 %). De las 25
+  ON con el cupón en el nombre, 14 no coinciden: 10 por redondeo y 4 por más.
+- La moneda de pago llega como `USD`, `MEP`, `CCL`, `AR$` y `ARS`, no con los
+  tres valores que publica la documentación.
+
+La historia de REST tampoco es siempre una barra por día, como dice su
+documentación: en YM34O dos días llegaron como 680 y 559 barras
+sueltas y otros ocho días, con dos. En AEC3O y S26F7 la primera barra vino en
+cero. El cierre se arma por fecha y un cero no es un precio.
+
+data912 contra el panel de IOL en el mismo momento: 261 de 277 ON operadas con el
+mismo último precio y 1,22 % de diferencia máxima.
+
+**Qué ON entran al catálogo** (owner, 2026-12-23): las que más operan. No hace
+falta tenerlas todas. De las 50 de mayor monto, que suman 81 % de lo operado, 37
+son hard dollar con ficha y calendario coherentes, 10 no tienen ficha, 2 traen un
+calendario terminado y una se contradice. Lo que no cierra se nombra con su
+motivo y no se completa a mano.
+
+Quedó sin medir, por decisión del owner de verlo sobre la marcha: el acceso desde
+Vercel (`iad1`) y el login con doble factor, que abren `F16-02`; los saldos
+remunerados y CAFCI contra un fondo de IOL, que van con `F16-08`; y para qué
+puerta corren las 25.000 llamadas mensuales sin cargo. Por eso el tope es de 800
+pedidos por día entre las dos cuentas: ni 31 días al máximo las superan. Los
+términos de la API no se leyeron; el uso es personal.
+
 ## Decisión
 
 ### 1. Titulares como datos, no como usuarios
@@ -102,23 +153,18 @@ y fiscal es individual y un rebalanceo no puede mover plata de uno a otro.
 
 ### 2. Sólo lectura, con el control más fuerte que IOL permita
 
-`F16-01` mide las dos puertas y el owner elige **una** por cuenta. La preferida
-es el MCP como transporte, porque es la única en la que IOL impide operar y en
-la que Torii nunca ve una contraseña. Se elige REST sólo si al MCP le falta
-algo que la fase necesita y no se puede reconstruir.
+El owner eligió la **API REST** para las dos cuentas (2026-12-23): es la única
+que trae el panel y las fichas. IOL no ofrece ahí un modo de sólo lectura, así
+que el control es de Torii: la puerta admite `GET` en `/broker/accounts/`,
+`/broker/assets/` y `/broker/market-data/`, y `POST` sólo en `/auth/token`,
+fijado por un test. La contraseña se escribe una vez, se cambia por el refresh
+token y no se guarda ni se loguea. El owner aceptó por escrito que un token
+filtrado puede operar. El refresh rota en cada uso y vence a los 30 días.
 
-- **Si es MCP:** OAuth con PKCE; la puerta de egress admite `POST` a un único
-  recurso y **mira qué herramienta se pide**: sólo una lista declarada de
-  lectura, fijada por un test. Al conectar y en cada sesión se comprueba que
-  ninguna herramienta que opera esté expuesta; si aparece una, la conexión se
-  corta con `write_tools_exposed`.
-- **Si es REST:** la puerta admite `GET` en `/broker/accounts/`,
-  `/broker/assets/` y `/broker/market-data/`, y `POST` sólo en `/auth/token`.
-  La contraseña se escribe una vez, se cambia por el refresh token y no se
-  guarda ni se loguea. Queda aceptado por escrito que un token filtrado puede
-  operar.
+El MCP queda descartado como puerta: impide operar, pero no trae panel ni emisor
+y le faltan 75 calendarios que REST tiene.
 
-En los dos casos el código no tiene tipos para órdenes, los tokens se sellan
+El código no tiene tipos para órdenes, los tokens se sellan
 con AES-256-GCM y la subclave HKDF de la ADR 0076, y hay tope diario y kill
 switch. Derechos `owner_accepted`, sólo privados: payload crudo, exhibición
 pública y export de datos de mercado quedan `restricted`. Las tenencias propias
@@ -196,8 +242,8 @@ trae —rescate anticipado, garantía, orden de cobro, calificación— queda
 «no informado». Sin calendario de rescates no hay _yield to worst_.
 
 La ficha cambia poco: se guarda y se vuelve a pedir una vez por semana. El
-precio entra en un pedido por panel, de IOL o de data912 según lo que mida
-`F16-01`, y nunca se mezclan las dos en una misma lectura. ON hard dollar,
+precio entra en un pedido por panel, de IOL; data912 queda como contraste y nunca
+se mezclan las dos en una misma lectura. ON hard dollar,
 soberanos hard dollar, CER, dólar linked, tasa fija en pesos y tasa variable son
 familias con ejes propios. El cierre de cada ON y letra se guarda desde el
 primer día, porque nadie publica esa historia gratis.
@@ -249,8 +295,8 @@ OpenRouter y Tavily no reciben tenencias.
 
 ## Riesgos
 
-- El MCP está pensado para asistentes. IOL puede cambiar sus herramientas o no
-  admitir un cliente propio; `F16-01` lo prueba antes de construir encima.
+- REST no tiene sólo lectura: un token robado puede operar hasta que venza, y no
+  hay una forma documentada de revocarlo.
 - La renta fija depende de una sola fuente para las condiciones. Si IOL deja de
   dar la ficha, lo guardado sigue sirviendo y lo nuevo se carga del prospecto.
 - La fase guarda datos de otra persona. El borrado por titular es parte de
