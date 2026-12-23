@@ -97,8 +97,8 @@ Cada bloque termina con "por que importa", "que cambio" y "que podria invalidar 
 
 - Screener general del universo: constructor de filtros, presets y ratios fundamentales sobre todas las empresas. Para eso se usa Finviz gratuito, de forma manual ([ADR 0016](../architecture/adr/0016-analysis-scope-sector-matrices.md)).
 - Carga de fundamentals de todo el universo y valuacion por lote.
-- Ejecucion de ordenes, automatizacion de trading y custodia. La conexion de **lectura** a la cuenta Schwab del owner entra con la [ADR 0076](../architecture/adr/0076-schwab-read-only-account-trading-journal.md).
-- Recomendaciones personales basadas en patrimonio o tolerancia al riesgo.
+- Ejecucion de ordenes, automatizacion de trading y custodia. La conexion de **lectura** a la cuenta Schwab del owner entra con la [ADR 0076](../architecture/adr/0076-schwab-read-only-account-trading-journal.md), y la de dos cuentas de IOL, con la [ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md).
+- Recomendaciones personales basadas en patrimonio o tolerancia al riesgo, salvo el reparto de aportes segun la politica que declaran los titulares ([ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md), seccion 6).
 - Portfolios sociales, copy trading, pagos y suscripciones.
 - Datos tick-by-tick o promesa de tiempo real. La cuenta muestra posiciones y cotizaciones leidas al momento, con su hora visible.
 - Chat general que responda sin fuentes.
