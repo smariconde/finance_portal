@@ -13,6 +13,8 @@ import {
   compareDecimalText,
   compareNullsLast,
 } from "@/app/_components/data-table/table-sort";
+import { InfoTip } from "@/app/_components/info-tip";
+import { PercentChange } from "@/app/_components/price-change";
 import { TickerMark } from "@/app/_components/ticker-mark";
 import { formatQuantity } from "@/app/_components/trading-format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,18 +31,37 @@ import { cn } from "@/lib/utils";
 import {
   formatAmount,
   formatCalendarDate,
+  formatSignedAmount,
 } from "@/modules/valuation/domain/display-format";
 import type { CedearCompany } from "@/modules/wealth/domain/cedear-company";
 import { declaredEtf } from "@/modules/wealth/domain/wealth-instrument";
-import type { Holding } from "@/modules/wealth/domain/wealth-portfolio";
+import type {
+  Holding,
+  HoldingResult,
+  WealthPortfolio,
+} from "@/modules/wealth/domain/wealth-portfolio";
 
 import { CLASS_LABEL, exposureLabel } from "./wealth-labels";
 
-type SortKey = "symbol" | "class" | "value" | "weight";
+type SortKey = "symbol" | "class" | "value" | "result" | "weight";
 
 const linkClass =
   "rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
 const whole = (value: string) => formatAmount(value, { scale: 0 });
+
+/** El porcentaje lleva el color y la flecha; los pesos van debajo, en gris. */
+function Result({ result }: { readonly result: HoldingResult | null }) {
+  return (
+    <span className="inline-flex flex-col items-end">
+      <PercentChange value={result?.percent} />
+      {result === null ? null : (
+        <span className="numeric text-xs text-muted-foreground">
+          $ {formatSignedAmount(result.amountArs, { scale: 0 })}
+        </span>
+      )}
+    </span>
+  );
+}
 
 function compare(a: Holding, b: Holding, key: SortKey): number {
   switch (key) {
@@ -56,9 +77,11 @@ function compare(a: Holding, b: Holding, key: SortKey): number {
 /** Una fila por emisión; al abrirla, cuánto tiene cada titular y qué es. */
 export function HoldingsTable({
   holdings,
+  result,
   companies,
 }: {
   readonly holdings: readonly Holding[];
+  readonly result: WealthPortfolio["result"];
   readonly companies: readonly CedearCompany[];
 }) {
   const [sort, onSort] = useTableSort<SortKey>(
@@ -69,9 +92,13 @@ export function HoldingsTable({
   const rows = useMemo(
     () =>
       [...holdings].sort((a, b) =>
-        compareNullsLast(a, b, sort.direction, (x, y) =>
-          compare(x, y, sort.key),
-        ),
+        sort.key === "result"
+          ? compareNullsLast(a.result, b.result, sort.direction, (x, y) =>
+              compareDecimalText(x.percent, y.percent),
+            )
+          : compareNullsLast(a, b, sort.direction, (x, y) =>
+              compare(x, y, sort.key),
+            ),
       ),
     [holdings, sort],
   );
@@ -79,13 +106,35 @@ export function HoldingsTable({
 
   return (
     <Card>
-      <CardHeader className="border-b">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b">
         <CardTitle as="h2">
           Tenencias{" "}
           <span className="numeric font-normal text-muted-foreground">
             {holdings.length}
           </span>
         </CardTitle>
+        <div className="flex items-center gap-1.5 text-sm">
+          <span className="text-muted-foreground">Resultado</span>
+          <PercentChange value={result.total?.percent} />
+          {result.total === null ? null : (
+            <span className="numeric text-muted-foreground">
+              $ {formatSignedAmount(result.total.amountArs, { scale: 0 })}
+            </span>
+          )}
+          <InfoTip title="Cómo se mide el resultado">
+            <p>
+              Lo que vale hoy menos lo que costó, <strong>en pesos</strong>, con
+              el costo que informa IOL.
+            </p>
+            <p>
+              No descuenta la suba del dólar ni la inflación, y no suma
+              dividendos ni cupones cobrados.
+            </p>
+            {result.withoutCost.length === 0 ? null : (
+              <p>Sin costo informado: {result.withoutCost.join(", ")}.</p>
+            )}
+          </InfoTip>
+        </div>
       </CardHeader>
       <CardContent className="px-0">
         <Table containerLabel="Tenencias">
@@ -120,19 +169,25 @@ export function HoldingsTable({
                 onSort={onSort}
                 align="right"
               >
-                US$
+                Valor
               </SortableTableHead>
-              <TableHead scope="col" className="text-right max-sm:hidden">
-                $
-              </TableHead>
+              <SortableTableHead
+                sortKey="result"
+                sort={sort}
+                onSort={onSort}
+                align="right"
+                className="max-sm:pr-4"
+              >
+                Resultado
+              </SortableTableHead>
               <SortableTableHead
                 sortKey="weight"
                 sort={sort}
                 onSort={onSort}
                 align="right"
-                className="pr-4"
+                className="pr-4 max-sm:hidden"
               >
-                %
+                Peso
               </SortableTableHead>
             </TableRow>
           </TableHeader>
@@ -177,7 +232,7 @@ export function HoldingsTable({
                         )}
                         <span className="flex min-w-0 flex-col">
                           <span className="font-medium">{holding.symbol}</span>
-                          <span className="max-w-36 truncate text-xs text-muted-foreground sm:max-w-56">
+                          <span className="max-w-24 truncate text-xs text-muted-foreground sm:max-w-56">
                             {holding.name}
                           </span>
                           <span className="text-xs text-muted-foreground min-[1400px]:hidden">
@@ -193,14 +248,19 @@ export function HoldingsTable({
                       {formatQuantity(holding.quantity)}
                     </TableCell>
                     <TableCell className="numeric text-right font-medium">
-                      {holding.valueUsd === null
-                        ? "—"
-                        : whole(holding.valueUsd)}
+                      <span className="block">
+                        {holding.valueUsd === null
+                          ? "—"
+                          : `US$ ${whole(holding.valueUsd)}`}
+                      </span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        $ {whole(holding.valueArs)}
+                      </span>
                     </TableCell>
-                    <TableCell className="numeric text-right text-muted-foreground max-sm:hidden">
-                      {whole(holding.valueArs)}
+                    <TableCell className="text-right max-sm:pr-4">
+                      <Result result={holding.result} />
                     </TableCell>
-                    <TableCell className="numeric pr-4 text-right">
+                    <TableCell className="numeric pr-4 text-right max-sm:hidden">
                       {holding.weightPercent === null
                         ? "—"
                         : `${formatAmount(holding.weightPercent, { scale: 1 })} %`}
@@ -278,7 +338,11 @@ function HoldingDetail({
             <span className="font-medium">{part.name}</span>
             <span className="numeric text-muted-foreground">
               {formatQuantity(part.quantity)} {part.species.join(" + ")} · ${" "}
-              {whole(part.valueArs)}
+              {whole(part.valueArs)}{" "}
+              <PercentChange
+                value={part.result?.percent}
+                className="align-bottom"
+              />
             </span>
           </li>
         ))}

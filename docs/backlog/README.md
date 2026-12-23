@@ -9940,6 +9940,12 @@ Evidencia, toda con cuentas inventadas:
 - La página se revisó en escritorio y teléfono, claro y oscuro, al día, con una
   parte fallada y parcial.
 
+Con la primera cuenta real conectada en Production (2026-12-23) la foto y los
+movimientos se leyeron, y costo más resultado da el valor en todas las posiciones.
+La historia dio `400` por pedir también el día de hoy: ahora se pide hasta ayer,
+falta verla en Production. A pedido del owner, cada tenencia muestra su resultado
+en pesos contra el costo, con color, flecha y signo.
+
 Cierra cuando las dos cuentas reales concilien o la diferencia quede explicada.
 Sin confirmar con ellas: que los plazos de saldo sean tramos y no acumulados,
 cómo nombra IOL cada tipo de instrumento y cuántos años de movimientos entrega.

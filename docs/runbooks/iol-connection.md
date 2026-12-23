@@ -61,6 +61,7 @@ así que tarda más; la página se va completando sola.
   pedir sólo lo que falló.
 - **`schema_changed:…`**: IOL cambió una respuesta. Lo que sigue al código es el
   camino de claves; con eso se corrige el parser, sin mirar valores.
+- **`http_400:…`**: IOL rechazó el pedido. Lo que sigue es el parámetro que nombró.
 - **«No coincide con IOL»**: el ⓘ da la diferencia en pesos.
 - **`mass_change_guard`**: más de un décimo de los movimientos dejó de venir y no se
   escribió nada. Mirá en IOL si es cierto antes de tocar algo; no hay un comando

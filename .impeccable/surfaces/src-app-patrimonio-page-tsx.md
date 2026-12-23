@@ -18,5 +18,6 @@ related_targets:
 - Job: leer el total en dólares, ver lo que está sin invertir y abrir una tenencia por titular.
 - Content: cuatro cifras (total, sin invertir y una por cuenta), tabla de tenencias y «Cómo se reparte» con cuatro cortes.
 - Direction: la misma mesa que Cuenta; la barra va dentro de la celda, así la tabla es su propio equivalente accesible. Un solo tono: el color no dice la clase.
+- Resultado: valor menos costo en pesos, con flecha, signo y color; nunca se llama rendimiento.
 - Constraints: el titular es un filtro en la URL, no el orden. Lo explicativo va en un ⓘ. Un dato que falta es «—» o «Sin clasificar», nunca cero. Un total sin todas las cuentas dice «Total parcial» y a quién le falta.
 - Unresolved: evolución y rendimiento entran con `F16-09`; vencimientos, con `F16-07`.

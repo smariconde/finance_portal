@@ -24,14 +24,14 @@ import {
 } from "./wealth-instrument";
 
 /**
- * Las cuentas leídas como una sola cartera (`wealth-portfolio-1.0.0`, ADR 0093).
+ * Las cuentas leídas como una sola cartera (`wealth-portfolio-1.1.0`, ADR 0093).
  *
  * IOL valúa las posiciones en pesos; el dólar es el MEP que informa IOL en su
  * último cierre, con su fecha, y es el mismo para todas las cuentas. Una misma
  * emisión en dos cuentas es una fila. Cada tenencia conserva a su titular: la
  * consolidación es económica.
  */
-export const WEALTH_PORTFOLIO_VERSION = "wealth-portfolio-1.0.0";
+export const WEALTH_PORTFOLIO_VERSION = "wealth-portfolio-1.1.0";
 /** Lo que se tolera entre nuestra suma y la de IOL. */
 export const RECONCILIATION_TOLERANCE_ARS = "0.01";
 
@@ -78,11 +78,22 @@ export type AccountReading = {
   readonly equityCheck: AccountCheck;
 };
 
+/**
+ * Cuánto vale de más o de menos que lo que costó, en pesos y según el costo que
+ * informa IOL. No es el rendimiento: no descuenta la suba del dólar ni suma lo
+ * cobrado (`F16-09`).
+ */
+export type HoldingResult = {
+  readonly amountArs: string;
+  readonly percent: string;
+};
+
 export type HoldingPart = {
   readonly holderId: string;
   readonly name: string;
   readonly quantity: string;
   readonly valueArs: string;
+  readonly result: HoldingResult | null;
   readonly species: readonly string[];
 };
 
@@ -100,6 +111,8 @@ export type Holding = {
   readonly valueArs: string;
   readonly valueUsd: string | null;
   readonly weightPercent: string | null;
+  /** `null` si a alguna de sus compras le falta el costo. */
+  readonly result: HoldingResult | null;
   readonly parts: readonly HoldingPart[];
 };
 
@@ -128,6 +141,11 @@ export type WealthPortfolio = {
   };
   readonly accounts: readonly AccountReading[];
   readonly holdings: readonly Holding[];
+  /** De todas las tenencias juntas; `withoutCost` dice cuáles no entran. */
+  readonly result: {
+    readonly total: HoldingResult | null;
+    readonly withoutCost: readonly string[];
+  };
   readonly cuts: Readonly<Record<CutKey, readonly CutSlice[]>>;
 };
 
@@ -173,6 +191,22 @@ const check = (gap: Dec | null): AccountCheck =>
         status: within(gap) ? "matches" : "differs",
         differenceArs: cents(gap),
       };
+
+type ValuedRow = { readonly position: IolPosition; readonly value: Dec };
+
+/** Sin costo —un título que entró por transferencia— no hay contra qué comparar. */
+function resultOf(rows: readonly ValuedRow[]): HoldingResult | null {
+  const costs = rows.map((row) => parse(row.position.totalCost));
+  if (costs.length === 0 || costs.some((cost) => !cost.greaterThan(ZERO))) {
+    return null;
+  }
+  const cost = sum(costs);
+  const amount = sum(rows.map((row) => row.value)).minus(cost);
+  return {
+    amountArs: cents(amount),
+    percent: toFixedScale(divide(amount, cost, PATH).times(HUNDRED), 2, PATH),
+  };
+}
 
 export function buildWealthPortfolio(input: {
   readonly accounts: readonly PortfolioAccount[];
@@ -296,15 +330,17 @@ export function buildWealthPortfolio(input: {
       valueArs: cents(value),
       valueUsd: toUsd(value),
       weightPercent: percentOf(value),
+      result: resultOf(rows),
       parts: [...parts.values()].map((list) => ({
         holderId: list[0]!.holder.holderId,
         name: list[0]!.holder.name,
         quantity: quantityOf(list),
         valueArs: cents(sum(list.map((row) => row.value))),
+        result: resultOf(list),
         species: [...new Set(list.map((row) => row.position.symbol))].sort(),
       })),
     };
-    return { holding, value };
+    return { holding, value, rows };
   });
   valued.sort(
     (a, b) =>
@@ -353,6 +389,16 @@ export function buildWealthPortfolio(input: {
     },
     accounts,
     holdings: valued.map(({ holding }) => holding),
+    result: {
+      total: resultOf(
+        valued.flatMap(({ holding, rows }) =>
+          holding.result === null ? [] : rows,
+        ),
+      ),
+      withoutCost: valued.flatMap(({ holding }) =>
+        holding.result === null ? [holding.symbol] : [],
+      ),
+    },
     cuts: {
       class: cut((holding) => holding.assetClass),
       currency: cut((holding) => holding.exposure),

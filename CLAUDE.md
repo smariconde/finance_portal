@@ -2180,7 +2180,7 @@ prints Server Action arguments, passwords included.
 
 Since `F16-03` (in progress until both real accounts reconcile, ADR 0093
 amendment, trading migration `0010`) `/patrimonio` reads both accounts as one
-portfolio (`wealth-portfolio-1.0.0`): total in IOL's own dated MEP with pesos
+portfolio (`wealth-portfolio-1.1.0`): total in IOL's own dated MEP with pesos
 beside, cash, one row per issue that opens per holder, and four cuts that always
 add up to the total (`cash` and `unclassified` included). The render reads only
 the trading database; `syncWealth` then runs one step per call —one part
@@ -2188,7 +2188,10 @@ the trading database; `syncWealth` then runs one step per call —one part
 claim— and takes only `retryBefore`, an instant the server gave, so a retry never
 loops on the same failure. A parser failure's code carries the key path, never a
 value. IOL publishes no value per position: it is quantity × price ÷ lot, checked
-against IOL's total, else cost plus result, else the difference is shown. A holder
+against IOL's total, else cost plus result, else the difference is shown. Each
+holding's result is value minus IOL's cost **in pesos** (`null` without a cost),
+never called a return: dollars, coupons and dividends are `F16-09`. The history is
+asked up to yesterday: with today in the range the real account got a `400`. A holder
 never read makes the total «Total parcial». `iol-species-1.0.0` drops the final
 `D`/`C` only when IOL says the species trades in dollars. Ten ETF CEDEARs are
 declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A

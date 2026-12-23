@@ -237,6 +237,7 @@ function Portfolio({ view }: { readonly view: WealthView }) {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <HoldingsTable
             holdings={portfolio.holdings}
+            result={portfolio.result}
             companies={companies ?? []}
           />
           <WealthCuts

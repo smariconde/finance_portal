@@ -42,7 +42,7 @@ import type {
 } from "./wealth-account-store";
 
 /**
- * Pone al día las cuentas de a un paso (`wealth-sync-1.0.0`, ADR 0093): cada
+ * Pone al día las cuentas de a un paso (`wealth-sync-1.1.0`, ADR 0093): cada
  * llamada lee **una** parte de **un** titular y dice si falta más. La página
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
@@ -50,7 +50,7 @@ import type {
  * Los pedidos van de a uno y separados por un segundo. Una parte que falla queda
  * registrada con su código y no frena a las otras.
  */
-export const WEALTH_SYNC_VERSION = "wealth-sync-1.0.0";
+export const WEALTH_SYNC_VERSION = "wealth-sync-1.1.0";
 
 const API = "https://api.iolinversiones.com/broker";
 const SPACING_MS = 1_000;
@@ -281,10 +281,32 @@ function createClient(
     get,
     async read(path, parse) {
       const { status, body } = await get(path);
-      if (status !== 200) throw new PartFailure(`http_${status}`);
+      if (status !== 200) {
+        const fields = status === 400 ? rejectedFields(body) : [];
+        throw new PartFailure(
+          [`http_${status}`, ...fields].join(":").slice(0, 64),
+        );
+      }
       return unwrap(parse(body));
     },
   };
+}
+
+/** Qué parámetros rechazó IOL (`{"errors":{"From":[…]}}`), sin su mensaje. */
+function rejectedFields(body: Uint8Array): readonly string[] {
+  try {
+    const envelope = JSON.parse(new TextDecoder().decode(body)) as {
+      error?: { message?: unknown } | null;
+    };
+    const detail = JSON.parse(String(envelope.error?.message)) as {
+      errors?: object;
+    };
+    return Object.keys(detail.errors ?? {})
+      .map((field) => field.toLowerCase())
+      .filter((field) => /^[a-z_]{1,24}$/u.test(field));
+  } catch {
+    return [];
+  }
 }
 
 function unwrap<T>(parsed: AccountParseResult<T>): T {
@@ -347,6 +369,8 @@ const READERS: Record<WealthPart, Reader> = {
 
   async history({ client, store, holderId, now }) {
     const today = buenosAiresDay(now);
+    // Sólo días cerrados: con el de hoy adentro, IOL contesta 400.
+    const yesterday = subtractDays(today, 1);
     const { lastDay } = await store.readState(holderId);
     const oldest = subtractDays(today, HISTORY_DAYS);
     const overlap =
@@ -355,7 +379,7 @@ const READERS: Record<WealthPart, Reader> = {
         : subtractDays(lastDay.date, HISTORY_OVERLAP_DAYS);
     const from = overlap > oldest ? overlap : oldest;
     const history = await client.read(
-      `/accounts/AR/portfolio/history?start_date=${from}&end_date=${today}`,
+      `/accounts/AR/portfolio/history?start_date=${from}&end_date=${yesterday}`,
       parseIolHistory,
     );
     return { part: "history", days: history.days };
