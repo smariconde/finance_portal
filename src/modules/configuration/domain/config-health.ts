@@ -8,7 +8,7 @@ import {
   parseMcpTokens,
 } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { CAPTURE_TOKEN_VARIABLE } from "@/modules/real-estate/domain/capture-token";
-import { parseTradingSecretKey } from "@/modules/trading/domain/trading-secret-key";
+import { parseTradingSecretKey } from "@/modules/account-security/domain/trading-secret-key";
 
 import { parseDatabaseTarget, sameDatabaseTarget } from "./database-target";
 
@@ -84,6 +84,7 @@ export type ConfigHealthItem = {
     | "liveIntegrations"
     | "trading"
     | "schwab"
+    | "wealth"
     | "mcp"
     | "listingCapture";
   label: string;
@@ -450,6 +451,55 @@ function inspectSchwab(
 }
 
 /**
+ * Las cuentas de IOL del patrimonio (ADR 0093). No hay credenciales de IOL en el
+ * entorno: cada titular escribe la suya en la página. Hacen falta la base de
+ * trading y la clave que cifra los tokens.
+ */
+function inspectWealth(
+  environment: Environment,
+  runtime: RuntimeResolution,
+  trading: ConfigHealthItem,
+): ConfigHealthItem {
+  const item = (
+    status: ConfigStatus,
+    message: string,
+    missingVariables: string[] = [],
+  ): ConfigHealthItem => ({
+    id: "wealth",
+    label: "Cuentas de IOL",
+    status,
+    message,
+    missingVariables,
+  });
+
+  if (runtime.mode === "locked") {
+    return item("disabled", "Bloqueadas mientras el runtime esté trabado.");
+  }
+  // `TM-14`: Preview no recibe la base de trading.
+  if (trading.status !== "ready") {
+    return item(
+      "disabled",
+      "Necesitan la base de trading, donde viven los tokens cifrados.",
+    );
+  }
+
+  const key = parseTradingSecretKey(environment.TRADING_SECRET_KEY);
+  if (key.ok) {
+    return item(
+      "ready",
+      "Configuradas; el estado de cada titular se ve en Patrimonio.",
+    );
+  }
+  return key.problem === "missing"
+    ? item("disabled", "Sin la clave que cifra los tokens no se conectan.", [
+        "TRADING_SECRET_KEY",
+      ])
+    : item("degraded", "La clave tiene que ser de 32 bytes en base64.", [
+        "TRADING_SECRET_KEY",
+      ]);
+}
+
+/**
  * El MCP del owner ([ADR 0078](../../../../docs/architecture/adr/0078-owner-read-only-mcp.md)).
  * Como la base de trading, no forma parte de `personal`: sin su token la ruta
  * no existe y el resto del portal no cambia, así que falta es `disabled`.
@@ -633,6 +683,7 @@ export function getConfigHealth(environment: Environment): ConfigHealth {
       inspectLiveIntegrations(environment, runtime.mode),
       trading,
       inspectSchwab(environment, runtime, trading),
+      inspectWealth(environment, runtime, trading),
       inspectMcp(environment, runtime),
       inspectListingCapture(environment, runtime),
     ],
@@ -657,6 +708,14 @@ export function servesSchwabConnection(health: ConfigHealth): boolean {
   return (
     servesTradingData(health) &&
     health.items.some((item) => item.id === "schwab" && item.status === "ready")
+  );
+}
+
+/** Único predicado que autoriza leer titulares o hablar con IOL (ADR 0093). */
+export function servesWealthAccounts(health: ConfigHealth): boolean {
+  return (
+    servesTradingData(health) &&
+    health.items.some((item) => item.id === "wealth" && item.status === "ready")
   );
 }
 

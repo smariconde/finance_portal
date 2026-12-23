@@ -103,6 +103,68 @@ function schwabSource(input: {
   });
 }
 
+const IOL_RECORDED_AT = "2026-12-23T00:00:00.000Z";
+
+/**
+ * IOL (ADR 0093): la cuenta de cada titular, por la API REST y con su propio
+ * login. Nadie lo concede: el owner aceptó seguir sin leer los términos de la
+ * API, porque el uso es personal (2026-12-23). El asistente lee lo de un titular
+ * sólo si además **ese** titular lo prendió.
+ */
+function iolSource(input: {
+  sourceId: string;
+  displayName: string;
+  datasets: string[];
+  endpoints: string[];
+  rateLimit: string;
+  expectedCadence: string;
+  ownerNotes: string;
+}): SourceRegistryEntry {
+  return sourceRegistryEntrySchema.parse({
+    ...input,
+    owner: "InvertirOnline S.A.U.",
+    canonicalUrl: "https://api.iolinversiones.com/",
+    documentationUrls: [
+      "https://api.iolinversiones.com/openapi.json",
+      "https://developers.iolinversiones.com/docs/auth",
+    ],
+    authentication: "account",
+    applicablePlan: "API REST con el usuario de cada titular",
+    attribution: null,
+    freshnessTarget:
+      "al momento del request; nada se presenta como vigente sin su hora",
+    timezone: "America/Argentina/Buenos_Aires",
+    units: [],
+    currencies: ["ARS", "USD"],
+    parserVersion: null,
+    fixturePolicy:
+      "Fixtures sintéticas; ninguna respuesta de una cuenta en el repositorio.",
+    fallbackSourceIds: [],
+    rights: {
+      personalUse: "owner_accepted",
+      automatedAccess: "owner_accepted",
+      rawStorage: "restricted",
+      normalizedStorage: "owner_accepted",
+      derivedStorage: "owner_accepted",
+      publicDisplay: "restricted",
+      export: "restricted",
+      aiTransfer: "restricted",
+      ownerAssistant: OWNER_ASSISTANT,
+    },
+    technicalStatus: "spike_ready",
+    approvalStatus: "approved_personal",
+    reviewedAt: IOL_RECORDED_AT,
+    rightsReviewedAt: IOL_RECORDED_AT,
+    reviewEvidence: [
+      "docs/architecture/adr/0093-family-wealth-read-only-iol.md",
+      "docs/data/provider-use-matrix.md",
+    ],
+    retentionClasses: ["R3"],
+    quotaPolicyId: null,
+    recordedAt: IOL_RECORDED_AT,
+  });
+}
+
 /**
  * El asistente del owner ([ADR 0078](../../../../docs/architecture/adr/0078-owner-read-only-mcp.md),
  * sección 6). El 2026-11-16 el owner aceptó que su asistente de IA lea por el
@@ -603,6 +665,31 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       expectedCadence: "sólo con la página visible y posiciones abiertas",
       ownerNotes:
         "Cotizaciones y velas se muestran y no se guardan (ADR 0076, sección 8).",
+    }),
+    iolSource({
+      sourceId: "iol-oauth",
+      displayName: "IOL — autenticación",
+      datasets: ["iol.oauth-token"],
+      endpoints: ["https://api.iolinversiones.com/auth/token"],
+      rateLimit: "sin cuota publicada; 100 requests/día internos",
+      expectedCadence: "al conectar y cada 15 minutos de uso",
+      ownerNotes:
+        "Cambia la contraseña por tokens y los renueva. La contraseña no se guarda ni se loguea; los tokens van cifrados y atados a su titular.",
+    }),
+    iolSource({
+      sourceId: "iol-api",
+      displayName: "IOL — cuentas y mercado",
+      datasets: ["iol.accounts", "iol.activities", "iol.assets", "iol.market"],
+      endpoints: [
+        "https://api.iolinversiones.com/broker/accounts/",
+        "https://api.iolinversiones.com/broker/assets/",
+        "https://api.iolinversiones.com/broker/market-data/",
+      ],
+      rateLimit:
+        "25.000 llamadas mensuales sin cargo según el tarifario; 700 requests/día internos",
+      expectedCadence: "al abrir el patrimonio",
+      ownerNotes:
+        "Sólo GET. El token también puede operar: la puerta no admite otro método (ADR 0093, sección 2).",
     }),
     sourceRegistryEntrySchema.parse({
       sourceId: "damodaran-current-data",

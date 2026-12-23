@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   deriveTradingSubkey,
   parseTradingSecretKey,
-} from "@/modules/trading/domain/trading-secret-key";
+} from "@/modules/account-security/domain/trading-secret-key";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
 

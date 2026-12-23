@@ -263,6 +263,27 @@ con los mismos lectores que las páginas. Los datos de un titular entran sólo s
 dos lo aceptaron el 2026-12-23.
 OpenRouter y Tavily no reciben tenencias.
 
+## Enmienda del 2026-12-23: la conexión (`F16-02`)
+
+- **Dos fuentes.** `iol-oauth` admite sólo `POST /auth/token` (100 por día) e
+  `iol-api`, sólo `GET` en las tres rutas de lectura (700 por día). Suman los 800
+  decididos arriba.
+- **El token se pide por titular.** Cada pedido a `iol-api` nombra al titular y la
+  puerta le pide el token a su conexión; sin titular, el pedido no sale. El
+  sellado lleva al titular adentro: un token copiado a la fila del otro no abre.
+- **Quién escribe.** El refresh cambia en cada uso, así que una escritura sólo
+  entra si la versión del token sigue siendo la que leyó. Un `400` o `401` marca la
+  conexión como rechazada y Torii deja de llamar; cualquier otra falla es
+  transitoria.
+- **El usuario no se guarda**, sólo su HMAC. Un titular es una cuenta.
+- **El log de desarrollo de Next imprime los argumentos de las Server Actions**, y
+  habría impreso la contraseña. Queda apagado (`logging.serverFunctions`).
+- **Vercel:** desde un build, `/health` y `/auth/token` responden. Falta
+  verlo desde la Function. El doble factor y una renovación real quedan para la
+  primera conexión, según el [runbook](../../runbooks/iol-connection.md).
+- La derivación de claves y el sellado pasan a `src/modules/account-security/`,
+  que usan Schwab e IOL.
+
 ## Fuera de alcance
 
 - Órdenes, cauciones, suscripciones y rescates desde Torii.

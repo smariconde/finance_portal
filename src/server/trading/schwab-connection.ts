@@ -14,7 +14,7 @@ import { SCHWAB_TOKEN_URL } from "@/modules/trading/domain/schwab-oauth";
 import {
   deriveTradingSubkey,
   parseTradingSecretKey,
-} from "@/modules/trading/domain/trading-secret-key";
+} from "@/modules/account-security/domain/trading-secret-key";
 import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch";
 import { getSchwabConnectionStore } from "@/server/persistence/trading/get-schwab-connection-store";
 

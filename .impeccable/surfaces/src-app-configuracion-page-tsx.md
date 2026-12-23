@@ -23,3 +23,4 @@ related_targets:
 - Constraints: sólo enlazar rutas existentes; cero DB, red, ingesta o mutación en «Sistema»; foco visible, mobile-first, scroll tabular y reduced motion.
 - Unresolved: incorporar rutas al sidebar únicamente cuando su slice alcance el gate correspondiente.
 - Inmuebles (`F13-32`): `/configuracion/inmuebles`, ruta hermana «Sistema · Inmuebles», edita los números de los negocios: tres tarjetas con lo que más decide, los costos plegados por grupo, cuántas unidades pasarían en una barra pegada antes de guardar, y el valor del portal a un clic de lo cambiado.
+- Patrimonio (`F16-02`): `/configuracion/patrimonio`, tercera ruta hermana, una tarjeta por titular con el estado de su conexión, vencimiento, moneda y permiso para el asistente; el formulario de ingreso y el borrado se abren en la misma tarjeta.

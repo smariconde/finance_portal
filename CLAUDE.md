@@ -2158,6 +2158,26 @@ keeps only the path (measured); each client gets its own bypass secret.
 URL, both tokens by name and a snippet per client with `<…>` holes, never a
 value.
 
+Phase 16 ([ADR 0093](docs/architecture/adr/0093-family-wealth-read-only-iol.md))
+is family wealth: two holders' IOL accounts, read-only, as one portfolio. Never
+write a holder's name, amount, holding or account number in this repository.
+Since `F16-02` (in progress until both holders connect in Production; trading
+migration `0009`, [runbook](docs/runbooks/iol-connection.md))
+`/configuracion/patrimonio` connects each holder. `src/modules/wealth/` never
+imports trading; the key derivation and AES-256-GCM envelope both use live in
+`src/modules/account-security/`. IOL has no read-only mode, so the door is the
+control: `iol-oauth` is only `POST /auth/token` (100/day) and `iol-api` only `GET`
+under accounts, assets and market-data (700/day), in the trading database's
+budget. A request to `iol-api` must carry `credentialSubject`, the holder's ID,
+and the door asks that holder's connection for the token; the envelope's AAD
+carries the holder, so a token copied to another row does not open. The username
+is stored only as an HMAC (`iol-account-key-1.0.0`), one account per holder. The
+refresh token rotates on every use, so writes are fenced by `token_version`; a
+400 or 401 marks the connection rejected and stops the calls. The assistant
+permission turns on only by connecting. Deleting a holder cascades and leaves a
+dated row with no holder. `logging.serverFunctions` is off because Next's dev log
+prints Server Action arguments, passwords included.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

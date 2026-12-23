@@ -20,7 +20,7 @@ import { classifyIpAddress } from "./ip-address-policy";
  * controles a propósito —uno responde «¿a dónde se puede abrir un socket?» y el
  * otro «¿tenemos derecho a estos datos?»— y ninguno cubre al otro.
  */
-export const EGRESS_POLICY_VERSION = "egress-policy-1.3.0";
+export const EGRESS_POLICY_VERSION = "egress-policy-1.4.0";
 
 export const egressRejectionCodeSchema = z.enum([
   "source_not_allowlisted",
@@ -38,6 +38,7 @@ export const egressRejectionCodeSchema = z.enum([
   "credential_missing",
   "credential_invalid",
   "credential_in_url",
+  "credential_subject_invalid",
   "address_unresolvable",
   "address_not_publicly_routable",
   "redirect_without_location",
@@ -159,7 +160,10 @@ const envBasicCredentialSchema = z.object({
  * su nombre declarado —el access token de Schwab, que se descifra de la base de
  * trading y se renueva cada 30 minutos (ADR 0076)—. El adaptador tampoco lo ve.
  */
-export const egressCredentialProviderSchema = z.enum(["schwab-access-token"]);
+export const egressCredentialProviderSchema = z.enum([
+  "schwab-access-token",
+  "iol-access-token",
+]);
 
 export type EgressCredentialProvider = z.infer<
   typeof egressCredentialProviderSchema
@@ -168,6 +172,12 @@ export type EgressCredentialProvider = z.infer<
 const providedBearerCredentialSchema = z.object({
   kind: z.literal("provided_bearer"),
   provider: egressCredentialProviderSchema,
+  /**
+   * La fuente tiene un token por sujeto —un titular de IOL (ADR 0093)—: el
+   * pedido dice de quién es y la puerta trae ese y ningún otro. Sin sujeto no
+   * sale nada; no hay uno por defecto.
+   */
+  subject: z.literal("required").optional(),
   header: z.literal("authorization"),
   scheme: z.literal("Bearer"),
 });

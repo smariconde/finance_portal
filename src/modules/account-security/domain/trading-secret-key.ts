@@ -1,9 +1,9 @@
 import { hkdfSync } from "node:crypto";
 
 /**
- * La única clave propia del módulo de trading
+ * La única clave propia de la base de las cuentas (trading y patrimonio)
  * ([ADR 0076](../../../../docs/architecture/adr/0076-schwab-read-only-account-trading-journal.md),
- * sección 5): `TRADING_SECRET_KEY`, 32 bytes en base64.
+ * sección 5, y ADR 0093, sección 3): `TRADING_SECRET_KEY`, 32 bytes en base64.
  *
  * Nunca se usa directo. HKDF-SHA256 deriva una subclave por uso, así que la
  * clave que cifra tokens no es la que firma el número de cuenta, y una
@@ -13,7 +13,12 @@ import { hkdfSync } from "node:crypto";
 export const TRADING_KEY_DERIVATION_VERSION = "trading-key-derivation-1.0.0";
 
 export type TradingKeyUse =
-  "schwab-token-encryption" | "account-hmac" | "quote-scope";
+  | "schwab-token-encryption"
+  | "account-hmac"
+  | "quote-scope"
+  // Patrimonio (ADR 0093): los tokens de IOL y la identidad de cada cuenta.
+  | "iol-token-encryption"
+  | "wealth-account-hmac";
 
 const KEY_BYTES = 32;
 const SALT = Buffer.from("portal-financiero/trading", "utf8");

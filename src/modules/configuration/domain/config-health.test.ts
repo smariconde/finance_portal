@@ -7,6 +7,7 @@ import {
   servesRealData,
   servesSchwabConnection,
   servesTradingData,
+  servesWealthAccounts,
 } from "@/modules/configuration/domain/config-health";
 
 const PRIVATE_LOCAL = {
@@ -33,6 +34,11 @@ describe("getConfigHealth", () => {
       }),
       expect.objectContaining({
         id: "schwab",
+        status: "disabled",
+        missingVariables: [],
+      }),
+      expect.objectContaining({
+        id: "wealth",
         status: "disabled",
         missingVariables: [],
       }),
@@ -310,6 +316,56 @@ describe("getConfigHealth", () => {
         status: "disabled",
         missingVariables: [],
       });
+    });
+  });
+
+  /** Las cuentas de IOL (`F16-02`, ADR 0093): la base de trading y su clave. */
+  describe("cuentas de IOL", () => {
+    const READY = {
+      ...PRIVATE_LOCAL,
+      DATABASE_URL: "postgresql://u:p@127.0.0.1:55432/finance_portal_personal",
+      TRADING_DATABASE_URL:
+        "postgresql://u:p@127.0.0.1:55432/finance_portal_trading",
+      TRADING_SECRET_KEY: Buffer.alloc(32, 1).toString("base64"),
+    };
+    const read = (environment: Record<string, string>) => {
+      const health = getConfigHealth(environment);
+      return {
+        serves: servesWealthAccounts(health),
+        item: health.items.find((item) => item.id === "wealth"),
+      };
+    };
+
+    it("serves without the Schwab app", () => {
+      expect(read(READY)).toMatchObject({
+        serves: true,
+        item: { status: "ready", missingVariables: [] },
+      });
+    });
+
+    it("names a missing key, and only degrades on a broken one", () => {
+      expect(read({ ...READY, TRADING_SECRET_KEY: "" })).toMatchObject({
+        serves: false,
+        item: { status: "disabled", missingVariables: ["TRADING_SECRET_KEY"] },
+      });
+      expect(read({ ...READY, TRADING_SECRET_KEY: "corta" })).toMatchObject({
+        serves: false,
+        item: { status: "degraded", missingVariables: ["TRADING_SECRET_KEY"] },
+      });
+    });
+
+    it("does not serve without the trading base, on Preview or locked", () => {
+      const changes: Record<string, string>[] = [
+        { TRADING_DATABASE_URL: "" },
+        { VERCEL: "1", VERCEL_ENV: "preview", APP_RUNTIME_ACCESS: "protected" },
+        { APP_MODE: "locked" },
+      ];
+      for (const change of changes) {
+        expect(read({ ...READY, ...change })).toMatchObject({
+          serves: false,
+          item: { status: "disabled" },
+        });
+      }
     });
   });
 

@@ -626,6 +626,52 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     deadlineMs: 15_000,
     maxRedirects: 0,
   }),
+  // IOL (ADR 0093): las cuentas del patrimonio, sólo lectura. La API no ofrece un
+  // token de sólo lectura —el mismo puede operar—, así que el límite es éste:
+  // un solo `POST`, el del token y por ruta exacta, y `GET` en tres prefijos.
+  // Una orden necesitaría `POST` o `DELETE` fuera de ahí.
+  egressAllowlistEntrySchema.parse({
+    sourceId: "iol-oauth",
+    origins: [
+      {
+        host: "api.iolinversiones.com",
+        pathPrefixes: [],
+        exactPaths: ["/auth/token"],
+      },
+    ],
+    method: "POST",
+    identification: "project",
+    // Usuario y contraseña, o un refresh token.
+    maxRequestBytes: 8 * 1024,
+    maxResponseBytes: 64 * 1024,
+    deadlineMs: 15_000,
+    maxRedirects: 0,
+  }),
+  egressAllowlistEntrySchema.parse({
+    sourceId: "iol-api",
+    origins: [
+      {
+        host: "api.iolinversiones.com",
+        pathPrefixes: [
+          "/broker/accounts/",
+          "/broker/assets/",
+          "/broker/market-data/",
+        ],
+      },
+    ],
+    identification: "project",
+    credential: {
+      kind: "provided_bearer",
+      provider: "iol-access-token",
+      subject: "required",
+      header: "authorization",
+      scheme: "Bearer",
+    },
+    // El panel de obligaciones negociables trae más de mil símbolos.
+    maxResponseBytes: 8 * 1024 * 1024,
+    deadlineMs: 15_000,
+    maxRedirects: 0,
+  }),
 ]);
 
 const BY_SOURCE_ID: ReadonlyMap<string, EgressAllowlistEntry> = new Map(
