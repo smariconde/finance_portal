@@ -123,12 +123,31 @@ describe("IOL movements", () => {
     expect(order).toMatchObject({ symbol: "SPY", ticketId: money!.ticketId });
   });
 
-  it("joins identical copies and refuses two contents with one ID", () => {
+  it("keeps every content under a repeated ID, in any order", () => {
     const row = bodies.activity("7", "2026-12-20");
-    expect(value(activities(row, row))).toHaveLength(1);
-    expect(
-      activities(row, bodies.activity("7", "2026-12-20", "-1")),
-    ).toMatchObject({ ok: false, code: "duplicate_id" });
+    const other = bodies.activity("7", "2026-12-20", "-1");
+    const later = bodies.activity("7", "2026-12-21");
+    const keys = (...rows: string[]) =>
+      value(activities(...rows))
+        .map((read) => [read.externalId, read.amount])
+        .sort();
+    expect(keys(row, row)).toEqual([["7@2026-12-20", "-1000.55"]]);
+    expect(keys(row, other, later)).toEqual([
+      ["7@2026-12-20", "-1"],
+      ["7@2026-12-20:2", "-1000.55"],
+      ["7@2026-12-21", "-1000.55"],
+    ]);
+    expect(keys(later, other, row)).toEqual(keys(row, other, later));
+    // Una ventana que ve sólo una de las filas llega a la misma clave.
+    expect(keys(later)).toEqual([["7@2026-12-21", "-1000.55"]]);
+  });
+
+  it("does not join two copies when the ID says nothing", () => {
+    const row = bodies.activity("0", "2026-12-20");
+    expect(value(activities(row, row)).map((read) => read.externalId)).toEqual([
+      "0@2026-12-20",
+      "0@2026-12-20:2",
+    ]);
   });
 
   const stored = (movement: IolMovement): StoredMovement => ({
