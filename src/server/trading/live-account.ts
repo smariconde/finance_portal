@@ -8,7 +8,7 @@ import type { LiveAccountDependencies } from "@/modules/trading/application/live
 import {
   deriveTradingSubkey,
   parseTradingSecretKey,
-} from "@/modules/trading/domain/trading-secret-key";
+} from "@/modules/account-security/domain/trading-secret-key";
 import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch";
 
 import { SchwabUnavailableError } from "./schwab-connection";

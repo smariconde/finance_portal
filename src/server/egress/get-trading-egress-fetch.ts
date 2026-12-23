@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isAccountSource } from "@/modules/ingestion/domain/account-sources";
 import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
 import { createMeteredEgressFetch } from "@/modules/ingestion/application/metered-egress-fetch";
 import { getTradingSourceBudgetStore } from "@/server/persistence/trading/get-trading-source-budget-store";
@@ -7,11 +8,11 @@ import { getTradingSourceBudgetStore } from "@/server/persistence/trading/get-tr
 import { getEgressClient } from "./get-egress-client";
 
 /**
- * Egress medido de las fuentes de Schwab (ADR 0076). La misma puerta que el
+ * Egress medido de las fuentes de las cuentas (ADR 0076 y 0093). La misma puerta que el
  * resto, pero el presupuesto diario y el kill switch se leen de la base de
- * trading: si la base de análisis no responde, la cuenta sigue hablando con
- * Schwab. Sólo admite fuentes `schwab-*`; cualquier otra se niega antes de
- * gastar cuota en una base que no es la suya.
+ * trading: si la base de análisis no responde, la cuenta sigue hablando con su
+ * broker. Sólo admite fuentes `schwab-*` e `iol-*`; cualquier otra se niega
+ * antes de gastar cuota en una base que no es la suya.
  */
 export function getTradingEgressFetch(
   now: () => string = () => new Date().toISOString(),
@@ -32,9 +33,9 @@ export function getTradingEgressFetch(
   );
 
   return async (request) => {
-    if (!request.sourceId.startsWith("schwab-")) {
+    if (!isAccountSource(request.sourceId)) {
       throw new Error(
-        `The trading egress only meters Schwab sources, not "${request.sourceId}".`,
+        `The trading egress only meters broker account sources, not "${request.sourceId}".`,
       );
     }
     return metered(request);

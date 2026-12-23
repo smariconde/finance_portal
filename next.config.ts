@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
     incomingRequests: {
       ignore: [/[?&](code|state|session|token|x-vercel-protection-bypass)=/u],
     },
+    // En desarrollo Next imprime los argumentos de cada Server Action, y uno de
+    // ellos es la contraseña de IOL (ADR 0093, `TM-02`).
+    serverFunctions: false,
   },
   poweredByHeader: false,
   typedRoutes: true,

@@ -52,7 +52,7 @@ import {
 import {
   deriveTradingSubkey,
   parseTradingSecretKey,
-} from "@/modules/trading/domain/trading-secret-key";
+} from "@/modules/account-security/domain/trading-secret-key";
 import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch";
 import { getSchwabTransactionStore } from "@/server/persistence/trading/get-schwab-transaction-store";
 import { getTradeAnnotationStore } from "@/server/persistence/trading/get-trade-annotation-store";

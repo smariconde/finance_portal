@@ -18,7 +18,7 @@ import type { EgressTransport } from "./https-transport";
  * proveedor construye el path de su recurso y nada más; no elige a dónde va el
  * socket (`TM-08`).
  */
-export const APPROVED_RESOURCE_CLIENT_VERSION = "egress-client-1.3.0";
+export const APPROVED_RESOURCE_CLIENT_VERSION = "egress-client-1.4.0";
 
 /**
  * Nombre con el que se presenta el proyecto ante una fuente que no exige
@@ -65,6 +65,11 @@ export type ApprovedResourceRequest = {
   /** Sólo en un `POST`, acotado por `maxRequestBytes` de la fuente. */
   readonly body?: Uint8Array;
   readonly contentType?: string;
+  /**
+   * De quién es la credencial, cuando la fuente tiene una por sujeto (ADR 0093).
+   * Es un identificador, nunca la credencial.
+   */
+  readonly credentialSubject?: string;
 };
 
 export type ApprovedResourceResponse = {
@@ -97,6 +102,7 @@ export type FetchApprovedResourceDependencies = {
    */
   provideCredential?: (
     provider: EgressCredentialProvider,
+    subject: string | null,
   ) => Promise<string | undefined>;
 };
 
@@ -131,7 +137,9 @@ async function credentialHeaderOf(
   readCredential: (variable: string) => string | undefined,
   provideCredential: (
     provider: EgressCredentialProvider,
+    subject: string | null,
   ) => Promise<string | undefined>,
+  subject: string | null,
 ): Promise<string> {
   switch (credential.kind) {
     case "env_bearer":
@@ -158,8 +166,35 @@ async function credentialHeaderOf(
       return `Basic ${Buffer.from(`${user}:${password}`, "utf8").toString("base64")}`;
     }
     case "provided_bearer":
-      return `Bearer ${checkedCredential(await provideCredential(credential.provider), sourceId, credential.provider)}`;
+      return `Bearer ${checkedCredential(await provideCredential(credential.provider, subject), sourceId, credential.provider)}`;
   }
+}
+
+/** El ID de un titular: un UUID, que no puede ser otra cosa en un log. */
+const CREDENTIAL_SUBJECT_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/**
+ * Un sujeto que falta, sobra o está mal escrito corta el pedido: la puerta no
+ * elige por su cuenta de quién es la cuenta que se lee (ADR 0093).
+ */
+function credentialSubjectOf(
+  request: ApprovedResourceRequest,
+  entry: EgressAllowlistEntry,
+): string | null {
+  const required =
+    entry.credential?.kind === "provided_bearer" &&
+    entry.credential.subject === "required";
+  const subject = request.credentialSubject;
+  if (!required && subject === undefined) return null;
+  if (
+    !required ||
+    subject === undefined ||
+    !CREDENTIAL_SUBJECT_PATTERN.test(subject)
+  ) {
+    throw new EgressBlockedError("credential_subject_invalid", entry.sourceId);
+  }
+  return subject;
 }
 
 function authorizeOrThrow(
@@ -246,6 +281,7 @@ export async function fetchApprovedResource(
     headers["content-type"] = request.contentType ?? "application/json";
   }
 
+  const credentialSubject = credentialSubjectOf(request, entry);
   const startedAt = elapsedMs();
   const chain: string[] = [];
   /** Una clave en la ruta, para borrarla de un error del transporte. */
@@ -335,6 +371,7 @@ export async function fetchApprovedResource(
       entry.credential,
       readCredential,
       provideCredential,
+      credentialSubject,
     );
   }
 

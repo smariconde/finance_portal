@@ -147,6 +147,33 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // ADR 0093: el patrimonio no depende del módulo de trading. Lo que comparten
+    // vive en `src/modules/account-security/`. Repite las reglas generales
+    // porque una regla posterior reemplaza a la anterior.
+    files: ["src/modules/wealth/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "decimal.js",
+              message:
+                "Usá src/modules/numeric/domain/decimal-policy.ts (ADR 0003).",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@/server/*", "@/modules/trading/*"],
+              message:
+                "El módulo de patrimonio no importa el servidor ni el de trading (ADR 0093).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".agents/skills/**",
     ".next/**",

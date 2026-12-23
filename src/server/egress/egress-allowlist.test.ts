@@ -46,8 +46,65 @@ describe("egress allowlist", () => {
         "schwab-oauth",
         "schwab-trader",
         "schwab-marketdata",
+        "iol-oauth",
+        "iol-api",
       ],
     );
+  });
+
+  describe("IOL (ADR 0093): reading the accounts, never trading", () => {
+    const iol = listEgressAllowlistEntries().filter((entry) =>
+      entry.origins.some((origin) =>
+        origin.host.endsWith("iolinversiones.com"),
+      ),
+    );
+
+    it("has one POST, to the exact token path, and nothing else that writes", () => {
+      expect(iol.map((entry) => [entry.sourceId, entry.method])).toEqual([
+        ["iol-oauth", "POST"],
+        ["iol-api", "GET"],
+      ]);
+      expect(iol[0]!.origins).toEqual([
+        {
+          host: "api.iolinversiones.com",
+          pathPrefixes: [],
+          exactPaths: ["/auth/token"],
+        },
+      ]);
+      expect(iol[1]!.maxRequestBytes).toBe(0);
+    });
+
+    it("reaches no trading path from either source", () => {
+      for (const path of [
+        "/broker/orders",
+        "/broker/orders/buy",
+        "/broker/trading/orders",
+        "/broker/funds/subscribe",
+        "/broker/accounts/../orders",
+        "/broker/accounts/%2e%2e/orders",
+        "/broker/accounts",
+        "/auth/token/other",
+        "/auth/token?x=1",
+        "/api/v2/operar/Comprar",
+      ]) {
+        for (const entry of iol) {
+          expect(
+            authorizeEgressUrl(`https://api.iolinversiones.com${path}`, entry)
+              .allowed,
+            `${entry.sourceId} ${path}`,
+          ).toBe(false);
+        }
+      }
+    });
+
+    it("always needs to know whose token it is", () => {
+      expect(iol[0]!.credential).toBeNull();
+      expect(iol[1]!.credential).toMatchObject({
+        kind: "provided_bearer",
+        provider: "iol-access-token",
+        subject: "required",
+      });
+    });
   });
 
   describe("Schwab (ADR 0076): reading the account, never orders", () => {
@@ -131,6 +188,8 @@ describe("egress allowlist", () => {
         "schwab-oauth",
         "schwab-trader",
         "schwab-marketdata",
+        "iol-oauth",
+        "iol-api",
       ]) {
         const entry = DEMO_SOURCE_REGISTRY.find(
           (candidate) => candidate.sourceId === sourceId,
@@ -369,15 +428,18 @@ describe("egress allowlist", () => {
         entry.sourceId === "openrouter" ||
         entry.sourceId === "tavily" ||
         entry.sourceId === "telegram-bot" ||
+        entry.sourceId === "iol-api" ||
         entry.sourceId.startsWith("schwab-")
       ) {
         continue;
       }
       // Estimaciones Agrícolas answers a form, not a URL (ADR 0071); Georef
-      // normalizes addresses in batches of up to 1,000 (`F13-06`).
+      // normalizes addresses in batches of up to 1,000 (`F13-06`); IOL's token
+      // endpoint takes its credentials in the body (ADR 0093).
       if (
         entry.sourceId === "magyp-estimaciones" ||
-        entry.sourceId === "georef-ar"
+        entry.sourceId === "georef-ar" ||
+        entry.sourceId === "iol-oauth"
       ) {
         expect(entry.method).toBe("POST");
         expect(entry.credential).toBeNull();

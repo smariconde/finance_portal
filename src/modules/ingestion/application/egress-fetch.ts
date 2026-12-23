@@ -18,6 +18,11 @@ export type EgressFetchRequest = {
   readonly method?: "GET" | "POST";
   readonly body?: Uint8Array;
   readonly contentType?: string;
+  /**
+   * El titular cuya cuenta se lee, en una fuente con un token por titular (ADR
+   * 0093). La puerta trae ese token; acá sólo viaja el ID.
+   */
+  readonly credentialSubject?: string;
 };
 
 export type EgressFetchResponse = {

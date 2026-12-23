@@ -104,8 +104,9 @@ function decoded(segment: string): string {
   }
 }
 
-/** Las pestañas de Configuración que no son una página del mapa (`F15-05`). */
+/** Las pestañas de Configuración que no son una página del mapa (`F15-05`, `F16-02`). */
 const SETTINGS_PAGES = [
+  { href: "/patrimonio", label: "Patrimonio" },
   { href: "/transferencia", label: "Transferencia" },
 ] as const;
 

@@ -17,6 +17,8 @@ import { createPostgresTradeAnnotationStore } from "@/server/db/trading/postgres
 import { createPostgresTradingRiskSettingsStore } from "@/server/db/trading/postgres-trading-risk-settings-store";
 import { createPostgresTradingRoutineStore } from "@/server/db/trading/postgres-trading-routine-store";
 import { createPostgresPreMarketStore } from "@/server/db/trading/postgres-pre-market-store";
+import { describeWealthHolderStoreContract } from "@/modules/wealth/application/wealth-holder-store.contract";
+import { createPostgresWealthHolderStore } from "@/server/db/trading/postgres-wealth-holder-store";
 import type { RoundTrip } from "@/modules/trading/domain/trade-round-trips";
 import {
   DEFAULT_RISK_SETTINGS,
@@ -40,6 +42,8 @@ const client: Sql = postgres(process.env.TRADING_DATABASE_TEST_URL!.trim(), {
 const database = drizzle(client, { schema });
 
 beforeEach(async () => {
+  await client`delete from wealth_holders`;
+  await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;
   await client`delete from pre_market_trade_links`;
   await client`delete from pre_market_ideas`;
@@ -93,6 +97,53 @@ describeTradingRoutineStoreContract("trading postgres", () =>
 describeTradingRiskSettingsStoreContract("trading postgres", () =>
   createPostgresTradingRiskSettingsStore(database),
 );
+
+describeWealthHolderStoreContract("trading postgres", () =>
+  createPostgresWealthHolderStore(database),
+);
+
+describe("wealth holders, trading postgres", () => {
+  const holderId = "aaaaaaaa-0000-4000-8000-000000000001";
+  const deletionId = "dddddddd-0000-4000-8000-000000000001";
+
+  it("leaves a deletion record that does not say whose it was", async () => {
+    const store = createPostgresWealthHolderStore(database);
+    const now = "2026-12-23T15:00:00.000Z";
+    await store.createHolder({
+      holderId,
+      name: "Titular A",
+      currency: "ARS",
+      now,
+    });
+    await store.deleteHolder(holderId, { deletionId, now });
+    const rows = await client`select * from wealth_holder_deletions`;
+    expect(rows).toHaveLength(1);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["deleted_at", "deletion_id"]);
+    expect(rows[0]!.deletion_id).toBe(deletionId);
+  });
+
+  it("rolls the whole deletion back when its record cannot be written", async () => {
+    const store = createPostgresWealthHolderStore(database);
+    const now = "2026-12-23T15:00:00.000Z";
+    await client`insert into wealth_holder_deletions values (${deletionId}, now())`;
+    await store.createHolder({
+      holderId,
+      name: "Titular A",
+      currency: "ARS",
+      now,
+    });
+    await expect(
+      store.deleteHolder(holderId, { deletionId, now }),
+    ).rejects.toThrow();
+    expect(await store.listHolders()).toHaveLength(1);
+  });
+
+  it("refuses an assistant permission without an account", async () => {
+    await expect(
+      client`insert into wealth_holders values (${holderId}, 'Titular A', 'ARS', true, null, now(), now())`,
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+});
 
 describe("trading rules 1.0.0 revisions, trading postgres", () => {
   it("reads a revision without books as nulls and saves over it complete", async () => {

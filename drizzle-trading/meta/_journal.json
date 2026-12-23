@@ -64,6 +64,13 @@
       "when": 1795650186369,
       "tag": "0008_trading_books",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798038007934,
+      "tag": "0009_wealth_holders",
+      "breakpoints": true
     }
   ]
 }

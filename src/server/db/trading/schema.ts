@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   customType,
   date,
@@ -32,7 +33,8 @@ import {
  * transacciones y la sincronización (migración `0002`); `F11-07`, las
  * anotaciones del diario y los setups propios (migración `0003`) y la rutina
  * de cada sesión (migración `0004`); `F11-13`, las estrategias del screener
- * de Finviz (migración `0007`).
+ * de Finviz (migración `0007`); `F16-02`, los titulares del patrimonio y su
+ * conexión con IOL (migración `0009`, ADR 0093).
  */
 
 function instant(name: string) {
@@ -797,3 +799,119 @@ export const finvizScreenerStrategies = pgTable(
     ),
   ],
 );
+
+/**
+ * Patrimonio (`F16-02`, ADR 0093). Un titular es un dato, no un usuario: su
+ * nombre, la moneda en la que opera y si dejó que el asistente lea lo suyo. La
+ * cuenta de IOL se identifica por un HMAC (`iol-account-key-1.0.0`).
+ */
+export const wealthHolders = pgTable(
+  "wealth_holders",
+  {
+    holderId: uuid("holder_id").primaryKey(),
+    name: varchar("name", { length: 40 }).notNull(),
+    operatingCurrency: varchar("operating_currency", { length: 3 }).notNull(),
+    assistantAllowed: boolean("assistant_allowed").notNull(),
+    /** Nula hasta el primer login; después no cambia. */
+    accountKey: bytes("account_key"),
+    createdAt: instant("created_at").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("wealth_holders_name_uidx").on(sql`lower(${table.name})`),
+    uniqueIndex("wealth_holders_account_uidx").on(table.accountKey),
+    check(
+      "wealth_holders_name_check",
+      sql`char_length(${table.name}) between 1 and 40 and ${table.name} = btrim(${table.name})`,
+    ),
+    check(
+      "wealth_holders_currency_check",
+      sql`${table.operatingCurrency} in ('ARS', 'USD')`,
+    ),
+    check(
+      "wealth_holders_account_check",
+      sql`${table.accountKey} is null or octet_length(${table.accountKey}) = 32`,
+    ),
+    // El permiso se da al conectar: sin cuenta no hay quien lo haya dado.
+    check(
+      "wealth_holders_assistant_check",
+      sql`not ${table.assistantAllowed} or ${table.accountKey} is not null`,
+    ),
+    check(
+      "wealth_holders_timeline_check",
+      sql`${table.updatedAt} >= ${table.createdAt}`,
+    ),
+  ],
+);
+
+/**
+ * La conexión de un titular con IOL: una por titular, en sobres AES-256-GCM
+ * atados a él (`iol-token-envelope-1.0.0`). Se va con el titular.
+ */
+export const wealthIolConnections = pgTable(
+  "wealth_iol_connections",
+  {
+    holderId: uuid("holder_id")
+      .primaryKey()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    accessEnvelope: bytes("access_envelope").notNull(),
+    accessExpiresAt: instant("access_expires_at").notNull(),
+    refreshEnvelope: bytes("refresh_envelope").notNull(),
+    refreshExpiresAt: instant("refresh_expires_at").notNull(),
+    envelopeVersion: varchar("envelope_version", { length: 64 }).notNull(),
+    /** Cambia en cada escritura: IOL rota el refresh token en cada uso. */
+    tokenVersion: uuid("token_version").notNull(),
+    authorizedAt: instant("authorized_at").notNull(),
+    updatedAt: instant("updated_at").notNull(),
+    refreshClaimedUntil: instant("refresh_claimed_until"),
+    /** Desde cuándo IOL no acepta estos tokens; sólo un login lo limpia. */
+    rejectedAt: instant("rejected_at"),
+  },
+  (table) => [
+    check(
+      "wealth_iol_connections_lifetime_check",
+      sql`${table.refreshExpiresAt} > ${table.authorizedAt}`,
+    ),
+    check(
+      "wealth_iol_connections_timeline_check",
+      sql`${table.updatedAt} >= ${table.authorizedAt}`,
+    ),
+  ],
+);
+
+/** Registro de la conexión de cada titular (`TM-16`); se va con él. */
+export const wealthConnectionEvents = pgTable(
+  "wealth_connection_events",
+  {
+    eventId: uuid("event_id").primaryKey(),
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 24 }).notNull(),
+    code: varchar("code", { length: 64 }).notNull(),
+    occurredAt: instant("occurred_at").notNull(),
+  },
+  (table) => [
+    index("wealth_connection_events_holder_idx").on(
+      table.holderId,
+      table.occurredAt,
+    ),
+    check(
+      "wealth_connection_events_kind_check",
+      sql`${table.kind} in ('connected', 'login_failed', 'access_refreshed', 'refresh_failed', 'disconnected', 'assistant_revoked')`,
+    ),
+    check(
+      "wealth_connection_events_code_check",
+      sql`${table.code} ~ '^[a-z0-9_:.-]{1,64}$'`,
+    ),
+  ],
+);
+
+/**
+ * Constancia de que un titular se borró. No dice de quién era: ni nombre, ni ID,
+ * ni cuenta.
+ */
+export const wealthHolderDeletions = pgTable("wealth_holder_deletions", {
+  deletionId: uuid("deletion_id").primaryKey(),
+  deletedAt: instant("deleted_at").notNull(),
+});

@@ -6,6 +6,7 @@ import {
   formatNanoUsd,
   parseUsdToNanoUsd,
 } from "@/modules/ai/domain/ai-spend";
+import { isAccountSource } from "@/modules/ingestion/domain/account-sources";
 import {
   budgetDayOf,
   declaredDailyBudget,
@@ -26,12 +27,12 @@ import { getTradingSourceBudgetStore } from "@/server/persistence/trading/get-tr
  *   pnpm ingestion:sources --source sec-edgar --enable --reason "…" --apply
  *   pnpm ingestion:sources --source sec-edgar --limit 200 --reason "…" --apply
  *   pnpm ingestion:sources --source openrouter --spend-limit 0.50 --reason "…" --apply
- *   pnpm trading:sources                                            # las fuentes de Schwab
+ *   pnpm trading:sources                                            # las fuentes de Schwab e IOL
  *   pnpm trading:sources --source schwab-trader --disable --reason "…" --apply
  *
  * `trading:sources` es este mismo comando con `--trading`: lee y escribe la
  * cuota y el kill switch de la base de trading (ADR 0076), y sólo acepta
- * fuentes `schwab-*`. Sin `--trading`, una fuente de Schwab se rechaza: un
+ * fuentes `schwab-*` e `iol-*`. Sin `--trading`, una de ellas se rechaza: un
  * control en la base de análisis no la frenaría.
  *
  * Como el resto de los comandos controlados: dry run por defecto, `--reason`
@@ -89,10 +90,10 @@ const actions = [
   values.limit !== undefined || values["spend-limit"] !== undefined,
 ].filter(Boolean).length;
 
-// Las fuentes de Schwab cuentan su cuota y su kill switch en la base de
+// Las fuentes de Schwab e IOL cuentan su cuota y su kill switch en la base de
 // trading (ADR 0076); este comando lee y escribe la de análisis, así que un
 // control acá no las frenaría.
-const isTradingSource = (sourceId: string) => sourceId.startsWith("schwab-");
+const isTradingSource = isAccountSource;
 
 if (values.source !== undefined && !TRADING && isTradingSource(values.source)) {
   fail(

@@ -60,6 +60,9 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("ambito-riesgo-pais-cotizacion")).toBe(24);
     expect(declaredDailyBudget("alpha-vantage")).toBe(25);
     expect(declaredDailyBudget("ecb-data-portal")).toBe(20);
+    // ADR 0093: 800 por día entre las dos cuentas.
+    expect(declaredDailyBudget("iol-oauth")).toBe(100);
+    expect(declaredDailyBudget("iol-api")).toBe(700);
     expect(declaredDailyBudget("bcr-cac-pizarra")).toBe(20);
     expect(declaredDailyBudget("bna-fx")).toBe(20);
     expect(declaredDailyBudget("magyp-estimaciones")).toBe(20);
@@ -94,6 +97,8 @@ describe("topes declarados", () => {
       "indec-api",
       "inmuebles-captura",
       "inmuebles-evaluacion",
+      "iol-api",
+      "iol-oauth",
       "logo-dev",
       "magyp-datos-abiertos",
       "magyp-estimaciones",

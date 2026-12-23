@@ -153,7 +153,27 @@ function MonthMeter({ reading }: { reading: DatabaseTransferReading }) {
   return (
     <Card>
       <CardHeader className="border-b">
-        <CardTitle as="h2">{monthLabel(month.month)}</CardTitle>
+        <CardTitle as="h2" className="flex items-center gap-2">
+          {monthLabel(month.month)}
+          <InfoTip title="Qué se cuenta">
+            <p>
+              Lo que el portal bajó de la base por día UTC, medido en el socket
+              después de cada respuesta. Neon factura el mes calendario UTC y
+              suspende la base al pasar 5 GB.
+            </p>
+            <p>
+              No entran los comandos corridos a mano contra Neon: su consola
+              puede marcar más.
+            </p>
+            <p>
+              El MCP se corta al llegar a su tope del día; el resto del portal
+              sigue. Al 70 % y al 90 % del mes llega un aviso por Telegram.
+            </p>
+            <p className="numeric text-xs text-muted-foreground">
+              {DATABASE_TRANSFER_MONTH_VERSION} · {MCP_TRANSFER_BUDGET_VERSION}
+            </p>
+          </InfoTip>
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6 pt-1">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -391,30 +411,7 @@ export default async function TransferPage() {
       <PageHeader
         id="transfer-title"
         title="Configuración"
-        nav={
-          <div className="flex items-center gap-2">
-            <SettingsNav current="transfer" />
-            <InfoTip title="Qué se cuenta">
-              <p>
-                Lo que el portal bajó de la base por día UTC, medido en el
-                socket después de cada respuesta. Neon factura el mes calendario
-                UTC y suspende la base al pasar 5 GB.
-              </p>
-              <p>
-                No entran los comandos corridos a mano contra Neon: su consola
-                puede marcar más.
-              </p>
-              <p>
-                El MCP se corta al llegar a su tope del día; el resto del portal
-                sigue. Al 70 % y al 90 % del mes llega un aviso por Telegram.
-              </p>
-              <p className="numeric text-xs text-muted-foreground">
-                {DATABASE_TRANSFER_MONTH_VERSION} ·{" "}
-                {MCP_TRANSFER_BUDGET_VERSION}
-              </p>
-            </InfoTip>
-          </div>
-        }
+        nav={<SettingsNav current="transfer" />}
       />
       <MonthMeter reading={reading} />
       <DaysTable reading={reading} />

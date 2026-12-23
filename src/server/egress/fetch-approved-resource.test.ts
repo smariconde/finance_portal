@@ -786,7 +786,7 @@ describe("fetchApprovedResource with Schwab credentials", () => {
       dependencies,
     );
 
-    expect(provideCredential).toHaveBeenCalledWith("schwab-access-token");
+    expect(provideCredential).toHaveBeenCalledWith("schwab-access-token", null);
     expect(transport.mock.calls[0][0].headers.authorization).toBe(
       `Bearer ${ACCESS}`,
     );
@@ -1070,5 +1070,110 @@ describe("fetchApprovedResource with a path credential", () => {
     expect(() =>
       egressAllowlistEntrySchema.parse({ ...PATH_ENTRY, maxRedirects: 1 }),
     ).toThrow(/path credential/u);
+  });
+});
+
+describe("fetchApprovedResource with one credential per subject", () => {
+  const A = "aaaaaaaa-0000-4000-8000-000000000001";
+  const B = "bbbbbbbb-0000-4000-8000-000000000002";
+  const TOKENS: Record<string, string> = {
+    [A]: "synthetic-token-of-a",
+    [B]: "synthetic-token-of-b",
+  };
+  const URL_OF_BALANCES =
+    "https://api.iolinversiones.com/broker/accounts/AR/balances";
+
+  function iolHarness() {
+    const base = harness([ok(), ok()]);
+    const provideCredential = vi.fn(
+      async (_provider: string, subject: string | null) =>
+        subject === null ? undefined : TOKENS[subject],
+    );
+    return {
+      ...base,
+      provideCredential,
+      dependencies: {
+        ...base.dependencies,
+        // La entrada real: lo que se prueba es la puerta que se despliega.
+        findEntry: undefined,
+        provideCredential,
+      },
+    };
+  }
+
+  it("sends each holder's token on their own request", async () => {
+    const { dependencies, transport } = iolHarness();
+    for (const credentialSubject of [A, B]) {
+      await fetchApprovedResource(
+        { sourceId: "iol-api", url: URL_OF_BALANCES, credentialSubject },
+        dependencies,
+      );
+    }
+    expect(
+      transport.mock.calls.map(([hop]) => hop.headers.authorization),
+    ).toEqual([`Bearer ${TOKENS[A]}`, `Bearer ${TOKENS[B]}`]);
+  });
+
+  it.each([undefined, "", "titular-a", `${A}\r\nx: y`, A.toUpperCase()])(
+    "sends nothing without a well-formed subject (%j)",
+    async (credentialSubject) => {
+      const { dependencies, transport, provideCredential } = iolHarness();
+      await expectBlocked(
+        fetchApprovedResource(
+          { sourceId: "iol-api", url: URL_OF_BALANCES, credentialSubject },
+          dependencies,
+        ),
+        "credential_subject_invalid",
+      );
+      expect(provideCredential).not.toHaveBeenCalled();
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses a holder without a connection and a subject nobody asked for", async () => {
+    const { dependencies, transport } = iolHarness();
+    await expectBlocked(
+      fetchApprovedResource(
+        {
+          sourceId: "iol-api",
+          url: URL_OF_BALANCES,
+          credentialSubject: "cccccccc-0000-4000-8000-000000000003",
+        },
+        dependencies,
+      ),
+      "credential_missing",
+    );
+    await expectBlocked(
+      fetchApprovedResource(
+        {
+          sourceId: "iol-oauth",
+          url: "https://api.iolinversiones.com/auth/token",
+          method: "POST",
+          body: new TextEncoder().encode("{}"),
+          credentialSubject: A,
+        },
+        dependencies,
+      ),
+      "credential_subject_invalid",
+    );
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("does not write with a holder's token", async () => {
+    const { dependencies, transport } = iolHarness();
+    await expectBlocked(
+      fetchApprovedResource(
+        {
+          sourceId: "iol-api",
+          url: URL_OF_BALANCES,
+          method: "POST",
+          body: new TextEncoder().encode("{}"),
+          credentialSubject: A,
+        },
+        dependencies,
+      ),
+      "method_not_allowed",
+    );
+    expect(transport).not.toHaveBeenCalled();
   });
 });

@@ -97,6 +97,11 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     "schwab-oauth": 100,
     "schwab-trader": 3000,
     "schwab-marketdata": 2000,
+    // IOL (ADR 0093): 800 pedidos por día entre todas las cuentas. El tarifario
+    // da 25.000 por mes sin cargo y 31 días al máximo son 24.800. El token se
+    // pide al conectar y cada 15 minutos de uso.
+    "iol-oauth": 100,
+    "iol-api": 700,
     // ADR 0033: las 16 ambiguas de la muestra del gate con los tres escalones
     // y una repetición con búsqueda son 96 llamadas en el peor caso. El gasto
     // en dólares tiene su propio tope (`ai-spend`), que suele mandar antes.
