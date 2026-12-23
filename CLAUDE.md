@@ -2790,7 +2790,7 @@ sweep ends and its queue is empty, which enqueues the evaluation with
 two pages of «más recientes» for sale, drawn between 17:00 and 19:00 Buenos
 Aires, only after a whole morning.
 
-Since `F15-11` (in progress until a real sweep evaluates after locating, ADR
+Since `F15-11` (done 2026-12-23, ADR
 0089 amendment of 2026-12-19, no migration, owner's decision) an evaluation is
 made with location. `located-evaluation-1.0.0`: `sweep_end` and opening a
 surface that already has a published run first ask the location step of
@@ -2908,8 +2908,7 @@ listing of the **unit** wins (`unitRemodelScope`), it beats the visit's rule and
 never puts the listing in the portfolio. The sheet shows flip under the three
 scopes at once (`scopeOutcomes`).
 
-Since `F15-07` (in progress until the first `real-estate-evaluation-1.11.0` run in
-Production, ADR 0089 amendment of 2026-12-22, migration `0094`) a parking lot needs
+Since `F15-07` (done 2026-12-23, ADR 0089 amendment of 2026-12-22, migration `0094`) a parking lot needs
 people nearby, not parking spaces for sale: `parking-demand-1.0.0` asks for 300 units
 in three or more apartment buildings within 300 m. The buildings are a third location
 layer (`idecor.edificios-ph`, one IDECOR request every 30 days: horizontal-property
@@ -2918,8 +2917,11 @@ per 0.01° cell. Fewer is `low_parking_demand`; no layer, no point or a shared p
 `parking_demand_unknown`, never zero. Demand gates the case and is shown, but the list
 still sorts by margin. `no_parking_market` remains only for renting out a single
 parking space. OpenStreetMap and leasing the lot were measured and left out. `F15-06`
-(parcel potential) is `deferred` by the owner with its measurement. Measured: 50 lots
-with a case against 94, 7 pass against 13.
+(parcel potential) is `deferred` by the owner with its measurement. In Production: 51
+lots with a case; the parking case closes on 6 against 12, and 3 of those read `passes`
+(the rest go to review). A new evaluation version evaluates on open without waiting for
+locations, so a slice that adds a location layer downloads it (`inmuebles:locate
+--apply` on Neon) after its migration and before the deploy.
 
 Since `F15-20` (in progress until a real sweep counts them, ADR 0089 amendment of
 2026-12-22, no migration) La Voz is also swept for parking and retail rentals.
@@ -2929,8 +2931,7 @@ searches would have left no rotation: `listing-sweep-1.5.0` adds the adapter's
 page, derived from the date with no stored cursor. Add a slow search there, never
 to `defaultSearches`.
 
-Since `F15-18` (in progress until the first `real-estate-evaluation-1.10.0` run in
-Production, no migration) the margin reads «Hasta +12 %» / «Bajar 8 %»
+Since `F15-18` (done 2026-12-23, no migration) the margin reads «Hasta +12 %» / «Bajar 8 %»
 (`marginHeadline`, in the domain, shared by every view and Telegram); never write
 «Margen», which reads as profit. `deal-figures.ts` takes capital, term and profit
 —or net rent— from `deal-ledger-1.0.0` in the **strict** scenario, the one that
