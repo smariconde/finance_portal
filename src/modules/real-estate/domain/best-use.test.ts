@@ -85,7 +85,7 @@ describe("best-use-2.0.0", () => {
     // Con la obra en su momento, a 1.600 USD/m² las unidades ya dejan algo
     // (el umbral de `deal-expand-1.2.0` es 1.530).
     expect(reading.discarded).toEqual([
-      { kind: "parking", reason: "no_parking_market" },
+      { kind: "parking", reason: "parking_demand_unknown" },
     ]);
   });
 
@@ -95,7 +95,7 @@ describe("best-use-2.0.0", () => {
     );
     expect(reading.options.map((option) => option.kind)).toContain("expand");
     expect(reading.discarded).toEqual([
-      { kind: "parking", reason: "no_parking_market" },
+      { kind: "parking", reason: "parking_demand_unknown" },
     ]);
   });
 
@@ -150,7 +150,7 @@ describe("best-use-2.0.0", () => {
     expect(reading.discarded).toEqual([
       { kind: "flip", reason: "not_applicable" },
       { kind: "expand", reason: "not_applicable" },
-      { kind: "parking", reason: "no_parking_market" },
+      { kind: "parking", reason: "parking_demand_unknown" },
     ]);
   });
 

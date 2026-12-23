@@ -27,7 +27,7 @@ const MARKET: ParkingMarket = {
     n: null,
     usdPerMonth: { p25: 40, p50: 60, p75: 80 },
   },
-  peers: 3,
+  demand: { units: 300, buildings: 9 },
   roofRequired: false,
 };
 function context(overrides: Partial<DealContext> = {}): DealContext {
@@ -63,7 +63,7 @@ const gapsOf = (ctx: DealContext, market = MARKET) => {
   return result.status === "unavailable" ? result.gaps : null;
 };
 
-describe("deal-parking-1.0.0", () => {
+describe("deal-parking-1.1.0", () => {
   it("la cuenta a mano", () => {
     const result = computed();
     // 20 plazas × 60 × 12 × 85 % × 75 % = 9.180 por año.
@@ -95,11 +95,11 @@ describe("deal-parking-1.0.0", () => {
 
   it("nombra lo que falta", () => {
     expect(gapsOf(context({ priceUsd: null }))).toEqual(["no_price"]);
-    expect(gapsOf(context(), { ...MARKET, peers: 2 })).toEqual([
-      "no_parking_market",
-    ]);
-    expect(gapsOf(context(), { ...MARKET, peers: null })).toEqual([
-      "no_parking_market",
+    expect(
+      gapsOf(context(), { ...MARKET, demand: { units: 299, buildings: 9 } }),
+    ).toEqual(["low_parking_demand"]);
+    expect(gapsOf(context(), { ...MARKET, demand: null })).toEqual([
+      "parking_demand_unknown",
     ]);
     expect(gapsOf(context(), { ...MARKET, rent: null })).toEqual([
       "fx_unavailable",
@@ -126,15 +126,19 @@ describe("deal-parking-1.0.0", () => {
     ).toBe(10);
   });
 
-  it("si sólo falta mercado de cocheras lleva la cuenta supuesta, sin calcularse", () => {
+  it("si sólo falta demanda lleva la cuenta supuesta, sin calcularse", () => {
     const real = computed();
-    for (const peers of [0, 2, null]) {
-      const result = parkingCase(context(), { ...MARKET, peers });
+    for (const [demand, gap] of [
+      [{ units: 0, buildings: 0 }, "low_parking_demand"],
+      [{ units: 299, buildings: 4 }, "low_parking_demand"],
+      [null, "parking_demand_unknown"],
+    ] as const) {
+      const result = parkingCase(context(), { ...MARKET, demand });
       if (result.status !== "unavailable") throw new Error("must not compete");
-      expect(result.gaps).toEqual(["no_parking_market"]);
+      expect(result.gaps).toEqual([gap]);
       expect(result.assumed).toMatchObject({
         status: "computed",
-        peers,
+        demand,
         spaces: real.spaces,
         capexUsd: real.capexUsd,
         maxPurchaseUsd: real.maxPurchaseUsd,
@@ -149,7 +153,10 @@ describe("deal-parking-1.0.0", () => {
       [context({ envelope: { ...ENVELOPE, landAreaM2: "249.99" } }), MARKET],
       [context({ propertyType: "apartment" }), MARKET],
     ] as const) {
-      const result = parkingCase(ctx, { ...market, peers: 0 });
+      const result = parkingCase(ctx, {
+        ...market,
+        demand: { units: 0, buildings: 0 },
+      });
       if (result.status !== "unavailable") throw new Error("must be missing");
       expect(result.assumed).toBeUndefined();
     }

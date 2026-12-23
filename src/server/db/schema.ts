@@ -4086,7 +4086,7 @@ export const reListingRevisions = pgTable(
  * de ingesta (ADR 0018).
  */
 
-const RE_GEO_LAYERS = sql`('idecor.cba-ordenanza-8256', 'cordoba.barrios')`;
+const RE_GEO_LAYERS = sql`('idecor.cba-ordenanza-8256', 'cordoba.barrios', 'idecor.edificios-ph')`;
 
 export const reGeoLayerReleases = pgTable(
   "re_geo_layer_releases",

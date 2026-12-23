@@ -27,6 +27,7 @@ import {
   type GeorefQuery,
 } from "../domain/georef-addresses";
 import {
+  APARTMENTS_PARSER_VERSION,
   IDECOR_WFS_PARSER_VERSION,
   LAND_VALUE_DATASET,
   LAND_VALUE_PARSER_VERSION,
@@ -43,6 +44,7 @@ import {
 } from "../domain/listing-location";
 import { classifyDeclaredAddress } from "../domain/georef-addresses";
 import { sharedPins } from "../domain/location-precision";
+import { APARTMENTS_LAYER_ID } from "../domain/parking-demand";
 import {
   BARRIOS_SOURCE_ID,
   GEOREF_SOURCE_ID,
@@ -113,6 +115,12 @@ export const LOCATION_REFRESH_DATASETS = [
     label: "Ocupación del Suelo (IDECOR)",
   },
   {
+    sourceId: IDECOR_SOURCE_ID,
+    datasetId: APARTMENTS_LAYER_ID,
+    parserVersion: APARTMENTS_PARSER_VERSION,
+    label: "Edificios (IDECOR)",
+  },
+  {
     sourceId: GEOREF_SOURCE_ID,
     datasetId: GEOREF_DATASET,
     parserVersion: GEOREF_PARSER_VERSION,
@@ -147,6 +155,7 @@ export function pendingSubjects(input: {
   readonly state: LocationState;
   readonly barrios: LayerHead;
   readonly zoning: LayerHead;
+  readonly apartments: LayerHead;
   readonly now: string;
 }): Record<DatasetId, string[]> & { readonly addressKeys: string[] } {
   const { state } = input;
@@ -190,6 +199,9 @@ export function pendingSubjects(input: {
       : [],
     [ZONING_LAYER_ID]: layerDue(input.zoning, input.now)
       ? [ZONING_LAYER_ID]
+      : [],
+    [APARTMENTS_LAYER_ID]: layerDue(input.apartments, input.now)
+      ? [APARTMENTS_LAYER_ID]
       : [],
     [GEOREF_DATASET]: Array.from(
       { length: batches },
@@ -367,18 +379,29 @@ export function createLocationRecorder(dependencies: {
         );
         return runId;
       }
+      case APARTMENTS_LAYER_ID: {
+        const { features, observedAt } = await sources.apartmentBuildings();
+        const { runId } = await store.recordLayer(
+          runFor(dataset, subjectKey, ids, observedAt, now()),
+          "idecor.edificios-ph",
+          features,
+        );
+        return runId;
+      }
       case GEOREF_DATASET: {
         // El lote es «lo pendiente ahora»: un reintento no repregunta lo ya
         // respondido.
-        const [state, barrios, zoning] = await Promise.all([
+        const [state, barrios, zoning, apartments] = await Promise.all([
           store.readState(),
           store.readLayerHead("cordoba.barrios"),
           store.readLayerHead("idecor.cba-ordenanza-8256"),
+          store.readLayerHead("idecor.edificios-ph"),
         ]);
         const queries: GeorefQuery[] = pendingSubjects({
           state,
           barrios,
           zoning,
+          apartments,
           now: now(),
         })
           .addressKeys.slice(0, GEOREF_MAX_BATCH)
@@ -667,12 +690,19 @@ export async function ensureLocationRefresh(
   }
 
   // Planear sólo pide la release vigente, no sus polígonos (`F10-09`).
-  const [state, barrios, zoning] = await Promise.all([
+  const [state, barrios, zoning, apartments] = await Promise.all([
     store.readState(),
     store.readLayerHead("cordoba.barrios"),
     store.readLayerHead("idecor.cba-ordenanza-8256"),
+    store.readLayerHead("idecor.edificios-ph"),
   ]);
-  const pending = pendingSubjects({ state, barrios, zoning, now: now() });
+  const pending = pendingSubjects({
+    state,
+    barrios,
+    zoning,
+    apartments,
+    now: now(),
+  });
   const failed = await failedSubjects(jobs);
   const plans: { dataset: LocationRefreshDataset; subjects: string[] }[] = [];
   let skippedFailures = 0;

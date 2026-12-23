@@ -24,9 +24,11 @@ import {
   type GeorefResult,
 } from "../domain/georef-addresses";
 import {
+  apartmentBuildingsUrl,
   IdecorParseError,
   LAND_VALUE_DATASET,
   landValuesNearUrl,
+  parseApartmentBuildings,
   parseLandValuesNear,
   PARCELS_DATASET,
   parcelsAtUrl,
@@ -39,6 +41,10 @@ import {
   type ZoningFeatureProperties,
 } from "../domain/idecor-wfs";
 import { LAND_VALUE_LAYER, type LandValueParcel } from "../domain/land-value";
+import {
+  APARTMENTS_LAYER_ID,
+  type ApartmentCellProperties,
+} from "../domain/parking-demand";
 
 export const GEOREF_SOURCE_ID = "georef-ar";
 export const IDECOR_SOURCE_ID = "idecor-geoserver";
@@ -139,6 +145,11 @@ export type LocationSources = {
     features: ParsedLayerFeature<ZoningFeatureProperties>[];
     observedAt: string;
   }>;
+  /** Los edificios en PH de Capital, por celda (`F15-07`). */
+  readonly apartmentBuildings: () => Promise<{
+    features: ParsedLayerFeature<ApartmentCellProperties>[];
+    observedAt: string;
+  }>;
   readonly parcelsAt: (
     point: GeoPoint,
   ) => Promise<{ parcels: ParcelAtPoint[]; observedAt: string }>;
@@ -188,6 +199,22 @@ export function createLiveLocationSources(
       try {
         return {
           features: parseZoningLayer(decode(response.body)),
+          observedAt: response.fetchedAt,
+        };
+      } catch (cause) {
+        return schemaChanged(IDECOR_SOURCE_ID, cause);
+      }
+    },
+    async apartmentBuildings() {
+      await assertRights(sourceRegistry, IDECOR_SOURCE_ID, APARTMENTS_LAYER_ID);
+      const response = await fetchOk(fetch, {
+        sourceId: IDECOR_SOURCE_ID,
+        url: apartmentBuildingsUrl(),
+        accept: "application/json",
+      });
+      try {
+        return {
+          features: parseApartmentBuildings(decode(response.body)),
           observedAt: response.fetchedAt,
         };
       } catch (cause) {

@@ -220,11 +220,11 @@ async function ensureParcel(
 
 /**
  * Los polígonos de cada release ya leída, por `releaseId`, en este proceso.
- * Una release es inmutable; se guardan las cuatro últimas (dos capas, una
+ * Una release es inmutable; se guardan las seis últimas (tres capas, una
  * release nueva cada 30 días como mucho).
  */
 const releaseFeatures = new Map<string, readonly unknown[]>();
-const RELEASE_FEATURES_KEPT = 4;
+const RELEASE_FEATURES_KEPT = 6;
 
 function rememberReleaseFeatures(
   releaseId: string,

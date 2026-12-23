@@ -247,3 +247,45 @@ export function syntheticBarriosKml(
   ].join("");
   return `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document id="Barrio"><Folder id="FeatureLayer0">${body}</Folder></Document></kml>`;
 }
+
+/** Edificios en PH sintéticos: una parcela cuadrada de ~30 m por punto. */
+export function syntheticApartments(
+  parcels: readonly {
+    readonly nomenclature?: unknown;
+    readonly latitude?: number;
+    readonly longitude?: number;
+    readonly units?: unknown;
+    readonly landM2?: unknown;
+  }[] = [{}],
+): string {
+  return JSON.stringify({
+    type: "FeatureCollection",
+    numberMatched: parcels.length,
+    numberReturned: parcels.length,
+    features: parcels.map((parcel, index) => {
+      const latitude = parcel.latitude ?? -31.4205;
+      const longitude = parcel.longitude ?? -64.1855;
+      return {
+        type: "Feature",
+        id: `parcelas.${index + 1}`,
+        geometry: {
+          type: "MultiPolygon",
+          coordinates: square(
+            longitude - 0.00015,
+            latitude - 0.00015,
+            longitude + 0.00015,
+            latitude + 0.00015,
+          ),
+        },
+        properties: {
+          Nomenclatura:
+            "nomenclature" in parcel
+              ? parcel.nomenclature
+              : String(1101010100000001 + index),
+          Superficie_Tierra_Urbana: "landM2" in parcel ? parcel.landM2 : 600,
+          Cantidad_Cuentas: "units" in parcel ? parcel.units : 40,
+        },
+      };
+    }),
+  });
+}

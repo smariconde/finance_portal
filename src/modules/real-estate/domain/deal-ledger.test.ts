@@ -61,9 +61,9 @@ const CASES = dealCases(HOUSE, {
       basis: "declared",
       n: null,
     },
-    peers: 5,
+    demand: { units: 700, buildings: 12 },
     roofRequired: false,
-  } as never,
+  },
 });
 
 const near = (value: number, expected: number, within = 3) =>

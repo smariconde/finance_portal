@@ -48,6 +48,8 @@ const REASON_LABELS: Readonly<Record<BestUseDiscardReason, string>> = {
   no_yard_surplus: "Sin lugar en el patio",
   units_leave_nothing: "Ampliar no deja",
   no_parking_market: "Sin cocheras en la zona",
+  low_parking_demand: "Pocos edificios cerca",
+  parking_demand_unknown: "Demanda de cocheras sin medir",
   no_rent_market: "Sin alquileres parecidos en la zona",
   lot_too_small: "Lote chico para playa",
   not_applicable: "No aplica",

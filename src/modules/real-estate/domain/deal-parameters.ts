@@ -346,8 +346,6 @@ export const PARKING = {
   minSpaces: 10,
   /** Renta anual sobre todo lo invertido: la de los demás negocios. */
   requiredYield: 0.15,
-  /** Cocheras en venta cerca para suponer que ahí se alquilan. */
-  minPeers: 3,
   occupancy: 0.85,
   expensesPct: 0.25,
   /** Piso, cerco e iluminación, sobre todo el lote. */

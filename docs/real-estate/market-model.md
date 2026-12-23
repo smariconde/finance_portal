@@ -413,7 +413,8 @@ se guarda una corrida hasta que el owner elija un caso (`F13-09`).
 ### `deal-parking-1.0.0` — cocheras mensuales con tinglado
 
 > Lo implementado en `F13-24` difiere: descubierta salvo en el Centro, alquiler
-> declarado y sin etapa de espera. Manda la
+> declarado y sin etapa de espera, y sólo con edificios cerca
+> (`parking-demand-1.0.0`, `F15-07`). Manda la
 > [enmienda de la ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md#enmienda-del-2026-12-07-playa-de-cocheras-f13-24).
 
 La idea del owner: una inversión baja sobre el **lote**, no sobre la casa.

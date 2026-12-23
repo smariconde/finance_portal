@@ -18,7 +18,11 @@ export const TEST_RENT: RentMarket = {
   peers: 5,
 };
 export const TEST_NO_RENT: RentMarket = { ...TEST_RENT, peers: 0 };
-const NO_PARKING: ParkingMarket = { rent: null, peers: 0, roofRequired: false };
+const NO_PARKING: ParkingMarket = {
+  rent: null,
+  demand: null,
+  roofRequired: false,
+};
 
 export function dealCases(
   context: DealContext,

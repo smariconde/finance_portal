@@ -3,6 +3,7 @@ import type { GeorefResult } from "../domain/georef-addresses";
 import type { RealEstatePortal } from "../domain/listing-capture";
 import type { ParsedLayerFeature, ParcelAtPoint } from "../domain/idecor-wfs";
 import type { LandValueParcel } from "../domain/land-value";
+import type { ApartmentCellProperties } from "../domain/parking-demand";
 import type { ZoningFeatureProperties } from "../domain/idecor-wfs";
 import type {
   LayerRelease,
@@ -11,10 +12,15 @@ import type {
 } from "../domain/listing-location";
 import type { ZoningQuery } from "../domain/zoning-resolution";
 
-export type LocationLayerId = "idecor.cba-ordenanza-8256" | "cordoba.barrios";
+export type LocationLayerId =
+  "idecor.cba-ordenanza-8256" | "cordoba.barrios" | "idecor.edificios-ph";
 
 export type LayerPropertiesOf<L extends LocationLayerId> =
-  L extends "cordoba.barrios" ? BarrioProperties : ZoningFeatureProperties;
+  L extends "cordoba.barrios"
+    ? BarrioProperties
+    : L extends "idecor.edificios-ph"
+      ? ApartmentCellProperties
+      : ZoningFeatureProperties;
 
 /** Lo que hace falta para decidir qué preguntar y para resolver lecturas. */
 export type LocationState = {

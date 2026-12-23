@@ -37,12 +37,19 @@ function log(label: string, value: unknown): void {
 }
 
 async function report(): Promise<void> {
-  const [state, barrios, zoning] = await Promise.all([
+  const [state, barrios, zoning, apartments] = await Promise.all([
     store.readState(),
     store.readLayer("cordoba.barrios"),
     store.readLayer("idecor.cba-ordenanza-8256"),
+    store.readLayer("idecor.edificios-ph"),
   ]);
-  const pending = pendingSubjects({ state, barrios, zoning, now: now() });
+  const pending = pendingSubjects({
+    state,
+    barrios,
+    zoning,
+    apartments,
+    now: now(),
+  });
   log("avisos", state.listings.length);
   log(
     "barrios",
@@ -54,6 +61,15 @@ async function report(): Promise<void> {
     "ocupación del suelo",
     zoning.release
       ? `${zoning.release.features.length} polígonos`
+      : "sin bajar",
+  );
+  log(
+    "edificios",
+    apartments.release
+      ? apartments.release.features.reduce(
+          (sum, cell) => sum + cell.properties.buildings.length,
+          0,
+        )
       : "sin bajar",
   );
   log("direcciones pendientes", pending.addressKeys.length);

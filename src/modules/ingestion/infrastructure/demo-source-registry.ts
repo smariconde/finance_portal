@@ -1686,6 +1686,7 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       ],
       datasets: [
         "idecor.cba-ordenanza-8256",
+        "idecor.edificios-ph",
         "idecor.parcelas",
         "idecor.valor-tierra-urbana-2025",
       ],
@@ -1697,7 +1698,7 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       attribution:
         "IDECOR (CC BY-SA 4.0); Ocupación del Suelo: Municipalidad de Córdoba",
       expectedCadence:
-        "la capa 8256 cada 30 días; una consulta de parcela y una de valor de la tierra por punto nuevo",
+        "la capa 8256 y los edificios en propiedad horizontal cada 30 días; una consulta de parcela y una de valor de la tierra por punto nuevo",
       freshnessTarget: "la release vigente de la capa",
       timezone: "America/Argentina/Buenos_Aires",
       units: ["m²", "%", "m"],

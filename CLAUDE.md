@@ -2625,7 +2625,8 @@ declared ARS 100,000 a month (`parking-cordoba-1.0.0`, 70–130 thousand around
 it) until 30 own rental listings make a band; uncovered, roofed only in the
 Centro barrio. It needs the whole parcel, ten spaces (`lot_too_small`) and
 three parking listings for sale in the barrio or its neighbors
-(`no_parking_market`): without that it picked cheap lots on the city's edge. It
+(`no_parking_market`, replaced by `F15-07`'s demand): without that it picked cheap
+lots on the city's edge. It
 never sells, so the maximum price is net rent over the 15 % return less works.
 Measured: 73 lots, median yield 4.7 %, 1 passes.
 
@@ -2896,8 +2897,8 @@ measured as a model feature and left out (owner): only apartments improved (19.1
 18.7 %), moving the bias to three-bedroom ones. `AvmUnit.bedrooms` is for pairs only.
 
 Since `F15-19` (done 2026-12-22, ADR 0089 amendment of that day, migration
-`0093`) a parking case whose **only** gap is
-`no_parking_market` stays `unavailable` but carries `assumed`, the whole
+`0093`) a parking case whose **only** gap is its
+demand (`F15-07`) stays `unavailable` but carries `assumed`, the whole
 calculation (`assumedParking`): the sheet shows it last as «Supuesto», without a
 verdict, and nothing else reads it —best use, theses, alerts, evaluation and
 hashes do not move—. `re_portfolio` has a third kind, `scope`
@@ -2906,6 +2907,19 @@ chooses without a visit, or `null` for automatic; the latest choice on any
 listing of the **unit** wins (`unitRemodelScope`), it beats the visit's rule and
 never puts the listing in the portfolio. The sheet shows flip under the three
 scopes at once (`scopeOutcomes`).
+
+Since `F15-07` (in progress until the first `real-estate-evaluation-1.11.0` run in
+Production, ADR 0089 amendment of 2026-12-22, migration `0094`) a parking lot needs
+people nearby, not parking spaces for sale: `parking-demand-1.0.0` asks for 300 units
+in three or more apartment buildings within 300 m. The buildings are a third location
+layer (`idecor.edificios-ph`, one IDECOR request every 30 days: horizontal-property
+parcels with at least eight accounts and at most 100 m² of land each), stored one row
+per 0.01° cell. Fewer is `low_parking_demand`; no layer, no point or a shared pin is
+`parking_demand_unknown`, never zero. Demand gates the case and is shown, but the list
+still sorts by margin. `no_parking_market` remains only for renting out a single
+parking space. OpenStreetMap and leasing the lot were measured and left out. `F15-06`
+(parcel potential) is `deferred` by the owner with its measurement. Measured: 50 lots
+with a case against 94, 7 pass against 13.
 
 Since `F15-20` (in progress until a real sweep counts them, ADR 0089 amendment of
 2026-12-22, no migration) La Voz is also swept for parking and retail rentals.

@@ -19,6 +19,7 @@ import {
   type ThesisToday,
   type ThesisUnit,
 } from "../domain/thesis-today";
+import type { ApartmentCells } from "./apartment-buildings";
 import {
   bestUseOfDeals,
   lotIncidences,
@@ -58,6 +59,7 @@ export function readThesesToday(input: {
   readonly portfolio: ReadonlyMap<string, readonly PortfolioEntry[]>;
   readonly parameters: DealParameters;
   readonly landValues?: ReadonlyMap<string, number>;
+  readonly apartments?: ApartmentCells | null;
 }): ThesisReading[] {
   const active = input.theses.filter((thesis) => !thesis.archived);
   if (active.length === 0) return [];
