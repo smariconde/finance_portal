@@ -1,20 +1,31 @@
 import { z } from "zod";
 
-import type { AccountParseResult } from "@/modules/account-security/domain/exact-response";
+import {
+  exactDecimalSchema,
+  type AccountParseResult,
+} from "@/modules/account-security/domain/exact-response";
 
 import { iolDateSchema, iolTextSchema, parseIolData } from "./iol-response";
 
 /**
- * De la ficha de renta fija, sólo lo que corta la cartera: emisor, sector, ley y
- * moneda de pago (`iol-fixed-income-sheet-1.0.0`). El cupón y el calendario
- * vienen con errores medidos y entran con el catálogo (`F16-04`).
+ * La ficha de renta fija (`iol-fixed-income-sheet-1.1.0`): quién emite, bajo qué
+ * ley y en qué paga, más el cupón y el calendario como IOL los publica. Traen
+ * errores medidos: los juzga `bond-schedule`, no este parser.
  */
-export const IOL_SHEET_PARSER_VERSION = "iol-fixed-income-sheet-1.0.0";
+export const IOL_SHEET_PARSER_VERSION = "iol-fixed-income-sheet-1.1.0";
 
 const text = (max: number) =>
   iolTextSchema(max)
     .nullable()
     .transform((value) => (value === "" ? null : value));
+
+export type IolSheetPayment = {
+  readonly on: string;
+  /** Por cada 100 de valor nominal original. */
+  readonly amortization: string | null;
+  /** En porcentaje. No siempre es anual: ver `bond-schedule`. */
+  readonly coupon: string | null;
+};
 
 export type IolInstrumentSheet = {
   readonly symbol: string;
@@ -25,7 +36,15 @@ export type IolInstrumentSheet = {
   readonly paymentCurrency: string | null;
   readonly settlementCurrency: string | null;
   readonly bondType: string | null;
+  readonly issueDate: string | null;
   readonly maturityDate: string | null;
+  readonly rating: string | null;
+  readonly couponType: string | null;
+  readonly couponFrequency: string | null;
+  /** Fracción anual: `0.0875` es 8,75 %. IOL la redondea a un decimal del porcentaje. */
+  readonly couponRate: string | null;
+  readonly dayCount: string | null;
+  readonly payments: readonly IolSheetPayment[];
 };
 
 export function parseIolSheet(
@@ -44,7 +63,24 @@ export function parseIolSheet(
         payment_currency: text(16),
         settlement_currency: text(16),
         bond_type: text(32),
+        issue_date: iolDateSchema.nullable(),
         maturity_date: iolDateSchema.nullable(),
+        rating: text(80),
+        coupon_type: text(32),
+        coupon_frequency: text(32),
+        // El nombre dice porcentaje y es una fracción.
+        coupon_rate_percent: exactDecimalSchema.nullable(),
+        day_count_convention: text(16),
+        payment_schedule: z
+          .array(
+            z.object({
+              payment_date: iolDateSchema,
+              amortization_percent: exactDecimalSchema.nullable(),
+              coupon_rate_percent: exactDecimalSchema.nullable(),
+            }),
+          )
+          .max(600)
+          .nullable(),
       })
       .transform((row) => ({
         symbol: row.symbol.toUpperCase(),
@@ -55,7 +91,18 @@ export function parseIolSheet(
         paymentCurrency: row.payment_currency,
         settlementCurrency: row.settlement_currency,
         bondType: row.bond_type,
+        issueDate: row.issue_date,
         maturityDate: row.maturity_date,
+        rating: row.rating,
+        couponType: row.coupon_type,
+        couponFrequency: row.coupon_frequency,
+        couponRate: row.coupon_rate_percent,
+        dayCount: row.day_count_convention,
+        payments: (row.payment_schedule ?? []).map((payment) => ({
+          on: payment.payment_date,
+          amortization: payment.amortization_percent,
+          coupon: payment.coupon_rate_percent,
+        })),
       })),
   );
   if (parsed.ok && parsed.value.symbol !== symbol) {
