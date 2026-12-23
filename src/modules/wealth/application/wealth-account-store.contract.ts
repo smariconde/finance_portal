@@ -1,0 +1,271 @@
+import { randomUUID } from "node:crypto";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  movementHash,
+  type IolMovement,
+  type StoredMovement,
+} from "@/modules/wealth/domain/iol-movements";
+import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
+import type { WealthPart } from "@/modules/wealth/domain/wealth-freshness";
+import {
+  syntheticPosition,
+  syntheticSnapshot,
+} from "@/modules/wealth/infrastructure/synthetic-iol-account";
+
+import type { WealthAccountStore, WealthSyncRun } from "./wealth-account-store";
+
+/** Contrato de las cuentas leídas, contra el doble en memoria y PostgreSQL. */
+const T0 = "2026-12-23T15:00:00.000Z";
+const UNTIL = "2026-12-23T15:02:00.000Z";
+const T1 = "2026-12-23T15:00:10.000Z";
+const LATER = "2026-12-23T15:03:00.000Z";
+const LATER_UNTIL = "2026-12-23T15:05:00.000Z";
+
+export const wealthRun = (
+  part: WealthPart,
+  overrides: Partial<WealthSyncRun> = {},
+): WealthSyncRun => ({
+  runId: randomUUID(),
+  part,
+  startedAt: T0,
+  finishedAt: T1,
+  requests: 1,
+  status: "succeeded",
+  code: null,
+  parserVersion: "test-1.0.0",
+  ...overrides,
+});
+
+const day = (date: string, mep = "1500.25"): IolAccountDay => ({
+  date,
+  equityArs: "1000.10",
+  equityMep: "0.67",
+  equityCcl: "0.66",
+  mep,
+  ccl: "1520",
+  depositsArs: "0",
+  depositsUsd: "0",
+  withdrawalsArs: "0",
+  withdrawalsUsd: "0",
+  pledged: false,
+});
+
+const movement = (id: string, on = "2026-12-20", amount = "-10.50") => {
+  const row: IolMovement = {
+    kind: "activity",
+    externalId: id,
+    ticketId: null,
+    on,
+    settlesOn: null,
+    type: "compra",
+    status: "liquidado",
+    currency: "ARS",
+    accountType: "ars",
+    symbol: null,
+    description: null,
+    quantity: "1",
+    price: "10.50",
+    amount,
+    fees: { commission: "0", vat: "0", other: "0" },
+  };
+  return row;
+};
+const stored = (
+  row: IolMovement,
+  revision = 1,
+  state: StoredMovement["state"] = "recorded",
+): StoredMovement => ({
+  movement: row,
+  revision,
+  state,
+  contentHash: movementHash(row),
+});
+
+const snapshot = syntheticSnapshot({
+  capturedAt: T0,
+  positions: [syntheticPosition({ symbol: "SPY" })],
+  reportedPositionsArs: "1000.10",
+});
+
+/** Una corrida buena de cada parte. */
+export async function writeEveryPart(
+  store: WealthAccountStore,
+  holderId: string,
+): Promise<void> {
+  for (const write of [
+    { part: "account", snapshot },
+    { part: "history", days: [day("2026-12-21"), day("2026-12-22")] },
+    {
+      part: "movements",
+      revisions: [stored(movement("1"))],
+      historyFrom: "2025-12-24",
+      checkedThrough: "2026-12-23",
+    },
+    {
+      part: "sheets",
+      sheets: [{ symbol: "AL30", sheet: null, checkedAt: T0 }],
+    },
+  ] as const) {
+    expect(await store.claim(holderId, T0, UNTIL)).toBe(true);
+    expect(
+      await store.complete(holderId, UNTIL, wealthRun(write.part), write),
+    ).toBe(true);
+  }
+}
+
+export function describeWealthAccountStoreContract(
+  label: string,
+  createStore: (
+    holderIds: readonly string[],
+  ) => WealthAccountStore | Promise<WealthAccountStore>,
+): void {
+  describe(`wealth account store contract (${label})`, () => {
+    async function setup() {
+      const [a, b] = [randomUUID(), randomUUID()];
+      return { a, b, store: await createStore([a, b]) };
+    }
+
+    it("starts empty", async () => {
+      const { a, store } = await setup();
+      expect(await store.readState(a)).toEqual({
+        snapshot: null,
+        lastDay: null,
+        attempts: {},
+      });
+      expect(await store.readMovementWindow(a)).toBeNull();
+      expect(await store.listMovements(a, "2000-01-01")).toEqual([]);
+    });
+
+    it("reads back every part, exact, only for its holder", async () => {
+      const { a, b, store } = await setup();
+      await writeEveryPart(store, a);
+      const state = await store.readState(a);
+      expect(state.snapshot).toEqual(snapshot);
+      expect(state.lastDay).toEqual(day("2026-12-22"));
+      expect(state.attempts.movements).toEqual({
+        status: "succeeded",
+        finishedAt: T1,
+        code: null,
+      });
+      expect(await store.readMovementWindow(a)).toEqual({
+        historyFrom: "2025-12-24",
+        checkedThrough: "2026-12-23",
+      });
+      expect(await store.listSheets(["AL30", "GD30"])).toEqual([
+        { symbol: "AL30", sheet: null, checkedAt: T0 },
+      ]);
+      expect((await store.readState(b)).snapshot).toBeNull();
+      expect(await store.listMovements(b, "2000-01-01")).toEqual([]);
+    });
+
+    it("lets one reader in until the claim expires", async () => {
+      const { a, b, store } = await setup();
+      expect(await store.claim(a, T0, UNTIL)).toBe(true);
+      expect(await store.claim(a, T1, LATER_UNTIL)).toBe(false);
+      expect(await store.claim(b, T1, LATER_UNTIL)).toBe(true);
+      expect(await store.claim(a, LATER, LATER_UNTIL)).toBe(true);
+      // El primero vuelve tarde: no escribe nada.
+      expect(
+        await store.complete(a, UNTIL, wealthRun("account"), {
+          part: "account",
+          snapshot,
+        }),
+      ).toBe(false);
+      expect(await store.readState(a)).toEqual({
+        snapshot: null,
+        lastDay: null,
+        attempts: {},
+      });
+    });
+
+    it("keeps one snapshot per day and answers with the latest", async () => {
+      const { a, store } = await setup();
+      for (const row of [
+        snapshot,
+        { ...snapshot, capturedAt: T1, reportedPositionsArs: "2000" },
+        { ...snapshot, on: "2026-12-22", reportedPositionsArs: "1" },
+      ]) {
+        await store.claim(a, T0, UNTIL);
+        await store.complete(a, UNTIL, wealthRun("account"), {
+          part: "account",
+          snapshot: row,
+        });
+      }
+      const state = await store.readState(a);
+      expect(state.snapshot?.on).toBe("2026-12-23");
+      expect(state.snapshot?.reportedPositionsArs).toBe("2000");
+    });
+
+    it("replaces a day IOL restated", async () => {
+      const { a, store } = await setup();
+      for (const mep of ["1500.25", "1510.10"]) {
+        await store.claim(a, T0, UNTIL);
+        await store.complete(a, UNTIL, wealthRun("history"), {
+          part: "history",
+          days: [day("2026-12-22", mep)],
+        });
+      }
+      expect((await store.readState(a)).lastDay?.mep).toBe("1510.10");
+    });
+
+    it("appends revisions and lists only the current one", async () => {
+      const { a, store } = await setup();
+      const write = async (revisions: readonly StoredMovement[]) => {
+        await store.claim(a, T0, UNTIL);
+        await store.complete(a, UNTIL, wealthRun("movements"), {
+          part: "movements",
+          revisions,
+          historyFrom: "2025-12-24",
+          checkedThrough: "2026-12-23",
+        });
+      };
+      await write([
+        stored(movement("1")),
+        stored(movement("2", "2026-12-21")),
+        stored(movement("old", "2026-01-05")),
+      ]);
+      await write([
+        stored(movement("1", "2026-12-20", "-11"), 2),
+        stored(movement("2", "2026-12-21"), 2, "withdrawn"),
+      ]);
+      const rows = await store.listMovements(a, "2026-12-01");
+      expect(
+        rows.map((row) => [
+          row.movement.externalId,
+          row.revision,
+          row.state,
+          row.movement.amount,
+        ]),
+      ).toEqual([
+        ["1", 2, "recorded", "-11"],
+        ["2", 2, "withdrawn", "-10.50"],
+      ]);
+    });
+
+    it("logs a failure, releases the claim and keeps the data", async () => {
+      const { a, store } = await setup();
+      await writeEveryPart(store, a);
+      await store.claim(a, LATER, LATER_UNTIL);
+      await store.fail(
+        a,
+        LATER_UNTIL,
+        wealthRun("account", {
+          startedAt: LATER,
+          finishedAt: LATER,
+          status: "failed",
+          code: "schema_changed:data.ars",
+        }),
+      );
+      const state = await store.readState(a);
+      expect(state.attempts.account).toEqual({
+        status: "failed",
+        finishedAt: LATER,
+        code: "schema_changed:data.ars",
+      });
+      expect(state.snapshot).toEqual(snapshot);
+      expect(await store.claim(a, LATER, LATER_UNTIL)).toBe(true);
+    });
+  });
+}

@@ -48,6 +48,11 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     ],
   },
   {
+    // Las cuentas de IOL de la familia (Fase 16, ADR 0093).
+    label: "Familia",
+    items: [{ href: "/patrimonio", label: "Patrimonio" }],
+  },
+  {
     // La cuenta Schwab y lo que se arma con ella (Fase 11, ADR 0076).
     label: "Trading",
     items: [
@@ -104,9 +109,8 @@ function decoded(segment: string): string {
   }
 }
 
-/** Las pestañas de Configuración que no son una página del mapa (`F15-05`, `F16-02`). */
+/** Las pestañas de Configuración que no son una página del mapa (`F15-05`). */
 const SETTINGS_PAGES = [
-  { href: "/patrimonio", label: "Patrimonio" },
   { href: "/transferencia", label: "Transferencia" },
 ] as const;
 

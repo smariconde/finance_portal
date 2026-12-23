@@ -71,6 +71,13 @@
       "when": 1798038007934,
       "tag": "0009_wealth_holders",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798039779599,
+      "tag": "0010_wealth_accounts",
+      "breakpoints": true
     }
   ]
 }

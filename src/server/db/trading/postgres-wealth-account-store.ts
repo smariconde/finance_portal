@@ -1,0 +1,393 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+
+import type {
+  WealthAccountState,
+  WealthAccountStore,
+  WealthSyncRun,
+  WealthWrite,
+} from "@/modules/wealth/application/wealth-account-store";
+import {
+  IOL_ACCOUNT_PARSER_VERSION,
+  type IolAccountDay,
+} from "@/modules/wealth/domain/iol-account";
+import {
+  IOL_SHEET_PARSER_VERSION,
+  type IolInstrumentSheet,
+} from "@/modules/wealth/domain/iol-instrument-sheet";
+import type {
+  IolMovement,
+  StoredMovement,
+} from "@/modules/wealth/domain/iol-movements";
+import type { WealthPart } from "@/modules/wealth/domain/wealth-freshness";
+import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
+
+import * as schema from "./schema";
+
+type Database = PostgresJsDatabase<typeof schema>;
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const snapshots = schema.wealthAccountSnapshots;
+const days = schema.wealthAccountDays;
+const movements = schema.wealthMovements;
+const sync = schema.wealthAccountSync;
+const runs = schema.wealthSyncRuns;
+const sheets = schema.wealthInstrumentSheets;
+
+/** La base de trading corre con una conexión: de a mil filas por sentencia. */
+const BATCH = 500;
+function batches<T>(rows: readonly T[]): T[][] {
+  const result: T[][] = [];
+  for (let index = 0; index < rows.length; index += BATCH) {
+    result.push(rows.slice(index, index + BATCH));
+  }
+  return result;
+}
+
+function toDay(row: typeof days.$inferSelect): IolAccountDay {
+  return {
+    date: row.day,
+    equityArs: row.equityArs,
+    equityMep: row.equityMep,
+    equityCcl: row.equityCcl,
+    mep: row.mep,
+    ccl: row.ccl,
+    depositsArs: row.depositsArs,
+    depositsUsd: row.depositsUsd,
+    withdrawalsArs: row.withdrawalsArs,
+    withdrawalsUsd: row.withdrawalsUsd,
+    pledged: row.pledged,
+  };
+}
+
+function toSnapshot(row: typeof snapshots.$inferSelect): AccountSnapshot {
+  return {
+    on: row.capturedOn,
+    capturedAt: row.capturedAt.toISOString(),
+    balances: row.balances as AccountSnapshot["balances"],
+    positions: row.positions as AccountSnapshot["positions"],
+    reportedPositionsArs: row.reportedPositionsArs,
+    performance: row.performance as AccountSnapshot["performance"],
+  };
+}
+
+const runValues = (holderId: string, run: WealthSyncRun) => ({
+  runId: run.runId,
+  holderId,
+  part: run.part,
+  startedAt: new Date(run.startedAt),
+  finishedAt: new Date(run.finishedAt),
+  requests: run.requests,
+  status: run.status,
+  code: run.code,
+  parserVersion: run.parserVersion,
+});
+
+class ClaimLost extends Error {}
+
+/**
+ * Lo leído de cada cuenta de IOL en la base de las cuentas (`F16-03`). El reclamo
+ * es una sentencia condicionada y la escritura, una transacción corta que nunca
+ * llama a IOL.
+ */
+export function createPostgresWealthAccountStore(
+  database: Database,
+): WealthAccountStore {
+  const write = async (
+    tx: Transaction,
+    holderId: string,
+    at: Date,
+    data: WealthWrite,
+  ): Promise<void> => {
+    switch (data.part) {
+      case "account": {
+        const { snapshot } = data;
+        const values = {
+          capturedAt: new Date(snapshot.capturedAt),
+          balances: snapshot.balances,
+          positions: snapshot.positions,
+          reportedPositionsArs: snapshot.reportedPositionsArs,
+          performance: snapshot.performance,
+          parserVersion: IOL_ACCOUNT_PARSER_VERSION,
+        };
+        await tx
+          .insert(snapshots)
+          .values({ holderId, capturedOn: snapshot.on, ...values })
+          .onConflictDoUpdate({
+            target: [snapshots.holderId, snapshots.capturedOn],
+            set: values,
+          });
+        return;
+      }
+      case "history":
+        for (const rows of batches(data.days)) {
+          await tx
+            .insert(days)
+            .values(
+              rows.map(({ date: day, ...row }) => ({
+                holderId,
+                day,
+                ...row,
+                recordedAt: at,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [days.holderId, days.day],
+              set: {
+                equityArs: sql`excluded.equity_ars`,
+                equityMep: sql`excluded.equity_mep`,
+                equityCcl: sql`excluded.equity_ccl`,
+                mep: sql`excluded.mep`,
+                ccl: sql`excluded.ccl`,
+                depositsArs: sql`excluded.deposits_ars`,
+                depositsUsd: sql`excluded.deposits_usd`,
+                withdrawalsArs: sql`excluded.withdrawals_ars`,
+                withdrawalsUsd: sql`excluded.withdrawals_usd`,
+                pledged: sql`excluded.pledged`,
+                recordedAt: at,
+              },
+            });
+        }
+        return;
+      case "movements": {
+        for (const { movement, revision } of data.revisions) {
+          if (revision === 1) continue;
+          const superseded = await tx
+            .update(movements)
+            .set({ supersededAt: at })
+            .where(
+              and(
+                eq(movements.holderId, holderId),
+                eq(movements.kind, movement.kind),
+                eq(movements.externalId, movement.externalId),
+                eq(movements.revision, revision - 1),
+                isNull(movements.supersededAt),
+              ),
+            )
+            .returning({ id: movements.revisionId });
+          if (superseded.length !== 1) {
+            throw new Error("A revision must follow the current one.");
+          }
+        }
+        for (const rows of batches(data.revisions)) {
+          await tx.insert(movements).values(
+            rows.map((row) => ({
+              revisionId: randomUUID(),
+              holderId,
+              kind: row.movement.kind,
+              externalId: row.movement.externalId,
+              revision: row.revision,
+              state: row.state,
+              movedOn: row.movement.on,
+              movement: row.movement,
+              contentHash: row.contentHash,
+              recordedAt: at,
+              supersededAt: null,
+            })),
+          );
+        }
+        await tx
+          .update(sync)
+          .set({
+            movementsFrom: data.historyFrom,
+            movementsThrough: data.checkedThrough,
+          })
+          .where(eq(sync.holderId, holderId));
+        return;
+      }
+      case "sheets":
+        for (const row of data.sheets) {
+          const values = {
+            sheet: row.sheet,
+            checkedAt: new Date(row.checkedAt),
+            parserVersion: IOL_SHEET_PARSER_VERSION,
+          };
+          await tx
+            .insert(sheets)
+            .values({ symbol: row.symbol, ...values })
+            .onConflictDoUpdate({ target: sheets.symbol, set: values });
+        }
+    }
+  };
+
+  return {
+    async readState(holderId): Promise<WealthAccountState> {
+      const [snapshot] = await database
+        .select()
+        .from(snapshots)
+        .where(eq(snapshots.holderId, holderId))
+        .orderBy(desc(snapshots.capturedOn))
+        .limit(1);
+      const [lastDay] = await database
+        .select()
+        .from(days)
+        .where(eq(days.holderId, holderId))
+        .orderBy(desc(days.day))
+        .limit(1);
+      const attempts = await database
+        .selectDistinctOn([runs.part], {
+          part: runs.part,
+          status: runs.status,
+          finishedAt: runs.finishedAt,
+          code: runs.code,
+        })
+        .from(runs)
+        .where(eq(runs.holderId, holderId))
+        .orderBy(runs.part, desc(runs.finishedAt));
+      return {
+        snapshot: snapshot ? toSnapshot(snapshot) : null,
+        lastDay: lastDay ? toDay(lastDay) : null,
+        attempts: Object.fromEntries(
+          attempts.map((row) => [
+            row.part as WealthPart,
+            {
+              status: row.status as WealthSyncRun["status"],
+              finishedAt: row.finishedAt.toISOString(),
+              code: row.code,
+            },
+          ]),
+        ),
+      };
+    },
+    async claim(holderId, now, until) {
+      // `insert … select`: un titular borrado no deja una fila huérfana.
+      const rows = await database
+        .insert(sync)
+        .select(
+          database
+            .select({
+              holderId: schema.wealthHolders.holderId,
+              claimedUntil: sql<Date>`${until}::timestamptz`.as(
+                "claimed_until",
+              ),
+              movementsFrom: sql<string | null>`null::date`.as(
+                "movements_from",
+              ),
+              movementsThrough: sql<string | null>`null::date`.as(
+                "movements_through",
+              ),
+            })
+            .from(schema.wealthHolders)
+            .where(eq(schema.wealthHolders.holderId, holderId)),
+        )
+        .onConflictDoUpdate({
+          target: sync.holderId,
+          set: { claimedUntil: new Date(until) },
+          setWhere: or(
+            isNull(sync.claimedUntil),
+            lte(sync.claimedUntil, new Date(now)),
+          ),
+        })
+        .returning({ holderId: sync.holderId });
+      return rows.length === 1;
+    },
+    async complete(holderId, claimedUntil, run, data) {
+      try {
+        await database.transaction(async (tx) => {
+          const released = await tx
+            .update(sync)
+            .set({ claimedUntil: null })
+            .where(
+              and(
+                eq(sync.holderId, holderId),
+                eq(sync.claimedUntil, new Date(claimedUntil)),
+              ),
+            )
+            .returning({ holderId: sync.holderId });
+          if (released.length !== 1) throw new ClaimLost();
+          await write(tx, holderId, new Date(run.finishedAt), data);
+          await tx.insert(runs).values(runValues(holderId, run));
+        });
+      } catch (error) {
+        if (error instanceof ClaimLost) return false;
+        throw error;
+      }
+      return true;
+    },
+    async fail(holderId, claimedUntil, run) {
+      await database.transaction(async (tx) => {
+        const [holder] = await tx
+          .select({ holderId: schema.wealthHolders.holderId })
+          .from(schema.wealthHolders)
+          .where(eq(schema.wealthHolders.holderId, holderId))
+          .for("key share");
+        // Lo borraron mientras se leía: no queda a quién registrarle nada.
+        if (holder === undefined) return;
+        await tx.insert(runs).values(runValues(holderId, run));
+        await tx
+          .update(sync)
+          .set({ claimedUntil: null })
+          .where(
+            and(
+              eq(sync.holderId, holderId),
+              eq(sync.claimedUntil, new Date(claimedUntil)),
+            ),
+          );
+      });
+    },
+    async readMovementWindow(holderId) {
+      const [row] = await database
+        .select({ from: sync.movementsFrom, through: sync.movementsThrough })
+        .from(sync)
+        .where(eq(sync.holderId, holderId));
+      return row?.from && row.through
+        ? { historyFrom: row.from, checkedThrough: row.through }
+        : null;
+    },
+    async listMovements(holderId, from): Promise<StoredMovement[]> {
+      const rows = await database
+        .select({
+          movement: movements.movement,
+          revision: movements.revision,
+          state: movements.state,
+          contentHash: movements.contentHash,
+        })
+        .from(movements)
+        .where(
+          and(
+            eq(movements.holderId, holderId),
+            isNull(movements.supersededAt),
+            gte(movements.movedOn, from),
+          ),
+        )
+        .orderBy(
+          asc(movements.movedOn),
+          asc(movements.kind),
+          asc(movements.externalId),
+        );
+      return rows.map((row) => ({
+        movement: row.movement as IolMovement,
+        revision: row.revision,
+        state: row.state as StoredMovement["state"],
+        contentHash: row.contentHash,
+      }));
+    },
+    async listSheets(symbols) {
+      if (symbols.length === 0) return [];
+      const rows = await database
+        .select()
+        .from(sheets)
+        .where(inArray(sheets.symbol, [...symbols]));
+      return rows.map((row) => ({
+        symbol: row.symbol,
+        sheet: row.sheet as IolInstrumentSheet | null,
+        checkedAt: row.checkedAt.toISOString(),
+      }));
+    },
+  };
+}

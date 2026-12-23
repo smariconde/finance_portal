@@ -1,0 +1,86 @@
+import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
+import type { IolInstrumentSheet } from "@/modules/wealth/domain/iol-instrument-sheet";
+import type { StoredMovement } from "@/modules/wealth/domain/iol-movements";
+import type {
+  PartAttempt,
+  WealthPart,
+} from "@/modules/wealth/domain/wealth-freshness";
+import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
+
+/**
+ * Lo leído de cada cuenta en la base de las cuentas (ADR 0093, sección 3): una
+ * foto por titular y día, la historia diaria que publica IOL, los movimientos
+ * como cadenas de revisiones y las fichas, que no son de nadie. Todo lo de un
+ * titular se va con él.
+ */
+export type WealthSyncRun = PartAttempt & {
+  readonly runId: string;
+  readonly part: WealthPart;
+  readonly startedAt: string;
+  readonly requests: number;
+  /** Código cerrado de la falla; `null` si salió bien. */
+  readonly code: string | null;
+  readonly parserVersion: string;
+};
+
+export type StoredSheet = {
+  readonly symbol: string;
+  /** `null` si IOL no publica ficha para ese símbolo. */
+  readonly sheet: IolInstrumentSheet | null;
+  readonly checkedAt: string;
+};
+
+export type WealthAccountState = {
+  readonly snapshot: AccountSnapshot | null;
+  readonly lastDay: IolAccountDay | null;
+  /** El último intento de cada parte. */
+  readonly attempts: Readonly<
+    Partial<Record<WealthPart, PartAttempt & { readonly code: string | null }>>
+  >;
+};
+
+/** Qué escribe una corrida que salió bien. */
+export type WealthWrite =
+  | { readonly part: "account"; readonly snapshot: AccountSnapshot }
+  | { readonly part: "history"; readonly days: readonly IolAccountDay[] }
+  | {
+      readonly part: "movements";
+      readonly revisions: readonly StoredMovement[];
+      readonly historyFrom: string;
+      readonly checkedThrough: string;
+    }
+  | { readonly part: "sheets"; readonly sheets: readonly StoredSheet[] };
+
+export interface WealthAccountStore {
+  readState(holderId: string): Promise<WealthAccountState>;
+  /**
+   * Reclama la cuenta hasta `until` en una sentencia; `false` si otro pedido la
+   * está leyendo o si el titular ya no está. No retiene la base mientras se
+   * llama a IOL.
+   */
+  claim(holderId: string, now: string, until: string): Promise<boolean>;
+  /**
+   * Escribe y registra la corrida en una transacción y suelta el reclamo.
+   * `false`, sin escribir nada, si el reclamo ya no es de quien llama.
+   */
+  complete(
+    holderId: string,
+    claimedUntil: string,
+    run: WealthSyncRun,
+    write: WealthWrite,
+  ): Promise<boolean>;
+  /** Registra una corrida que no escribió datos y suelta el reclamo. */
+  fail(
+    holderId: string,
+    claimedUntil: string,
+    run: WealthSyncRun,
+  ): Promise<void>;
+  /** Hasta dónde están verificados los movimientos; `null` antes de la primera carga. */
+  readMovementWindow(holderId: string): Promise<{
+    readonly historyFrom: string;
+    readonly checkedThrough: string;
+  } | null>;
+  /** Las revisiones vigentes desde un día, también las `withdrawn`. */
+  listMovements(holderId: string, from: string): Promise<StoredMovement[]>;
+  listSheets(symbols: readonly string[]): Promise<StoredSheet[]>;
+}

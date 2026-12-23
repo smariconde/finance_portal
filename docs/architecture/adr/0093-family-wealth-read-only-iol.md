@@ -284,6 +284,36 @@ OpenRouter y Tavily no reciben tenencias.
 - La derivación de claves y el sellado pasan a `src/modules/account-security/`,
   que usan Schwab e IOL.
 
+## Enmienda del 2026-12-23: una sola cartera (`F16-03`)
+
+- **Qué se guarda** (migración `0010`): la foto del día por cuenta, la historia
+  diaria de patrimonio que publica IOL, los movimientos y operaciones como cadenas
+  de revisiones y un log de cada lectura. Todo eso se va con su titular. La ficha
+  de una emisión no dice quién la tiene y queda.
+- **Cuándo se pide** (`wealth-freshness-1.0.0`): la cuenta cada 5 minutos en la
+  rueda y cada hora fuera; movimientos cada hora; historia una vez por día; fichas
+  una vez por semana. Se decide por el último intento, y sólo con la página
+  abierta. Una falla no se repite sola durante 5 minutos.
+- **De a un paso** (`wealth-sync-1.0.0`): cada Server Action lee una parte de un
+  titular bajo un reclamo con vencimiento. Una parte que falla no frena a las otras.
+- **El valor de cada tenencia se calcula**: IOL sólo publica el total. Es cantidad
+  × precio ÷ lote; si la suma no da el total de IOL se prueba con costo más
+  resultado, y si tampoco da, la diferencia se muestra.
+- **El dólar** es el MEP de IOL en su último cierre, con su fecha, el mismo para
+  las dos cuentas. Sin él no hay total en dólares, ni en pesos si hay saldo en
+  dólares.
+- **Especies** (`iol-species-1.0.0`): la letra final se saca sólo si IOL dice que
+  esa especie cotiza en dólares. Una letra del Tesoro queda como vino.
+- **Movimientos en baja masiva**: si más de un décimo deja de venir, la corrida
+  queda en cuarentena y no escribe.
+- **ETF** (`declared-etf-cedears-1.0.0`): diez programas de la tabla de Caja de
+  Valores, leída el 2026-12-23. No dice cuáles tiene nadie.
+- **CEDEAR de empresa** (`cedear-company-1.0.0`): del símbolo de BYMA se llega a la
+  empresa por el registro de la ADR 0027, porque no siempre es el ticker. Esa base
+  es otra: si no responde en 4 segundos, la cartera sale sin ese cruce y lo dice.
+- Se lee sólo la cuenta argentina. La de Estados Unidos de IOL queda afuera y la
+  página lo aclara.
+
 ## Fuera de alcance
 
 - Órdenes, cauciones, suscripciones y rescates desde Torii.

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import postgres, { type Sql } from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -17,7 +19,13 @@ import { createPostgresTradeAnnotationStore } from "@/server/db/trading/postgres
 import { createPostgresTradingRiskSettingsStore } from "@/server/db/trading/postgres-trading-risk-settings-store";
 import { createPostgresTradingRoutineStore } from "@/server/db/trading/postgres-trading-routine-store";
 import { createPostgresPreMarketStore } from "@/server/db/trading/postgres-pre-market-store";
+import {
+  describeWealthAccountStoreContract,
+  wealthRun,
+  writeEveryPart,
+} from "@/modules/wealth/application/wealth-account-store.contract";
 import { describeWealthHolderStoreContract } from "@/modules/wealth/application/wealth-holder-store.contract";
+import { createPostgresWealthAccountStore } from "@/server/db/trading/postgres-wealth-account-store";
 import { createPostgresWealthHolderStore } from "@/server/db/trading/postgres-wealth-holder-store";
 import type { RoundTrip } from "@/modules/trading/domain/trade-round-trips";
 import {
@@ -43,6 +51,7 @@ const database = drizzle(client, { schema });
 
 beforeEach(async () => {
   await client`delete from wealth_holders`;
+  await client`delete from wealth_instrument_sheets`;
   await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;
   await client`delete from pre_market_trade_links`;
@@ -386,5 +395,75 @@ describe("pre-market plans, trading postgres", () => {
       ),
     ).toBe("ineligible");
     expect(await store.readLink(accountKey, "schwab:123:321")).toBeNull();
+  });
+});
+
+describeWealthAccountStoreContract("trading postgres", async (holders) => {
+  const created = createPostgresWealthHolderStore(database);
+  for (const [index, holderId] of holders.entries()) {
+    await created.createHolder({
+      holderId,
+      name: `Titular ${index}`,
+      currency: "ARS",
+      now: "2026-12-23T12:00:00.000Z",
+    });
+  }
+  return createPostgresWealthAccountStore(database);
+});
+
+describe("wealth accounts of a deleted holder", () => {
+  it("takes everything of that holder and nothing of the other", async () => {
+    const holders = createPostgresWealthHolderStore(database);
+    const accounts = createPostgresWealthAccountStore(database);
+    const [a, b] = [randomUUID(), randomUUID()];
+    for (const holderId of [a, b]) {
+      await holders.createHolder({
+        holderId,
+        name: `Titular ${holderId.slice(0, 4)}`,
+        currency: "USD",
+        now: "2026-12-23T12:00:00.000Z",
+      });
+      await writeEveryPart(accounts, holderId);
+    }
+    const count = async (holderId: string) => {
+      const rows = [];
+      for (const table of [
+        "wealth_account_snapshots",
+        "wealth_account_days",
+        "wealth_movements",
+        "wealth_sync_runs",
+        "wealth_account_sync",
+      ]) {
+        const [row] = await client<{ n: number }[]>`
+          select count(*)::int as n from ${client(table)}
+          where holder_id = ${holderId}`;
+        rows.push(row!.n);
+      }
+      return rows;
+    };
+    expect(await count(a)).toEqual([1, 2, 1, 4, 1]);
+    await client`delete from wealth_holders where holder_id = ${a}`;
+    expect(await count(a)).toEqual([0, 0, 0, 0, 0]);
+    expect(await count(b)).toEqual([1, 2, 1, 4, 1]);
+  });
+
+  it("does not claim nor log for a holder that is gone", async () => {
+    const accounts = createPostgresWealthAccountStore(database);
+    const gone = randomUUID();
+    expect(
+      await accounts.claim(
+        gone,
+        "2026-12-23T15:00:00.000Z",
+        "2026-12-23T15:02:00.000Z",
+      ),
+    ).toBe(false);
+    await accounts.fail(
+      gone,
+      "2026-12-23T15:02:00.000Z",
+      wealthRun("account", { status: "failed", code: "http_500" }),
+    );
+    const [row] = await client<{ n: number }[]>`
+      select count(*)::int as n from wealth_sync_runs`;
+    expect(row!.n).toBe(0);
   });
 });
