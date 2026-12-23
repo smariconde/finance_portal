@@ -36,6 +36,7 @@ Solo una fase puede estar `in_progress`. No marcar `done` por porcentaje, esfuer
 | Fase 13 - Inmuebles de Córdoba (fase especial, se ejecuta después de la Fase 12 y no comparte motor con la valuación de empresas) | in_progress | [ADR 0089](../architecture/adr/0089-real-estate-intelligence-cordoba.md) aprobada por el owner el 2026-11-27, después de revisarla con él: extensión de uso personal en un perfil dedicado de Brave o Chrome —medido que cinco de los seis portales responden `403` o desafío a un cliente sin sesión—, captura al ver primero y barrido programado después, revisión sólo cuando algo cambia, ubicación por Georef, banda predictiva de comparables, cinco casos a grandes rasgos (cocheras con tinglado sobre el lote, flip, vivir, renta y desarrollo) y pesos al tipo de cambio oficial mayorista. `F13-01`, `F13-02`, `F13-06`, `F13-07` y `F13-11` hechos; `F13-03` y `F13-05` midiendo. Después de `F13-11` el owner pone los motores antes que la casa: `F13-08` → `F13-09` → `F13-10` → `F13-12` → `F13-04`, con `F13-13` (cercanía a villas) aparte. El 2026-11-30 el owner reordena para que la fase dé resultados antes de sumar portales: sólo Remax, `F13-05` → `F13-07` → `F13-11` (oportunidades) → `F13-12` (casa para vivir en Juniors, General Paz o Rogelio Martínez) → `F13-08` → `F13-09` → `F13-10`, y `F13-04` al final. Modelo en [`docs/real-estate/market-model.md`](../real-estate/market-model.md) |
 | Fase 14 - El asistente del owner | done | [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md) aceptada el 2026-12-09; `F14-01` a `F14-07` entregados: del MCP de hoy (14 de 25) al motor con todas las áreas, la simulación, el cuaderno y los cambios con aprobación (25 de 25, 5 de 5 apartadas, 0 mal, 0 cambios sin aprobación) sobre el portal sintético. Gate cumplido el 2026-12-10 con los cuatro recorridos como comandos; `F14-08` diferido. Antes del merge: migraciones `0080` y `0081` en Neon |
 | Fase 15 - Negocios inmobiliarios: detectar antes y con menos errores (el primer tramo va antes de `F13-04`) | in_progress | Plan del 2026-12-11 aprobado por el owner tras leer con él la auditoría de un agente por el MCP: `F15-01` a `F15-05` antes de sumar portales —veredicto confiable, qué tiene que salir bien, evaluación por barrido, alertas por Telegram y volver al free de Neon— y `F15-06` a `F15-10` después de `F13-04` |
+| Fase 16 - Patrimonio familiar (empieza cuando el owner lo indique) | not_started | Plan del 2026-12-22, ajustado el 2026-12-23 con el objetivo del owner: [ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md) **propuesta**, con las dos puertas de IOL y las fuentes públicas de renta fija leídas. Nada implementado ni conectado; empieza por medir con cuentas reales (`F16-01`) |
 
 **Reordenamiento del 2026-09-04.** La [ADR 0007](../architecture/adr/0007-ticker-driven-valuation-pivot.md) reordena las fases alrededor del objetivo real del owner: escribir un ticker y obtener una valuacion rigurosa, persistida y refrescable. El orden anterior —capas de capacidad— dejaba ese resultado despues de la Fase 5 y la capa IA en la Fase 7, detras del bloque de Argentina. Nada se elimina: screener, divergencias, macro y soja conservan su alcance y sus gates, corridos hacia abajo. La [ADR 0008](../architecture/adr/0008-remote-personal-access.md) habilita el acceso remoto en produccion, que hoy el codigo niega.
 
@@ -418,6 +419,56 @@ completa; un barrido manda a lo sumo un mensaje y repetirlo no repite alertas;
 el token del bot nunca aparece en un log ni en una respuesta; siete días
 seguidos con transferencia promedio × 30 ≤ 3,5 GB; y ninguna cifra de la
 operación propia del owner entra al repositorio.
+
+## Fase 16 - Patrimonio familiar
+
+Pedido del owner del 2026-12-22, ajustado con su objetivo el 2026-12-23: leer en
+Torii, **como una sola cartera**, lo invertido en dos cuentas de IOL de dos
+titulares, a largo plazo y sin operar nunca
+([ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md), propuesta).
+Es otra cosa que Trading: acá se decide por aporte, no por trade.
+
+El foco es lo local: ON, bonos y letras. La renta variable es el CEDEAR de un
+ETF; las empresas ya tienen Valuación y Matrices, y la cartera enlaza a ellas.
+
+Tres vistas: **Cartera** (cuánto hay, qué está sin invertir y cuánto rindió),
+**Renta fija** (catálogo, escalera y flujos) y **Plan** (objetivo, próximo
+aporte, escenarios y proyección). Va antes lo que ayuda a decidir la primera
+compra y después lo que mide resultados: los movimientos se guardan desde
+`F16-03`, así que medir más tarde no pierde historia.
+
+El repositorio es público: ni nombres, ni montos, ni tenencias, ni la política
+de los titulares en documentos, fixtures, capturas o commits.
+
+**Decidir la primera compra**
+
+- [ ] Medir IOL y las fuentes públicas con datos reales, y elegir (`F16-01`).
+- [ ] Titulares y cuentas conectadas en sólo lectura (`F16-02`).
+- [ ] Una sola cartera con las dos cuentas (`F16-03`).
+- [ ] Catálogo de ON, bonos y letras con TIR propia (`F16-04`).
+- [ ] El plan y el próximo aporte (`F16-05`).
+
+**Sostenerla**
+
+- [ ] El emisor como deudor (`F16-06`).
+- [ ] Escalera, flujos y reinversión (`F16-07`).
+- [ ] La plata sin invertir: cauciones y fondos (`F16-08`).
+- [ ] Cuánto pusimos y cuánto rindió (`F16-09`).
+
+**Mirar lejos**
+
+- [ ] El asistente y las alertas (`F16-10`).
+- [ ] Escenarios sobre toda la cartera (`F16-11`).
+- [ ] Proyección y objetivos (`F16-12`).
+
+**Gate:** ninguna llamada a IOL puede operar, y un test lo fija; el total por
+cuenta coincide con el que muestra IOL el mismo día, con la diferencia
+nombrada, y la suma de las dos es el total de la cartera; una transferencia
+entre cuentas del grupo no mueve ni los aportes ni el rendimiento; cada precio
+dice de qué fuente y hora es; cada TIR propia está dentro de la tolerancia de la
+de IOL o marcada; todo reparto de un aporte dice qué regla lo decidió; cada
+titular puede retirar su permiso y borrar lo suyo; y una búsqueda en el
+repositorio no encuentra datos de ningún titular.
 
 ## Definicion global de terminado
 
@@ -825,3 +876,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-22 | Cierre de `F11-10`, `F12-01` y `F14-09` | El owner revisó las lecciones, vio «Schwab coincide» en `/calendario` y probó la conexión de otros agentes al MCP. `F11-08` sigue abierta: no hay setup guardado y las estadísticas sólo leen trades cerrados. | `done` | Confirmación del owner; lectura de la base de trading de Production | Gate de la Fase 12: el cierre temprano del 24 y el feriado del 25; después `F15-06` |
 | 2026-12-22 | Fase 15 / `F15-06` y `F15-07` | `F15-06` postergado por el owner: de 8.619 parcelas marcadas ninguna pasa por desarrollo. `F15-07`: una playa pide 300 unidades en tres edificios o más a 300 m (`parking-demand-1.0.0`, migración `0094`) en lugar de tres cocheras en venta; se calcula en 50 lotes contra 94 y pasan 7 contra 13. OpenStreetMap y alquilar el lote, medidos y descartados. | `in_progress` | `parking-demand.test.ts`, `deal-parking.test.ts`; medición de sólo lectura en Production; ficha renderizada | Aplicar `0094` en Neon, desplegar y ver la primera corrida `1.11.0` |
 | 2026-12-23 | Fase 15 / `F15-07`, `F15-11` y `F15-18` | Desplegado #300 con la `0094` en Neon. En Production la playa cierra en 6 lotes contra 12 y 3 se leen «pasa». La primera corrida `1.11.0` salió sin playas porque evaluó antes de guardar la capa; la siguiente la corrigió sola. Dos barridos evaluaron enseguida después de ubicar. | `done` | Corridas y jobs de Production, sólo lectura, en el backlog; CI de `main` en verde | `F15-20` con el barrido de La Voz; gate de la Fase 12 el 24 y el 25; semana de `F15-04` el 25 |
+| 2026-12-23 | Fase 16, plan | Patrimonio familiar: ADR 0093 propuesta y doce slices sobre el objetivo del owner. Una sola cartera sobre dos cuentas de IOL, una en pesos y otra en dólares, con foco en ON, bonos y letras, y liquidez en fondos y cauciones; sin normas cambiarias ni reporte para el contador (owner). Leídas la OpenAPI y el MCP de IOL: sólo el MCP impide operar. Medidas las fuentes públicas: data912 trae puntas de unas 280 especies de ON en un pedido pero ninguna condición ni historia de ON; la planilla de CAFCI, 4.342 clases de fondos. Sin código, sin cuenta conectada. | `not_started` | [ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md), «De dónde sale cada dato»; backlog, Fase 16 | El owner avisa cuando termina la sesión de Inmuebles; después `F16-01` |

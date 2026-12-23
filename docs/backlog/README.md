@@ -245,6 +245,18 @@ decide qué fase está activa y este archivo decide qué issue de esa fase sigue
 |      195 | `F15-11`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | La evaluación espera a la ubicación: un barrido o una visita ubica lo nuevo y recién entonces evalúa.                                                                                                                                          | `F15-03`           |
 |      196 | `F15-12`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | Croquis del perfil edificable de casas y terrenos, desde los parámetros de la zona.                                                                                                                                                            | `F13-06`           |
 |      197 | `F15-13`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `done`           | El desarrollo paga la obra en su momento y con valores por defecto que dejan pasar algo: hoy ni con el lote gratis cierra.                                                                                                                     | `F15-12`           |
+|      205 | `F16-01`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Medir con datos reales IOL (MCP contra REST) y las fuentes públicas de ON, bonos, letras y fondos; el owner elige y acepta la ADR 0093.                                                                                                        | El owner avisa     |
+|      206 | `F16-02`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Titulares y cuentas: conexión de sólo lectura por titular, sellada, con vencimiento, kill switch y borrado.                                                                                                                                    | `F16-01`           |
+|      207 | `F16-03`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | `/patrimonio`: las dos cuentas de IOL como una sola cartera, en dólares y pesos, por clase, moneda de pago, sector y emisor.                                                                                                                   | `F16-02`           |
+|      208 | `F16-04`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Catálogo de ON, bonos y letras: una emisión por fila, TIR y duration propias contra las de IOL, y TIR contra duration.                                                                                                                         | `F16-03`           |
+|      209 | `F16-05`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | El plan: política con objetivos y topes por emisor, sector y riesgo argentino, y a dónde va el próximo aporte o cupón, en qué cuenta y por qué.                                                                                                | `F16-04`           |
+|      210 | `F16-06`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | El emisor como deudor: grupo económico, calificación con fecha, deuda y cobertura de intereses, con la fuente medida antes.                                                                                                                    | `F16-04`           |
+|      211 | `F16-07`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Escalera, flujos y reinversión: vencimientos y cobros por mes, huecos, lo cobrado contra lo prometido, y los pagos en `/calendario`.                                                                                                           | `F16-05`           |
+|      212 | `F16-08`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | La plata sin invertir: qué rinde en caución, fondo o saldo remunerado por los días exactos, neto de costos, y la reserva en dólares.                                                                                                           | `F16-03`           |
+|      213 | `F16-09`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Cuánto pusimos y cuánto rindió: aportes, transferencias internas, TWR, XIRR, real y comparación con referencias.                                                                                                                               | `F16-03`           |
+|      214 | `F16-10`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | El asistente y las alertas: patrimonio en el MCP del owner con permiso por titular, y avisos por Telegram sin montos.                                                                                                                          | `F16-05`, `F16-07` |
+|      215 | `F16-11`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Qué pasa si: tasas, riesgo país, tipo de cambio, acciones, petróleo y default de un emisor, sobre toda la cartera.                                                                                                                             | `F16-06`, `F16-07` |
+|      216 | `F16-12`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | A dónde llegamos: proyección en dólares de hoy, separando aportes e interés compuesto, con objetivos.                                                                                                                                          | `F16-05`           |
 
 `F1-02` cerró con PostgreSQL 17.11 local dedicado, migración aplicada, composición
 aislada y repository integration test. `F1-UI-01` cerró el 2026-08-23 con la
@@ -9758,6 +9770,274 @@ ya dejaba afuera todo alquiler que no sea de vivienda, y `parkingRent` ya leía
 las cocheras en alquiler. Verificado: tests, tipos, lint y `extension:build`.
 Falta el barrido real: cuántos alquileres de cochera y de local hay no está
 medido. Cierra con esa cuenta.
+
+### Fase 16 — patrimonio familiar
+
+Planificada el 2026-12-22 y ajustada el 2026-12-23 con el objetivo del owner. La
+[ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md) está
+**propuesta**: se acepta al cerrar `F16-01`. Dos cuentas de IOL, dos titulares,
+**una sola cartera** a largo plazo. Empieza cuando el owner lo indique.
+
+**Qué tiene que resolver**
+
+- Ver junto lo que está invertido en las dos cuentas, como si fuera una.
+- Elegir ON, y si sirven bonos y letras, con datos que se puedan auditar.
+- Saber a dónde va cada aporte y cada cupón que se cobra.
+- Que la plata sin invertir no quede quieta un fin de semana largo.
+
+Las empresas ya tienen Valuación y Matrices: la cartera enlaza a ellas y no las
+repite.
+
+**Decisiones de alcance**
+
+- **Va antes lo que ayuda a decidir la primera compra.** El rendimiento se mide
+  después: los movimientos se guardan desde `F16-03`, así que no se pierde nada.
+- **Tres vistas:** Cartera, Renta fija y Plan.
+- **Moneda de liquidación no es exposición.** Una ON hard dollar se puede
+  comprar en pesos. La cuenta se elige por cómo se paga; el objetivo, por lo
+  que el instrumento paga.
+- **Los topes son por emisor, por sector y por riesgo argentino.** Diez ON de
+  diez emisores del mismo sector no están diversificadas, y todas comparten el
+  riesgo del país.
+- **El límite es IOL.** El banco y el efectivo quedan afuera.
+- **Una cuenta opera en pesos y la otra en dólares.** Es un dato de cada cuenta y
+  nada más: Torii no mira normas cambiarias (owner, 2026-12-23).
+- **Sin reporte para el contador** (owner, 2026-12-23).
+
+**De dónde sale cada dato** (medido el 2026-12-23; detalle en la ADR 0093)
+
+| Dato                              | Fuente                              | Contraste                              |
+| --------------------------------- | ----------------------------------- | -------------------------------------- |
+| Tenencias, saldos y movimientos   | IOL                                 | Pantalla de IOL                        |
+| Emisor, ley, cupón y calendario   | IOL (ficha)                         | Prospecto, para lo que está en cartera |
+| Puntas del panel de ON y bonos    | IOL (screener) o data912, un pedido | La otra de las dos                     |
+| Historia de bonos y CEDEAR        | IOL (barras diarias)                | data912, sólo bonos soberanos y CEDEAR |
+| Historia de ON y letras           | IOL (barras diarias)                | Ninguna gratuita encontrada            |
+| Fondos: cuotaparte, plazo y costo | Planilla diaria de CAFCI            | ArgentinaDatos                         |
+| Tasas de caución                  | IOL                                 | ArgentinaDatos                         |
+| CER, TAMAR y tipo de cambio       | BCRA, ya guardado (ADR 0065 y 0067) | —                                      |
+| Riesgo país y referencia S&P 500  | Ya guardados (ADR 0080 y 0029)      | —                                      |
+
+**Qué se reutiliza**
+
+| De               | Se usa para                                                           |
+| ---------------- | --------------------------------------------------------------------- |
+| ADR 0076, Schwab | Base aparte, tokens sellados, HMAC de cuenta, renovación y revisiones |
+| ADR 0009 y 0020  | Puerta de red, tope diario y kill switch                              |
+| ADR 0066, 0067   | Real por IPC y conversión con fecha y fuente                          |
+| ADR 0068         | CCL propio, para contrastar el que informa IOL                        |
+| ADR 0027 y 0045  | CEDEAR → empresa, con su valuación si el owner ya la hizo             |
+| ADR 0053 y 0087  | Cobertura de intereses y lectura de emisores que presentan 20-F       |
+| ADR 0088         | Los pagos en `/calendario`                                            |
+| ADR 0091 y 0092  | El asistente y Telegram                                               |
+
+**Reglas de toda la fase:** sólo lectura; un dato que falta es nulo con motivo;
+cada cifra lleva moneda, tipo de cambio, fuente y fecha; las pruebas usan una
+cartera sintética; y ningún dato de un titular entra al repositorio.
+
+#### `F16-01` — medir IOL y las fuentes públicas, y elegir
+
+- **Depende de:** que el owner diga que empieza. No escribe código de producto
+  ni guarda nada en una base.
+- **IOL,** con la cuenta del owner y las salidas en local:
+  - MCP: si acepta a Torii como cliente propio, si «Solo lectura» vale por
+    conexión, qué herramientas expone de verdad, si la respuesta es
+    estructurada y cuánto dura el token.
+  - REST: si el login funciona con 2FA activo, si el refresh rota y si dos
+    sesiones conviven con la app.
+  - Las dos: si responden desde Vercel (`iad1`), si coinciden entre sí y con la
+    pantalla de IOL, y si las 25.000 llamadas mensuales sin cargo del tarifario
+    corren para esa puerta y por cuenta.
+  - Si los saldos en pesos y en dólares ya se remuneran solos y a qué tasa.
+- **Renta fija,** sobre todo el panel de ON, soberanos y letras: cuántas fichas
+  traen emisor, ley, moneda de pago, calendario, sector, calificación y cantidad
+  mínima; y cuántas ON operan de verdad en una semana.
+- **Fuentes públicas:** data912 contra IOL en el mismo minuto y al cierre;
+  CAFCI contra el fondo que muestra IOL.
+- **Términos:** el owner abre los de la API y los del MCP con su sesión.
+- **Aceptación:** una tabla con lo medido y una recomendación; el owner elige
+  puerta y fuente de precios, y acepta o corrige la ADR; derechos y topes
+  cargados en la matriz de fuentes.
+- **Controles:** `TM-02`, `TM-08`, `TM-15`, `TM-17`.
+
+#### `F16-02` — titulares y cuentas
+
+- **Depende de:** `F16-01` y la ADR aceptada.
+- **Resultado:** `/configuracion/patrimonio` muestra cada titular con su cuenta,
+  el estado de la conexión, cuándo vence, en qué moneda opera y su permiso
+  para el asistente. Cada titular conecta la suya.
+- **Aceptación:** migración en `drizzle-trading/` con rollback; ningún camino
+  que opere, fijado por un test de la allowlist; token ausente de logs, HTML y
+  RSC (centinelas); la conexión de un titular no puede leer ni pisar la del
+  otro; borrar un titular quita lo suyo en una transacción y deja constancia
+  sin datos; el permiso para el asistente lo prende cada titular al conectar
+  (los dos lo aceptaron el 2026-12-23) y se puede apagar; sin configuración, la
+  superficie dice qué falta y el resto sigue.
+- **Controles:** `TM-01`, `TM-02`, `TM-03`, `TM-08`, `TM-10`, `TM-14`, `TM-17`.
+
+#### `F16-03` — una sola cartera
+
+- **Depende de:** `F16-02`.
+- **Resultado:** `/patrimonio` abre con el total de las dos cuentas en dólar MEP
+  y pesos al lado, cuánto está sin invertir, y las posiciones juntas. El mismo
+  instrumento en las dos cuentas es **una** fila que se abre por titular. El
+  titular es un filtro, no el orden de la página. Cortes por clase, moneda de
+  pago, sector y emisor.
+- **Aceptación:** parsers cerrados que leen cada número de su texto; una foto
+  por cuenta y día, y movimientos como cadenas de revisiones, con toda la
+  historia que IOL entregue; las especies en pesos, MEP y cable de una emisión
+  son una posición; el total por cuenta coincide con el de IOL dentro de un
+  centavo o nombra la diferencia; si una cuenta no se pudo leer, el total dice
+  «parcial» y no muestra la otra como si fuera todo; un instrumento desconocido
+  sale «sin clasificar», nunca se descarta; al abrir pide sólo lo que falta.
+- **CEDEAR de un ETF:** el registro de la ADR 0027 guarda sólo programas con
+  subyacente en el grafo, así que un ETF queda afuera. Se declara en el módulo
+  con su ratio y su índice de referencia; no se constituye una empresa ni se
+  valúa. Un CEDEAR de empresa enlaza a su valuación y a su matriz.
+- **Controles:** `TM-03`, `TM-05`, `TM-10`, `TM-11`, `TM-12`, `TM-16`;
+  `UI-*` con `impeccable` y `financial-visualization-review`.
+
+#### `F16-04` — catálogo de ON, bonos y letras
+
+- **Depende de:** `F16-03`.
+- **Resultado:** `/patrimonio/renta-fija/catalogo`: una fila por emisión con
+  emisor, sector, moneda de pago, ley, vencimiento, TIR, duration, puntas y
+  mínimo para comprar, y TIR contra duration con lo que ya se tiene marcado.
+  Abre en ON hard dollar; soberanos hard dollar, CER, dólar linked, tasa fija en
+  pesos (letras) y tasa variable son familias aparte y nunca comparten eje.
+- **Aceptación:** `bond-yield-1.0.0` calcula TIR, duration, intereses corridos y
+  paridad desde el calendario, y se contrasta con IOL sobre todo el panel con
+  una tolerancia fijada por esa medición; una letra se calcula desde su pago
+  final; las fichas se guardan y se vuelven a pedir una vez por semana, y los
+  precios entran en un pedido por panel; cada precio dice fuente, hora y si es
+  operado o punta; una ON sin operaciones recientes o con puntas muy separadas
+  no compite por TIR; lo que la ficha no trae dice «no informado»; un
+  rendimiento muy por encima de sus pares se marca «revisar» y no encabeza la
+  lista; la TIR se muestra también neta de la comisión de compra.
+- **Desde el primer día** se guarda el cierre de cada ON y letra del catálogo:
+  no se encontró una fuente gratuita con esa historia.
+
+#### `F16-05` — el plan y el próximo aporte
+
+- **Depende de:** `F16-04`. Cierra el primer tramo.
+- **Resultado:** `/patrimonio/plan`: objetivo contra realidad, y un campo «vamos
+  a aportar» que devuelve cuánto va a cada clase, en qué cuenta y por qué. Un
+  cupón o un dividendo cobrado entra por el mismo camino: es un aporte más.
+- **La política,** que los titulares cargan en la app: porcentaje por clase con su
+  banda; reserva; tope por emisor, por grupo, por sector y por riesgo argentino;
+  los escalones de vencimiento; y, si quieren, el instrumento que cubre una
+  clase.
+- **Aceptación:** la política guarda revisiones con motivo y se puede deshacer;
+  `contribution-router-1.0.0` usa la cuenta que opera en la moneda del aporte,
+  no vende, respeta topes, mínimos y reserva, y si
+  no alcanza dice qué quedó afuera; nombra un instrumento sólo cuando la
+  política lo declaró; para ON dice qué escalón está vacío y qué emisiones del
+  catálogo pasan los límites, sin elegir una.
+- **Del owner:** los números de la política. Torii no los sugiere.
+
+#### `F16-06` — el emisor como deudor
+
+- **Depende de:** `F16-04`. Empieza midiendo la fuente.
+- **Resultado:** «empresa sólida» deja de ser una impresión. Cada emisor muestra
+  grupo económico, calificación con fecha, deuda neta, cobertura de intereses y
+  vencimientos de deuda, con su evolución.
+- **Medir antes:** cuántos emisores del panel presentan 20-F o 10-K en la SEC,
+  donde ya hay lector; qué publica la CNV en forma legible; y qué permiten los
+  términos de las calificadoras. Se empieza por energía e infraestructura y por
+  lo que esté en cartera, no por el panel entero.
+- **Aceptación:** el grupo económico y el sector son declaraciones con fuente;
+  una calificación vencida se muestra vencida; un emisor sin balance legible
+  dice «sin datos» y no hereda los de su grupo; no existe un «puntaje de
+  crédito» propio.
+
+#### `F16-07` — escalera, flujos y reinversión
+
+- **Depende de:** `F16-05`.
+- **Resultado:** `/patrimonio/renta-fija`: barras por trimestre con renta y
+  amortización, vencimientos por emisor y sector, huecos contra los escalones de
+  la política y, al elegir uno, qué emisiones del catálogo lo llenan. Al lado,
+  la renta en dólares esperada por mes.
+- **Aceptación:** contractual, estimado y cobrado se distinguen por forma y
+  texto, no sólo por color; un dividendo nunca se dibuja como contractual; cada
+  pago prometido se concilia con su cobro y queda «esperado», «cobrado» o
+  «demorado»; los pagos entran a la agenda de `/calendario`; un cobro dice si
+  ya se reinvirtió o sigue quieto.
+
+#### `F16-08` — la plata sin invertir
+
+- **Depende de:** `F16-03`. Suma la planilla de CAFCI como fuente.
+- **Resultado:** una tarjeta en Cartera con los pesos y dólares disponibles por
+  cuenta, cuántos días van a estar quietos y qué rendiría cada salida en ese
+  plazo exacto: caución, fondo de liquidez o saldo remunerado. Para la reserva
+  en dólares compara fondos por rendimiento, plazo de rescate, costo y
+  calificación.
+- **Aceptación:** `idle-cash-1.0.0` descuenta comisión, derecho de mercado e IVA
+  de un tarifario declarado con fecha; el plazo sale del vencimiento que informa
+  IOL, así que un viernes son tres días y un feriado largo, los que
+  correspondan; la plata comprometida en una compra sin liquidar no está
+  quieta; por debajo de un monto declarado no se muestra; un fondo de renta fija
+  corta no se presenta como de liquidez; Torii no coloca nada.
+- **Orden de magnitud,** con la tarifa de IOL del 2026-12-23 y una TNA supuesta
+  de 22 %: tres días dejan 0,16 % neto, unos $1.600 por millón.
+
+#### `F16-09` — cuánto pusimos y cuánto rindió
+
+- **Depende de:** `F16-03`.
+- **Resultado:** un gráfico con lo aportado debajo y lo ganado encima; TWR y
+  XIRR con una línea que dice qué responde cada uno; cobrado por mes en rentas,
+  dividendos e intereses; nominal y real.
+- **Aceptación:** `wealth-twr-daily-1.0.0` y `wealth-xirr-1.0.0` con casos de
+  nulo, cero, negativo, moneda distinta, sin raíz y más de una raíz; golden con
+  los números calculados afuera del código; una transferencia interna no cambia ningún resultado (test de
+  propiedad); no se anualiza antes de un año; las referencias son declaradas
+  (`^SP500TR`, inflación, dólar quieto) y se compran con los **mismos aportes en
+  las mismas fechas**.
+
+#### `F16-10` — el asistente y las alertas
+
+- **Depende de:** `F16-05` y `F16-07`.
+- **Resultado:** `wealth_positions`, `wealth_flows`, `wealth_returns` y `bonds`
+  en el catálogo del MCP, y `simulate` sobre un aporte. Telegram avisa un pago
+  demorado, un tope superado, una conexión por vencer y, antes de un fin de
+  semana, que hay plata sin invertir.
+- **Medir antes:** hoy Torii no hace nada sin una visita o un barrido. El aviso
+  del viernes necesita algo que corra solo; Vercel Cron es el candidato y su
+  enmienda va con esta slice.
+- **Aceptación:** enmienda de la ADR 0091; si un titular apaga su permiso, sus
+  filas vuelven `withheld` y el total no permite deducirlas; los mensajes de
+  Telegram no llevan montos ni nombres; preguntas nuevas en los evals sobre la
+  cartera sintética, con cero cifras sin respaldo.
+- **Controles:** `TM-09`, `TM-15`.
+
+#### `F16-11` — qué pasa si
+
+- **Depende de:** `F16-06` y `F16-07`.
+- **Resultado:** seis escenarios declarados y editables sobre toda la cartera:
+  tasas de Estados Unidos, riesgo país, tipo de cambio, acciones, petróleo y
+  default de un emisor con su recupero.
+- **Aceptación:** renta fija revaluada con su flujo completo, no con duration;
+  petróleo y acciones son shocks declarados —el petróleo mueve el spread de los
+  emisores de ese sector—, nunca una beta con historia corta; la misma suba no
+  se cuenta dos veces entre tasa y spread; sin cambios, el resultado es el valor
+  guardado; los supuestos quedan a la vista.
+
+#### `F16-12` — a dónde llegamos
+
+- **Depende de:** `F16-05`.
+- **Resultado:** proyección en dólares de hoy con tres juegos de supuestos,
+  separando aportes e interés compuesto, y objetivos («tal renta mensual en
+  tantos años») con lo que falta aportar.
+- **Aceptación:** los rendimientos los declara el owner, con la referencia al
+  lado; compara reinvertir los cobros contra gastarlos; comisiones incluidas;
+  siempre un rango, nunca una línea sola; la vista dice «si pasa esto», no «vas
+  a tener».
+
+**Diferido, con condición de reingreso**
+
+- Mercado primario: cuando aparezca una fuente que publique licitaciones.
+- Correlación, volatilidad y drawdown: con 250 ruedas guardadas.
+- Banco, efectivo y plazo fijo: si el owner quiere ver más que IOL.
+- Otro broker: cuando exista la cuenta.
 
 ## Cobertura de deuda transversal
 
