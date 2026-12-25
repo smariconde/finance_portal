@@ -283,8 +283,14 @@ OpenRouter y Tavily no reciben tenencias.
   primera conexión, según el [runbook](../../runbooks/iol-connection.md).
 - **Primera renovación real:** el 2026-12-23 IOL rechazó con `401` el refresh token
   de una cuenta, unas cuatro horas y media después de conectarla.
-  La sonda de `F16-01` renovaba con el mismo cuerpo. La causa no se conoce: los 30
-  días documentados no están confirmados.
+  La sonda de `F16-01` renovaba con el mismo cuerpo, pero siempre con el acceso
+  vigente.
+- **Cuánto dura una sesión de la API** (medido el 2026-12-23): el refresh token es
+  un JWT que vence a los **20 minutos** de la última renovación, no a los 30 días
+  documentados. El access dura 15, aunque `expires_in` diga 1.200 segundos. A los 16
+  minutos el access dio `401` y la sesión todavía se pudo renovar. Con el portal
+  cerrado más de 20 minutos hay que conectar de nuevo. Se está midiendo cuánto dura
+  la del MCP antes de decidir la puerta de las cuentas.
 - La derivación de claves y el sellado pasan a `src/modules/account-security/`,
   que usan Schwab e IOL.
 
@@ -330,6 +336,28 @@ OpenRouter y Tavily no reciben tenencias.
   es otra: si no responde en 4 segundos, la cartera sale sin ese cruce y lo dice.
 - Se lee sólo la cuenta argentina. La de Estados Unidos de IOL queda afuera y la
   página lo aclara.
+
+## Enmienda del 2026-12-23: el cálculo de renta fija (`F16-04`)
+
+- **TIR** (`bond-yield-1.0.0`): efectiva anual, por días corridos sobre 365 desde la
+  liquidación. Contra el cálculo de IOL sobre 142 fichas: diferencia mediana 0,0000
+  puntos y máxima 0,05; paridad e intereses corridos, iguales. La tolerancia queda en
+  0,06 puntos.
+- **IOL publica TIR equivocadas en siete ON.** Su calendario trae la tasa del
+  período y la ficha la anual, e IOL la divide dos veces: hasta 5,6 puntos de menos.
+  Son once fichas en total. `bond-schedule-1.0.0` usa la anual cuando la cuenta da
+  exacta y lo marca (`header_annual`); con eso quedan en línea con otras ON del mismo
+  emisor.
+- **Una ficha que se contradice no tiene TIR** y dice por qué: calendario terminado,
+  que no llega al vencimiento, que no amortiza 100 %, con una fecha repetida o con un
+  cupón distinto del de la ficha. De 209 fichas de ON quedan 168 con flujos; de las
+  otras 41, 16 son de tasa variable.
+- **El precio va en la moneda en que paga el bono.** 186 de las 209 ON con ficha tienen
+  último precio en su especie en dólares, así que su TIR no necesita tipo de cambio.
+- **CER, dólar linked, TAMAR y letras** no tienen TIR todavía: el pago depende de un
+  índice o la ficha no trae el pago final. En TAMAR IOL publica un margen sobre la
+  tasa, no una TIR.
+- **Panel** (`iol-panel-1.0.0`): un cero de IOL es falta de precio y sale nulo.
 
 ## Fuera de alcance
 

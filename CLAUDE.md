@@ -2200,6 +2200,19 @@ declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A
 company CEDEAR reaches its ticker through the registry (`readCedearCompanies`),
 because the BYMA symbol is not always the ticker.
 
+IOL's API session lives **20 minutes** since its last renewal (the refresh token's
+own `exp`; `expires_in` names the session, the access token lasts 15), not the
+documented 30 days: a closed page means a new login until the door is decided.
+
+Since `F16-04` (in progress, ADR 0093 amendment, domain only) a bond is computed from
+its IOL sheet. `bond-schedule-1.0.0` turns it into cash flows or names one gap; eleven
+sheets carry the per-period coupon in the schedule and the annual one in the header,
+which IOL divides twice, so matching IOL there would be the bug (`header_annual`).
+`bond-yield-1.0.0` (effective annual, days over 365 from settlement, in `number`: a
+rate to compare, never an amount) takes the price in the bond's own payment currency.
+CER, dollar-linked, TAMAR and bills have no yield yet. `iol-panel-1.0.0` reads a zero
+as no price.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

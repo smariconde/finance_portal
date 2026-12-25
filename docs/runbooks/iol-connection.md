@@ -95,6 +95,5 @@ Apagar `iol-oauth` frena logins y renovaciones; apagar `iol-api`, las lecturas.
 - Si los saldos por plazo son tramos o acumulados: si son acumulados, «No coincide
   con IOL» lo va a decir.
 - El login con segundo factor.
-- Cuánto vive de verdad un refresh token. La primera renovación en Production dio
-  `401` unas cuatro horas y media después del login. Si se repite, comparar en
-  `wealth_connection_events` cuánto pasó desde `connected` o `access_refreshed`.
+- Cuánto dura la sesión del MCP. La de la API ya se midió: 20 minutos desde la
+  última renovación, así que hoy hay que reconectar en cada visita.
