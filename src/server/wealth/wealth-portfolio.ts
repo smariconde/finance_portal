@@ -6,6 +6,7 @@ import {
 } from "@/modules/wealth/domain/iol-connection-status";
 import type { CedearCompany } from "@/modules/wealth/domain/cedear-company";
 import type { IolDoor } from "@/modules/wealth/domain/iol-door";
+import type { OperatingCurrency } from "@/modules/wealth/domain/wealth-holder";
 import type { IolInstrumentSheet } from "@/modules/wealth/domain/iol-instrument-sheet";
 import {
   WEALTH_PARTS,
@@ -39,6 +40,7 @@ export type WealthPartFailure = {
 export type WealthHolderReading = {
   readonly holderId: string;
   readonly name: string;
+  readonly currency: OperatingCurrency;
   readonly connection: IolConnectionStatus;
   /** Con la sesión de la API abierta, para las fichas de renta fija. */
   readonly readsSheets: boolean;
@@ -102,6 +104,8 @@ async function companiesOf(
 export async function loadWealthView(
   requested: string | null,
   now: string,
+  /** El plan no mira el sector de un CEDEAR: ahorra la base de análisis. */
+  { withCompanies = true }: { readonly withCompanies?: boolean } = {},
 ): Promise<WealthView> {
   const store = getWealthAccountStore();
   const holders = await getWealthHolderStore().listHolders();
@@ -127,16 +131,19 @@ export async function loadWealthView(
     store.listSheets(
       symbolsOf((position) => isFixedIncome(assetClassOf(position))),
     ),
-    companiesOf(
-      symbolsOf((position) => assetClassOf(position) === "cedear"),
-      now,
-    ),
+    withCompanies
+      ? companiesOf(
+          symbolsOf((position) => assetClassOf(position) === "cedear"),
+          now,
+        )
+      : null,
   ]);
 
   return {
     holders: states.map(({ holder, state }) => ({
       holderId: holder.holderId,
       name: holder.name,
+      currency: holder.currency,
       connection: iolConnectionStatus(holder.connections.mcp, now),
       readsSheets:
         iolConnectionStatus(holder.connections.api, now) === "connected",

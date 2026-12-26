@@ -1186,3 +1186,39 @@ export const wealthFixedIncomeQuotes = pgTable(
     ),
   ],
 );
+
+/**
+ * La política de inversión de los titulares (`wealth-policy-1.0.0`, `F16-05`),
+ * como revisiones append-only con su motivo. Es de la cartera junta, no de un
+ * titular: borrar a uno no la toca.
+ */
+export const wealthPolicies = pgTable(
+  "wealth_policies",
+  {
+    revision: integer("revision").primaryKey(),
+    version: varchar("version", { length: 64 }).notNull(),
+    policy: jsonb("policy").notNull(),
+    reason: varchar("reason", { length: 200 }).notNull(),
+    /** La revisión que ésta deshace. */
+    undoes: integer("undoes"),
+    recordedAt: instant("recorded_at").notNull(),
+    supersededAt: instant("superseded_at"),
+  },
+  (table) => [
+    uniqueIndex("wealth_policies_current_uidx")
+      .on(sql`(true)`)
+      .where(sql`${table.supersededAt} is null`),
+    check(
+      "wealth_policies_revision_check",
+      sql`${table.revision} >= 1 and (${table.undoes} is null or ${table.undoes} = ${table.revision} - 1)`,
+    ),
+    check(
+      "wealth_policies_shape_check",
+      sql`jsonb_typeof(${table.policy}) = 'object' and length(btrim(${table.reason})) >= 3`,
+    ),
+    check(
+      "wealth_policies_superseded_check",
+      sql`${table.supersededAt} is null or ${table.supersededAt} >= ${table.recordedAt}`,
+    ),
+  ],
+);
