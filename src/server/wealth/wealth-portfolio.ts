@@ -5,6 +5,7 @@ import {
   type IolConnectionStatus,
 } from "@/modules/wealth/domain/iol-connection-status";
 import type { CedearCompany } from "@/modules/wealth/domain/cedear-company";
+import type { IolDoor } from "@/modules/wealth/domain/iol-door";
 import type { IolInstrumentSheet } from "@/modules/wealth/domain/iol-instrument-sheet";
 import {
   WEALTH_PARTS,
@@ -24,6 +25,7 @@ import { getCedearCompanies } from "@/server/persistence/get-cedear-companies";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
 import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
+import { iolRightsBlockedBy } from "@/server/wealth/iol-connection";
 
 /** La base de análisis es otra: si tarda, la cartera sale sin ese cruce. */
 const COMPANIES_DEADLINE_MS = 4_000;
@@ -38,6 +40,8 @@ export type WealthHolderReading = {
   readonly holderId: string;
   readonly name: string;
   readonly connection: IolConnectionStatus;
+  /** Con la sesión de la API abierta, para las fichas de renta fija. */
+  readonly readsSheets: boolean;
   /** El último intento de una parte, sólo si falló. */
   readonly failures: readonly WealthPartFailure[];
 };
@@ -51,16 +55,26 @@ export type WealthView = {
   readonly companies: readonly CedearCompany[] | null;
 };
 
-/** Los titulares cuya conexión sirve para pedirle algo a IOL. */
-export async function readableHolderIds(now: string): Promise<string[]> {
+/** Qué cuentas se pueden leer, y con la sesión de quién pedir las fichas. */
+export async function readableHolders(now: string): Promise<{
+  readonly holderIds: readonly string[];
+  readonly sheetsVia: string | null;
+}> {
   const holders = await getWealthHolderStore().listHolders();
-  return holders
-    .filter((holder) =>
-      ["connected", "expiring"].includes(
-        iolConnectionStatus(holder.connection, now),
-      ),
-    )
-    .map((holder) => holder.holderId);
+  const connected = (door: IolDoor) =>
+    holders
+      .filter(
+        ({ connections }) =>
+          iolConnectionStatus(connections[door], now) === "connected",
+      )
+      .map(({ holderId }) => holderId);
+  return {
+    holderIds: connected("mcp"),
+    sheetsVia:
+      iolRightsBlockedBy("api").length > 0
+        ? null
+        : (connected("api")[0] ?? null),
+  };
 }
 
 async function companiesOf(
@@ -123,7 +137,9 @@ export async function loadWealthView(
     holders: states.map(({ holder, state }) => ({
       holderId: holder.holderId,
       name: holder.name,
-      connection: iolConnectionStatus(holder.connection, now),
+      connection: iolConnectionStatus(holder.connections.mcp, now),
+      readsSheets:
+        iolConnectionStatus(holder.connections.api, now) === "connected",
       failures: WEALTH_PARTS.flatMap((part) => {
         const attempt = state.attempts[part];
         return attempt === undefined || attempt.status === "succeeded"

@@ -1,12 +1,18 @@
+import type { IolAuthorizationOutcome } from "@/modules/wealth/application/iol-connection-service";
+
 import type {
+  AuthorizeHolderResult,
   ConnectHolderResult,
   HolderActionResult,
   SaveHolderResult,
 } from "../actions";
 
 type Failure = Exclude<
-  ConnectHolderResult | HolderActionResult | SaveHolderResult,
-  { state: "connected" | "saved" | "done" }
+  | AuthorizeHolderResult
+  | ConnectHolderResult
+  | HolderActionResult
+  | SaveHolderResult,
+  { state: "connected" | "saved" | "done" | "redirect" }
 >;
 
 const COPY: Record<Failure["state"], string> = {
@@ -38,5 +44,50 @@ export function failureMessage(result: Failure): {
         : "code" in result
           ? result.code
           : null,
+  };
+}
+
+const RETURN_COPY: Record<
+  IolAuthorizationOutcome | "unavailable" | "error",
+  string
+> = {
+  connected: "Cuenta conectada. Torii la lee al abrir Patrimonio.",
+  denied: "No se autorizó el acceso en IOL.",
+  state_invalid: "La autorización venció o ya se usó. Empezá de nuevo.",
+  code_invalid: "IOL no devolvió un código válido. Empezá de nuevo.",
+  rights_blocked: COPY.rights_blocked,
+  exchange_failed: "IOL no completó la conexión. Probá de nuevo en un rato.",
+  not_read_only:
+    "IOL no confirmó que el acceso sea de sólo lectura, así que no se guardó. Elegí sólo lectura en IOL y probá de nuevo.",
+  identity_unavailable:
+    "No se pudo comprobar de quién es la cuenta, así que no se guardó. Probá de nuevo en un rato.",
+  account_mismatch:
+    "Se autorizó otra cuenta, no la de este titular. Cerrá la sesión de IOL en este navegador y probá de nuevo.",
+  account_taken:
+    "Esa cuenta ya es de otro titular. Cerrá la sesión de IOL en este navegador y probá de nuevo.",
+  not_found: COPY.not_found,
+  unavailable: COPY.unavailable,
+  error: "No se pudo guardar la conexión. Probá de nuevo.",
+};
+
+/** Lo que trajo la vuelta de IOL en la URL; un valor ajeno no dice nada. */
+export function returnMessage(
+  outcome: unknown,
+  reference: unknown,
+): {
+  readonly connected: boolean;
+  readonly text: string;
+  readonly reference: string | null;
+} | null {
+  if (typeof outcome !== "string" || !Object.hasOwn(RETURN_COPY, outcome)) {
+    return null;
+  }
+  return {
+    connected: outcome === "connected",
+    text: RETURN_COPY[outcome as keyof typeof RETURN_COPY],
+    reference:
+      typeof reference === "string" && /^[0-9a-f-]{36}$/u.test(reference)
+        ? reference
+        : null,
   };
 }

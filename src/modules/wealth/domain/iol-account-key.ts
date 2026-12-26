@@ -13,3 +13,16 @@ export function iolAccountKey(subkey: Buffer, username: string): string {
     .update(`${IOL_ACCOUNT_KEY_VERSION}\n${username.trim().toLowerCase()}`)
     .digest("hex");
 }
+
+/**
+ * La misma identidad por el MCP (`iol-client-key-1.0.0`): ahí el titular no
+ * escribe su usuario en Torii, así que se usa el número de cliente que IOL
+ * informa. Tampoco se guarda.
+ */
+export const IOL_CLIENT_KEY_VERSION = "iol-client-key-1.0.0";
+
+export function iolClientKey(subkey: Buffer, clientId: string): string {
+  return createHmac("sha256", subkey)
+    .update(`${IOL_CLIENT_KEY_VERSION}\n${clientId}`)
+    .digest("hex");
+}

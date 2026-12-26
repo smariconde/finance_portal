@@ -1,5 +1,5 @@
 import { SCHWAB_CALLBACK_PATH } from "@/modules/configuration/domain/config-health";
-import { OAUTH_STATE_TTL_MS } from "@/modules/trading/domain/oauth-state";
+import { OAUTH_STATE_TTL_MS } from "@/modules/account-security/domain/oauth-state";
 
 /**
  * Cookie del `state` de OAuth (ADR 0076, sección 6): `httpOnly`, `Secure`,

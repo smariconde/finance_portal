@@ -146,7 +146,6 @@ const CONNECTION_TEXT: Partial<
   not_connected: "Conectar con IOL",
   expired: "Venció: reconectar",
   rejected: "IOL cortó el acceso: reconectar",
-  expiring: "El acceso vence pronto",
 };
 
 /** Cuánto hay en cada cuenta, cuándo se leyó y si da lo mismo que IOL. */
@@ -328,8 +327,8 @@ export default async function WealthPage({
           />
         );
       actions = holders.some(
-        ({ connection }) =>
-          connection === "connected" || connection === "expiring",
+        ({ connection, readsSheets }) =>
+          connection === "connected" || readsSheets,
       ) ? (
         <WealthSync
           failures={holders.flatMap((holder) =>

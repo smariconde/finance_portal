@@ -4,23 +4,21 @@ import type { AccountParseResult } from "@/modules/account-security/domain/exact
 import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 import {
-  IOL_ACCOUNT_PARSER_VERSION,
-  parseIolBalances,
-  parseIolHistory,
-  parseIolPerformance,
-  parseIolPositions,
-} from "@/modules/wealth/domain/iol-account";
-import {
   IOL_SHEET_PARSER_VERSION,
   parseIolSheet,
 } from "@/modules/wealth/domain/iol-instrument-sheet";
 import {
-  IOL_MOVEMENTS_PARSER_VERSION,
-  parseIolActivities,
-  parseIolOperations,
-  planMovementRevisions,
-  type IolMovement,
-} from "@/modules/wealth/domain/iol-movements";
+  adoptStoredMovements,
+  IOL_MCP_PARSER_VERSION,
+  IOL_MCP_URL,
+  mcpCallBody,
+  parseMcpActivities,
+  parseMcpHistory,
+  parseMcpPortfolio,
+  parseMcpReadOnly,
+  type IolMcpTool,
+} from "@/modules/wealth/domain/iol-mcp";
+import { planMovementRevisions } from "@/modules/wealth/domain/iol-movements";
 import {
   buenosAiresDay,
   partDue,
@@ -42,15 +40,19 @@ import type {
 } from "./wealth-account-store";
 
 /**
- * Pone al día las cuentas de a un paso (`wealth-sync-1.1.0`, ADR 0093): cada
+ * Pone al día las cuentas de a un paso (`wealth-sync-2.0.0`, ADR 0093): cada
  * llamada lee **una** parte de **un** titular y dice si falta más. La página
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
  *
+ * La cuenta se lee por el MCP, y antes de cada parte se le pregunta si el acceso
+ * sigue siendo de sólo lectura: si no, no se lee nada. Las fichas van por la API,
+ * con la sesión de cualquiera que esté conectado ahí: no son de nadie.
+ *
  * Los pedidos van de a uno y separados por un segundo. Una parte que falla queda
  * registrada con su código y no frena a las otras.
  */
-export const WEALTH_SYNC_VERSION = "wealth-sync-1.1.0";
+export const WEALTH_SYNC_VERSION = "wealth-sync-2.0.0";
 
 const API = "https://api.iolinversiones.com/broker";
 const SPACING_MS = 1_000;
@@ -58,16 +60,16 @@ const CLAIM_MS = 120_000;
 /** IOL no publica patrimonio de más de un año atrás. */
 const HISTORY_DAYS = 364;
 const HISTORY_OVERLAP_DAYS = 7;
-const MOVEMENT_WINDOW_DAYS = 364;
-const MOVEMENT_MAX_WINDOWS = 10;
+/** La primera carga pide diez años en una llamada. */
+const MOVEMENT_FIRST_DAYS = 3_652;
 /** Una operación cambia mientras liquida: se vuelve a mirar este tramo. */
 const MOVEMENT_OVERLAP_DAYS = 21;
 const SHEETS_PER_STEP = 10;
 
 const PARSER_VERSION: Record<WealthPart, string> = {
-  account: IOL_ACCOUNT_PARSER_VERSION,
-  history: IOL_ACCOUNT_PARSER_VERSION,
-  movements: IOL_MOVEMENTS_PARSER_VERSION,
+  account: IOL_MCP_PARSER_VERSION,
+  history: IOL_MCP_PARSER_VERSION,
+  movements: IOL_MCP_PARSER_VERSION,
   sheets: IOL_SHEET_PARSER_VERSION,
 };
 
@@ -117,6 +119,7 @@ type Task = { readonly holderId: string; readonly part: WealthPart };
 async function dueTasks(
   store: WealthAccountStore,
   holderIds: readonly string[],
+  sheetsVia: string | null,
   now: string,
   retryBefore: string | null,
 ): Promise<{
@@ -125,7 +128,11 @@ async function dueTasks(
 }> {
   const tasks: Task[] = [];
   const symbols = new Map<string, string[]>();
-  for (const holderId of holderIds) {
+  const readable = new Set(holderIds);
+  const everyone = new Set(
+    sheetsVia === null ? holderIds : [...holderIds, sheetsVia],
+  );
+  for (const holderId of everyone) {
     const state = await store.readState(holderId);
     const last = (part: WealthPart) => {
       const attempt = state.attempts[part] ?? null;
@@ -137,9 +144,11 @@ async function dueTasks(
         : attempt;
     };
     for (const part of ["account", "history", "movements"] as const) {
+      if (!readable.has(holderId)) break;
       if (partDue(part, last(part), now)) tasks.push({ holderId, part });
     }
 
+    if (sheetsVia === null) continue;
     const issues = [
       ...new Set(
         (state.snapshot?.positions ?? [])
@@ -177,8 +186,10 @@ async function dueTasks(
 export async function stepWealthSync(
   dependencies: WealthSyncDependencies,
   input: {
-    /** Sólo titulares con una conexión que sirve. */
+    /** Sólo titulares con una conexión que sirve por el MCP. */
     readonly holderIds: readonly string[];
+    /** Un titular con la sesión de la API abierta; sin nadie, no hay fichas. */
+    readonly sheetsVia: string | null;
     /**
      * Vuelve a pedir, sin esperar, lo que falló hasta este instante. Es un
      * instante y no un «sí» para que repetir el paso no repita la misma falla.
@@ -191,6 +202,7 @@ export async function stepWealthSync(
   const { tasks, symbols } = await dueTasks(
     store,
     input.holderIds,
+    input.sheetsVia,
     startedAt,
     input.retryBefore,
   );
@@ -207,7 +219,7 @@ export async function stepWealthSync(
   if (task === null) return { state: "busy" };
 
   const { holderId, part } = task;
-  const client = createClient(dependencies, holderId);
+  const client = createClient(dependencies, holderId, input.sheetsVia);
   const run = (
     status: WealthSyncRun["status"],
     code: string | null,
@@ -250,63 +262,81 @@ export async function stepWealthSync(
 
 type Client = {
   requests(): number;
-  get(path: string): Promise<{ status: number; body: Uint8Array }>;
-  read<T>(
-    path: string,
+  /** Una ficha por la API. */
+  getSheet(symbol: string): Promise<HttpReply>;
+  /** Una herramienta de lectura del MCP. */
+  call<T>(
+    tool: IolMcpTool,
+    args: Readonly<Record<string, string>>,
     parse: (body: Uint8Array) => AccountParseResult<T>,
   ): Promise<T>;
 };
 
+type HttpReply = { readonly status: number; readonly body: Uint8Array };
+
+/** El pedido al MCP, igual al conectar y al leer. */
+export async function callIolMcp(
+  egress: EgressFetch,
+  subject: string,
+  body: Uint8Array,
+): Promise<HttpReply> {
+  const response = await egress({
+    sourceId: "iol-mcp",
+    url: IOL_MCP_URL,
+    method: "POST",
+    body,
+    contentType: "application/json",
+    accept: "application/json, text/event-stream",
+    credentialSubject: subject,
+  });
+  return { status: response.status, body: response.body };
+}
+
 function createClient(
   dependencies: WealthSyncDependencies,
   holderId: string,
+  sheetsVia: string | null,
 ): Client {
   const sleep =
     dependencies.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let requests = 0;
-  const get: Client["get"] = async (path) => {
+  let readOnly = false;
+  const pace = async () => {
     if (requests > 0) await sleep(SPACING_MS);
     requests += 1;
-    const response = await dependencies.egress({
-      sourceId: "iol-api",
-      url: `${API}${path}`,
-      accept: "application/json",
-      credentialSubject: holderId,
-    });
-    return { status: response.status, body: response.body };
+  };
+  const request: Client["call"] = async (tool, args, parse) => {
+    await pace();
+    const { status, body } = await callIolMcp(
+      dependencies.egress,
+      holderId,
+      mcpCallBody(tool, args),
+    );
+    if (status !== 200) throw new PartFailure(`http_${status}`);
+    return unwrap(parse(body));
   };
   return {
     requests: () => requests,
-    get,
-    async read(path, parse) {
-      const { status, body } = await get(path);
-      if (status !== 200) {
-        const fields = status === 400 ? rejectedFields(body) : [];
-        throw new PartFailure(
-          [`http_${status}`, ...fields].join(":").slice(0, 64),
-        );
+    async getSheet(symbol) {
+      if (sheetsVia === null) throw new PartFailure("credential_missing");
+      await pace();
+      const response = await dependencies.egress({
+        sourceId: "iol-api",
+        url: `${API}/assets/${symbol}/fixed-income`,
+        accept: "application/json",
+        credentialSubject: sheetsVia,
+      });
+      return { status: response.status, body: response.body };
+    },
+    async call(tool, args, parse) {
+      if (!readOnly) {
+        readOnly = await request("get_access_mode", {}, parseMcpReadOnly);
+        if (!readOnly) throw new PartFailure("not_read_only");
       }
-      return unwrap(parse(body));
+      return request(tool, args, parse);
     },
   };
-}
-
-/** Qué parámetros rechazó IOL (`{"errors":{"From":[…]}}`), sin su mensaje. */
-function rejectedFields(body: Uint8Array): readonly string[] {
-  try {
-    const envelope = JSON.parse(new TextDecoder().decode(body)) as {
-      error?: { message?: unknown } | null;
-    };
-    const detail = JSON.parse(String(envelope.error?.message)) as {
-      errors?: object;
-    };
-    return Object.keys(detail.errors ?? {})
-      .map((field) => field.toLowerCase())
-      .filter((field) => /^[a-z_]{1,24}$/u.test(field));
-  } catch {
-    return [];
-  }
 }
 
 function unwrap<T>(parsed: AccountParseResult<T>): T {
@@ -336,51 +366,42 @@ type Reader = (context: {
 
 const READERS: Record<WealthPart, Reader> = {
   async account({ client, now }) {
-    const balances = await client.read(
-      "/accounts/AR/balances",
-      parseIolBalances,
+    const portfolio = await client.call(
+      "get_portfolio",
+      { country: "argentina", currency: "ARS" },
+      parseMcpPortfolio,
     );
-    const positions = await client.read(
-      "/accounts/AR/positions?valuation_currency=ARS",
-      parseIolPositions,
-    );
-    // Sólo sirve para conciliar: si no viene, la cartera se lee igual.
-    const performance = await client
-      .read(
-        "/accounts/AR/portfolio/performance?currency=ars",
-        parseIolPerformance,
-      )
-      .catch((error: unknown) => {
-        if (error instanceof PartFailure) return null;
-        throw error;
-      });
     return {
       part: "account",
       snapshot: {
         on: buenosAiresDay(now),
         capturedAt: now,
-        balances,
-        positions: positions.positions,
-        reportedPositionsArs: positions.totalMarketValue,
-        performance,
+        balances: portfolio.balances,
+        positions: portfolio.positions,
+        reportedPositionsArs: portfolio.positionsArs,
+        // El MCP no da el resultado del día con el que se conciliaba.
+        performance: null,
       },
     };
   },
 
   async history({ client, store, holderId, now }) {
     const today = buenosAiresDay(now);
-    // Sólo días cerrados: con el de hoy adentro, IOL contesta 400.
-    const yesterday = subtractDays(today, 1);
     const { lastDay } = await store.readState(holderId);
     const oldest = subtractDays(today, HISTORY_DAYS);
     const overlap =
       lastDay === null
         ? oldest
         : subtractDays(lastDay.date, HISTORY_OVERLAP_DAYS);
-    const from = overlap > oldest ? overlap : oldest;
-    const history = await client.read(
-      `/accounts/AR/portfolio/history?start_date=${from}&end_date=${yesterday}`,
-      parseIolHistory,
+    const history = await client.call(
+      "get_aum_evolution",
+      {
+        from_date: overlap > oldest ? overlap : oldest,
+        // Sólo días cerrados.
+        to_date: subtractDays(today, 1),
+        country: "ARG",
+      },
+      parseMcpHistory,
     );
     return { part: "history", days: history.days };
   },
@@ -388,59 +409,28 @@ const READERS: Record<WealthPart, Reader> = {
   async movements({ client, store, holderId, now }) {
     const today = buenosAiresDay(now);
     const window = await store.readMovementWindow(holderId);
-    const fetched: IolMovement[] = [];
-    const load = async (from: string, to: string): Promise<number | null> => {
-      const range = `start_date=${from}&end_date=${to}`;
-      const first = await client.get(
-        `/accounts/activities?${range}&country=AR`,
-      );
-      // Más atrás de lo que IOL entrega: la historia empieza después.
-      if (first.status === 400 && to !== today) return null;
-      if (first.status !== 200) throw new PartFailure(`http_${first.status}`);
-      const activities = unwrap(parseIolActivities(first.body));
-      const operations = await client.read(
-        `/accounts/activities/operations?${range}&country=AR`,
-        parseIolOperations,
-      );
-      fetched.push(...activities, ...operations);
-      return activities.length + operations.length;
-    };
-
-    let compareFrom: string;
-    let historyFrom: string;
-    if (window === null) {
-      let to = today;
-      compareFrom = today;
-      for (let index = 0; index < MOVEMENT_MAX_WINDOWS; index += 1) {
-        const from = subtractDays(to, MOVEMENT_WINDOW_DAYS);
-        const rows = await load(from, to);
-        if (rows === null) break;
-        compareFrom = from;
-        if (rows === 0) break;
-        to = subtractDays(from, 1);
-      }
-      historyFrom = compareFrom;
-    } else {
-      historyFrom = window.historyFrom;
-      const overlap = subtractDays(
-        window.checkedThrough,
-        MOVEMENT_OVERLAP_DAYS,
-      );
-      compareFrom = overlap > historyFrom ? overlap : historyFrom;
-      let to = today;
-      for (;;) {
-        const oldest = subtractDays(to, MOVEMENT_WINDOW_DAYS);
-        const from = oldest > compareFrom ? oldest : compareFrom;
-        if ((await load(from, to)) === null) throw new PartFailure("http_400");
-        if (from === compareFrom) break;
-        to = subtractDays(from, 1);
-      }
-    }
-
+    const first = subtractDays(today, MOVEMENT_FIRST_DAYS);
+    const overlap =
+      window === null
+        ? first
+        : subtractDays(window.checkedThrough, MOVEMENT_OVERLAP_DAYS);
+    const historyFrom = window?.historyFrom ?? first;
+    const from = overlap > historyFrom ? overlap : historyFrom;
+    const fetched = await client.call(
+      "get_activities",
+      { start_date: from, end_date: today },
+      parseMcpActivities,
+    );
+    const stored = await store.listMovements(holderId, historyFrom);
     const plan = planMovementRevisions({
-      stored: await store.listMovements(holderId, historyFrom),
-      fetched,
-      from: compareFrom,
+      stored,
+      fetched: adoptStoredMovements(
+        fetched,
+        stored
+          .filter((row) => row.state === "recorded" && row.movement.on >= from)
+          .map((row) => row.movement),
+      ),
+      from,
       to: today,
     });
     if (plan.massWithdrawal) {
@@ -458,9 +448,7 @@ const READERS: Record<WealthPart, Reader> = {
     const sheets: StoredSheet[] = [];
     let failure: PartFailure | null = null;
     for (const symbol of symbols) {
-      const { status, body } = await client.get(
-        `/assets/${symbol}/fixed-income`,
-      );
+      const { status, body } = await client.getSheet(symbol);
       if (status === 404) {
         sheets.push({ symbol, sheet: null, checkedAt: now });
         continue;

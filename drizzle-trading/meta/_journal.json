@@ -78,6 +78,13 @@
       "when": 1798039779599,
       "tag": "0010_wealth_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798244012942,
+      "tag": "0011_wealth_iol_doors",
+      "breakpoints": true
     }
   ]
 }

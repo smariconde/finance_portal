@@ -3,10 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   serves: true,
   requestToken: vi.fn(),
+  registerClient: vi.fn(),
+  callbackUrl: "https://torii.example/callback" as string | null,
+  setCookie: vi.fn(),
   store: null as unknown,
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ set: state.setCookie }),
+  headers: async () => new Headers({ host: "torii.example" }),
+}));
 vi.mock("@/server/config/app-environment", () => ({
   getRequestConfigHealth: async () => ({}),
 }));
@@ -22,15 +29,18 @@ vi.mock("@/server/wealth/iol-connection", () => ({
     tokenKey: Buffer.alloc(32, 1),
     accountHmacKey: Buffer.alloc(32, 2),
     requestToken: state.requestToken,
+    registerClient: state.registerClient,
     rightsBlockedBy: () => [],
     now: () => new Date().toISOString(),
   }),
+  iolCallbackUrl: () => state.callbackUrl,
 }));
 
 import type { WealthHolderStore } from "@/modules/wealth/application/wealth-holder-store";
 import { createInMemoryWealthHolderStore } from "@/modules/wealth/infrastructure/in-memory-wealth-holder-store";
 
 import {
+  authorizeHolder,
   connectHolder,
   deleteHolder,
   disconnectHolder,
@@ -47,6 +57,9 @@ let logged: ReturnType<typeof vi.spyOn>[];
 beforeEach(() => {
   state.serves = true;
   state.requestToken.mockReset();
+  state.registerClient.mockReset();
+  state.setCookie.mockReset();
+  state.callbackUrl = "https://torii.example/callback";
   state.store = createInMemoryWealthHolderStore();
   logged = (["error", "warn", "log", "info"] as const).map((level) =>
     vi.spyOn(console, level).mockImplementation(() => {}),
@@ -63,7 +76,6 @@ const login = (holderId: string) => ({
   holderId,
   username: USERNAME,
   password: PASSWORD,
-  assistantAllowed: true,
 });
 
 describe("wealth holder actions", () => {
@@ -73,6 +85,7 @@ describe("wealth holder actions", () => {
     for (const action of [
       () => saveHolder({ holderId: null, name: "B", currency: "ARS" }),
       () => connectHolder(login(holderId)),
+      () => authorizeHolder({ holderId, assistantAllowed: true }),
       () => disconnectHolder({ holderId }),
       () => revokeAssistant({ holderId }),
       () => deleteHolder({ holderId }),
@@ -90,7 +103,7 @@ describe("wealth holder actions", () => {
       { ...login(holderId), url: "https://example.com" },
       { ...login("no-es-un-uuid") },
       { ...login(holderId), password: "" },
-      { ...login(holderId), assistantAllowed: "on" },
+      { ...login(holderId), assistantAllowed: true },
     ]) {
       expect(await connectHolder(input)).toEqual({ state: "invalid" });
     }
@@ -98,6 +111,44 @@ describe("wealth holder actions", () => {
       state: "invalid",
     });
     expect(state.requestToken).not.toHaveBeenCalled();
+  });
+
+  it("sends the holder to IOL and leaves the state in a private cookie", async () => {
+    const holderId = await added();
+    state.registerClient.mockResolvedValue({
+      status: 201,
+      body: new TextEncoder().encode(`{"client_id":"client-sintetico"}`),
+    });
+    const result = await authorizeHolder({ holderId, assistantAllowed: false });
+    if (result.state !== "redirect") throw new Error(result.state);
+    const url = new URL(result.url);
+    expect(url.origin).toBe("https://mcp.invertironline.com");
+    expect(state.setCookie).toHaveBeenCalledWith(
+      "__Secure-iol-oauth-state",
+      url.searchParams.get("state"),
+      {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        path: "/configuracion/patrimonio/iol/callback",
+        maxAge: 600,
+      },
+    );
+
+    for (const input of [
+      { holderId },
+      { holderId, assistantAllowed: "on" },
+      { holderId, assistantAllowed: true, callbackUrl: "https://evil.example" },
+    ]) {
+      expect(await authorizeHolder(input)).toEqual({ state: "invalid" });
+    }
+    state.callbackUrl = null;
+    expect(await authorizeHolder({ holderId, assistantAllowed: true })).toEqual(
+      {
+        state: "unavailable",
+      },
+    );
+    expect(state.registerClient).toHaveBeenCalledTimes(1);
   });
 
   it("never logs or returns the credentials, whatever fails", async () => {

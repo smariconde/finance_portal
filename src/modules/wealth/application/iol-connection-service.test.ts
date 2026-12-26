@@ -1,12 +1,21 @@
+import { createHash } from "node:crypto";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { createInMemoryWealthHolderStore } from "@/modules/wealth/infrastructure/in-memory-wealth-holder-store";
 
+import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
+import type { IolDoor } from "@/modules/wealth/domain/iol-door";
+import { syntheticMcpBodies } from "@/modules/wealth/infrastructure/synthetic-iol-account";
+import { parseMcpHistory } from "@/modules/wealth/domain/iol-mcp";
+
 import {
+  completeIolAuthorization,
   connectIolHolder,
   disconnectIolHolder,
   provideIolAccessToken,
   revokeHolderAssistant,
+  startIolAuthorization,
   type IolConnectionDependencies,
 } from "./iol-connection-service";
 
@@ -46,12 +55,20 @@ async function setup() {
   const store = createInMemoryWealthHolderStore();
   let now = T0;
   let ids = 0;
-  const requestToken = vi.fn<(body: Uint8Array) => Promise<Reply>>();
+  const requestToken =
+    vi.fn<(door: IolDoor, body: Uint8Array) => Promise<Reply>>();
+  const registerClient = vi.fn<(body: Uint8Array) => Promise<Reply>>();
+  const callWithToken =
+    vi.fn<(token: string, body: Uint8Array) => Promise<Reply>>();
+  const readLastDay = vi.fn(async (): Promise<IolAccountDay | null> => null);
   const dependencies: IolConnectionDependencies = {
     store,
     tokenKey: Buffer.alloc(32, 5),
     accountHmacKey: Buffer.alloc(32, 6),
     requestToken,
+    registerClient,
+    callWithToken,
+    readLastDay,
     rightsBlockedBy: () => [],
     now: () => now,
     newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`,
@@ -66,19 +83,21 @@ async function setup() {
   return {
     store,
     requestToken,
+    registerClient,
+    callWithToken,
+    readLastDay,
     dependencies,
     setNow: (value: string) => {
       now = value;
     },
-    connect: (holderId = A, username = USERNAME, assistantAllowed = true) =>
+    connect: (holderId = A, username = USERNAME) =>
       connectIolHolder(dependencies, {
         holderId,
         username,
         password: PASSWORD,
-        assistantAllowed,
       }),
     sent: (call: number) =>
-      JSON.parse(new TextDecoder().decode(requestToken.mock.calls[call]![0])),
+      JSON.parse(new TextDecoder().decode(requestToken.mock.calls[call]![1])),
     everythingStored: async () =>
       Buffer.concat([
         Buffer.from(
@@ -89,7 +108,10 @@ async function setup() {
           ]),
         ),
         ...(
-          await Promise.all([store.readConnection(A), store.readConnection(B)])
+          await Promise.all([
+            store.readConnection(A, "api"),
+            store.readConnection(B, "api"),
+          ])
         ).flatMap((row) =>
           row === null ? [] : [row.accessEnvelope, row.refreshEnvelope],
         ),
@@ -112,11 +134,11 @@ describe("connectIolHolder", () => {
     for (const secret of [PASSWORD, USERNAME, "access-token", "refresh-token"])
       expect(stored).not.toContain(secret);
     expect((await harness.store.listHolders())[0]).toMatchObject({
-      assistantAllowed: true,
-      connection: {
-        authorizedAt: T0,
-        refreshExpiresAt: "2027-01-22T15:00:00.000Z",
-        rejectedAt: null,
+      assistantAllowed: false,
+      accountBound: false,
+      connections: {
+        mcp: null,
+        api: { authorizedAt: T0, refreshExpiresAt: LATER, rejectedAt: null },
       },
     });
   });
@@ -139,7 +161,7 @@ describe("connectIolHolder", () => {
     harness.requestToken.mockResolvedValueOnce(reply);
 
     expect(await harness.connect()).toEqual(outcome);
-    expect(await harness.store.readConnection(A)).toBeNull();
+    expect(await harness.store.readConnection(A, "api")).toBeNull();
     expect(await harness.everythingStored()).not.toContain(USERNAME);
   });
 
@@ -169,7 +191,6 @@ describe("connectIolHolder", () => {
           holderId: A,
           username: USERNAME,
           password: PASSWORD,
-          assistantAllowed: false,
         },
       ),
     ).toEqual({ state: "rights_blocked" });
@@ -191,7 +212,7 @@ describe("provideIolAccessToken", () => {
   const provide = (
     harness: Awaited<ReturnType<typeof connected>>,
     holderId: string,
-  ) => provideIolAccessToken(harness.dependencies, holderId);
+  ) => provideIolAccessToken(harness.dependencies, { door: "api", holderId });
 
   it("gives each holder their own token and nobody a default", async () => {
     const harness = await connected();
@@ -205,15 +226,15 @@ describe("provideIolAccessToken", () => {
 
   it("does not open one holder's envelope copied into the other's row", async () => {
     const harness = await connected();
-    const a = (await harness.store.readConnection(A))!;
-    const b = (await harness.store.readConnection(B))!;
-    await harness.store.completeRefresh(B, b.tokenVersion, {
+    const a = (await harness.store.readConnection(A, "api"))!;
+    const b = (await harness.store.readConnection(B, "api"))!;
+    await harness.store.completeRefresh(B, "api", b.tokenVersion, {
       ...b,
       accessEnvelope: a.accessEnvelope,
     });
 
     expect(await provide(harness, B)).toBeUndefined();
-    expect((await harness.store.readConnection(B))!.rejectedAt).toBe(T0);
+    expect((await harness.store.readConnection(B, "api"))!.rejectedAt).toBe(T0);
     expect(await provide(harness, A)).toBe("access-token-a");
   });
 
@@ -231,9 +252,9 @@ describe("provideIolAccessToken", () => {
     harness.requestToken.mockResolvedValueOnce(grant("a3"));
     expect(await provide(harness, A)).toBe("access-token-a3");
     expect(harness.sent(1).refresh_token).toBe("refresh-token-a2");
-    expect(await harness.store.readConnection(A)).toMatchObject({
+    expect(await harness.store.readConnection(A, "api")).toMatchObject({
       authorizedAt: T0,
-      refreshExpiresAt: "2027-01-22T15:40:00.000Z",
+      refreshExpiresAt: "2026-12-23T16:00:00.000Z",
     });
   });
 
@@ -289,7 +310,9 @@ describe("provideIolAccessToken", () => {
     });
 
     expect(await provide(harness, A)).toBe("access-token-a2");
-    expect((await harness.store.readConnection(A))!.rejectedAt).toBeNull();
+    expect(
+      (await harness.store.readConnection(A, "api"))!.rejectedAt,
+    ).toBeNull();
   });
 
   it("retries the write once, because the old refresh token is already gone", async () => {
@@ -312,7 +335,7 @@ describe("provideIolAccessToken", () => {
     });
 
     expect(await provide(harness, A)).toBeUndefined();
-    expect(await harness.store.readConnection(A)).toBeNull();
+    expect(await harness.store.readConnection(A, "api")).toBeNull();
   });
 });
 
@@ -325,16 +348,241 @@ describe("disconnect and assistant", () => {
     await harness.connect(A);
     await harness.connect(B, "otra.cuenta");
 
-    expect(await revokeHolderAssistant(harness.dependencies, A)).toBe(true);
     expect(await revokeHolderAssistant(harness.dependencies, A)).toBe(false);
     expect(await disconnectIolHolder(harness.dependencies, A)).toBe(true);
     expect(await disconnectIolHolder(harness.dependencies, A)).toBe(false);
 
     expect(
       (await harness.store.listEvents(A, 10)).map((row) => row.kind),
-    ).toEqual(["disconnected", "assistant_revoked", "connected"]);
+    ).toEqual(["disconnected", "connected"]);
     const [, b] = await harness.store.listHolders();
-    expect(b).toMatchObject({ assistantAllowed: true });
-    expect(b!.connection).not.toBeNull();
+    expect(b!.connections.api).not.toBeNull();
+  });
+});
+
+describe("authorizing on IOL's page", () => {
+  const CALLBACK =
+    "https://torii.example/configuracion/patrimonio/iol/callback";
+  const mcpGrant = (n: string): Reply => ({
+    status: 200,
+    body: encode({
+      access_token: `mcp-access-${n}`,
+      refresh_token: `mcp-refresh-${n}`,
+      expires_in: 900,
+      token_type: "Bearer",
+      scope: "offline_access",
+    }),
+  });
+  const reply = (body: Uint8Array): Reply => ({ status: 200, body });
+  const day = (date: string, ars = "1000.10") =>
+    syntheticMcpBodies.day(date, { ars });
+
+  async function started(assistantAllowed = true) {
+    const harness = await setup();
+    harness.registerClient.mockResolvedValue({
+      status: 201,
+      body: encode({ client_id: "client-sintetico" }),
+    });
+    harness.requestToken.mockResolvedValueOnce(mcpGrant("1"));
+    let days = [day("2026-12-22")];
+    let readOnly = true;
+    harness.callWithToken.mockImplementation(async (token, body) => {
+      expect(token).toBe("mcp-access-1");
+      const { params } = JSON.parse(new TextDecoder().decode(body));
+      return reply(
+        params.name === "get_access_mode"
+          ? syntheticMcpBodies.mode(readOnly)
+          : syntheticMcpBodies.history(days),
+      );
+    });
+    const start = async (holderId = A) => {
+      const result = await startIolAuthorization(harness.dependencies, {
+        holderId,
+        assistantAllowed,
+        callbackUrl: CALLBACK,
+      });
+      if (result.state !== "redirect") throw new Error(result.state);
+      return result;
+    };
+    const complete = (
+      state: string,
+      overrides: Partial<Parameters<typeof completeIolAuthorization>[1]> = {},
+    ) =>
+      completeIolAuthorization(harness.dependencies, {
+        code: "synthetic-code",
+        error: null,
+        state,
+        cookieState: state,
+        callbackUrl: CALLBACK,
+        ...overrides,
+      });
+    return {
+      ...harness,
+      start,
+      complete,
+      setDays: (value: string[]) => (days = value),
+      setReadOnly: (value: boolean) => (readOnly = value),
+    };
+  }
+
+  it("connects with PKCE and keeps only sealed tokens", async () => {
+    const harness = await started();
+    const { authorizeUrl, oauthState } = await harness.start();
+    const url = new URL(authorizeUrl);
+    expect(url.origin + url.pathname).toBe(
+      "https://mcp.invertironline.com/authorize",
+    );
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: "client-sintetico",
+      redirect_uri: CALLBACK,
+      code_challenge_method: "S256",
+      state: oauthState,
+    });
+
+    expect(await harness.complete(oauthState)).toBe("connected");
+    const [door, body] = harness.requestToken.mock.calls[0]!;
+    expect(door).toBe("mcp");
+    const form = new URLSearchParams(new TextDecoder().decode(body));
+    expect(
+      createHash("sha256")
+        .update(form.get("code_verifier")!)
+        .digest("base64url"),
+    ).toBe(url.searchParams.get("code_challenge"));
+
+    expect((await harness.store.listHolders())[0]).toMatchObject({
+      assistantAllowed: true,
+      accountBound: true,
+      connections: { mcp: { refreshExpiresAt: null }, api: null },
+    });
+    const row = (await harness.store.readConnection(A, "mcp"))!;
+    expect(
+      Buffer.concat([row.accessEnvelope, row.refreshEnvelope]).toString(
+        "latin1",
+      ),
+    ).not.toMatch(/mcp-(?:access|refresh)/u);
+    // Una sola vez.
+    expect(await harness.complete(oauthState)).toBe("state_invalid");
+  });
+
+  it("renews with its own client and rotated token", async () => {
+    const harness = await started();
+    await harness.complete((await harness.start()).oauthState);
+    harness.setNow("2026-12-24T03:00:00.000Z");
+    harness.requestToken.mockResolvedValueOnce(mcpGrant("2"));
+    expect(
+      await provideIolAccessToken(harness.dependencies, {
+        door: "mcp",
+        holderId: A,
+      }),
+    ).toBe("mcp-access-2");
+    const [, body] = harness.requestToken.mock.calls[1]!;
+    expect(
+      Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body))),
+    ).toMatchObject({
+      grant_type: "refresh_token",
+      refresh_token: "mcp-refresh-1",
+      client_id: "client-sintetico",
+    });
+  });
+
+  it("does not store an access IOL does not confirm as read-only", async () => {
+    const harness = await started();
+    harness.setReadOnly(false);
+    const { oauthState } = await harness.start();
+    expect(await harness.complete(oauthState)).toBe("not_read_only");
+    expect(await harness.store.readConnection(A, "mcp")).toBeNull();
+    expect(harness.callWithToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("needs this browser's state, a code and a willing holder", async () => {
+    const harness = await started();
+    const { oauthState } = await harness.start();
+    expect(await harness.complete(oauthState, { cookieState: null })).toBe(
+      "state_invalid",
+    );
+    expect(
+      await harness.complete(oauthState, {
+        code: null,
+        error: "access_denied",
+      }),
+    ).toBe("denied");
+    expect(
+      await harness.complete((await harness.start()).oauthState, {
+        code: "corto",
+      }),
+    ).toBe("code_invalid");
+    const late = (await harness.start()).oauthState;
+    harness.setNow("2026-12-23T15:10:00.000Z");
+    expect(await harness.complete(late)).toBe("state_invalid");
+    expect(harness.requestToken).not.toHaveBeenCalled();
+  });
+
+  it("refuses the other holder's account, known by what is stored", async () => {
+    const harness = await started();
+    const known = parseMcpHistory(
+      syntheticMcpBodies.history([day("2026-12-22")]),
+    );
+    harness.readLastDay.mockResolvedValue(
+      known.ok ? known.value.days[0]! : null,
+    );
+    harness.setDays([day("2026-12-22", "5000")]);
+    expect(await harness.complete((await harness.start()).oauthState)).toBe(
+      "account_mismatch",
+    );
+
+    harness.requestToken.mockResolvedValueOnce(mcpGrant("1"));
+    harness.setDays([day("2026-12-21")]);
+    expect(await harness.complete((await harness.start()).oauthState)).toBe(
+      "identity_unavailable",
+    );
+    expect(await harness.store.readConnection(A, "mcp")).toBeNull();
+
+    // Un ajuste chico de IOL no la hace otra cuenta.
+    harness.requestToken.mockResolvedValueOnce(mcpGrant("1"));
+    harness.setDays([day("2026-12-22", "1005")]);
+    expect(await harness.complete((await harness.start()).oauthState)).toBe(
+      "connected",
+    );
+  });
+
+  it("refuses an account another holder already has, or none", async () => {
+    const harness = await started();
+    await harness.complete((await harness.start()).oauthState);
+    harness.requestToken.mockResolvedValueOnce(mcpGrant("1"));
+    expect(await harness.complete((await harness.start(B)).oauthState)).toBe(
+      "account_taken",
+    );
+    harness.requestToken.mockResolvedValueOnce(mcpGrant("1"));
+    harness.setDays([]);
+    expect(await harness.complete((await harness.start(B)).oauthState)).toBe(
+      "identity_unavailable",
+    );
+    expect(await harness.store.readConnection(B, "mcp")).toBeNull();
+  });
+
+  it("does not leave for a missing holder or pending rights", async () => {
+    const harness = await started();
+    const input = {
+      holderId: "cccccccc-0000-4000-8000-000000000003",
+      assistantAllowed: false,
+      callbackUrl: CALLBACK,
+    };
+    expect(await startIolAuthorization(harness.dependencies, input)).toEqual({
+      state: "not_found",
+    });
+    expect(
+      await startIolAuthorization(
+        { ...harness.dependencies, rightsBlockedBy: () => ["pending"] },
+        { ...input, holderId: A },
+      ),
+    ).toEqual({ state: "rights_blocked" });
+    expect(harness.registerClient).not.toHaveBeenCalled();
+  });
+
+  it("turns the assistant off once", async () => {
+    const harness = await started();
+    await harness.complete((await harness.start()).oauthState);
+    expect(await revokeHolderAssistant(harness.dependencies, A)).toBe(true);
+    expect(await revokeHolderAssistant(harness.dependencies, A)).toBe(false);
   });
 });

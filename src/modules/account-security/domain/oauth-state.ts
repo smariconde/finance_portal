@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 
 /**
- * El `state` de la conexión con Schwab (ADR 0076, sección 6): 32 bytes
- * aleatorios, vida de 10 minutos y un solo uso.
+ * El `state` de una conexión OAuth, con Schwab (ADR 0076, sección 6) o con IOL
+ * (ADR 0093): 32 bytes aleatorios, vida de 10 minutos y un solo uso.
  *
  * Viaja en claro en dos lugares —la cookie `httpOnly` y el query del callback—
  * y en la base sólo se guarda su SHA-256: quien lea la tabla no puede armar un

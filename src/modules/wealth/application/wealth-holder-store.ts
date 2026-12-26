@@ -1,3 +1,4 @@
+import type { IolDoor } from "@/modules/wealth/domain/iol-door";
 import type {
   HolderFields,
   OperatingCurrency,
@@ -15,19 +16,24 @@ export type WealthHolder = {
   readonly currency: OperatingCurrency;
   readonly assistantAllowed: boolean;
   readonly createdAt: string;
-  /** Lo que se puede mostrar de la conexión; los sobres no salen de acá. */
-  readonly connection: {
-    readonly authorizedAt: string;
-    readonly refreshExpiresAt: string;
-    readonly rejectedAt: string | null;
-  } | null;
+  /** Si ya se sabe qué cuenta de IOL es la suya por el MCP. */
+  readonly accountBound: boolean;
+  /** Lo que se puede mostrar de cada conexión; los sobres no salen de acá. */
+  readonly connections: Readonly<Record<IolDoor, IolConnectionSummary | null>>;
+};
+
+export type IolConnectionSummary = {
+  readonly authorizedAt: string;
+  /** Nulo por el MCP: IOL no dice cuándo vence. */
+  readonly refreshExpiresAt: string | null;
+  readonly rejectedAt: string | null;
 };
 
 export type StoredIolTokens = {
   readonly accessEnvelope: Buffer;
   readonly accessExpiresAt: string;
   readonly refreshEnvelope: Buffer;
-  readonly refreshExpiresAt: string;
+  readonly refreshExpiresAt: string | null;
   readonly envelopeVersion: string;
   /**
    * Cambia en cada escritura de tokens. IOL rota el refresh en cada uso, así
@@ -40,6 +46,17 @@ export type StoredIolTokens = {
 export type StoredIolConnection = StoredIolTokens & {
   readonly authorizedAt: string;
   readonly rejectedAt: string | null;
+  /** El cliente OAuth con el que se autorizó; nulo por la API. */
+  readonly clientId: string | null;
+};
+
+/** Una autorización a medio hacer: vive diez minutos y sirve una vez. */
+export type IolAuthorization = {
+  readonly holderId: string;
+  readonly clientId: string;
+  /** El verificador de PKCE, sellado. */
+  readonly verifierEnvelope: Buffer;
+  readonly assistantAllowed: boolean;
 };
 
 export type WealthConnectionEventKind =
@@ -86,42 +103,73 @@ export interface WealthHolderStore {
     record: { readonly deletionId: string; readonly now: string },
   ): Promise<boolean>;
 
-  /** Se pregunta antes de mandar la contraseña y se vuelve a exigir al guardar. */
-  checkAccount(holderId: string, accountKey: string): Promise<AccountFit>;
-  /** Un login: ata la cuenta, reemplaza los tokens y fija el permiso. */
+  /** `false` si el titular ya no está. Limpia las vencidas. */
+  issueAuthorization(
+    authorization: IolAuthorization & {
+      readonly stateHash: Buffer;
+      readonly createdAt: string;
+      readonly expiresAt: string;
+    },
+  ): Promise<boolean>;
+  /** La borra y la devuelve en una sentencia; `null` si no existe o venció. */
+  consumeAuthorization(
+    stateHash: Buffer,
+    now: string,
+  ): Promise<IolAuthorization | null>;
+
+  /** Se pregunta antes de guardar y se vuelve a exigir al hacerlo. */
+  checkAccount(
+    holderId: string,
+    door: IolDoor,
+    accountKey: string,
+  ): Promise<AccountFit>;
+  /** Un ingreso: ata la cuenta y reemplaza los tokens de esa puerta. */
   saveLogin(login: {
     readonly holderId: string;
+    readonly door: IolDoor;
+    readonly clientId: string | null;
     readonly accountKey: string;
-    readonly assistantAllowed: boolean;
+    /** `null` deja el permiso como estaba. */
+    readonly assistantAllowed: boolean | null;
     readonly authorizedAt: string;
     readonly tokens: StoredIolTokens;
   }): Promise<AccountFit>;
-  readConnection(holderId: string): Promise<StoredIolConnection | null>;
-  /** Borra los tokens; el titular y su cuenta quedan. */
-  deleteConnection(holderId: string): Promise<boolean>;
+  readConnection(
+    holderId: string,
+    door: IolDoor,
+  ): Promise<StoredIolConnection | null>;
+  /** Borra los tokens de las dos puertas; el titular y su cuenta quedan. */
+  deleteConnections(holderId: string): Promise<boolean>;
   /**
    * Reclama la renovación hasta `until` en una sola sentencia; `null` si otro la
    * tiene o si no hay qué renovar. No retiene la base mientras se llama a IOL.
    */
   claimRefresh(
     holderId: string,
+    door: IolDoor,
     now: string,
     until: string,
   ): Promise<StoredIolConnection | null>;
   /**
    * Escribe los tokens renovados sólo si la fila sigue en `fromVersion`, aunque
    * el reclamo haya vencido: descartarlos perdería la sesión. `false` si hubo
-   * otro login, otra renovación o un borrado.
+   * otro ingreso, otra renovación o un borrado.
    */
   completeRefresh(
     holderId: string,
+    door: IolDoor,
     fromVersion: string,
     tokens: StoredIolTokens,
   ): Promise<boolean>;
-  releaseRefresh(holderId: string, claimedUntil: string): Promise<void>;
+  releaseRefresh(
+    holderId: string,
+    door: IolDoor,
+    claimedUntil: string,
+  ): Promise<void>;
   /** IOL ya no acepta esos tokens; `false` si la fila ya tiene otros. */
   rejectRefresh(
     holderId: string,
+    door: IolDoor,
     fromVersion: string,
     now: string,
   ): Promise<boolean>;

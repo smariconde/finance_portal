@@ -5,19 +5,20 @@ import { z } from "zod";
  * la respuesta. La contraseña entra acá, va al cuerpo del pedido y no sale: no
  * hay un tipo que la guarde.
  */
-export const IOL_AUTH_VERSION = "iol-auth-1.0.0";
+export const IOL_AUTH_VERSION = "iol-auth-1.1.0";
 
 export const IOL_TOKEN_URL = "https://api.iolinversiones.com/auth/token";
 
 /**
- * IOL documenta que un refresh token vive 30 días, y cada renovación entrega
- * otro: el plazo corre desde el último. No se midió si además hay un máximo
- * desde el login; un rechazo de IOL manda siempre sobre esta fecha.
+ * La sesión de la API vive 20 minutos desde la última renovación: es el `exp` del
+ * refresh token, medido el 2026-12-23. IOL documenta 30 días. Su `expires_in`
+ * habla de la sesión; el access token dura 15 minutos.
  */
-export const IOL_REFRESH_LIFETIME_VERSION = "iol-refresh-lifetime-1.0.0";
-export const IOL_REFRESH_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+export const IOL_SESSION_LIFETIME_VERSION = "iol-session-lifetime-1.0.0";
+export const IOL_REFRESH_LIFETIME_MS = 20 * 60 * 1000;
+const ACCESS_LIFETIME_MS = 15 * 60 * 1000;
 
-/** Se renueva el access token, que dura 15 minutos, cuando le queda menos. */
+/** Se renueva el access token cuando le queda menos. */
 export const IOL_ACCESS_REFRESH_MARGIN_MS = 60 * 1000;
 
 /** Los máximos que publica IOL. */
@@ -45,7 +46,7 @@ export function refreshGrantBody(refreshToken: string): Uint8Array {
   return json({ grant_type: "refresh_token", refresh_token: refreshToken });
 }
 
-const tokenValueSchema = z
+export const tokenValueSchema = z
   .string()
   .min(8)
   .max(4096)
@@ -69,7 +70,8 @@ export type IolTokenGrant = {
   readonly accessToken: string;
   readonly refreshToken: string;
   readonly accessExpiresAt: string;
-  readonly refreshExpiresAt: string;
+  /** Nulo si IOL no dice cuándo vence (MCP). */
+  readonly refreshExpiresAt: string | null;
 };
 
 export class IolTokenResponseError extends Error {
@@ -115,7 +117,9 @@ export function parseIolTokenResponse(
   return {
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
-    accessExpiresAt: new Date(at + data.expires_in * 1000).toISOString(),
+    accessExpiresAt: new Date(
+      at + Math.min(data.expires_in * 1000, ACCESS_LIFETIME_MS),
+    ).toISOString(),
     refreshExpiresAt: new Date(at + IOL_REFRESH_LIFETIME_MS).toISOString(),
   };
 }

@@ -17,7 +17,7 @@ import {
  * `www.sec.gov` no sirven los mismos recursos, y acotar el path evita que un bug
  * de construcción de URL termine paseando por el sitio entero de la SEC.
  */
-export const EGRESS_ALLOWLIST_VERSION = "egress-allowlist-1.9.0";
+export const EGRESS_ALLOWLIST_VERSION = "egress-allowlist-1.10.0";
 
 const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
   egressAllowlistEntrySchema.parse({
@@ -626,9 +626,9 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     deadlineMs: 15_000,
     maxRedirects: 0,
   }),
-  // IOL (ADR 0093): las cuentas del patrimonio, sólo lectura. La API no ofrece un
-  // token de sólo lectura —el mismo puede operar—, así que el límite es éste:
-  // un solo `POST`, el del token y por ruta exacta, y `GET` en tres prefijos.
+  // La API de IOL (ADR 0093), para la renta fija. No ofrece un token de sólo
+  // lectura —el mismo puede operar—, así que el límite es éste: un solo `POST`,
+  // el del token y por ruta exacta, y `GET` en dos prefijos sin cuentas.
   // Una orden necesitaría `POST` o `DELETE` fuera de ahí.
   egressAllowlistEntrySchema.parse({
     sourceId: "iol-oauth",
@@ -652,11 +652,7 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     origins: [
       {
         host: "api.iolinversiones.com",
-        pathPrefixes: [
-          "/broker/accounts/",
-          "/broker/assets/",
-          "/broker/market-data/",
-        ],
+        pathPrefixes: ["/broker/assets/", "/broker/market-data/"],
       },
     ],
     identification: "project",
@@ -670,6 +666,57 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     // El panel de obligaciones negociables trae más de mil símbolos.
     maxResponseBytes: 8 * 1024 * 1024,
     deadlineMs: 15_000,
+    maxRedirects: 0,
+  }),
+  // El MCP de IOL lee las cuentas con un acceso que cada titular autoriza como de
+  // sólo lectura. Todo va por `POST /`: la lista de herramientas es el control.
+  egressAllowlistEntrySchema.parse({
+    sourceId: "iol-mcp-oauth",
+    origins: [
+      {
+        host: "mcp.invertironline.com",
+        pathPrefixes: [],
+        exactPaths: ["/register", "/token"],
+      },
+    ],
+    method: "POST",
+    identification: "project",
+    maxRequestBytes: 8 * 1024,
+    maxResponseBytes: 64 * 1024,
+    deadlineMs: 15_000,
+    maxRedirects: 0,
+  }),
+  egressAllowlistEntrySchema.parse({
+    sourceId: "iol-mcp",
+    origins: [
+      {
+        host: "mcp.invertironline.com",
+        pathPrefixes: [],
+        exactPaths: ["/"],
+      },
+    ],
+    method: "POST",
+    identification: "project",
+    credential: {
+      kind: "provided_bearer",
+      provider: "iol-mcp-access-token",
+      subject: "required",
+      header: "authorization",
+      scheme: "Bearer",
+    },
+    mcp: {
+      tools: [
+        "get_access_mode",
+        "get_portfolio",
+        "get_aum_evolution",
+        "get_activities",
+      ],
+      protocolVersion: "2025-06-18",
+    },
+    maxRequestBytes: 4 * 1024,
+    // Años de movimientos vienen en una sola respuesta.
+    maxResponseBytes: 16 * 1024 * 1024,
+    deadlineMs: 30_000,
     maxRedirects: 0,
   }),
 ]);

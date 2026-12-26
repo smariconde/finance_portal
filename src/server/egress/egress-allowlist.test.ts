@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
+import { IOL_MCP_TOOLS, mcpCallBody } from "@/modules/wealth/domain/iol-mcp";
+
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import { DAMODARAN_COUNTRY_RISK_WORKBOOK } from "@/modules/reference-data/domain/damodaran-datasets";
 import {
   findEgressAllowlistEntry,
   listEgressAllowlistEntries,
 } from "@/server/egress/egress-allowlist";
-import { authorizeEgressUrl } from "@/server/egress/egress-policy";
+import {
+  authorizeEgressUrl,
+  isAllowedMcpCall,
+} from "@/server/egress/egress-policy";
 
 describe("egress allowlist", () => {
   it("holds only sources that a delivered slice needs", () => {
@@ -48,6 +53,8 @@ describe("egress allowlist", () => {
         "schwab-marketdata",
         "iol-oauth",
         "iol-api",
+        "iol-mcp-oauth",
+        "iol-mcp",
       ],
     );
   });
@@ -82,7 +89,7 @@ describe("egress allowlist", () => {
         "/broker/funds/subscribe",
         "/broker/accounts/../orders",
         "/broker/accounts/%2e%2e/orders",
-        "/broker/accounts",
+        "/broker/accounts/AR/balances",
         "/auth/token/other",
         "/auth/token?x=1",
         "/api/v2/operar/Comprar",
@@ -102,6 +109,71 @@ describe("egress allowlist", () => {
       expect(iol[1]!.credential).toMatchObject({
         kind: "provided_bearer",
         provider: "iol-access-token",
+        subject: "required",
+      });
+    });
+  });
+
+  describe("IOL MCP (ADR 0093): four read tools and nothing else", () => {
+    const mcp = findEgressAllowlistEntry("iol-mcp")!;
+    const call = (value: unknown) =>
+      isAllowedMcpCall(
+        new TextEncoder().encode(
+          typeof value === "string" ? value : JSON.stringify(value),
+        ),
+        mcp.mcp!,
+      );
+    const request = (name: string) => ({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: {} },
+    });
+
+    it("lists exactly the tools the portal calls", () => {
+      expect(mcp.mcp!.tools).toEqual([...IOL_MCP_TOOLS]);
+      for (const tool of IOL_MCP_TOOLS) {
+        expect(isAllowedMcpCall(mcpCallBody(tool), mcp.mcp!)).toBe(true);
+      }
+    });
+
+    it("refuses any other tool, method, batch or ambiguous body", () => {
+      const good = JSON.stringify(request("get_portfolio"));
+      for (const body of [
+        request("place_order"),
+        request("set_access_mode"),
+        request("GET_PORTFOLIO"),
+        { ...request("get_portfolio"), method: "tools/list" },
+        { ...request("get_portfolio"), method: "initialize" },
+        { ...request("get_portfolio"), extra: 1 },
+        [request("get_portfolio")],
+        [request("get_portfolio"), request("place_order")],
+        // La misma clave dos veces: cada lector podría elegir una distinta.
+        good.replace(`"name":`, `"name":"place_order","name":`),
+        good.replace(`"method":`, `"method":"tools/list","method":`),
+        `${good} `,
+        "",
+        "null",
+      ]) {
+        expect(call(body), JSON.stringify(body)).toBe(false);
+      }
+    });
+
+    it("reaches three exact resources, each holder with their own token", () => {
+      const oauth = findEgressAllowlistEntry("iol-mcp-oauth")!;
+      const allowed = (entry: typeof mcp, path: string) =>
+        authorizeEgressUrl(`https://mcp.invertironline.com${path}`, entry)
+          .allowed;
+      expect(allowed(mcp, "/")).toBe(true);
+      expect(allowed(oauth, "/register")).toBe(true);
+      expect(allowed(oauth, "/token")).toBe(true);
+      for (const path of ["/token", "/register", "/mcp", "/?x=1", "/authorize"])
+        expect(allowed(mcp, path), path).toBe(false);
+      for (const path of ["/", "/authorize", "/token?x=1", "/token/x"])
+        expect(allowed(oauth, path), path).toBe(false);
+      expect(mcp.credential).toMatchObject({
+        kind: "provided_bearer",
+        provider: "iol-mcp-access-token",
         subject: "required",
       });
     });
@@ -190,6 +262,8 @@ describe("egress allowlist", () => {
         "schwab-marketdata",
         "iol-oauth",
         "iol-api",
+        "iol-mcp-oauth",
+        "iol-mcp",
       ]) {
         const entry = DEMO_SOURCE_REGISTRY.find(
           (candidate) => candidate.sourceId === sourceId,
@@ -429,6 +503,7 @@ describe("egress allowlist", () => {
         entry.sourceId === "tavily" ||
         entry.sourceId === "telegram-bot" ||
         entry.sourceId === "iol-api" ||
+        entry.sourceId === "iol-mcp" ||
         entry.sourceId.startsWith("schwab-")
       ) {
         continue;
@@ -439,7 +514,8 @@ describe("egress allowlist", () => {
       if (
         entry.sourceId === "magyp-estimaciones" ||
         entry.sourceId === "georef-ar" ||
-        entry.sourceId === "iol-oauth"
+        entry.sourceId === "iol-oauth" ||
+        entry.sourceId === "iol-mcp-oauth"
       ) {
         expect(entry.method).toBe("POST");
         expect(entry.credential).toBeNull();
@@ -715,6 +791,7 @@ describe("egress allowlist", () => {
         "maxRedirects",
         "maxRequestBytes",
         "maxResponseBytes",
+        ...(entry.sourceId === "iol-mcp" ? ["mcp"] : []),
         "method",
         "origins",
         ...(entry.sourceId === "logo-dev" ? ["refererOriginVariable"] : []),

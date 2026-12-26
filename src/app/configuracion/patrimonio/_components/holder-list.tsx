@@ -18,6 +18,7 @@ import type { IolConnectionStatus } from "@/modules/wealth/domain/iol-connection
 import type { OperatingCurrency } from "@/modules/wealth/domain/wealth-holder";
 
 import {
+  authorizeHolder,
   connectHolder,
   deleteHolder,
   disconnectHolder,
@@ -32,7 +33,11 @@ export type HolderView = {
   readonly currency: OperatingCurrency;
   readonly assistantAllowed: boolean;
   readonly status: IolConnectionStatus;
-  readonly refreshExpiresAt: string | null;
+  readonly authorizedAt: string | null;
+  /** Hasta cuándo sirve la sesión de la API; nulo si no hay una abierta. */
+  readonly sheetsUntil: string | null;
+  /** Si hay algún acceso guardado que desconectar. */
+  readonly hasAccess: boolean;
   readonly events: readonly {
     readonly eventId: string;
     readonly label: string;
@@ -46,7 +51,6 @@ const STATUS: Record<
   { mark: AvailabilityStatus; label: string }
 > = {
   connected: { mark: "ready", label: "Conectada" },
-  expiring: { mark: "degraded", label: "Vence pronto" },
   expired: { mark: "degraded", label: "Vencida" },
   rejected: { mark: "degraded", label: "Reconectar" },
   not_connected: { mark: "disabled", label: "Sin conectar" },
@@ -73,6 +77,7 @@ function useAction() {
         | { readonly state: "connected" }
         | { readonly state: "saved" }
         | { readonly state: "done" }
+        | { readonly state: "redirect"; readonly url: string }
       >,
       onDone: () => void,
     ) {
@@ -86,6 +91,12 @@ function useAction() {
             text: "No hubo respuesta. Probá de nuevo.",
             detail: null,
           });
+          return;
+        }
+        if (result.state === "redirect") {
+          window.location.assign(result.url);
+          // El botón espera mientras el navegador se va a IOL.
+          await new Promise((resolve) => setTimeout(resolve, 10_000));
           return;
         }
         if (
@@ -253,6 +264,67 @@ function ConnectForm({
   return (
     <form
       className="max-w-xl space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        run(
+          () =>
+            authorizeHolder({
+              holderId: holder.holderId,
+              assistantAllowed: data.get("assistant") === "on",
+            }),
+          onDone,
+        );
+      }}
+    >
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {holder.name} ingresa en la página de IOL y autoriza sólo lectura. Si en
+        este navegador quedó abierta la sesión de IOL de otra persona, cerrala
+        antes.
+      </p>
+      <div className="flex items-center gap-2 text-sm">
+        <input
+          id={assistantId}
+          type="checkbox"
+          name="assistant"
+          className="size-4 accent-primary"
+          defaultChecked={holder.assistantAllowed}
+        />
+        <label htmlFor={assistantId}>El asistente puede leer mi cartera</label>
+        <InfoTip title="Permiso para el asistente">
+          <p>
+            Deja que el asistente de IA conectado a Torii lea las tenencias y
+            los movimientos de este titular. Lo decide cada uno para su cuenta.
+          </p>
+          <p>
+            Se apaga cuando quieras; para prenderlo hay que conectar de nuevo.
+          </p>
+        </InfoTip>
+      </div>
+      <SubmitRow
+        pending={pending}
+        label={pending ? "Abriendo IOL…" : "Ir a IOL"}
+        onCancel={onCancel}
+      />
+      <ActionMessage message={message} />
+    </form>
+  );
+}
+
+function SheetsForm({
+  holder,
+  onDone,
+  onCancel,
+}: {
+  holder: HolderView;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const { pending, message, run } = useAction();
+
+  return (
+    <form
+      className="max-w-xl space-y-4"
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
@@ -265,7 +337,6 @@ function ConnectForm({
           holderId: holder.holderId,
           username: data.get("iol-username"),
           password: password.value,
-          assistantAllowed: data.get("assistant") === "on",
         };
         // Se vacía al enviar, salga como salga: no queda en la página.
         password.value = "";
@@ -273,8 +344,9 @@ function ConnectForm({
       }}
     >
       <p className="max-w-prose text-sm text-muted-foreground">
-        La contraseña se usa una vez y no se guarda. El acceso que entrega IOL
-        también podría operar; Torii sólo lee.
+        Abre 20 minutos de lectura de las fichas de bonos y ON. La contraseña se
+        usa una vez y no se guarda. Este acceso también podría operar; Torii
+        sólo lee.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Usuario de IOL">
@@ -304,28 +376,9 @@ function ConnectForm({
           )}
         </Field>
       </div>
-      <div className="flex items-center gap-2 text-sm">
-        <input
-          id={assistantId}
-          type="checkbox"
-          name="assistant"
-          className="size-4 accent-primary"
-          defaultChecked={holder.assistantAllowed}
-        />
-        <label htmlFor={assistantId}>El asistente puede leer mi cartera</label>
-        <InfoTip title="Permiso para el asistente">
-          <p>
-            Deja que el asistente de IA conectado a Torii lea las tenencias y
-            los movimientos de este titular. Lo decide cada uno para su cuenta.
-          </p>
-          <p>
-            Se apaga cuando quieras; para prenderlo hay que conectar de nuevo.
-          </p>
-        </InfoTip>
-      </div>
       <SubmitRow
         pending={pending}
-        label={pending ? "Conectando…" : "Conectar"}
+        label={pending ? "Conectando…" : "Abrir sesión"}
         onCancel={onCancel}
       />
       <ActionMessage message={message} />
@@ -375,7 +428,7 @@ function Confirm({
   );
 }
 
-type Panel = "connect" | "edit" | "disconnect" | "delete";
+type Panel = "connect" | "sheets" | "edit" | "disconnect" | "delete";
 
 function HolderRow({ holder }: { holder: HolderView }) {
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -419,19 +472,28 @@ function HolderRow({ holder }: { holder: HolderView }) {
             connected ? "Reconectar" : "Conectar",
             holder.status === "connected" ? "outline" : "default",
           )}
+          {toggle("sheets", "Renta fija")}
           {toggle("edit", "Editar")}
-          {connected ? toggle("disconnect", "Desconectar") : null}
+          {holder.hasAccess ? toggle("disconnect", "Desconectar") : null}
           {toggle("delete", "Borrar")}
         </div>
       </div>
 
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
         <div>
           <dt className="text-xs text-muted-foreground">Acceso a IOL</dt>
           <dd className="numeric">
-            {holder.refreshExpiresAt === null
+            {holder.authorizedAt === null
               ? "—"
-              : `${holder.status === "expired" ? "Venció" : "Vence"} ${formatDateTime(holder.refreshExpiresAt)}`}
+              : `Desde ${formatDateTime(holder.authorizedAt)}`}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Renta fija</dt>
+          <dd className="numeric">
+            {holder.sheetsUntil === null
+              ? "Sin sesión"
+              : `Hasta ${formatDateTime(holder.sheetsUntil)}`}
           </dd>
         </div>
         <div>
@@ -468,6 +530,8 @@ function HolderRow({ holder }: { holder: HolderView }) {
       <div id={panelId} hidden={panel === null}>
         {panel === "connect" ? (
           <ConnectForm holder={holder} onDone={close} onCancel={close} />
+        ) : panel === "sheets" ? (
+          <SheetsForm holder={holder} onDone={close} onCancel={close} />
         ) : panel === "edit" ? (
           <HolderForm holder={holder} onDone={close} onCancel={close} />
         ) : panel === "disconnect" ? (
@@ -539,12 +603,18 @@ export function HolderList({
           {empty ? "Agregá el primer titular" : "Titulares"}
           <InfoTip title="Cómo se conecta cada cuenta">
             <p>
-              Cada titular escribe su propio usuario de IOL. Torii lo cambia por
-              un acceso que guarda cifrado y olvida la contraseña.
+              Cada titular autoriza su cuenta en la página de IOL. Torii recibe
+              un acceso de sólo lectura, lo guarda cifrado y no ve la
+              contraseña.
             </p>
             <p>
-              El acceso dura 30 días y se renueva cada vez que se lee la cuenta.
-              Si vence o IOL lo rechaza, hay que conectar otra vez.
+              Se renueva cada vez que se lee la cuenta. IOL no dice cuándo
+              vence: si lo rechaza, hay que conectar otra vez.
+            </p>
+            <p>
+              Las fichas de bonos y ON van por otro acceso de IOL, que dura 20
+              minutos. Alcanza con que lo abra un titular cuando quieran
+              actualizarlas.
             </p>
             <p>Torii no puede comprar, vender ni mover plata.</p>
           </InfoTip>

@@ -1,9 +1,9 @@
 /**
- * Qué es cada tenencia y de qué emisión (`wealth-instrument-1.0.0`, ADR 0093). Lo
+ * Qué es cada tenencia y de qué emisión (`wealth-instrument-1.1.0`, ADR 0093). Lo
  * que no se reconoce queda «sin clasificar» con el texto de IOL a la vista;
  * nunca se descarta ni cae en la clase más parecida.
  */
-export const WEALTH_INSTRUMENT_VERSION = "wealth-instrument-1.0.0";
+export const WEALTH_INSTRUMENT_VERSION = "wealth-instrument-1.1.0";
 
 export const ASSET_CLASSES = [
   "cedear_etf",
@@ -49,29 +49,38 @@ const CLASS_BY_TYPE: Readonly<Record<string, AssetClass>> = {
   ons: "corporate_bond",
   obligacion_negociable: "corporate_bond",
   obligaciones_negociables: "corporate_bond",
+  obl_neg: "corporate_bond",
+  obl_pyme: "corporate_bond",
   bono: "government_bond",
   bonos: "government_bond",
   titulos_publicos: "government_bond",
+  tit_publicos: "government_bond",
   government_bond: "government_bond",
   government_bonds: "government_bond",
   letra: "bill",
   letras: "bill",
   letter: "bill",
   letters: "bill",
+  letra_nota: "bill",
   fci: "fund",
   fondo: "fund",
   fondos: "fund",
   fondo_comun_de_inversion: "fund",
   fondos_comunes_de_inversion: "fund",
   mutual_fund: "fund",
+  fdos_inv: "fund",
+  fondos_mutuos: "fund",
   caucion: "repo",
   cauciones: "repo",
   caucion_colocadora: "repo",
+  caucion_pesos: "repo",
+  caucion_dolares: "repo",
   collateral: "repo",
   collateral_usd: "repo",
   cheque: "check",
   cheques: "check",
   deferred_payment_check: "check",
+  cheque_pago_diferido: "check",
   opcion: "option",
   opciones: "option",
   option: "option",

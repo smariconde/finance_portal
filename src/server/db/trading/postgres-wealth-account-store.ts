@@ -22,14 +22,12 @@ import type {
   WealthSyncRun,
   WealthWrite,
 } from "@/modules/wealth/application/wealth-account-store";
-import {
-  IOL_ACCOUNT_PARSER_VERSION,
-  type IolAccountDay,
-} from "@/modules/wealth/domain/iol-account";
+import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import {
   IOL_SHEET_PARSER_VERSION,
   type IolInstrumentSheet,
 } from "@/modules/wealth/domain/iol-instrument-sheet";
+import { IOL_MCP_PARSER_VERSION } from "@/modules/wealth/domain/iol-mcp";
 import type {
   IolMovement,
   StoredMovement,
@@ -123,7 +121,7 @@ export function createPostgresWealthAccountStore(
           positions: snapshot.positions,
           reportedPositionsArs: snapshot.reportedPositionsArs,
           performance: snapshot.performance,
-          parserVersion: IOL_ACCOUNT_PARSER_VERSION,
+          parserVersion: IOL_MCP_PARSER_VERSION,
         };
         await tx
           .insert(snapshots)

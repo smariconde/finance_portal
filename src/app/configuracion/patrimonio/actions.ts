@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 
 import { servesWealthAccounts } from "@/modules/configuration/domain/config-health";
@@ -10,6 +11,7 @@ import {
   connectIolHolder,
   disconnectIolHolder,
   revokeHolderAssistant,
+  startIolAuthorization,
   type IolLoginOutcome,
 } from "@/modules/wealth/application/iol-connection-service";
 import { iolCredentialsSchema } from "@/modules/wealth/domain/iol-auth";
@@ -20,7 +22,12 @@ import {
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
-import { getIolConnectionDependencies } from "@/server/wealth/iol-connection";
+import {
+  getIolConnectionDependencies,
+  iolCallbackUrl,
+} from "@/server/wealth/iol-connection";
+
+import { IOL_STATE_COOKIE, IOL_STATE_COOKIE_OPTIONS } from "./iol-cookie";
 
 /**
  * Titulares del patrimonio (`F16-02`, ADR 0093). Cada acción se trata como un
@@ -86,14 +93,53 @@ export async function saveHolder(input: unknown): Promise<SaveHolderResult> {
   );
 }
 
+const authorizeHolderSchema = z
+  .object({ holderId: holderIdSchema, assistantAllowed: z.boolean() })
+  .strict();
+
+export type AuthorizeHolderResult =
+  /** La página de IOL, con host y ruta fijos del dominio. */
+  | { readonly state: "redirect"; readonly url: string }
+  | { readonly state: "failed"; readonly code: string }
+  | { readonly state: "not_found" | "rights_blocked" }
+  | WealthActionFailure;
+
+/** Prepara la autorización; el titular la completa en la página de IOL. */
+export async function authorizeHolder(
+  input: unknown,
+): Promise<AuthorizeHolderResult> {
+  return guarded(
+    "iol authorization",
+    authorizeHolderSchema,
+    input,
+    async (request): Promise<AuthorizeHolderResult> => {
+      const callbackUrl = iolCallbackUrl((await headers()).get("host"));
+      if (callbackUrl === null) return { state: "unavailable" };
+      const start = await startIolAuthorization(
+        getIolConnectionDependencies(),
+        { ...request, callbackUrl },
+      );
+      if (start.state !== "redirect") return start;
+      (await cookies()).set(
+        IOL_STATE_COOKIE,
+        start.oauthState,
+        IOL_STATE_COOKIE_OPTIONS,
+      );
+      return { state: "redirect", url: start.authorizeUrl };
+    },
+  );
+}
+
 const connectHolderSchema = iolCredentialsSchema.extend({
   holderId: holderIdSchema,
-  assistantAllowed: z.boolean(),
 });
 
 export type ConnectHolderResult = IolLoginOutcome | WealthActionFailure;
 
-/** Cambia el usuario y la contraseña por tokens; ninguno de los dos se guarda. */
+/**
+ * La sesión de la API, para la renta fija: cambia el usuario y la contraseña por
+ * tokens; ninguno de los dos se guarda.
+ */
 export async function connectHolder(
   input: unknown,
 ): Promise<ConnectHolderResult> {
@@ -126,7 +172,7 @@ export async function disconnectHolder(
   );
 }
 
-/** Sólo apaga: prenderlo es parte de conectar, con la contraseña del titular. */
+/** Sólo apaga: prenderlo es parte de autorizar en la página de IOL. */
 export async function revokeAssistant(
   input: unknown,
 ): Promise<HolderActionResult> {

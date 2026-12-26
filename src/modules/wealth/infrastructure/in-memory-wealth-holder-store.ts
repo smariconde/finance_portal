@@ -1,15 +1,19 @@
 import type {
   AccountFit,
+  IolAuthorization,
+  IolConnectionSummary,
   StoredIolConnection,
   WealthConnectionEvent,
   WealthHolder,
   WealthHolderStore,
 } from "@/modules/wealth/application/wealth-holder-store";
+import type { IolDoor } from "@/modules/wealth/domain/iol-door";
 import { WEALTH_HOLDER_LIMIT } from "@/modules/wealth/domain/wealth-holder";
 
-type Row = Omit<WealthHolder, "connection"> & {
-  readonly accountKey: string | null;
+type Row = Omit<WealthHolder, "connections" | "accountBound"> & {
+  readonly accountKeys: Readonly<Record<IolDoor, string | null>>;
 };
+const slot = (holderId: string, door: IolDoor) => `${door}:${holderId}`;
 
 /** Doble en memoria de los titulares; sólo para tests. */
 export function createInMemoryWealthHolderStore(): WealthHolderStore & {
@@ -20,6 +24,10 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
     string,
     StoredIolConnection & { claimedUntil: string | null }
   >();
+  const authorizations = new Map<
+    string,
+    IolAuthorization & { readonly expiresAt: string }
+  >();
   const events = new Map<string, WealthConnectionEvent[]>();
   const deletions: { deletionId: string; deletedAt: string }[] = [];
 
@@ -29,21 +37,43 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
         row.holderId !== except &&
         row.name.toLowerCase() === name.toLowerCase(),
     );
-  const stored = (holderId: string): StoredIolConnection | null => {
-    const row = connections.get(holderId);
+  const stored = (
+    holderId: string,
+    door: IolDoor,
+  ): StoredIolConnection | null => {
+    const row = connections.get(slot(holderId, door));
     if (row === undefined) return null;
     const { claimedUntil, ...connection } = row;
     void claimedUntil;
     return connection;
   };
-  const fit = (holderId: string, accountKey: string): AccountFit => {
+  const summary = (
+    holderId: string,
+    door: IolDoor,
+  ): IolConnectionSummary | null => {
+    const row = connections.get(slot(holderId, door));
+    return row === undefined
+      ? null
+      : {
+          authorizedAt: row.authorizedAt,
+          refreshExpiresAt: row.refreshExpiresAt,
+          rejectedAt: row.rejectedAt,
+        };
+  };
+  const fit = (
+    holderId: string,
+    door: IolDoor,
+    accountKey: string,
+  ): AccountFit => {
     const holder = holders.get(holderId);
     if (holder === undefined) return "not_found";
-    if (holder.accountKey !== null && holder.accountKey !== accountKey) {
+    const own = holder.accountKeys[door];
+    if (own !== null && own !== accountKey) {
       return "mismatch";
     }
     return [...holders.values()].some(
-      (row) => row.holderId !== holderId && row.accountKey === accountKey,
+      (row) =>
+        row.holderId !== holderId && row.accountKeys[door] === accountKey,
     )
       ? "taken"
       : "ok";
@@ -52,21 +82,14 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
   return {
     deletions,
     async listHolders() {
-      return [...holders.values()].map(({ accountKey, ...row }) => {
-        void accountKey;
-        const connection = stored(row.holderId);
-        return {
-          ...row,
-          connection:
-            connection === null
-              ? null
-              : {
-                  authorizedAt: connection.authorizedAt,
-                  refreshExpiresAt: connection.refreshExpiresAt,
-                  rejectedAt: connection.rejectedAt,
-                },
-        };
-      });
+      return [...holders.values()].map(({ accountKeys, ...row }) => ({
+        ...row,
+        accountBound: accountKeys.mcp !== null,
+        connections: {
+          mcp: summary(row.holderId, "mcp"),
+          api: summary(row.holderId, "api"),
+        },
+      }));
     },
     async createHolder({ holderId, name, currency, now }) {
       if (nameTaken(name)) return "duplicate_name";
@@ -77,7 +100,7 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
         currency,
         assistantAllowed: false,
         createdAt: now,
-        accountKey: null,
+        accountKeys: { mcp: null, api: null },
       });
       return "saved";
     },
@@ -96,38 +119,67 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
     },
     async deleteHolder(holderId, { deletionId, now }) {
       if (!holders.delete(holderId)) return false;
-      connections.delete(holderId);
+      connections.delete(slot(holderId, "mcp"));
+      connections.delete(slot(holderId, "api"));
+      for (const [key, row] of authorizations) {
+        if (row.holderId === holderId) authorizations.delete(key);
+      }
       events.delete(holderId);
       deletions.push({ deletionId, deletedAt: now });
       return true;
     },
-    async checkAccount(holderId, accountKey) {
-      return fit(holderId, accountKey);
+    async issueAuthorization({ stateHash, createdAt, ...authorization }) {
+      if (!holders.has(authorization.holderId)) return false;
+      for (const [key, row] of authorizations) {
+        if (Date.parse(row.expiresAt) <= Date.parse(createdAt)) {
+          authorizations.delete(key);
+        }
+      }
+      authorizations.set(stateHash.toString("hex"), authorization);
+      return true;
     },
-    async saveLogin(login) {
-      const result = fit(login.holderId, login.accountKey);
+    async consumeAuthorization(stateHash, now) {
+      const key = stateHash.toString("hex");
+      const row = authorizations.get(key);
+      authorizations.delete(key);
+      if (row === undefined || Date.parse(row.expiresAt) <= Date.parse(now)) {
+        return null;
+      }
+      const { expiresAt, ...authorization } = row;
+      void expiresAt;
+      return authorization;
+    },
+    async checkAccount(holderId, door, accountKey) {
+      return fit(holderId, door, accountKey);
+    },
+    async saveLogin({ holderId, door, accountKey, ...login }) {
+      const result = fit(holderId, door, accountKey);
       if (result !== "ok") return result;
-      holders.set(login.holderId, {
-        ...holders.get(login.holderId)!,
-        accountKey: login.accountKey,
-        assistantAllowed: login.assistantAllowed,
+      const holder = holders.get(holderId)!;
+      holders.set(holderId, {
+        ...holder,
+        accountKeys: { ...holder.accountKeys, [door]: accountKey },
+        assistantAllowed: login.assistantAllowed ?? holder.assistantAllowed,
       });
-      connections.set(login.holderId, {
+      connections.set(slot(holderId, door), {
         ...login.tokens,
+        clientId: login.clientId,
         authorizedAt: login.authorizedAt,
         rejectedAt: null,
         claimedUntil: null,
       });
       return "ok";
     },
-    async readConnection(holderId) {
-      return stored(holderId);
+    async readConnection(holderId, door) {
+      return stored(holderId, door);
     },
-    async deleteConnection(holderId) {
-      return connections.delete(holderId);
+    async deleteConnections(holderId) {
+      const mcp = connections.delete(slot(holderId, "mcp"));
+      const api = connections.delete(slot(holderId, "api"));
+      return mcp || api;
     },
-    async claimRefresh(holderId, now, until) {
-      const row = connections.get(holderId);
+    async claimRefresh(holderId, door, now, until) {
+      const row = connections.get(slot(holderId, door));
       if (
         row === undefined ||
         row.rejectedAt !== null ||
@@ -136,13 +188,13 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
       ) {
         return null;
       }
-      connections.set(holderId, { ...row, claimedUntil: until });
-      return stored(holderId);
+      connections.set(slot(holderId, door), { ...row, claimedUntil: until });
+      return stored(holderId, door);
     },
-    async completeRefresh(holderId, fromVersion, tokens) {
-      const row = connections.get(holderId);
+    async completeRefresh(holderId, door, fromVersion, tokens) {
+      const row = connections.get(slot(holderId, door));
       if (row === undefined || row.tokenVersion !== fromVersion) return false;
-      connections.set(holderId, {
+      connections.set(slot(holderId, door), {
         ...row,
         ...tokens,
         rejectedAt: null,
@@ -150,16 +202,16 @@ export function createInMemoryWealthHolderStore(): WealthHolderStore & {
       });
       return true;
     },
-    async releaseRefresh(holderId, claimedUntil) {
-      const row = connections.get(holderId);
+    async releaseRefresh(holderId, door, claimedUntil) {
+      const row = connections.get(slot(holderId, door));
       if (row?.claimedUntil === claimedUntil) {
-        connections.set(holderId, { ...row, claimedUntil: null });
+        connections.set(slot(holderId, door), { ...row, claimedUntil: null });
       }
     },
-    async rejectRefresh(holderId, fromVersion, now) {
-      const row = connections.get(holderId);
+    async rejectRefresh(holderId, door, fromVersion, now) {
+      const row = connections.get(slot(holderId, door));
       if (row === undefined || row.tokenVersion !== fromVersion) return false;
-      connections.set(holderId, {
+      connections.set(slot(holderId, door), {
         ...row,
         rejectedAt: now,
         claimedUntil: null,

@@ -2161,22 +2161,29 @@ value.
 Phase 16 ([ADR 0093](docs/architecture/adr/0093-family-wealth-read-only-iol.md))
 is family wealth: two holders' IOL accounts, read-only, as one portfolio. Never
 write a holder's name, amount, holding or account number in this repository.
-Since `F16-02` (in progress until both holders connect in Production; trading
-migration `0009`, [runbook](docs/runbooks/iol-connection.md))
+Since `F16-02` (in progress until both holders authorize in Production; trading
+migrations `0009` and `0011`, [runbook](docs/runbooks/iol-connection.md))
 `/configuracion/patrimonio` connects each holder. `src/modules/wealth/` never
-imports trading; the key derivation and AES-256-GCM envelope both use live in
-`src/modules/account-security/`. IOL has no read-only mode, so the door is the
-control: `iol-oauth` is only `POST /auth/token` (100/day) and `iol-api` only `GET`
-under accounts, assets and market-data (700/day), in the trading database's
-budget. A request to `iol-api` must carry `credentialSubject`, the holder's ID,
-and the door asks that holder's connection for the token; the envelope's AAD
-carries the holder, so a token copied to another row does not open. The username
-is stored only as an HMAC (`iol-account-key-1.0.0`), one account per holder. The
-refresh token rotates on every use, so writes are fenced by `token_version`; a
-400 or 401 marks the connection rejected and stops the calls. The assistant
-permission turns on only by connecting. Deleting a holder cascades and leaves a
-dated row with no holder. `logging.serverFunctions` is off because Next's dev log
-prints Server Action arguments, passwords included.
+imports trading; key derivation, the AES-256-GCM envelope and the OAuth `state`
+live in `src/modules/account-security/`. Since 2026-12-25 there are two doors
+(`iol-door`), each with its own sealed connection per holder: `mcp` reads the
+accounts through IOL's MCP, called by fixed code with no AI, and `api` (REST) reads
+only bond sheets and the panel, when someone types their IOL credentials. The holder
+authorizes on IOL's page (PKCE, a client registered per attempt, a single-use
+ten-minute `state`), so Torii never sees that password. The token is saved only if
+`get_access_mode` says read-only **and** the account is the holder's: the client
+number's HMAC, and the first time the equity of the last stored day within 1 %,
+because a browser logged in as the other holder authorizes the wrong account
+silently. Every MCP request is the same `POST`, so the door reads its body
+(`egress-policy-1.5.0`) and admits one `tools/call` to four read tools, no batch or
+repeated key. Budgets in the trading database, 800/day in all: `iol-mcp` 450,
+`iol-mcp-oauth` 100, `iol-api` 220 (`GET` under assets and market-data only),
+`iol-oauth` 30. A request must carry `credentialSubject`, the holder's ID, and the
+envelope's AAD carries door and holder. Refresh tokens rotate, so writes are fenced
+by `token_version`; a rejected renewal stops the calls. The assistant permission
+turns on only by connecting. Deleting a holder cascades and leaves a dated row with
+no holder. `logging.serverFunctions` is off because Next's dev log prints Server
+Action arguments, passwords included.
 
 Since `F16-03` (in progress until both accounts' movements load, ADR 0093
 amendment, trading migration `0010`) `/patrimonio` reads both accounts as one
@@ -2200,9 +2207,13 @@ declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A
 company CEDEAR reaches its ticker through the registry (`readCedearCompanies`),
 because the BYMA symbol is not always the ticker.
 
-IOL's API session lives **20 minutes** since its last renewal (the refresh token's
-own `exp`; `expires_in` names the session, the access token lasts 15), not the
-documented 30 days: a closed page means a new login until the door is decided.
+`wealth-sync-2.0.0` reads account, history and movements through the MCP and asks
+again that the access is read-only before each part; `sheets` needs a live `api`
+session. Movements: ten years in one request, then a 21-day overlap; those stored
+from REST keep their ID and commission (`iol-movement-adoption-1.0.0`). The MCP
+publishes no commission or VAT (null, never zero) and no ticket on operations. The
+API session lives **20 minutes** since its last renewal; an MCP access renewed after
+12 hours unused, with no known limit.
 
 Since `F16-04` (in progress, ADR 0093 amendment, domain only) a bond is computed from
 its IOL sheet. `bond-schedule-1.0.0` turns it into cash flows or names one gap; eleven
