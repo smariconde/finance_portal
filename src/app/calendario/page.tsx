@@ -13,7 +13,10 @@ import {
   marketMomentAt,
 } from "@/modules/market-calendar/domain/market-sessions";
 
-import { servesRealData } from "@/modules/configuration/domain/config-health";
+import {
+  servesRealData,
+  servesWealthAccounts,
+} from "@/modules/configuration/domain/config-health";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import {
   readArgentinaCalendar,
@@ -21,6 +24,8 @@ import {
 } from "@/server/persistence/read-economic-calendar";
 import { INDEC_CALENDAR } from "@/modules/market-calendar/domain/declared-indec-calendar";
 import { readEarningsCalendar } from "@/server/persistence/read-earnings-calendar";
+import { safeErrorSummary } from "@/server/trading/safe-error";
+import { loadPaymentDates } from "@/server/wealth/flows";
 
 import { CalendarWorkspace } from "./_components/calendar-workspace";
 import { EarningsWeekCard } from "./_components/earnings-week-card";
@@ -37,7 +42,9 @@ export default async function CalendarPage() {
   await connection();
   const at = new Date().toISOString();
   const moment = marketMomentAt(at);
-  const personal = servesRealData(await getRequestConfigHealth());
+  const health = await getRequestConfigHealth();
+  const personal = servesRealData(health);
+  const withWealth = personal && servesWealthAccounts(health);
   const [earnings, followed] = personal
     ? await Promise.all([
         readEarningsCalendar(at, { includeMarket: true }).catch(() => ({
@@ -48,9 +55,16 @@ export default async function CalendarPage() {
       ])
     : [null, null];
   const today = moment.today.date;
-  const [unitedStates, argentina] = await Promise.all([
+  const [unitedStates, argentina, payments] = await Promise.all([
     readUnitedStatesCalendar(at, personal),
     readArgentinaCalendar(at, personal),
+    // Otra base: si no responde, el calendario sale sin los pagos y lo dice.
+    withWealth
+      ? loadPaymentDates(at).catch((error: unknown) => {
+          console.error("payment dates failed", safeErrorSummary(error));
+          return null;
+        })
+      : null,
   ]);
   const coverage = calendarCoverage(today);
 
@@ -85,6 +99,7 @@ export default async function CalendarPage() {
         months={declaredMonths()}
         unitedStates={unitedStates}
         argentina={argentina}
+        payments={payments}
       />
 
       {earnings !== null ? (
@@ -105,6 +120,9 @@ export default async function CalendarPage() {
                 ? "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."
                 : "Agenda de FRED todavía sin verificar."}
             </p>
+            {withWealth && payments === null ? (
+              <p>No se pudieron leer los pagos del patrimonio.</p>
+            ) : null}
             {argentina.some(({ source }) => source === "BCRA") ? null : (
               <p>Calendario de informes del BCRA todavía sin verificar.</p>
             )}

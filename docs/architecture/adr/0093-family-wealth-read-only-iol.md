@@ -544,3 +544,20 @@ Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene f
    cuánto más entra de cada emisor, y abre en el escalón más vacío. No elige una.
 7. **Sin una cuenta leída o sin MEP** no hay porcentajes ni reparto. El aporte no se
    guarda ni se loguea.
+
+## Enmienda del 2026-12-26: cobros, vencimientos y reinversión (`F16-07`)
+
+1. **Fijo o estimado.** El pago de una emisión en dólares o a tasa fija es contractual. El
+   que ajusta por CER, dólar o TAMAR es estimado al índice de hoy, y todo importe en pesos
+   es estimado al verlo en dólares. Un dividendo aparece sólo cuando se cobró.
+2. **Qué se tenía.** Un pago le toca a quien tenía la emisión antes de esa fecha, según las
+   lecturas guardadas. Antes de la primera lectura no se afirma nada.
+3. **Conciliar.** Un pago es «esperado», «cobrado», «cobrado de menos», «demorado» —tres
+   días hábiles después, un supuesto— o «sin confirmar» si los movimientos no llegan hasta
+   ahí. Sin el índice se dice la fecha y no el importe.
+4. **Reinvertido o quieto.** La plata de una cuenta no lleva etiqueta: una compra o un
+   retiro posterior en la misma moneda usa primero el cobro más viejo, y lo que queda no
+   supera el saldo. Mira los movimientos ejecutados, no las órdenes.
+5. **Escalera.** Usa los escalones del plan y las ON del catálogo que pasan sus límites.
+   Una emisión sin ficha legible queda nombrada fuera de las sumas.
+6. **Calendario.** Lleva emisión, qué paga y si está demorado; nunca el importe.

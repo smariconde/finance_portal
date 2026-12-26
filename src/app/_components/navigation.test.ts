@@ -64,7 +64,7 @@ describe("breadcrumbsFor", () => {
     expect(breadcrumbsFor("/patrimonio/renta-fija/catalogo")).toEqual([
       { label: "Familia", href: null },
       { label: "Patrimonio", href: "/patrimonio" },
-      { label: "Renta fija", href: null },
+      { label: "Renta fija", href: "/patrimonio/renta-fija" },
       { label: "Catálogo", href: null },
     ]);
     expect(breadcrumbsFor("/diario/estadisticas")).toEqual([

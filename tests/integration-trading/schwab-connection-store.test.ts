@@ -54,6 +54,7 @@ const database = drizzle(client, { schema });
 beforeEach(async () => {
   await client`delete from wealth_holders`;
   await client`delete from wealth_instrument_sheets`;
+  await client`delete from wealth_fixed_income_quotes`;
   await client`delete from wealth_policies`;
   await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;

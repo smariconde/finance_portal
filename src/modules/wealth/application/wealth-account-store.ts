@@ -9,6 +9,7 @@ import type {
   PartAttempt,
   WealthPart,
 } from "@/modules/wealth/domain/wealth-freshness";
+import type { HoldingHistory } from "@/modules/wealth/domain/holding-history";
 import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
 
 /**
@@ -90,6 +91,8 @@ export interface WealthAccountStore {
   } | null>;
   /** Las revisiones vigentes desde un día, también las `withdrawn`. */
   listMovements(holderId: string, from: string): Promise<StoredMovement[]>;
+  /** Qué se tuvo en cada foto desde un día, en tramos de igual cantidad. */
+  readHoldingHistory(holderId: string, from: string): Promise<HoldingHistory>;
   listSheets(symbols: readonly string[]): Promise<StoredSheet[]>;
   /**
    * La última rueda guardada y cuánto operó cada especie desde `from`. Vacío si

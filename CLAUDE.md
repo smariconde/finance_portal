@@ -2254,6 +2254,19 @@ twice. Issuer and sector caps look at ON only; Argentine risk is everything but 
 and cash. ON are listed by maturity per ladder step, never chosen. The amount is never
 stored or logged. A cap per economic group waits for `F16-06`'s declarations.
 
+Since `F16-07` (in progress, ADR 0093 amendment, no migration) `/patrimonio/renta-fija`
+shows what is left to collect; the catalog stays beside it (`FixedIncomeNav`).
+`bond-payments-1.0.0` gives each payment per 100 nominal, `contractual` or `estimated`
+(CER, dollar-linked, TAMAR at today's index; any peso amount in dollars);
+`holding-history-1.0.0` says who held it, only since the first stored reading;
+`fixed-income-flows-1.0.0` reconciles each promise with the operations (`expected`,
+`collected`, `partial`, `late` after three business days, `unverified`). A dividend exists
+only once collected. `cash-reuse-1.0.0` spends the oldest collection first on later
+purchases and withdrawals, read from **executed activity**, never from orders, and caps
+what is idle by today's balance. `/calendario` carries payments without amounts
+(`loadPaymentDates`). Coupon and amortization movement names come from IOL's
+documentation, not yet checked against a real one.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

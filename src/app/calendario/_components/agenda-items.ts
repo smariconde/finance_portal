@@ -1,14 +1,16 @@
 import { addCalendarDays } from "@/modules/market-calendar/domain/zoned-time";
 
 import type { EconomicAgendaRow } from "@/server/persistence/read-economic-calendar";
+import type { PaymentDate } from "@/server/wealth/flows";
 
 /**
  * La agenda de `/calendario` en una sola lista: publicaciones de Estados
- * Unidos y de la Argentina. Cada ítem dice su región, que la página marca con
+ * Unidos y de la Argentina, y los pagos de la renta fija de la familia
+ * (`F16-07`), sin importes. Cada ítem dice su región, que la página marca con
  * color **y** con texto. Los earnings van aparte, por semana
  * (`earnings-week.ts`).
  */
-export type AgendaRegion = "us" | "ar";
+export type AgendaRegion = "us" | "ar" | "wealth";
 
 export type AgendaItem = {
   readonly id: string;
@@ -18,6 +20,8 @@ export type AgendaItem = {
   /** Rótulo corto para la celda del mes. */
   readonly short: string;
   readonly time: string | null;
+  /** Un pago no tiene hora: no se escribe que falta. */
+  readonly timed: boolean;
   readonly source: string;
   readonly sourceUrl: string | null;
   readonly observedOn: string | null;
@@ -67,6 +71,7 @@ function publicationItem(
     title: row.title,
     short: SHORT_TITLES[row.id] ?? row.title,
     time: timeOf(row),
+    timed: true,
     source: row.source,
     sourceUrl: row.sourceUrl,
     observedOn: row.observedOn,
@@ -79,13 +84,40 @@ function publicationItem(
   };
 }
 
+const PAYS = {
+  interest: "renta",
+  amortization: "capital",
+  both: "renta y capital",
+} as const;
+
+function paymentItem(row: PaymentDate): AgendaItem {
+  const late = row.state === "late" ? ", demorado" : "";
+  return {
+    id: `pago:${row.paysOn}:${row.symbol}`,
+    date: row.paysOn,
+    region: "wealth",
+    title: `Paga ${row.symbol}: ${PAYS[row.pays]}${late}`,
+    short: row.symbol,
+    time: null,
+    timed: false,
+    source: row.issuer ?? "Emisor no informado",
+    sourceUrl: null,
+    observedOn: null,
+    previousDate: null,
+    cancelled: false,
+    important: true,
+  };
+}
+
 export function agendaItems(input: {
   readonly unitedStates: readonly EconomicAgendaRow[];
   readonly argentina: readonly EconomicAgendaRow[];
+  readonly payments?: readonly PaymentDate[];
 }): readonly AgendaItem[] {
   return [
     ...input.unitedStates.map((row) => publicationItem(row, "us")),
     ...input.argentina.map((row) => publicationItem(row, "ar")),
+    ...(input.payments ?? []).map(paymentItem),
   ].sort(
     (left, right) =>
       left.date.localeCompare(right.date) ||
