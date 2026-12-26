@@ -299,6 +299,77 @@ describe("fixed income catalog", () => {
     expect(low({}, 106)).toMatchObject({ review: null });
   });
 
+  it("compares each bond with the curve of its own law", () => {
+    // Bonos cero cupón: el precio fija la TIR y la ley las separa tres puntos.
+    const years = [1, 2, 3, 4, 5, 6];
+    const treasury = "República Argentina";
+    const laws = [
+      ["LB3", "local", 9, treasury],
+      ["FB3", "foreign", 6, treasury],
+      // Del BCRA y de una provincia: se dibujan y no mueven la curva.
+      ["BPO", "local", 3, treasury],
+      ["PB3", "foreign", 3, "Provincia Sintética"],
+    ] as const;
+    const bonds = laws.flatMap(([code, law, base, issuer]) =>
+      years.map((year) => {
+        const rate = base + Math.log(year);
+        return {
+          symbol: `${code}${year}`,
+          price: 100 / (1 + rate / 100) ** year,
+          sheet: note(`${code}${year}`, {
+            subtype: "bond",
+            bondType: "hard_dolar",
+            law,
+            issuer,
+            couponType: "zero",
+            couponRate: "0",
+            maturityDate: `${2026 + year}-12-28`,
+            payments: [
+              {
+                number: 1,
+                on: `${2026 + year}-12-28`,
+                amortization: "100",
+                coupon: "0",
+              },
+            ],
+          }),
+        };
+      }),
+    );
+    const family = familyRows(
+      build(
+        board(
+          bonds.flatMap(({ symbol, price }) => [
+            quote(symbol, { panel: "bonds", currency: "ARS" }),
+            quote(`${symbol}D`, {
+              panel: "bonds",
+              last: price.toFixed(6),
+              bid: { price: (price * 0.995).toFixed(6), size: "1" },
+              ask: { price: price.toFixed(6), size: "1" },
+            }),
+          ]),
+        ),
+        bonds.map(({ sheet }) => sheet),
+      ),
+      "bonds_usd",
+    );
+    expect(family.curves.map((curve) => curve.law)).toEqual([
+      "local",
+      "foreign",
+    ]);
+    expect(family.rows).toHaveLength(24);
+    for (const row of family.rows) {
+      if (/^(?:BPO|PB3)/u.test(row.symbol)) expect(row.curveGap).toBeNull();
+      else expect(Math.abs(row.curveGap!)).toBeLessThan(0.3);
+    }
+  });
+
+  it("has no curve and no comparison with too few issues", () => {
+    const family = familyRows(build(board([quote("AAAAD")]), [note("AAAAO")]));
+    expect(family.curves).toEqual([]);
+    expect(family.rows[0]!.curveGap).toBeNull();
+  });
+
   it("keeps an issue without flows, with its reason and no yield", () => {
     const [row] = familyRows(
       build(board([quote("AAAAD")]), [note("AAAAO", { payments: [] })]),

@@ -1,4 +1,6 @@
+import { formatAmount } from "@/modules/valuation/domain/display-format";
 import type {
+  CatalogCurve,
   CatalogGap,
   CatalogRow,
   FixedIncomeFamily,
@@ -54,5 +56,20 @@ const LAW: Readonly<Record<string, string>> = {
   local: "Argentina",
   foreign: "Extranjera",
 };
+/** «0,84 puntos sobre la curva»; el signo se lee en palabras. */
+export function curveGapLabel(row: CatalogRow): string | null {
+  if (row.curveGap === null) return null;
+  const size = Math.abs(row.curveGap).toFixed(2);
+  if (Number(size) === 0) return "en la curva";
+  return `${formatAmount(size, { scale: 2 })} puntos ${row.curveGap > 0 ? "por encima" : "por debajo"} de la curva`;
+}
+
+export const curveLabel = (law: CatalogCurve["law"]) =>
+  law === null
+    ? "Curva"
+    : law === "local"
+      ? "Curva del Tesoro, ley argentina"
+      : "Curva del Tesoro, ley extranjera";
+
 export const lawLabel = (law: string | null) =>
   law === null ? "No informada" : (LAW[law.toLowerCase()] ?? law);

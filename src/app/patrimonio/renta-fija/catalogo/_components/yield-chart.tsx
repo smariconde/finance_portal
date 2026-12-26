@@ -15,11 +15,17 @@ import {
 import { linearTicks } from "@/app/_components/chart-ticks";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { formatAmount } from "@/modules/valuation/domain/display-format";
-import type { CatalogRow } from "@/modules/wealth/domain/fixed-income-catalog";
+import type {
+  CatalogCurve,
+  CatalogRow,
+} from "@/modules/wealth/domain/fixed-income-catalog";
+
+import { curveGapLabel } from "./catalog-labels";
 
 const config = {
   issue: { label: "Emisión", color: "var(--muted-foreground)" },
   held: { label: "En cartera", color: "var(--chart-1)" },
+  curve: { label: "Curva", color: "var(--chart-2)" },
 } satisfies ChartConfig;
 
 const RADIUS = 5;
@@ -36,7 +42,7 @@ const tick = (value: number) =>
   });
 
 export const describeRow = (row: CatalogRow) =>
-  `${row.symbol}${row.issuer === null ? "" : `, ${row.issuer}`}: TIR ${formatAmount(row.reading!.tir, { scale: 2 })} %, duration ${formatAmount(row.reading!.modified, { scale: 2 })} años${row.held ? ", en cartera" : ""}`;
+  `${row.symbol}${row.issuer === null ? "" : `, ${row.issuer}`}: TIR ${formatAmount(row.reading!.tir, { scale: 2 })} %, duration ${formatAmount(row.reading!.modified, { scale: 2 })} años${row.curveGap === null ? "" : `, ${curveGapLabel(row)}`}${row.held ? ", en cartera" : ""}`;
 
 type Box = readonly [x0: number, y0: number, x1: number, y1: number];
 const overlaps = (a: Box, b: Box) =>
@@ -86,6 +92,33 @@ function placeLabels(
     }
   }
   return labels;
+}
+
+/** La ley argentina va llena y la extranjera cortada, igual que en la leyenda. */
+export const curveDash = (law: CatalogCurve["law"]) =>
+  law === "foreign" ? "6 4" : undefined;
+
+function Curves({ curves }: { readonly curves: readonly CatalogCurve[] }) {
+  const x = useXAxisScale();
+  const y = useYAxisScale();
+  if (x === undefined || y === undefined) return null;
+  return (
+    <g aria-hidden="true" className="pointer-events-none">
+      {curves.map((curve) => (
+        <polyline
+          key={curve.law ?? "all"}
+          data-curve={curve.law ?? "all"}
+          points={curve.points
+            .map((point) => `${x(point.duration)},${y(point.tir)}`)
+            .join(" ")}
+          className="fill-none stroke-[var(--color-curve)]"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeDasharray={curveDash(curve.law)}
+        />
+      ))}
+    </g>
+  );
 }
 
 /** Cada punto es un control: se enfoca con Tab y dice todo en su nombre. */
@@ -178,6 +211,10 @@ function Points({
             y={label.y}
             dy="0.35em"
             textAnchor={label.end ? "end" : "start"}
+            // Un borde del color del fondo: la curva no tacha el código.
+            stroke="var(--card)"
+            strokeWidth={3}
+            paintOrder="stroke"
             className={
               label.symbol === selected
                 ? "fill-foreground text-xs font-semibold"
@@ -195,11 +232,13 @@ function Points({
 /** Cuánto rinde contra cuánto tarda en devolver la plata. Una familia por vez. */
 export function YieldChart({
   rows,
+  curves,
   selected,
   onSelect,
   titleId,
 }: {
   readonly rows: readonly CatalogRow[];
+  readonly curves: readonly CatalogCurve[];
   readonly selected: string | null;
   readonly onSelect: (symbol: string) => void;
   readonly titleId: string;
@@ -209,7 +248,10 @@ export function YieldChart({
     x: Number(row.reading!.modified),
     y: Number(row.reading!.tir),
   }));
-  const ys = points.map((point) => point.y);
+  const ys = [
+    ...points.map((point) => point.y),
+    ...curves.flatMap((curve) => curve.points.map((point) => point.tir)),
+  ];
   const ticksX = linearTicks(0, Math.max(...points.map((point) => point.x)));
   const ticksY = linearTicks(Math.min(...ys), Math.max(...ys));
   return (
@@ -264,6 +306,7 @@ export function YieldChart({
             isAnimationActive={false}
             legendType="none"
           />
+          <Curves curves={curves} />
           <Points points={points} selected={selected} onSelect={onSelect} />
         </ScatterChart>
       </ChartContainer>

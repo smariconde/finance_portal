@@ -10041,6 +10041,11 @@ bajados de IOL el 2026-12-23, en una base descartable:
   sin esa prueba, quedan sin TIR.
 - 24 de las 134 emisiones seguidas no tienen ficha en IOL: se nombran en la página.
 
+**2026-12-26, tercer incremento.** El PR #312 está publicado, con la `0012` aplicada
+en Neon. El gráfico suma una curva por familia (`yield-curve-1.0.0`), pedida por el
+owner, y cada emisión dice a cuántos puntos queda. En bonos en dólares son dos, las
+del Tesoro por ley. Sin migración.
+
 Falta: CER, dólar linked y tasa variable; el mínimo de compra, que pide un pedido más
 por emisión y no entra en los 220 diarios; el calendario 2027 de BYMA, que no estaba
 publicado; y una lectura real en Production, que necesita que un titular abra la sesión

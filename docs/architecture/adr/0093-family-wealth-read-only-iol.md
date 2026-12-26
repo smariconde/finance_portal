@@ -469,7 +469,7 @@ IOL sólo completa para el país pedido.
 
 ## Enmienda del 2026-12-26: el catálogo de renta fija (`F16-04`)
 
-1. **Qué se sigue.** `fixed-income-catalog-1.0.0` toma lo que más operó en treinta
+1. **Qué se sigue.** `fixed-income-catalog-1.1.0` toma lo que más operó en treinta
    días —80 ON, 40 bonos y 15 letras— más lo que ya tienen las cuentas. Tres pedidos
    traen los paneles y uno por emisión la ficha, una vez por semana: entra en los 220
    diarios de `iol-api`.
@@ -492,5 +492,12 @@ IOL sólo completa para el país pedido.
 7. **Comisión.** La TIR neta usa 0,51 % en ON y bonos y 0,201 % en letras: comisión
    Gold más derechos de mercado, del [tarifario de IOL](https://www.invertironline.com/tarifas)
    leído el 2026-12-26. No suma IVA, que el tarifario no aclara para renta fija.
-8. **Guardado.** `wealth_fixed_income_quotes`, una fila por especie y rueda: es la
+8. **Curva.** `yield-curve-1.0.0` es una recta local sobre el logaritmo de la
+   duration, robusta a emisiones sueltas, dentro de los plazos medidos. Se eligió
+   midiendo el error al prever cada emisión sin verla: una logarítmica no sigue la
+   joroba de los bonos ley local (4,1 puntos de error mediano contra 3,4 de una línea
+   plana; la local, 1,7). Si no le gana a la línea plana, no hay curva. En bonos en
+   dólares la curva es la del Tesoro, una por ley; un BOPREAL, que IOL rotula
+   «República Argentina» y emite el BCRA, y una provincia no se comparan.
+9. **Guardado.** `wealth_fixed_income_quotes`, una fila por especie y rueda: es la
    historia de cierres que ninguna fuente gratuita da. No depende de ningún titular.
