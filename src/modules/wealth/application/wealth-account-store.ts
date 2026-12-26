@@ -1,4 +1,8 @@
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
+import type {
+  QuoteBoard,
+  StoredQuote,
+} from "@/modules/wealth/domain/fixed-income-catalog";
 import type { IolInstrumentSheet } from "@/modules/wealth/domain/iol-instrument-sheet";
 import type { StoredMovement } from "@/modules/wealth/domain/iol-movements";
 import type {
@@ -28,6 +32,8 @@ export type StoredSheet = {
   /** `null` si IOL no publica ficha para ese símbolo. */
   readonly sheet: IolInstrumentSheet | null;
   readonly checkedAt: string;
+  /** La leyó otra versión del parser: hay que volver a pedirla. */
+  readonly outdated: boolean;
 };
 
 export type WealthAccountState = {
@@ -49,7 +55,9 @@ export type WealthWrite =
       readonly historyFrom: string;
       readonly checkedThrough: string;
     }
-  | { readonly part: "sheets"; readonly sheets: readonly StoredSheet[] };
+  | { readonly part: "sheets"; readonly sheets: readonly StoredSheet[] }
+  /** Precios del mercado: tampoco son de nadie. */
+  | { readonly part: "panel"; readonly quotes: readonly StoredQuote[] };
 
 export interface WealthAccountStore {
   readState(holderId: string): Promise<WealthAccountState>;
@@ -83,4 +91,9 @@ export interface WealthAccountStore {
   /** Las revisiones vigentes desde un día, también las `withdrawn`. */
   listMovements(holderId: string, from: string): Promise<StoredMovement[]>;
   listSheets(symbols: readonly string[]): Promise<StoredSheet[]>;
+  /**
+   * La última rueda guardada y cuánto operó cada especie desde `from`. Vacío si
+   * nunca se leyó un panel.
+   */
+  readQuoteBoard(from: string): Promise<QuoteBoard>;
 }

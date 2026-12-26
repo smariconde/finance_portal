@@ -58,6 +58,8 @@ const BALANCE = `{"totals":${TERMS},"available":${TERMS},"committed":${TERMS}}`;
 /** Respuestas de la API con la forma medida en `F16-01`, escritas a mano. */
 export const syntheticIolBodies = {
   encode,
+  panel: (rows: readonly ReturnType<typeof syntheticPanelRow>[]) =>
+    encode(JSON.stringify(rows)),
   sheet: (symbol: string, extra: Record<string, unknown> = {}) =>
     encode(
       JSON.stringify({
@@ -78,6 +80,7 @@ export const syntheticIolBodies = {
         day_count_convention: "30/360",
         payment_schedule: [
           {
+            payment_number: 1,
             payment_date: "2030-01-15",
             amortization_percent: 100,
             coupon_rate_percent: 8,
@@ -87,6 +90,28 @@ export const syntheticIolBodies = {
       }),
     ),
 };
+
+/** Una fila del panel, con la forma medida en `F16-01`. */
+export const syntheticPanelRow = (
+  symbol: string,
+  {
+    currency = "ARS",
+    last = 100,
+    volume = 1000,
+    bid = 99.5,
+    ask = 100,
+  }: {
+    readonly currency?: string;
+    readonly last?: number;
+    readonly volume?: number;
+    readonly bid?: number;
+    readonly ask?: number;
+  } = {},
+) => ({
+  instrument: { symbol, name: `Emisión ${symbol}`, market: "BCBA", currency },
+  quotes: { last, volume },
+  book: { bid: { price: bid, size: 10 }, ask: { price: ask, size: 10 } },
+});
 
 const tool = (content: string) =>
   new TextEncoder().encode(

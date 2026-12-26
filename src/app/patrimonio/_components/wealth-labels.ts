@@ -42,6 +42,7 @@ export const PART_LABEL: Record<WealthPart, string> = {
   history: "historia y dólar MEP",
   movements: "movimientos",
   sheets: "fichas de renta fija",
+  panel: "precios de renta fija",
 };
 
 /** Qué pasó, en palabras; el código queda al lado para buscarlo. */

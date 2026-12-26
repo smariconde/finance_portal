@@ -466,3 +466,31 @@ pedido, así que no se lee: alcanza con exigir los saldos de la cuenta argentina
 IOL sólo completa para el país pedido.
 
 **Sin medir:** cuánto dura una conexión sin uso más allá de 12 horas.
+
+## Enmienda del 2026-12-26: el catálogo de renta fija (`F16-04`)
+
+1. **Qué se sigue.** `fixed-income-catalog-1.0.0` toma lo que más operó en treinta
+   días —80 ON, 40 bonos y 15 letras— más lo que ya tienen las cuentas. Tres pedidos
+   traen los paneles y uno por emisión la ficha, una vez por semana: entra en los 220
+   diarios de `iol-api`.
+2. **Una familia por eje.** ON en dólares, bonos en dólares y tasa fija en pesos. Un
+   bono del Tesoro en pesos que IOL rotula `hard_dolar` se lee por sus monedas. Lo
+   que ajusta por CER, dólar o TAMAR no tiene familia todavía y no se muestra.
+3. **Precio.** El último operado de la rueda o, si no operó, la punta vendedora, y la
+   página dice cuál. La emisión se une con su especie en dólares por código y, cuando
+   el código no alcanza (los BOPREAL), por el nombre idéntico del panel.
+4. **Qué compite por TIR.** No compite lo que no operó en una semana, tiene puntas a
+   más de 2 % o una sola punta, rinde negativo o queda a más de una vez y media la
+   distancia entre cuartiles por fuera de ellos. Queda en la tabla, con el motivo.
+5. **Pagos salteados.** `bond-schedule-1.1.0` completa un pago de interés sólo si el
+   número de pago y las fechas dicen lo mismo y el cupón no cambia; si no, la emisión
+   queda sin TIR (`payments_missing`).
+6. **Liquidación.** `byma-settlement-1.0.0` declara los días sin liquidación que
+   publicó BYMA hasta el 2027-01-01 y, para el resto de 2027, los feriados de la ley,
+   a corregir cuando BYMA publique ese año; la compra liquida el hábil siguiente. Antes de las 11 los precios son
+   de la rueda anterior, y un cierre leído después de las 17:15 no se pisa.
+7. **Comisión.** La TIR neta usa 0,51 % en ON y bonos y 0,201 % en letras: comisión
+   Gold más derechos de mercado, del [tarifario de IOL](https://www.invertironline.com/tarifas)
+   leído el 2026-12-26. No suma IVA, que el tarifario no aclara para renta fija.
+8. **Guardado.** `wealth_fixed_income_quotes`, una fila por especie y rueda: es la
+   historia de cierres que ninguna fuente gratuita da. No depende de ningún titular.

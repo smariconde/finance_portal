@@ -7,6 +7,7 @@ import {
   type IolMovement,
   type StoredMovement,
 } from "@/modules/wealth/domain/iol-movements";
+import type { StoredQuote } from "@/modules/wealth/domain/fixed-income-catalog";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import type { WealthPart } from "@/modules/wealth/domain/wealth-freshness";
 import {
@@ -83,6 +84,23 @@ const stored = (
   contentHash: movementHash(row),
 });
 
+const quote = (
+  symbol: string,
+  overrides: Partial<StoredQuote> = {},
+): StoredQuote => ({
+  symbol,
+  name: "Emisión sintética",
+  currency: "USD",
+  last: "101.5",
+  volume: "2000",
+  bid: { price: "101.25", size: "10" },
+  ask: null,
+  panel: "notes",
+  session: "2026-12-23",
+  capturedAt: T0,
+  ...overrides,
+});
+
 const snapshot = syntheticSnapshot({
   capturedAt: T0,
   positions: [syntheticPosition({ symbol: "SPY" })],
@@ -105,7 +123,7 @@ export async function writeEveryPart(
     },
     {
       part: "sheets",
-      sheets: [{ symbol: "AL30", sheet: null, checkedAt: T0 }],
+      sheets: [{ symbol: "AL30", sheet: null, checkedAt: T0, outdated: false }],
     },
   ] as const) {
     expect(await store.claim(holderId, T0, UNTIL)).toBe(true);
@@ -154,7 +172,7 @@ export function describeWealthAccountStoreContract(
         checkedThrough: "2026-12-23",
       });
       expect(await store.listSheets(["AL30", "GD30"])).toEqual([
-        { symbol: "AL30", sheet: null, checkedAt: T0 },
+        { symbol: "AL30", sheet: null, checkedAt: T0, outdated: false },
       ]);
       expect((await store.readState(b)).snapshot).toBeNull();
       expect(await store.listMovements(b, "2000-01-01")).toEqual([]);
@@ -242,6 +260,65 @@ export function describeWealthAccountStoreContract(
         ["1", 2, "recorded", "-11"],
         ["2", 2, "withdrawn", "-10.50"],
       ]);
+    });
+
+    it("keeps the last panel of a session until it closes", async () => {
+      const { a, store } = await setup();
+      const write = async (quotes: readonly StoredQuote[]) => {
+        await store.claim(a, T0, UNTIL);
+        expect(
+          await store.complete(a, UNTIL, wealthRun("panel"), {
+            part: "panel",
+            quotes,
+          }),
+        ).toBe(true);
+      };
+      expect(await store.readQuoteBoard("2000-01-01")).toEqual({
+        quotes: [],
+        activity: [],
+      });
+      const before = { session: "2026-12-22" };
+      await write([
+        quote("AAA1D", { ...before, last: "100", volume: "1000" }),
+        quote("GONED", before),
+      ]);
+      await write([
+        quote("AAA1D", { last: "90" }),
+        quote("BBB2D", { last: null, volume: "0" }),
+      ]);
+      const closing = quote("AAA1D", {
+        capturedAt: "2026-12-23T21:00:00.000Z",
+      });
+      await write([closing]);
+      await write([
+        quote("AAA1D", {
+          last: null,
+          volume: "0",
+          capturedAt: "2026-12-26T15:00:00.000Z",
+        }),
+      ]);
+      const board = await store.readQuoteBoard("2026-12-01");
+      expect(board.quotes).toEqual([
+        closing,
+        quote("BBB2D", { last: null, volume: "0" }),
+      ]);
+      expect(board.activity).toEqual([
+        {
+          symbol: "AAA1D",
+          panel: "notes",
+          amount: 3030,
+          lastTradedOn: "2026-12-23",
+        },
+        {
+          symbol: "GONED",
+          panel: "notes",
+          amount: 2030,
+          lastTradedOn: "2026-12-22",
+        },
+      ]);
+      expect((await store.readQuoteBoard("2026-12-23")).activity).toMatchObject(
+        [{ symbol: "AAA1D", amount: 2030 }],
+      );
     });
 
     it("logs a failure, releases the claim and keeps the data", async () => {

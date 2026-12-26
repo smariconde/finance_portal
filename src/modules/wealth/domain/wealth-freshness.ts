@@ -1,13 +1,13 @@
 import { calendarDaysBetween } from "@/modules/temporal/domain/calendar-date";
 
 /**
- * Qué pedir al abrir (`wealth-freshness-1.0.0`). Se decide por el último intento
+ * Qué pedir al abrir (`wealth-freshness-1.1.0`). Se decide por el último intento
  * de cada parte, no por el dato: un día sin movimientos también está al día. La
- * cuenta se vuelve a pedir a los 5 minutos en la rueda y a la hora fuera de ella;
+ * cuenta y el panel de renta fija se vuelven a pedir a los 5 minutos en la rueda y a la hora fuera de ella;
  * los movimientos, a la hora; la historia, una vez por día; la ficha de una
  * emisión, una vez por semana. Una falla no se repite sola durante 5 minutos.
  */
-export const WEALTH_FRESHNESS_VERSION = "wealth-freshness-1.0.0";
+export const WEALTH_FRESHNESS_VERSION = "wealth-freshness-1.1.0";
 
 const MINUTE = 60_000;
 const OPEN_MS = 5 * MINUTE;
@@ -17,6 +17,7 @@ export const SHEET_DAYS = 7;
 
 export const WEALTH_PARTS = [
   "account",
+  "panel",
   "history",
   "movements",
   "sheets",
@@ -51,6 +52,7 @@ export function partDue(
   if (last.status !== "succeeded") return age >= RETRY_MS;
   switch (part) {
     case "account":
+    case "panel":
       return age >= (inLocalSession(now) ? OPEN_MS : CLOSED_MS);
     case "movements":
       return age >= CLOSED_MS;

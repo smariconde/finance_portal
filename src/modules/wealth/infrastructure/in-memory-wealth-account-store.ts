@@ -3,6 +3,11 @@ import type {
   WealthAccountStore,
   WealthSyncRun,
 } from "@/modules/wealth/application/wealth-account-store";
+import { closedAt } from "@/modules/wealth/domain/byma-settlement";
+import {
+  amountOf,
+  type StoredQuote,
+} from "@/modules/wealth/domain/fixed-income-catalog";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import {
   movementKey,
@@ -42,6 +47,7 @@ export function createInMemoryWealthAccountStore(
     ]),
   );
   const sheets = new Map<string, StoredSheet>();
+  const quotes = new Map<string, StoredQuote>();
 
   return {
     runs: (holderId) => accounts.get(holderId)?.runs ?? [],
@@ -94,6 +100,18 @@ export function createInMemoryWealthAccountStore(
           break;
         case "sheets":
           for (const row of write.sheets) sheets.set(row.symbol, row);
+          break;
+        case "panel":
+          for (const row of write.quotes) {
+            const key = `${row.session}:${row.symbol}`;
+            const kept = quotes.get(key);
+            if (
+              kept === undefined ||
+              Date.parse(kept.capturedAt) < Date.parse(closedAt(row.session))
+            ) {
+              quotes.set(key, row);
+            }
+          }
       }
       account.runs.push(run);
       account.claimedUntil = null;
@@ -119,6 +137,36 @@ export function createInMemoryWealthAccountStore(
     },
     async listSheets(symbols) {
       return symbols.flatMap((symbol) => sheets.get(symbol) ?? []);
+    },
+    async readQuoteBoard(from) {
+      const rows = [...quotes.values()].sort(
+        (a, b) =>
+          a.session.localeCompare(b.session) ||
+          a.symbol.localeCompare(b.symbol),
+      );
+      const session = rows.at(-1)?.session;
+      const activity = new Map<
+        string,
+        Awaited<
+          ReturnType<WealthAccountStore["readQuoteBoard"]>
+        >["activity"][number]
+      >();
+      for (const row of rows) {
+        const amount = amountOf(row);
+        if (row.session < from || amount <= 0) continue;
+        activity.set(row.symbol, {
+          symbol: row.symbol,
+          panel: row.panel,
+          amount: amount + (activity.get(row.symbol)?.amount ?? 0),
+          lastTradedOn: row.session,
+        });
+      }
+      return {
+        quotes: rows.filter((row) => row.session === session),
+        activity: [...activity.values()].sort((a, b) =>
+          a.symbol.localeCompare(b.symbol),
+        ),
+      };
     },
   };
 }

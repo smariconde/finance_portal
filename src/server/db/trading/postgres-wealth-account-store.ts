@@ -10,6 +10,7 @@ import {
   gte,
   inArray,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -22,11 +23,14 @@ import type {
   WealthSyncRun,
   WealthWrite,
 } from "@/modules/wealth/application/wealth-account-store";
+import { closedAt } from "@/modules/wealth/domain/byma-settlement";
+import type { FixedIncomePanel } from "@/modules/wealth/domain/fixed-income-catalog";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import {
   IOL_SHEET_PARSER_VERSION,
   type IolInstrumentSheet,
 } from "@/modules/wealth/domain/iol-instrument-sheet";
+import { IOL_PANEL_PARSER_VERSION } from "@/modules/wealth/domain/iol-panel";
 import { IOL_MCP_PARSER_VERSION } from "@/modules/wealth/domain/iol-mcp";
 import type {
   IolMovement,
@@ -46,6 +50,7 @@ const movements = schema.wealthMovements;
 const sync = schema.wealthAccountSync;
 const runs = schema.wealthSyncRuns;
 const sheets = schema.wealthInstrumentSheets;
+const quotes = schema.wealthFixedIncomeQuotes;
 
 /** La base de trading corre con una conexión: de a mil filas por sentencia. */
 const BATCH = 500;
@@ -220,6 +225,42 @@ export function createPostgresWealthAccountStore(
             .values({ symbol: row.symbol, ...values })
             .onConflictDoUpdate({ target: sheets.symbol, set: values });
         }
+        return;
+      case "panel":
+        for (const rows of batches(data.quotes)) {
+          const { session } = rows[0]!;
+          await tx
+            .insert(quotes)
+            .values(
+              rows.map(({ bid, ask, capturedAt, ...row }) => ({
+                ...row,
+                bid: bid?.price ?? null,
+                bidSize: bid?.size ?? null,
+                ask: ask?.price ?? null,
+                askSize: ask?.size ?? null,
+                capturedAt: new Date(capturedAt),
+                parserVersion: IOL_PANEL_PARSER_VERSION,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [quotes.session, quotes.symbol],
+              set: {
+                panel: sql`excluded.panel`,
+                name: sql`excluded.name`,
+                currency: sql`excluded.currency`,
+                last: sql`excluded.last`,
+                volume: sql`excluded.volume`,
+                bid: sql`excluded.bid`,
+                bidSize: sql`excluded.bid_size`,
+                ask: sql`excluded.ask`,
+                askSize: sql`excluded.ask_size`,
+                capturedAt: sql`excluded.captured_at`,
+                parserVersion: sql`excluded.parser_version`,
+              },
+              // Un precio de cierre no se pisa: el fin de semana IOL ya no lo trae.
+              setWhere: lt(quotes.capturedAt, new Date(closedAt(session))),
+            });
+        }
     }
   };
 
@@ -385,7 +426,48 @@ export function createPostgresWealthAccountStore(
         symbol: row.symbol,
         sheet: row.sheet as IolInstrumentSheet | null,
         checkedAt: row.checkedAt.toISOString(),
+        outdated: row.parserVersion !== IOL_SHEET_PARSER_VERSION,
       }));
+    },
+    async readQuoteBoard(from) {
+      const rows = await database
+        .select()
+        .from(quotes)
+        .where(eq(quotes.session, sql`(select max(session) from ${quotes})`))
+        .orderBy(asc(quotes.symbol));
+      const activity = await database
+        .select({
+          symbol: quotes.symbol,
+          panel: sql<FixedIncomePanel>`max(${quotes.panel})`,
+          amount: sql<number>`sum(${quotes.last} * ${quotes.volume} / 100)::float8`,
+          lastTradedOn: sql<string>`max(${quotes.session})::text`,
+        })
+        .from(quotes)
+        .where(
+          and(
+            gte(quotes.session, from),
+            sql`${quotes.last} * ${quotes.volume} > 0`,
+          ),
+        )
+        .groupBy(quotes.symbol)
+        .orderBy(asc(quotes.symbol));
+      const side = (price: string | null, size: string | null) =>
+        price === null ? null : { price, size };
+      return {
+        quotes: rows.map((row) => ({
+          symbol: row.symbol,
+          name: row.name,
+          currency: row.currency,
+          last: row.last,
+          volume: row.volume,
+          bid: side(row.bid, row.bidSize),
+          ask: side(row.ask, row.askSize),
+          panel: row.panel as FixedIncomePanel,
+          session: row.session,
+          capturedAt: row.capturedAt.toISOString(),
+        })),
+        activity,
+      };
     },
   };
 }

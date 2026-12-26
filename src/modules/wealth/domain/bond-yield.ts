@@ -1,9 +1,9 @@
 import { calendarDaysBetween } from "@/modules/temporal/domain/calendar-date";
 
-import type { BondSchedule } from "./bond-schedule";
+import { capitalized, days360, type BondSchedule } from "./bond-schedule";
 
 /**
- * TIR, duration, intereses corridos y paridad (`bond-yield-1.0.0`, `F16-04`).
+ * TIR, duration, intereses corridos y paridad (`bond-yield-1.1.0`, `F16-04`).
  *
  * TIR efectiva anual, descontando por días corridos sobre 365 desde la
  * liquidación: es la convención de IOL, reproducida al redondeo sobre su panel.
@@ -13,7 +13,7 @@ import type { BondSchedule } from "./bond-schedule";
  *
  * Trabaja en `number`, como el AVM: es una tasa para comparar, nunca un importe.
  */
-export const BOND_YIELD_VERSION = "bond-yield-1.0.0";
+export const BOND_YIELD_VERSION = "bond-yield-1.1.0";
 
 const LOWEST = -0.95;
 const HIGHEST = 10;
@@ -70,8 +70,10 @@ export function bondYield(input: {
       0,
     ) / presentValue(flows, rate);
   const accrued =
-    ((schedule.outstanding * schedule.currentCoupon) / 100) *
-    yearFraction(schedule.dayCount, schedule.accruesFrom, settlesOn);
+    schedule.monthlyRate === null
+      ? ((schedule.outstanding * schedule.currentCoupon) / 100) *
+        yearFraction(schedule.dayCount, schedule.accruesFrom, settlesOn)
+      : capitalized(schedule.monthlyRate, schedule.accruesFrom, settlesOn);
   const technicalValue = schedule.outstanding + accrued;
 
   return {
@@ -120,12 +122,9 @@ function yearFraction(
   from: string,
   to: string,
 ): number {
-  if (dayCount === "ACT/365") return calendarDaysBetween(from, to) / 365;
-  const [y1, m1, d1] = from.split("-").map(Number) as [number, number, number];
-  const [y2, m2, d2] = to.split("-").map(Number) as [number, number, number];
-  const start = Math.min(d1, 30);
-  const end = d2 === 31 && start === 30 ? 30 : d2;
-  return ((y2 - y1) * 360 + (m2 - m1) * 30 + (end - start)) / 360;
+  return dayCount === "ACT/365"
+    ? calendarDaysBetween(from, to) / 365
+    : days360(from, to) / 360;
 }
 
 /** Sin `-0.0000`. */

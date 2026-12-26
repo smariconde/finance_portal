@@ -2217,14 +2217,24 @@ executed figures are on the activity. The
 API session lives **20 minutes** since its last renewal; an MCP access renewed after
 12 hours unused, with no known limit.
 
-Since `F16-04` (in progress, ADR 0093 amendment, domain only) a bond is computed from
-its IOL sheet. `bond-schedule-1.0.0` turns it into cash flows or names one gap; eleven
+Since `F16-04` (in progress, ADR 0093 amendments, trading migration `0012`)
+`/patrimonio/renta-fija/catalogo` reads stored IOL panels and sheets
+(`fixed-income-catalog-1.0.0`) in three families that never share an axis: dollar ON,
+dollar bonds and fixed-rate pesos. CER, dollar-linked and TAMAR have none yet, so the UI
+says so. `wealth-sync-2.3.0` adds the part `panel` (three requests) and follows what
+traded most in 30 days plus what is held; both need someone's `api` session.
+`wealth_fixed_income_quotes` keeps one row per species and session. A bond is computed
+from its sheet: `bond-schedule-1.1.0` turns it into cash flows or names one gap; eleven
 sheets carry the per-period coupon in the schedule and the annual one in the header,
-which IOL divides twice, so matching IOL there would be the bug (`header_annual`).
-`bond-yield-1.0.0` (effective annual, days over 365 from settlement, in `number`: a
-rate to compare, never an amount) takes the price in the bond's own payment currency.
-CER, dollar-linked, TAMAR and bills have no yield yet. `iol-panel-1.0.0` reads a zero
-as no price.
+which IOL divides twice, so matching IOL there would be the bug (`header_annual`), and
+eight skip interest payments (one ON at 7.75 % read 0.07 %): they are added only when
+payment numbers and dates agree (`paymentsFilled`), else `payments_missing`.
+`bond-yield-1.1.0` (effective annual, days over 365 from settlement, in `number`: a rate
+to compare, never an amount) takes the price in the bond's own payment currency; a
+capitalizing bill or bond pays `100 × (1 + monthly) ^ (30/360 days ÷ 30)`.
+`byma-settlement-1.0.0` declares BYMA's non-settlement days; its 2027 is the holiday
+law, to be corrected once BYMA publishes that year. Illiquid, negative or outlying yields (1.5 × IQR) stay in the table with their
+reason and out of the chart. `iol-panel-1.0.0` reads a zero as no price.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

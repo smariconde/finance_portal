@@ -34,3 +34,25 @@ test("el inicio lleva al patrimonio", async ({ page }) => {
       .getByRole("link", { name: /^Patrimonio /u }),
   ).toHaveAttribute("href", ROUTES.wealth);
 });
+
+test("el catálogo de renta fija dice que la base no respondió", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.fixedIncome);
+  const main = withinMain(page);
+  await expect(
+    main.getByRole("heading", { level: 1, name: "Renta fija" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", {
+      level: 2,
+      name: "Base de trading no disponible",
+    }),
+  ).toBeVisible();
+  await expect(main.getByRole("table")).toHaveCount(0);
+  await expect(
+    main
+      .getByRole("navigation", { name: "Vista" })
+      .getByRole("link", { name: "Cartera" }),
+  ).toHaveAttribute("href", ROUTES.wealth);
+});
