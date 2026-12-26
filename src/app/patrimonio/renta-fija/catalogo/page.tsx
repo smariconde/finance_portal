@@ -23,6 +23,7 @@ import {
 
 import {
   DatabaseNotice,
+  FixedIncomeNav,
   Notice,
   WealthNav,
 } from "../../_components/wealth-frame";
@@ -140,7 +141,12 @@ export default async function FixedIncomePage() {
       <PageHeader
         id="fixed-income-title"
         title="Renta fija"
-        nav={<WealthNav current="fixed-income" />}
+        nav={
+          <>
+            <WealthNav current="fixed-income" />
+            <FixedIncomeNav current="catalog" />
+          </>
+        }
         actions={
           view === null ? undefined : view.canRefresh ? (
             <WealthSync

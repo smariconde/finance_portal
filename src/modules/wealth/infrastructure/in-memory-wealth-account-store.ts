@@ -13,6 +13,7 @@ import {
   movementKey,
   type StoredMovement,
 } from "@/modules/wealth/domain/iol-movements";
+import { holdingHistoryOf } from "@/modules/wealth/domain/holding-history";
 import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
 
 type Account = {
@@ -134,6 +135,13 @@ export function createInMemoryWealthAccountStore(
             a.movement.on.localeCompare(b.movement.on) ||
             movementKey(a.movement).localeCompare(movementKey(b.movement)),
         );
+    },
+    async readHoldingHistory(holderId, from) {
+      return holdingHistoryOf(
+        [...(accounts.get(holderId)?.snapshots.values() ?? [])].filter(
+          ({ on }) => on >= from,
+        ),
+      );
     },
     async listSheets(symbols) {
       return symbols.flatMap((symbol) => sheets.get(symbol) ?? []);

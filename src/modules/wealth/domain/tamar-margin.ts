@@ -22,6 +22,24 @@ const TERM_DAYS = 32;
 const monthly = (annual: number) =>
   (1 + (annual / 100) * (TERM_DAYS / 365)) ** (365 / TERM_DAYS / 12) - 1;
 
+const grown = (issuedOn: string, to: string, rate: number) =>
+  100 * (1 + monthly(rate)) ** (days360(issuedOn, to) / 30);
+
+/** Lo que pagaría al vencer, por cada 100, si la TAMAR se queda donde está. */
+export function tamarPayout(input: {
+  readonly issuedOn: string;
+  readonly settlesOn: string;
+  readonly maturesOn: string;
+  readonly margin: number;
+  readonly book: IndexBook;
+}): number | null {
+  const { issuedOn, settlesOn, maturesOn, margin, book } = input;
+  const tamar = book.tamarFor(issuedOn, settlesOn, maturesOn);
+  return tamar === null
+    ? null
+    : grown(issuedOn, maturesOn, tamar.wholeLife + margin);
+}
+
 export type TamarReading = {
   readonly result: BondYieldResult;
   /** TIR en pesos si la TAMAR no cambia, en porcentaje. */
@@ -47,10 +65,8 @@ export function tamarMargin(input: {
       pesoYield: null,
     };
   }
-  const grown = (average: number, to: string) =>
-    100 * (1 + monthly(average + margin)) ** (days360(issuedOn, to) / 30);
-  const final = grown(tamar.wholeLife, maturesOn);
-  const technicalValue = grown(tamar.soFar, settlesOn);
+  const final = grown(issuedOn, maturesOn, tamar.wholeLife + margin);
+  const technicalValue = grown(issuedOn, settlesOn, tamar.soFar + margin);
   const years = calendarDaysBetween(settlesOn, maturesOn) / 365;
   const yieldAt = (paid: number) => (final / paid) ** (1 / years) - 1;
   const over = (rate: number) =>

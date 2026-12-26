@@ -18,9 +18,31 @@ export function WealthNav({
         {
           key: "fixed-income",
           label: "Renta fija",
-          href: "/patrimonio/renta-fija/catalogo",
+          href: "/patrimonio/renta-fija",
         },
         { key: "plan", label: "Plan", href: "/patrimonio/plan" },
+      ]}
+    />
+  );
+}
+
+/** Las dos caras de la renta fija: lo que se tiene y lo que hay. */
+export function FixedIncomeNav({
+  current,
+}: {
+  readonly current: "flows" | "catalog";
+}) {
+  return (
+    <SectionNav
+      label="Renta fija"
+      current={current}
+      items={[
+        { key: "flows", label: "Cobros", href: "/patrimonio/renta-fija" },
+        {
+          key: "catalog",
+          label: "Catálogo",
+          href: "/patrimonio/renta-fija/catalogo",
+        },
       ]}
     />
   );

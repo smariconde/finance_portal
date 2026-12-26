@@ -29,6 +29,7 @@ import {
 } from "@/modules/market-calendar/domain/zoned-time";
 
 import type { EconomicAgendaRow } from "@/server/persistence/read-economic-calendar";
+import type { PaymentDate } from "@/server/wealth/flows";
 
 import {
   agendaItems,
@@ -73,6 +74,11 @@ const REGIONS: Record<
     label: "Argentina",
     dot: "bg-region-ar",
     chip: "bg-region-ar/18 dark:bg-region-ar/20",
+  },
+  wealth: {
+    label: "Patrimonio",
+    dot: "bg-positive-fill",
+    chip: "bg-positive-fill/15 dark:bg-positive-fill/20",
   },
 };
 
@@ -335,7 +341,7 @@ function ItemRow({ item }: { readonly item: AgendaItem }) {
         </p>
       </div>
       <span className="numeric shrink-0 pt-px text-xs text-muted-foreground">
-        {item.time ?? "hora s/i"}
+        {item.time ?? (item.timed ? "hora s/i" : null)}
       </span>
     </li>
   );
@@ -408,12 +414,15 @@ export function CalendarWorkspace({
   months,
   unitedStates,
   argentina,
+  payments,
 }: {
   readonly today: string;
   /** Los meses declarados, en orden. */
   readonly months: readonly string[];
   readonly unitedStates: readonly EconomicAgendaRow[];
   readonly argentina: readonly EconomicAgendaRow[];
+  /** Los pagos de la familia; `null` si no hay cuentas que leer. */
+  readonly payments: readonly PaymentDate[] | null;
 }) {
   const initial = Math.max(0, months.indexOf(today.slice(0, 7)));
   const [index, setIndex] = useState(initial);
@@ -428,8 +437,8 @@ export function CalendarWorkspace({
   const month = months[index]!;
   const calendar = useMemo(() => marketMonth(month), [month]);
   const all = useMemo(
-    () => agendaItems({ unitedStates, argentina }),
-    [unitedStates, argentina],
+    () => agendaItems({ unitedStates, argentina, payments: payments ?? [] }),
+    [unitedStates, argentina, payments],
   );
   const byDate = useMemo(
     () => itemsByDate(filterAgenda(all, filter)),
@@ -480,6 +489,9 @@ export function CalendarWorkspace({
     { value: "all" as const, label: "Todo" },
     { value: "us" as const, label: "EE. UU." },
     { value: "ar" as const, label: "Argentina" },
+    ...(payments === null
+      ? []
+      : [{ value: "wealth" as const, label: "Patrimonio" }]),
   ];
 
   return (
@@ -561,12 +573,14 @@ export function CalendarWorkspace({
             aria-label="Referencias"
             className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
           >
-            {(Object.keys(REGIONS) as AgendaRegion[]).map((region) => (
-              <li key={region} className="flex items-center gap-1.5">
-                <RegionDot region={region} />
-                {REGIONS[region].label}
-              </li>
-            ))}
+            {(Object.keys(REGIONS) as AgendaRegion[])
+              .filter((region) => region !== "wealth" || payments !== null)
+              .map((region) => (
+                <li key={region} className="flex items-center gap-1.5">
+                  <RegionDot region={region} />
+                  {REGIONS[region].label}
+                </li>
+              ))}
             <li className="numeric">
               <span className="text-foreground">11:30–18:00</span> sesión en
               hora de Buenos Aires
@@ -605,6 +619,12 @@ export function CalendarWorkspace({
                   Argentina (INDEC, Hacienda y BCRA). Los earnings están en su
                   propia semana, abajo.
                 </p>
+                {payments === null ? null : (
+                  <p>
+                    <strong>Patrimonio</strong> son los días en que paga la
+                    renta fija de las cuentas de IOL.
+                  </p>
+                )}
                 <p>
                   Las horas son de Buenos Aires. «Habitual» es la hora que el
                   organismo suele usar, no una confirmada.
@@ -620,7 +640,7 @@ export function CalendarWorkspace({
           </div>
           <div className="flex flex-col gap-2">
             <Segmented
-              label="Región"
+              label="Qué mostrar"
               options={regionOptions}
               value={filter.region}
               onChange={(region) => setFilter({ ...filter, region })}

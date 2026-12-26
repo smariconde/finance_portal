@@ -73,3 +73,25 @@ test("el plan dice que la base no respondió y no pide números", async ({
   ).toBeVisible();
   await expect(main.getByRole("textbox")).toHaveCount(0);
 });
+
+test("los cobros dicen que la base no respondió y no prometen nada", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.wealthFlows);
+  const main = withinMain(page);
+  await expect(
+    main.getByRole("heading", { level: 1, name: "Renta fija" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", {
+      level: 2,
+      name: "Base de trading no disponible",
+    }),
+  ).toBeVisible();
+  await expect(main.getByText("US$")).toHaveCount(0);
+  await expect(
+    main
+      .getByRole("navigation", { name: "Renta fija" })
+      .getByRole("link", { name: "Catálogo" }),
+  ).toHaveAttribute("href", ROUTES.fixedIncome);
+});

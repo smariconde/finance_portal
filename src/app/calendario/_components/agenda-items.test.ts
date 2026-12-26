@@ -128,3 +128,32 @@ describe("itemsByDate y datesFrom", () => {
     ]);
   });
 });
+
+describe("los pagos de la familia", () => {
+  it("entran con su región, sin hora y diciendo si están demorados", () => {
+    const all = agendaItems({
+      unitedStates: [row({})],
+      argentina: [],
+      payments: [
+        {
+          symbol: "FIX1O",
+          issuer: "Emisor Sintético SA",
+          paysOn: "2026-12-10",
+          pays: "both",
+          state: "late",
+        },
+      ],
+    });
+    const mine = filterAgenda(all, { region: "wealth", onlyImportant: true });
+    expect(mine).toMatchObject([
+      {
+        title: "Paga FIX1O: renta y capital, demorado",
+        source: "Emisor Sintético SA",
+        timed: false,
+      },
+    ]);
+    expect(
+      filterAgenda(all, { region: "us", onlyImportant: false }),
+    ).toHaveLength(1);
+  });
+});

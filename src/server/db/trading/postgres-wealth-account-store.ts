@@ -37,6 +37,7 @@ import type {
   StoredMovement,
 } from "@/modules/wealth/domain/iol-movements";
 import type { WealthPart } from "@/modules/wealth/domain/wealth-freshness";
+import type { HoldingSpan } from "@/modules/wealth/domain/holding-history";
 import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
 
 import * as schema from "./schema";
@@ -387,6 +388,44 @@ export function createPostgresWealthAccountStore(
       return row?.from && row.through
         ? { historyFrom: row.from, checkedThrough: row.through }
         : null;
+    },
+    async readHoldingHistory(holderId, from) {
+      const taken = await database
+        .select({ on: snapshots.capturedOn })
+        .from(snapshots)
+        .where(
+          and(
+            eq(snapshots.holderId, holderId),
+            gte(snapshots.capturedOn, from),
+          ),
+        )
+        .orderBy(snapshots.capturedOn);
+      // Los tramos se arman en la base: una foto por día pesa mucho más.
+      const spans = await database.execute<HoldingSpan>(sql`
+        with photo as (
+          select ${snapshots.capturedOn} as day, ${snapshots.positions} as positions,
+            row_number() over (order by ${snapshots.capturedOn}) as n
+          from ${snapshots}
+          where ${snapshots.holderId} = ${holderId} and ${snapshots.capturedOn} >= ${from}
+        ), held as (
+          select photo.n, photo.day, p->>'symbol' as symbol,
+            trim_scale(sum((p->>'quantity')::numeric)) as quantity,
+            (array_agg(p))[1] as p
+          from photo, jsonb_array_elements(photo.positions) as p
+          group by photo.n, photo.day, p->>'symbol'
+        ), runs as (
+          select *, n - row_number() over (partition by symbol, quantity order by n) as run
+          from held
+        )
+        select symbol, quantity::text as quantity,
+          (array_agg(p->>'type' order by n))[1] as "type",
+          (array_agg(p->>'assetClass' order by n))[1] as "assetClass",
+          (array_agg(p->>'currency' order by n))[1] as "currency",
+          (array_agg(p->>'parentSymbol' order by n))[1] as "parentSymbol",
+          min(day)::text as "from", max(day)::text as "to"
+        from runs group by symbol, quantity, run
+        order by min(day), symbol collate "C"`);
+      return { days: taken.map(({ on }) => on), spans: [...spans] };
     },
     async listMovements(holderId, from): Promise<StoredMovement[]> {
       const rows = await database

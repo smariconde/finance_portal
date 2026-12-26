@@ -156,6 +156,68 @@ export function describeWealthAccountStoreContract(
       expect(await store.listMovements(a, "2000-01-01")).toEqual([]);
     });
 
+    it("reads what was held as spans of the same quantity", async () => {
+      const { a, b, store } = await setup();
+      const photo = async (on: string, held: Record<string, string>) => {
+        const write = {
+          part: "account",
+          snapshot: syntheticSnapshot({
+            on,
+            capturedAt: T0,
+            positions: Object.entries(held).flatMap(([symbol, quantity]) =>
+              // La misma especie en dos filas es una sola tenencia.
+              quantity
+                .split("+")
+                .map((part) => syntheticPosition({ symbol, quantity: part })),
+            ),
+          }),
+        } as const;
+        expect(await store.claim(a, T0, UNTIL)).toBe(true);
+        expect(
+          await store.complete(a, UNTIL, wealthRun("account"), write),
+        ).toBe(true);
+      };
+      await photo("2026-12-01", { OLD1O: "5" });
+      await photo("2026-12-10", { FIX1O: "100", FIX2O: "1.50" });
+      await photo("2026-12-11", { FIX1O: "60+40", FIX2O: "2" });
+      await photo("2026-12-14", { FIX1O: "100", FIX2O: "1.5" });
+      await photo("2026-12-15", { FIX2O: "1.5" });
+      await photo("2026-12-16", { FIX1O: "100" });
+
+      const history = await store.readHoldingHistory(a, "2026-12-10");
+      expect(history.days).toEqual([
+        "2026-12-10",
+        "2026-12-11",
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+      ]);
+      expect(
+        history.spans.map((row) => [
+          row.symbol,
+          row.quantity,
+          row.from,
+          row.to,
+        ]),
+      ).toEqual([
+        ["FIX1O", "100", "2026-12-10", "2026-12-14"],
+        ["FIX2O", "1.5", "2026-12-10", "2026-12-10"],
+        ["FIX2O", "2", "2026-12-11", "2026-12-11"],
+        ["FIX2O", "1.5", "2026-12-14", "2026-12-15"],
+        ["FIX1O", "100", "2026-12-16", "2026-12-16"],
+      ]);
+      expect(history.spans[0]).toMatchObject({
+        type: "cedear",
+        assetClass: "cedear",
+        currency: "ARS",
+        parentSymbol: null,
+      });
+      expect(await store.readHoldingHistory(b, "2026-12-10")).toEqual({
+        days: [],
+        spans: [],
+      });
+    });
+
     it("reads back every part, exact, only for its holder", async () => {
       const { a, b, store } = await setup();
       await writeEveryPart(store, a);

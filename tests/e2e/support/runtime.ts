@@ -125,6 +125,7 @@ export const ROUTES = {
   sectorDivergences: "/sectores/communication-services/divergencias",
   argentina: "/argentina",
   wealth: "/patrimonio",
+  wealthFlows: "/patrimonio/renta-fija",
   fixedIncome: "/patrimonio/renta-fija/catalogo",
   wealthPlan: "/patrimonio/plan",
   account: "/cuenta",

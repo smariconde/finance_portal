@@ -466,6 +466,21 @@ function guideNotes(input: {
   };
 }
 
+/** Qué escalón está vacío y qué emisiones lo llenan, sin un aporte de por medio. */
+export function readNoteLadder(input: {
+  readonly portfolio: WealthPortfolio;
+  readonly policy: WealthPolicy;
+  readonly notes: readonly CatalogRow[] | null;
+  readonly on: string;
+}): { readonly blocked: PlanBlock } | NoteGuide {
+  const { portfolio, policy, notes, on } = input;
+  const blocked = blockOf(portfolio);
+  if (blocked !== null) return { blocked };
+  const reading = read(portfolio, policy, on);
+  return guideNotes({ rows: notes, reading, policy, on, after: reading.total })
+    .guide;
+}
+
 export function routeContribution(input: {
   readonly portfolio: WealthPortfolio;
   readonly policy: WealthPolicy;
