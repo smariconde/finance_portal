@@ -118,7 +118,8 @@ function escapeXml(text: string): string {
 }
 
 function column(index: number): string {
-  return String.fromCharCode(65 + index);
+  const letter = String.fromCharCode(65 + (index % 26));
+  return index < 26 ? letter : column(Math.floor(index / 26) - 1) + letter;
 }
 
 /** Las partes de un libro mínimo; un test puede reemplazar o quitar alguna. */

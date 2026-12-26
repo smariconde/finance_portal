@@ -710,12 +710,28 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
         "get_portfolio",
         "get_aum_evolution",
         "get_activities",
+        "get_caucion_rate",
       ],
       protocolVersion: "2025-06-18",
     },
     maxRequestBytes: 4 * 1024,
     // Años de movimientos vienen en una sola respuesta.
     maxResponseBytes: 16 * 1024 * 1024,
+    deadlineMs: 30_000,
+    maxRedirects: 0,
+  }),
+  egressAllowlistEntrySchema.parse({
+    sourceId: "cafci-planilla",
+    origins: [
+      {
+        host: "api.pub.cafci.org.ar",
+        pathPrefixes: [],
+        exactPaths: ["/pb_get"],
+      },
+    ],
+    identification: "project",
+    // 904 KB el 2026-12-26.
+    maxResponseBytes: 4 * 1024 * 1024,
     deadlineMs: 30_000,
     maxRedirects: 0,
   }),

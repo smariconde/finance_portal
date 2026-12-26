@@ -10162,6 +10162,28 @@ Falta: abrirla con las cuentas reales.
 - **Orden de magnitud,** con la tarifa de IOL del 2026-12-23 y una TNA supuesta
   de 22 %: tres días dejan 0,16 % neto, unos $1.600 por millón.
 
+**`F16-08`, 2026-12-26.** Estado: `in_progress`; corre junto a las que esperan a los
+titulares. Hecho, con la migración de trading `0014`: la tarjeta «Plata quieta» en
+Cartera, con `idle-cash-1.0.0`, `cafci-daily-sheet-1.0.0` e `iol-mcp-repo-1.0.0`.
+
+- **Medido en IOL:** la lista de plazos de caución ofrece días que no liquidan, sin
+  tasa. Se pide la tasa del plazo que sí liquida, con el calendario de BYMA.
+- **Los plazos de un saldo son tramos, no acumulados.** Lo libre es lo de hoy menos lo
+  que un plazo posterior todavía tiene que pagar; una venta sin liquidar no se cuenta.
+- **Medido en CAFCI:** una planilla de 904 KB con 4.400 clases. Un fondo que todavía no
+  informó el último día sale sin variaciones; vale la última que publicó, hasta siete
+  días, o dos cuotapartes guardadas. Con menos de dos semanas no se estima nada.
+- **Qué es cada fondo lo dice CAFCI, no IOL:** dos que IOL lista como plazo fijo son de
+  renta mixta. Como liquidez entra sólo mercado de dinero con rescate en el día.
+- Seis clases declaradas. `ADCGLOA` quedó afuera: no se sabe qué clase en dólares es.
+- El mínimo para mostrar es el de una caución: $100.000 o US$ 100.
+- La cuenta remunerada en dólares se nombra sin número: IOL no publica cuánto paga.
+- Los números de control se calcularon con `Decimal` de Python y dan igual.
+
+Falta: la primera tasa real, un día hábil con la rueda abierta (IOL no documenta la forma
+de esa respuesta), confirmar la clase de cada fondo contra su cuotaparte en IOL y verla
+con las cuentas reales.
+
 #### `F16-09` — cuánto pusimos y cuánto rindió
 
 - **Depende de:** `F16-03`.

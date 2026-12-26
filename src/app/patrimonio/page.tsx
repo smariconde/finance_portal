@@ -25,6 +25,8 @@ import type {
 } from "@/modules/wealth/domain/wealth-portfolio";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { safeErrorSummary } from "@/server/trading/safe-error";
+import type { IdleCash } from "@/modules/wealth/domain/idle-cash";
+import { loadIdleCash } from "@/server/wealth/idle-cash";
 import {
   loadWealthView,
   type WealthHolderReading,
@@ -33,6 +35,7 @@ import {
 
 import { DatabaseNotice, Notice, WealthNav } from "./_components/wealth-frame";
 import { HoldingsTable } from "./_components/holdings-table";
+import { IdleCashCard } from "./_components/idle-cash-card";
 import { WealthCuts } from "./_components/wealth-cuts";
 import { PART_LABEL } from "./_components/wealth-labels";
 import { WealthSync } from "./_components/wealth-sync";
@@ -187,7 +190,13 @@ function AccountTile({
   );
 }
 
-function Portfolio({ view }: { readonly view: WealthView }) {
+function Portfolio({
+  view,
+  idle,
+}: {
+  readonly view: WealthView;
+  readonly idle: IdleCash | null;
+}) {
   const { portfolio, holders, companies } = view;
   const read = portfolio.accounts.some((row) => row.capturedAt !== null);
   return (
@@ -204,6 +213,9 @@ function Portfolio({ view }: { readonly view: WealthView }) {
           />
         ))}
       </div>
+      {idle === null || idle.rows.length === 0 ? null : (
+        <IdleCashCard idle={idle} />
+      )}
       {!read ? null : portfolio.holdings.length === 0 ? (
         <Notice title="Sin tenencias">
           <p>IOL no informa ninguna posición en lo que se leyó.</p>
@@ -253,12 +265,19 @@ export default async function WealthPage({
   } else {
     const { titular } = await searchParams;
     let view: WealthView | null = null;
+    let idle: IdleCash | null = null;
     const reference = randomUUID();
+    const now = new Date().toISOString();
     try {
       view = await loadWealthView(
         typeof titular === "string" ? titular : null,
-        new Date().toISOString(),
+        now,
       );
+      // La tarjeta es un agregado: si falla, la cartera sale igual.
+      idle = await loadIdleCash(view.selected, now).catch((error: unknown) => {
+        console.error("idle cash failed", reference, safeErrorSummary(error));
+        return null;
+      });
     } catch (error) {
       console.error("wealth read failed", reference, safeErrorSummary(error));
     }
@@ -304,7 +323,7 @@ export default async function WealthPage({
           )}
         />
       ) : undefined;
-      body = <Portfolio view={view} />;
+      body = <Portfolio view={view} idle={idle} />;
     }
   }
 

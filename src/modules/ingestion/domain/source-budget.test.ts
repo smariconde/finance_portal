@@ -65,6 +65,7 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("iol-api")).toBe(220);
     expect(declaredDailyBudget("iol-mcp-oauth")).toBe(100);
     expect(declaredDailyBudget("iol-mcp")).toBe(450);
+    expect(declaredDailyBudget("cafci-planilla")).toBe(6);
     expect(declaredDailyBudget("bcr-cac-pizarra")).toBe(20);
     expect(declaredDailyBudget("bna-fx")).toBe(20);
     expect(declaredDailyBudget("magyp-estimaciones")).toBe(20);
@@ -87,6 +88,7 @@ describe("topes declarados", () => {
       "bcra-monetarias-v4",
       "bcra-rem-release",
       "bna-fx",
+      "cafci-planilla",
       "caja-valores-cedear",
       "comafi-cedear",
       "cordoba-gobierno-abierto",

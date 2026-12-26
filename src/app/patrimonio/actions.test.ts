@@ -22,6 +22,7 @@ vi.mock("@/server/persistence/trading/get-wealth-account-store", () => ({
 }));
 vi.mock("@/server/wealth/iol-connection", () => ({
   iolRightsBlockedBy: () => state.blocked,
+  rightsBlockedBy: () => [],
 }));
 vi.mock("@/server/wealth/wealth-portfolio", () => ({
   readableHolders: async () => ({

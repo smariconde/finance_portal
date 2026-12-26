@@ -47,17 +47,19 @@ const DOOR_SOURCES: Record<IolDoor, readonly string[]> = {
 
 /** Las dos fuentes de esa puerta tienen que poder salir (`TM-15`). */
 export function iolRightsBlockedBy(door: IolDoor): readonly string[] {
-  return DOOR_SOURCES[door].flatMap((sourceId) => {
-    const entry = DEMO_SOURCE_REGISTRY.find(
-      (candidate) => candidate.sourceId === sourceId,
-    );
-    if (!entry) return ["source_not_registered"];
-    return evaluateIngestionRights(entry, {
-      storesRawPayload: false,
-      storesNormalizedValues: true,
-      publicDisplay: false,
-    }).blockedBy;
-  });
+  return DOOR_SOURCES[door].flatMap(rightsBlockedBy);
+}
+
+export function rightsBlockedBy(sourceId: string): readonly string[] {
+  const entry = DEMO_SOURCE_REGISTRY.find(
+    (candidate) => candidate.sourceId === sourceId,
+  );
+  if (!entry) return ["source_not_registered"];
+  return evaluateIngestionRights(entry, {
+    storesRawPayload: false,
+    storesNormalizedValues: true,
+    publicDisplay: false,
+  }).blockedBy;
 }
 
 /**

@@ -7,6 +7,10 @@ import {
   syntheticPanelRow,
   syntheticMcpBodies as bodies,
 } from "@/modules/wealth/infrastructure/synthetic-iol-account";
+import {
+  cafciFund,
+  syntheticCafciSheet,
+} from "@/modules/wealth/infrastructure/synthetic-cafci-sheet";
 
 import { stepWealthSync } from "./wealth-sync-service";
 
@@ -49,6 +53,16 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
             [bodies.operation("1", "2026-12-20")],
           ),
         };
+      case "funds":
+        return {
+          status: 200,
+          body: syntheticCafciSheet({
+            "Mercado de Dinero Peso Argentina": [cafciFund("2565")],
+          }),
+        };
+      case "get_caucion_rate":
+        // El reloj arranca el 23 al mediodía: el primer día que liquida es el 28.
+        return { status: 200, body: bodies.repo(5, "2026-12-28") };
       case "panel":
         return {
           status: 200,
@@ -74,7 +88,14 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
   }) => {
     const holder = request.credentialSubject!;
     let call: Call;
-    if (request.sourceId === "iol-api") {
+    if (request.sourceId === "cafci-planilla") {
+      expect(request).toEqual({
+        sourceId: "cafci-planilla",
+        url: "https://api.pub.cafci.org.ar/pb_get",
+        accept: expect.any(String),
+      });
+      call = { name: "funds", args: {}, holder: "nobody" };
+    } else if (request.sourceId === "iol-api") {
       const panel = request.url.startsWith(PANEL);
       if (!panel) expect(request.url).toBe(SHEET);
       call = {
@@ -106,7 +127,7 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
   ) =>
     stepWealthSync(
       { egress, store, now, sleep: async () => {} },
-      { holderIds, sheetsVia, retryBefore },
+      { holderIds, sheetsVia, readsFunds: true, retryBefore },
     );
   async function drain(
     retryBefore: string | null = null,
@@ -147,6 +168,8 @@ describe("wealth sync", () => {
         "B:movements:succeeded",
         // La ficha no es de nadie: la segunda cuenta ya la encuentra.
         "A:sheets:succeeded",
+        "A:funds:succeeded",
+        "A:repos:succeeded",
       ],
       end: "fresh",
     });
@@ -390,5 +413,52 @@ describe("wealth sync", () => {
         : null,
     );
     expect((await bad.drain()).steps.join()).toMatch(/sheets:schema_changed/u);
+  });
+
+  it("asks funds once a day and the repo rate for a day that settles", async () => {
+    const { drain, asked, store, wait } = setup();
+    await drain();
+    const market = () =>
+      asked
+        .filter(({ name }) => /funds|caucion/u.test(name))
+        .map(({ name, holder }) => `${holder}:${name}`);
+    const first = ["nobody:funds", "A:get_caucion_rate", "A:get_caucion_rate"];
+    expect(market()).toEqual(first);
+    expect(
+      asked
+        .filter(({ name }) => name === "get_caucion_rate")
+        .map((c) => c.args),
+    ).toEqual([
+      { days: 5, currency: "ARS", caucion_type: "colocadora" },
+      { days: 5, currency: "USD", caucion_type: "colocadora" },
+    ]);
+    expect(await store.listFundQuotes("2026-12-01")).toMatchObject([
+      { code: "2565", on: "2026-12-24", monthChange: "1.346" },
+    ]);
+    expect(await store.listRepoRates("2026-12-01")).toMatchObject([
+      { currency: "ARS", days: 5, dueOn: "2026-12-28", rate: "22.5" },
+      { currency: "USD", rate: "22.5" },
+    ]);
+    // Media hora después, con la rueda abierta, sólo la tasa.
+    wait(31);
+    await drain();
+    expect(market().slice(3)).toEqual(first.slice(1));
+    // Cerrada la rueda, no hay tasa que pedir.
+    wait(5 * 60);
+    await drain();
+    expect(market()).toHaveLength(5);
+  });
+
+  it("names a repo answer for another term or in another unit", async () => {
+    for (const [body, code] of [
+      [bodies.repo(1, "2026-12-24"), "repo_term_mismatch"],
+      [bodies.repo(5, "2026-12-28", "0.22"), "repo_rate_out_of_range"],
+      [bodies.tool(`{"otra":1}`), "schema_changed"],
+    ] as const) {
+      const { drain } = setup(({ name }) =>
+        name === "get_caucion_rate" ? { status: 200, body } : null,
+      );
+      expect((await drain()).steps.at(-1)).toContain(`A:repos:${code}`);
+    }
   });
 });

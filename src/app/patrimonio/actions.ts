@@ -10,7 +10,10 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
-import { iolRightsBlockedBy } from "@/server/wealth/iol-connection";
+import {
+  iolRightsBlockedBy,
+  rightsBlockedBy,
+} from "@/server/wealth/iol-connection";
 import { readableHolders } from "@/server/wealth/wealth-portfolio";
 
 /**
@@ -44,6 +47,7 @@ export async function syncWealth(input: unknown): Promise<SyncWealthResult> {
       { egress: getTradingEgressFetch(), store: getWealthAccountStore(), now },
       {
         ...(await readableHolders(now())),
+        readsFunds: rightsBlockedBy("cafci-planilla").length === 0,
         retryBefore: request.data.retryBefore,
       },
     );

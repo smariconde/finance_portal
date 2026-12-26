@@ -706,13 +706,41 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
     iolSource({
       sourceId: "iol-mcp",
       displayName: "IOL MCP — cuentas",
-      datasets: ["iol.mcp-accounts", "iol.mcp-activities"],
+      datasets: [
+        "iol.mcp-accounts",
+        "iol.mcp-activities",
+        "iol.mcp-repo-rates",
+      ],
       endpoints: ["https://mcp.invertironline.com/"],
       rateLimit:
         "25.000 llamadas mensuales sin cargo según el tarifario de la API; 450 requests/día internos",
       expectedCadence: "al abrir el patrimonio",
       ownerNotes:
-        "Cuatro herramientas de lectura. La puerta lee cada pedido y corta cualquier otra (ADR 0093, enmienda del 2026-12-25).",
+        "Cinco herramientas de lectura. La puerta lee cada pedido y corta cualquier otra (ADR 0093, enmienda del 2026-12-25).",
+    }),
+    sourceRegistryEntrySchema.parse({
+      ...iolSource({
+        sourceId: "cafci-planilla",
+        displayName: "CAFCI — planilla diaria de fondos",
+        datasets: ["cafci.daily-sheet"],
+        endpoints: ["https://api.pub.cafci.org.ar/pb_get"],
+        rateLimit: "sin cuota publicada; 6 requests/día internos",
+        expectedCadence: "una vez por día, al abrir el patrimonio",
+        ownerNotes:
+          "Sin términos de reúso a la vista: `owner_accepted`. Se guardan sólo las clases declaradas de los fondos que ofrece IOL.",
+      }),
+      owner: "Cámara Argentina de Fondos Comunes de Inversión",
+      canonicalUrl: "https://www.cafci.org.ar/",
+      documentationUrls: ["https://www.cafci.org.ar/"],
+      authentication: "none",
+      applicablePlan: null,
+      attribution: "CAFCI",
+      parserVersion: "cafci-daily-sheet-1.0.0",
+      fixturePolicy:
+        "Planillas sintéticas; ninguna de CAFCI en el repositorio.",
+      reviewedAt: "2026-12-26T00:00:00.000Z",
+      rightsReviewedAt: "2026-12-26T00:00:00.000Z",
+      recordedAt: "2026-12-26T00:00:00.000Z",
     }),
     sourceRegistryEntrySchema.parse({
       sourceId: "damodaran-current-data",

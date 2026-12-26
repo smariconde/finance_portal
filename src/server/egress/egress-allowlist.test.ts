@@ -55,6 +55,7 @@ describe("egress allowlist", () => {
         "iol-api",
         "iol-mcp-oauth",
         "iol-mcp",
+        "cafci-planilla",
       ],
     );
   });
@@ -114,7 +115,7 @@ describe("egress allowlist", () => {
     });
   });
 
-  describe("IOL MCP (ADR 0093): four read tools and nothing else", () => {
+  describe("IOL MCP (ADR 0093): five read tools and nothing else", () => {
     const mcp = findEgressAllowlistEntry("iol-mcp")!;
     const call = (value: unknown) =>
       isAllowedMcpCall(

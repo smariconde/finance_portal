@@ -24,14 +24,22 @@ import type {
   WealthWrite,
 } from "@/modules/wealth/application/wealth-account-store";
 import { closedAt } from "@/modules/wealth/domain/byma-settlement";
+import {
+  CAFCI_PARSER_VERSION,
+  type FundKind,
+} from "@/modules/wealth/domain/cafci-funds";
 import type { FixedIncomePanel } from "@/modules/wealth/domain/fixed-income-catalog";
+import type { CashCurrency } from "@/modules/wealth/domain/idle-cash";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import {
   IOL_SHEET_PARSER_VERSION,
   type IolInstrumentSheet,
 } from "@/modules/wealth/domain/iol-instrument-sheet";
 import { IOL_PANEL_PARSER_VERSION } from "@/modules/wealth/domain/iol-panel";
-import { IOL_MCP_PARSER_VERSION } from "@/modules/wealth/domain/iol-mcp";
+import {
+  IOL_MCP_PARSER_VERSION,
+  IOL_MCP_REPO_PARSER_VERSION,
+} from "@/modules/wealth/domain/iol-mcp";
 import type {
   IolMovement,
   StoredMovement,
@@ -52,6 +60,8 @@ const sync = schema.wealthAccountSync;
 const runs = schema.wealthSyncRuns;
 const sheets = schema.wealthInstrumentSheets;
 const quotes = schema.wealthFixedIncomeQuotes;
+const fundQuotes = schema.wealthFundQuotes;
+const repoRates = schema.wealthRepoRates;
 
 /** La base de trading corre con una conexión: de a mil filas por sentencia. */
 const BATCH = 500;
@@ -262,10 +272,101 @@ export function createPostgresWealthAccountStore(
               setWhere: lt(quotes.capturedAt, new Date(closedAt(session))),
             });
         }
+        return;
+      case "funds":
+        if (data.funds.length === 0) return;
+        await tx
+          .insert(fundQuotes)
+          .values(
+            data.funds.map((fund) => ({
+              ...fund,
+              capturedAt: at,
+              parserVersion: CAFCI_PARSER_VERSION,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [fundQuotes.code, fundQuotes.on],
+            set: {
+              name: sql`excluded.name`,
+              kind: sql`excluded.kind`,
+              currency: sql`excluded.currency`,
+              shareValue: sql`excluded.share_value`,
+              // La planilla del día siguiente repite la cuotaparte sin variación.
+              monthChange: sql`coalesce(excluded.month_change, ${fundQuotes.monthChange})`,
+              monthFrom: sql`coalesce(excluded.month_from, ${fundQuotes.monthFrom})`,
+              redemptionDays: sql`excluded.redemption_days`,
+              annualCost: sql`excluded.annual_cost`,
+              tradingCost: sql`excluded.trading_cost`,
+              rating: sql`excluded.rating`,
+              minimum: sql`excluded.minimum`,
+              capturedAt: sql`excluded.captured_at`,
+              parserVersion: sql`excluded.parser_version`,
+            },
+          });
+        return;
+      case "repos": {
+        if (data.rates.length === 0) return;
+        await tx
+          .insert(repoRates)
+          .values(
+            data.rates.map((row) => ({
+              ...row,
+              capturedAt: new Date(row.capturedAt),
+              parserVersion: IOL_MCP_REPO_PARSER_VERSION,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [repoRates.currency, repoRates.dueOn],
+            set: {
+              days: sql`excluded.days`,
+              rate: sql`excluded.rate`,
+              capturedAt: sql`excluded.captured_at`,
+              parserVersion: sql`excluded.parser_version`,
+            },
+            // Una lectura sin tasa no borra la última que hubo.
+            setWhere: sql`excluded.rate is not null or ${repoRates.rate} is null`,
+          });
+      }
     }
   };
 
   return {
+    async listFundQuotes(from) {
+      const rows = await database
+        .select()
+        .from(fundQuotes)
+        .where(gte(fundQuotes.on, from))
+        .orderBy(asc(fundQuotes.code), asc(fundQuotes.on));
+      return rows.map((row) => ({
+        code: row.code,
+        name: row.name,
+        kind: row.kind as FundKind,
+        currency: row.currency as CashCurrency,
+        on: row.on,
+        shareValue: row.shareValue,
+        monthChange: row.monthChange,
+        monthFrom: row.monthFrom,
+        redemptionDays: row.redemptionDays,
+        annualCost: row.annualCost,
+        tradingCost: row.tradingCost,
+        rating: row.rating,
+        minimum: row.minimum,
+      }));
+    },
+    async listRepoRates(from) {
+      const rows = await database
+        .select()
+        .from(repoRates)
+        .where(gte(repoRates.dueOn, from))
+        .orderBy(asc(repoRates.currency), asc(repoRates.dueOn));
+      return rows.map((row) => ({
+        currency: row.currency as CashCurrency,
+        days: row.days,
+        dueOn: row.dueOn,
+        rate: row.rate,
+        capturedAt: row.capturedAt.toISOString(),
+      }));
+    },
     async readState(holderId): Promise<WealthAccountState> {
       const [snapshot] = await database
         .select()
