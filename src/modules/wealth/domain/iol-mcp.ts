@@ -19,12 +19,12 @@ import { identified, type IolMovement } from "./iol-movements";
 import { iolDateSchema, iolTextSchema } from "./iol-response";
 
 /**
- * La cuenta leída por el MCP de IOL (`iol-mcp-account-1.0.0`, ADR 0093). Un
+ * La cuenta leída por el MCP de IOL (`iol-mcp-account-1.1.0`, ADR 0093). Un
  * programa fijo llama a cuatro herramientas de lectura; no hay un modelo en el
  * medio. Las formas salen del esquema que publica el servidor y de una cuenta
  * medida en `F16-01`. Cada número se lee de su texto.
  */
-export const IOL_MCP_PARSER_VERSION = "iol-mcp-account-1.0.0";
+export const IOL_MCP_PARSER_VERSION = "iol-mcp-account-1.1.0";
 
 export const IOL_MCP_URL = "https://mcp.invertironline.com/";
 
@@ -154,7 +154,7 @@ const position = z
       name: row.asset.description,
       type: row.asset.type,
       assetClass: row.asset.type,
-      currency: row.asset.currency.toUpperCase(),
+      currency: currencyCode(row.asset.currency),
       lotSize: row.asset.units_per_lot,
       quantity: row.quantity,
       price: row.lot_price,
@@ -171,7 +171,11 @@ export type McpPortfolio = {
   readonly positionsArs: string;
 };
 
-/** Exige la cuenta argentina en pesos: es la que se pidió. */
+/**
+ * Exige los saldos de la cuenta argentina, que IOL sólo completa si se pidió ese
+ * país. Su campo `country` no se lee: es un texto libre y no escribe el valor
+ * que recibe.
+ */
 export function parseMcpPortfolio(
   body: Uint8Array,
 ): AccountParseResult<McpPortfolio> {
@@ -179,7 +183,6 @@ export function parseMcpPortfolio(
     body,
     z
       .object({
-        country: z.string().regex(/^argentina$/iu),
         currency: z.literal("ARS"),
         portfolio_valuation: exactDecimalSchema,
         balances: z.object({ arg_ars: balanceSchema, arg_usd: balanceSchema }),
@@ -289,8 +292,8 @@ const activity = z
     accountType: row.account_type,
     symbol: null,
     description: null,
-    quantity: row.asset_quantity ?? "0",
-    price: row.asset_price ?? "0",
+    quantity: row.asset_quantity,
+    price: row.asset_price,
     amount: row.amount,
     fees: null,
   }));
@@ -321,9 +324,9 @@ const operation = z
     accountType: null,
     symbol: row.symbol === "" ? null : row.symbol.toUpperCase(),
     description: row.description,
-    quantity: row.quantity ?? "0",
-    price: row.price ?? "0",
-    amount: row.amount ?? "0",
+    quantity: row.quantity,
+    price: row.price,
+    amount: row.amount,
     fees: null,
   }));
 
@@ -360,8 +363,9 @@ const sameThing = (row: IolMovement) =>
     row.on,
     row.currency,
     row.symbol ?? "",
-    row.amount,
-    row.quantity,
+    // Hasta `iol-mcp-account-1.0.0` lo ausente se guardó como cero.
+    row.amount ?? "0",
+    row.quantity ?? "0",
   ].join("|");
 
 /**

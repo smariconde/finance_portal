@@ -165,7 +165,7 @@ describe("wealth sync", () => {
     expect(asked.at(-1)).toMatchObject({ name: "sheet", holder: "B" });
   });
 
-  it("loads ten years of movements at once and then only the last weeks", async () => {
+  it("compares ten years of movements in one call every time", async () => {
     const { drain, store, asked, wait } = setup();
     await drain();
     wait(61);
@@ -181,7 +181,7 @@ describe("wealth sync", () => {
         .map((row) => row.args),
     ).toEqual([
       { start_date: "2016-12-23", end_date: "2026-12-23" },
-      { start_date: "2026-12-02", end_date: "2026-12-23" },
+      { start_date: "2016-12-23", end_date: "2026-12-23" },
     ]);
   });
 
@@ -218,7 +218,7 @@ describe("wealth sync", () => {
   it("logs the key path of a changed shape and the code of the door", async () => {
     const changed = setup(({ name }) =>
       name === "get_portfolio"
-        ? { status: 200, body: bodies.tool(`{"country":"Argentina"}`) }
+        ? { status: 200, body: bodies.tool(`{"country":"un texto"}`) }
         : null,
     );
     expect((await changed.drain()).steps[0]).toMatch(
@@ -236,16 +236,9 @@ describe("wealth sync", () => {
       bodies.movement("7", "2026-12-20", "-1"),
       bodies.movement("7", "2026-06-01"),
     ];
-    const { drain, store, wait } = setup(({ name, args }) =>
+    const { drain, store, wait } = setup(({ name }) =>
       name === "get_activities"
-        ? {
-            status: 200,
-            // La segunda lectura sólo cubre los últimos 21 días.
-            body: bodies.activities(
-              args.start_date!.startsWith("2016") ? rows : rows.slice(0, 2),
-              [],
-            ),
-          }
+        ? { status: 200, body: bodies.activities(rows, []) }
         : null,
     );
     expect((await drain()).steps).toContain("A:movements:succeeded");

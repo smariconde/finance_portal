@@ -2207,11 +2207,13 @@ declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A
 company CEDEAR reaches its ticker through the registry (`readCedearCompanies`),
 because the BYMA symbol is not always the ticker.
 
-`wealth-sync-2.0.0` reads account, history and movements through the MCP and asks
+`wealth-sync-2.1.0` reads account, history and movements through the MCP and asks
 again that the access is read-only before each part; `sheets` needs a live `api`
-session. Movements: ten years in one request, then a 21-day overlap; those stored
+session. Movements: ten years in one request, every time; those stored
 from REST keep their ID and commission (`iol-movement-adoption-1.0.0`). The MCP
-publishes no commission or VAT (null, never zero) and no ticket on operations. The
+publishes no commission or VAT (null, never zero) and no ticket on operations, whose
+quantity, price and amount are what the order **asked for** (null when unstated); the
+executed figures are on the activity. The
 API session lives **20 minutes** since its last renewal; an MCP access renewed after
 12 hours unused, with no known limit.
 

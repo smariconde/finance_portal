@@ -9974,10 +9974,15 @@ Sin confirmar con ellas: que los plazos de saldo sean tramos y no acumulados,
 cómo nombra IOL cada tipo de instrumento y cuántos años de movimientos entrega.
 
 **`F16-03`, 2026-12-25.** Estado: `in_progress`. La lectura pasa al MCP
-(`wealth-sync-2.0.0`). Lo guardado por la API conserva su identidad y su comisión; los
+(`wealth-sync-2.1.0`). Lo guardado por la API conserva su identidad y su comisión; los
 movimientos nuevos no traen comisión, y una operación no trae boleto, que `F16-09` no
-va a poder usar para unirlos. Al cerrar hay que mirar en Production si los IDs
-coinciden y si se cargaron los movimientos que faltaban.
+va a poder usar para unirlos.
+
+En Production, el mismo día: la historia y los movimientos de las dos cuentas se
+leyeron, con los que faltaban de la segunda; compras, ventas y dividendos cotejan uno a
+uno con sus operaciones. Saldos y posiciones fallaron por el texto del país
+(`schema_changed:data.country`), corregido en `iol-mcp-account-1.1.0`. Cierra cuando esa
+parte se lea en las dos cuentas.
 
 #### `F16-04` — catálogo de ON, bonos y letras
 
