@@ -2219,7 +2219,7 @@ API session lives **20 minutes** since its last renewal; an MCP access renewed a
 
 Since `F16-04` (in progress, ADR 0093 amendments, trading migration `0012`)
 `/patrimonio/renta-fija/catalogo` reads stored IOL panels and sheets
-(`fixed-income-catalog-1.0.0`) in three families that never share an axis: dollar ON,
+(`fixed-income-catalog-1.1.0`) in three families that never share an axis: dollar ON,
 dollar bonds and fixed-rate pesos. CER, dollar-linked and TAMAR have none yet, so the UI
 says so. `wealth-sync-2.3.0` adds the part `panel` (three requests) and follows what
 traded most in 30 days plus what is held; both need someone's `api` session.
@@ -2234,7 +2234,10 @@ to compare, never an amount) takes the price in the bond's own payment currency;
 capitalizing bill or bond pays `100 × (1 + monthly) ^ (30/360 days ÷ 30)`.
 `byma-settlement-1.0.0` declares BYMA's non-settlement days; its 2027 is the holiday
 law, to be corrected once BYMA publishes that year. Illiquid, negative or outlying yields (1.5 × IQR) stay in the table with their
-reason and out of the chart. `iol-panel-1.0.0` reads a zero as no price.
+reason and out of the chart. `yield-curve-1.0.0`
+draws one local robust curve per family, only when it beats a flat line out of sample;
+dollar bonds get the Treasury's two, by law, and a BOPREAL (issued by the BCRA, though
+IOL says «República Argentina») or a province is never compared. `iol-panel-1.0.0` reads a zero as no price.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

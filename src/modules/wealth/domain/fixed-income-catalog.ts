@@ -6,9 +6,10 @@ import { settlesOnFrom } from "./byma-settlement";
 import type { IolInstrumentSheet } from "./iol-instrument-sheet";
 import type { IolQuote } from "./iol-panel";
 import { exposureOf, localSectorOf } from "./wealth-instrument";
+import { yieldCurve, type CurvePoint } from "./yield-curve";
 
 /**
- * El catálogo de renta fija (`fixed-income-catalog-1.0.0`, `F16-04`): una fila por
+ * El catálogo de renta fija (`fixed-income-catalog-1.1.0`, `F16-04`): una fila por
  * emisión con su TIR, en familias que no comparten eje. Entra lo que más opera, no
  * el panel entero (owner, 2026-12-23), más lo que ya se tiene.
  *
@@ -16,7 +17,7 @@ import { exposureOf, localSectorOf } from "./wealth-instrument";
  * un bono en dólares, la de pesos de una letra. Ordena por TIR sólo lo que se puede
  * comprar a ese precio: con operaciones en las últimas ruedas y las puntas cerca.
  */
-export const FIXED_INCOME_CATALOG_VERSION = "fixed-income-catalog-1.0.0";
+export const FIXED_INCOME_CATALOG_VERSION = "fixed-income-catalog-1.1.0";
 
 export const FIXED_INCOME_PANELS = ["notes", "bonds", "bills"] as const;
 export type FixedIncomePanel = (typeof FIXED_INCOME_PANELS)[number];
@@ -167,7 +168,16 @@ export type CatalogRow = {
   readonly illiquid: "no_recent_trades" | "wide_spread" | "one_sided" | null;
   readonly review:
     "far_above_peers" | "far_below_peers" | "negative_yield" | null;
+  /** Puntos de TIR sobre la curva de su grupo; `null` si no se compara. */
+  readonly curveGap: number | null;
   readonly held: boolean;
+};
+
+export const CURVE_LAWS = ["local", "foreign"] as const;
+/** Una curva por grupo comparable; `law` es `null` si la familia va junta. */
+export type CatalogCurve = {
+  readonly law: (typeof CURVE_LAWS)[number] | null;
+  readonly points: readonly CurvePoint[];
 };
 
 export type CatalogFamily = {
@@ -175,6 +185,7 @@ export type CatalogFamily = {
   /** Primero lo que compite, por TIR; después lo que hay que revisar y el resto. */
   readonly rows: readonly CatalogRow[];
   readonly medianYield: number | null;
+  readonly curves: readonly CatalogCurve[];
 };
 
 export type FixedIncomeCatalog = {
@@ -256,6 +267,7 @@ function rowOf(input: {
             ? "wide_spread"
             : null,
     review: null,
+    curveGap: null,
     held: input.held,
   };
 }
@@ -334,6 +346,49 @@ function reviewed(rows: readonly CatalogRow[]): {
   };
 }
 
+/**
+ * Un BOPREAL lo emite el BCRA, aunque IOL lo rotule «República Argentina», y rinde
+ * varios puntos menos que un bono del Tesoro del mismo plazo.
+ */
+const isTreasury = (row: CatalogRow) =>
+  row.issuer === "República Argentina" && !row.symbol.startsWith("BPO");
+
+/**
+ * Compara cada emisión con la curva de las suyas. En bonos en dólares la curva es
+ * la del Tesoro, una por ley: una sola promediaría las dos. Una provincia o un
+ * BOPREAL se dibujan sin compararse.
+ */
+function withCurves(
+  family: FixedIncomeFamily,
+  rows: readonly CatalogRow[],
+): { readonly rows: CatalogRow[]; readonly curves: readonly CatalogCurve[] } {
+  const groups = family === "bonds_usd" ? CURVE_LAWS : ([null] as const);
+  const curves: CatalogCurve[] = [];
+  let result = [...rows];
+  for (const law of groups) {
+    const belongs = (row: CatalogRow) =>
+      competes(row) &&
+      (law === null || (isTreasury(row) && row.law?.toLowerCase() === law));
+    const curve = yieldCurve(
+      rows.filter(belongs).map((row) => ({
+        duration: Number(row.reading!.modified),
+        tir: tirOf(row),
+      })),
+    );
+    if (curve === null) continue;
+    curves.push({ law, points: curve.points });
+    result = result.map((row) =>
+      belongs(row) && Number(row.reading!.modified) > 0
+        ? {
+            ...row,
+            curveGap: tirOf(row) - curve.at(Number(row.reading!.modified)),
+          }
+        : row,
+    );
+  }
+  return { rows: result, curves };
+}
+
 export function buildFixedIncomeCatalog(input: {
   readonly board: QuoteBoard;
   /** `null` si IOL no publica ficha; sin entrada, si no se pidió. */
@@ -383,10 +438,10 @@ export function buildFixedIncomeCatalog(input: {
       (latest, { capturedAt }) => (capturedAt > latest ? capturedAt : latest),
       first.capturedAt,
     ),
-    families: FIXED_INCOME_FAMILIES.map((family) => ({
-      family,
-      ...reviewed(rows.get(family)!),
-    })),
+    families: FIXED_INCOME_FAMILIES.map((family) => {
+      const { rows: ranked, medianYield } = reviewed(rows.get(family)!);
+      return { family, medianYield, ...withCurves(family, ranked) };
+    }),
     withoutSheet: followed.filter((symbol) => sheets.get(symbol) === null),
     pending: followed.filter((symbol) => !sheets.has(symbol)).length,
   };

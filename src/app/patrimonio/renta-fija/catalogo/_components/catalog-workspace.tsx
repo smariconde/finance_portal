@@ -35,6 +35,8 @@ import {
 } from "@/modules/wealth/domain/fixed-income-catalog";
 
 import {
+  curveGapLabel,
+  curveLabel,
   FAMILY,
   GAP_LABEL,
   ILLIQUID_LABEL,
@@ -42,10 +44,10 @@ import {
   ratingLabel,
   REVIEW_LABEL,
 } from "./catalog-labels";
-import { describeRow, YieldChart } from "./yield-chart";
+import { curveDash, describeRow, YieldChart } from "./yield-chart";
 
 type SortKey =
-  "ranking" | "symbol" | "tir" | "duration" | "maturity" | "amount";
+  "ranking" | "symbol" | "tir" | "curve" | "duration" | "maturity" | "amount";
 
 const two = (value: string) => formatAmount(value, { scale: 2 });
 const percent = (value: string) => `${two(value)} %`;
@@ -54,6 +56,8 @@ const sortValue = (row: CatalogRow, key: SortKey): number | string | null => {
   switch (key) {
     case "tir":
       return row.reading === null ? null : Number(row.reading.tir);
+    case "curve":
+      return row.curveGap;
     case "duration":
       return row.reading === null ? null : Number(row.reading.modified);
     case "maturity":
@@ -63,6 +67,12 @@ const sortValue = (row: CatalogRow, key: SortKey): number | string | null => {
     default:
       return row.symbol;
   }
+};
+
+/** Con signo siempre: por encima o por debajo es lo que se compara. */
+const signed = (value: number) => {
+  const text = value.toFixed(2);
+  return `${Number(text) > 0 ? "+" : ""}${two(Number(text) === 0 ? "0" : text)}`;
 };
 
 /** Lo que hay que saber antes de mirar el número. */
@@ -112,6 +122,7 @@ function Detail({
         ? `${percent(reading.tirAfterFee)}, con ${formatAmount(String(row.feePercent), { scale: 2 })} % al comprar`
         : null,
     ],
+    ["Contra la curva", curveGapLabel(row)],
     ["Paridad", reading === null ? null : percent(reading.parity)],
     [
       "Intereses corridos",
@@ -218,6 +229,15 @@ function IssueTable({
             TIR
           </SortableTableHead>
           <SortableTableHead
+            sortKey="curve"
+            sort={sort}
+            onSort={onSort}
+            align="right"
+            className="max-lg:hidden"
+          >
+            Vs. curva
+          </SortableTableHead>
+          <SortableTableHead
             sortKey="duration"
             sort={sort}
             onSort={onSort}
@@ -295,6 +315,9 @@ function IssueTable({
                     <Flag row={row} />
                   </span>
                 </TableCell>
+                <TableCell className="numeric text-right max-lg:hidden">
+                  {row.curveGap === null ? "—" : signed(row.curveGap)}
+                </TableCell>
                 <TableCell className="numeric text-right max-sm:hidden">
                   {row.reading === null ? "—" : two(row.reading.modified)}
                 </TableCell>
@@ -326,7 +349,7 @@ function IssueTable({
               {open ? (
                 <TableRow id={id} className="bg-muted/40 hover:bg-muted/40">
                   <TableCell
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-3 whitespace-normal"
                   >
                     <Detail row={row} currency={currency} />
@@ -394,6 +417,11 @@ export function CatalogWorkspace({
                 de 3 %.
               </p>
               <p>
+                <strong>Curva</strong>: lo que rinde lo parecido a cada plazo.
+                Si está por encima, el mercado le pide más que a las demás; por
+                debajo, menos.
+              </p>
+              <p>
                 Más TIR con el mismo plazo es más riesgo, no una mejor compra.
               </p>
             </InfoTip>
@@ -417,6 +445,7 @@ export function CatalogWorkspace({
               </p>
               <YieldChart
                 rows={comparable}
+                curves={family.curves}
                 selected={selected}
                 onSelect={setSelected}
                 titleId="yield-title"
@@ -436,6 +465,25 @@ export function CatalogWorkspace({
                   />
                   Las demás
                 </span>
+                {family.curves.map(({ law }) => (
+                  <span
+                    key={law ?? "all"}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <svg aria-hidden="true" className="h-2 w-6">
+                      <line
+                        x1="0"
+                        x2="24"
+                        y1="4"
+                        y2="4"
+                        className="stroke-chart-2"
+                        strokeWidth={2}
+                        strokeDasharray={curveDash(law)}
+                      />
+                    </svg>
+                    {curveLabel(law)}
+                  </span>
+                ))}
                 {left === 0 ? null : (
                   <span>
                     {left} sin dibujar, por poca liquidez, dato dudoso o falta
