@@ -54,8 +54,9 @@ titular o la misma cuenta en dos titulares.
 
 ## Actualizar la renta fija
 
-«Renta fija» → usuario y contraseña de IOL. Abre 20 minutos de lectura de fichas;
-después abrí `/patrimonio`. La contraseña viaja una vez, a IOL, y no se guarda ni se
+«Renta fija» → usuario y contraseña de IOL. Abre 20 minutos de lectura de precios
+y fichas; después abrí `/patrimonio/renta-fija/catalogo` y dejala abierta hasta que
+termine: la primera vez son unos 140 pedidos. La contraseña viaja una vez, a IOL, y no se guarda ni se
 loguea.
 
 ## Desconectar, apagar el asistente y borrar

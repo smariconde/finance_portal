@@ -85,6 +85,13 @@
       "when": 1798244012942,
       "tag": "0011_wealth_iol_doors",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798295897366,
+      "tag": "0012_wealth_fixed_income_quotes",
+      "breakpoints": true
     }
   ]
 }

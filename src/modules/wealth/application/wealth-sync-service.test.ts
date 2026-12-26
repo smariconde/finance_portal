@@ -4,6 +4,7 @@ import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
 import { createInMemoryWealthAccountStore } from "@/modules/wealth/infrastructure/in-memory-wealth-account-store";
 import {
   syntheticIolBodies,
+  syntheticPanelRow,
   syntheticMcpBodies as bodies,
 } from "@/modules/wealth/infrastructure/synthetic-iol-account";
 
@@ -17,12 +18,13 @@ type Call = {
 };
 
 const SHEET = "https://api.iolinversiones.com/broker/assets/YMCXO/fixed-income";
+const PANEL = "https://api.iolinversiones.com/broker/market-data/screener?";
 
 function setup(override: (call: Call) => Answer | Error | null = () => null) {
   const asked: Call[] = [];
   let clock = Date.parse("2026-12-23T15:00:00.000Z");
   const store = createInMemoryWealthAccountStore(["A", "B"]);
-  const answer = ({ name }: Call): Answer => {
+  const answer = ({ name, args }: Call): Answer => {
     switch (name) {
       case "get_access_mode":
         return { status: 200, body: bodies.mode() };
@@ -47,6 +49,19 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
             [bodies.operation("1", "2026-12-20")],
           ),
         };
+      case "panel":
+        return {
+          status: 200,
+          body: syntheticIolBodies.panel(
+            args["asset_type"] === "obligaciones_negociables"
+              ? [
+                  syntheticPanelRow("YMCXD", { currency: "USD" }),
+                  syntheticPanelRow("YMCXC", { currency: "USD" }),
+                  syntheticPanelRow("YMCXO"),
+                ]
+              : [],
+          ),
+        };
       default:
         return { status: 200, body: syntheticIolBodies.sheet("YMCXO") };
     }
@@ -60,8 +75,15 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
     const holder = request.credentialSubject!;
     let call: Call;
     if (request.sourceId === "iol-api") {
-      expect(request.url).toBe(SHEET);
-      call = { name: "sheet", args: {}, holder };
+      const panel = request.url.startsWith(PANEL);
+      if (!panel) expect(request.url).toBe(SHEET);
+      call = {
+        name: panel ? "panel" : "sheet",
+        args: panel
+          ? Object.fromEntries(new URL(request.url).searchParams)
+          : {},
+        holder,
+      };
     } else {
       expect(request).toMatchObject({
         sourceId: "iol-mcp",
@@ -117,6 +139,8 @@ describe("wealth sync", () => {
       steps: [
         "A:account:succeeded",
         "B:account:succeeded",
+        // Los precios tampoco: van con la sesión de la API de cualquiera.
+        "B:panel:succeeded",
         "A:history:succeeded",
         "B:history:succeeded",
         "A:movements:succeeded",
@@ -157,10 +181,46 @@ describe("wealth sync", () => {
     expect((await store.readState("A")).snapshot).toBeNull();
   });
 
+  it("reads the three panels and follows what trades, without an account", async () => {
+    const { step, asked, store } = setup();
+    const only = () => step(null, [], "B");
+    expect(await only()).toMatchObject({ part: "panel", outcome: "succeeded" });
+    expect(asked.map(({ args }) => args["asset_type"])).toEqual([
+      "obligaciones_negociables",
+      "bonos",
+      "letras",
+    ]);
+    const board = await store.readQuoteBoard("2026-12-01");
+    // La especie cable no se guarda.
+    expect(board.quotes.map(({ symbol }) => symbol)).toEqual([
+      "YMCXD",
+      "YMCXO",
+    ]);
+    expect(await only()).toMatchObject({ part: "sheets" });
+    expect(await store.listSheets(["YMCXO"])).toHaveLength(1);
+    expect(await only()).toEqual({ state: "fresh" });
+  });
+
+  it("keeps what it had when a panel comes back empty", async () => {
+    const { step } = setup(({ name }) =>
+      name === "panel"
+        ? { status: 200, body: syntheticIolBodies.panel([]) }
+        : null,
+    );
+    expect(await step(null, [], "B")).toMatchObject({
+      part: "panel",
+      outcome: "failed",
+      code: "empty_panel",
+    });
+  });
+
   it("asks for sheets only with someone's API session", async () => {
     const { drain, asked } = setup();
     expect((await drain(null, null)).steps.join()).not.toContain("sheets");
-    expect((await drain()).steps).toEqual(["A:sheets:succeeded"]);
+    expect((await drain()).steps).toEqual([
+      "B:panel:succeeded",
+      "A:sheets:succeeded",
+    ]);
     // La ficha de A se pide con la sesión de B: no es de nadie.
     expect(asked.at(-1)).toMatchObject({ name: "sheet", holder: "B" });
   });

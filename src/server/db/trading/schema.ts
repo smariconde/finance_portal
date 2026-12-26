@@ -1120,7 +1120,7 @@ export const wealthSyncRuns = pgTable(
     ),
     check(
       "wealth_sync_runs_part_check",
-      sql`${table.part} in ('account', 'history', 'movements', 'sheets')`,
+      sql`${table.part} in ('account', 'history', 'movements', 'sheets', 'panel')`,
     ),
     check(
       "wealth_sync_runs_status_check",
@@ -1148,3 +1148,41 @@ export const wealthInstrumentSheets = pgTable("wealth_instrument_sheets", {
   checkedAt: instant("checked_at").notNull(),
   parserVersion: varchar("parser_version", { length: 64 }).notNull(),
 });
+
+/**
+ * El panel de renta fija de IOL, una fila por especie y rueda (`F16-04`). Durante
+ * la rueda se pisa; una lectura posterior al cierre queda fija. No dice quién tiene nada, así que no se borra con un titular.
+ */
+export const wealthFixedIncomeQuotes = pgTable(
+  "wealth_fixed_income_quotes",
+  {
+    symbol: varchar("symbol", { length: 32 }).notNull(),
+    session: date("session", { mode: "string" }).notNull(),
+    panel: varchar("panel", { length: 8 }).notNull(),
+    name: varchar("name", { length: 160 }).notNull(),
+    currency: varchar("currency", { length: 16 }).notNull(),
+    last: numeric("last", { mode: "string" }),
+    /** Nominales operados en la rueda. */
+    volume: numeric("volume", { mode: "string" }),
+    bid: numeric("bid", { mode: "string" }),
+    bidSize: numeric("bid_size", { mode: "string" }),
+    ask: numeric("ask", { mode: "string" }),
+    askSize: numeric("ask_size", { mode: "string" }),
+    capturedAt: instant("captured_at").notNull(),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.session, table.symbol],
+      name: "wealth_fixed_income_quotes_pk",
+    }),
+    check(
+      "wealth_fixed_income_quotes_panel_check",
+      sql`${table.panel} in ('notes', 'bonds', 'bills')`,
+    ),
+    check(
+      "wealth_fixed_income_quotes_price_check",
+      sql`(${table.last} is null or ${table.last} > 0) and (${table.bid} is null or ${table.bid} > 0) and (${table.ask} is null or ${table.ask} > 0) and (${table.volume} is null or ${table.volume} >= 0)`,
+    ),
+  ],
+);

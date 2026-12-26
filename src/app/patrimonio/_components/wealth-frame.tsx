@@ -1,0 +1,66 @@
+import { DatabaseZap } from "lucide-react";
+
+import { SectionNav } from "@/app/_components/section-nav";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+/** Las vistas de Patrimonio (ADR 0093). */
+export function WealthNav({
+  current,
+}: {
+  readonly current: "portfolio" | "fixed-income";
+}) {
+  return (
+    <SectionNav
+      label="Vista"
+      current={current}
+      items={[
+        { key: "portfolio", label: "Cartera", href: "/patrimonio" },
+        {
+          key: "fixed-income",
+          label: "Renta fija",
+          href: "/patrimonio/renta-fija/catalogo",
+        },
+      ]}
+    />
+  );
+}
+
+export function Notice({
+  title,
+  icon,
+  children,
+}: {
+  readonly title: string;
+  readonly icon?: React.ReactNode;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle as="h2" className="flex items-center gap-2">
+          {icon}
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function DatabaseNotice({ reference }: { readonly reference: string }) {
+  return (
+    <Notice
+      title="Base de trading no disponible"
+      icon={<DatabaseZap className="size-4 shrink-0" aria-hidden="true" />}
+    >
+      <p>
+        Referencia{" "}
+        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+          {reference}
+        </code>
+      </p>
+    </Notice>
+  );
+}

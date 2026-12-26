@@ -14,7 +14,8 @@ const pay = (
   on: string,
   amortization = "0",
   coupon = "8",
-): IolSheetPayment => ({ on, amortization, coupon });
+  number: number | null = null,
+): IolSheetPayment => ({ number, on, amortization, coupon });
 
 /** Una ON inventada: 8 % semestral, vence en tres años desde la liquidación. */
 const sheet = (
@@ -34,6 +35,7 @@ const sheet = (
   couponType: "fixed",
   couponFrequency: "semi_annual",
   couponRate: "0.08",
+  billRate: null,
   dayCount: "30/360",
   payments: [
     pay("2026-07-15"),
@@ -69,10 +71,11 @@ describe("bond schedule", () => {
     const schedule = read(
       bondSchedule(
         sheet({
+          maturityDate: "2027-07-15",
           payments: [
             pay("2026-07-15", "20"),
             pay("2027-01-15", "30"),
-            pay("2028-01-15", "50"),
+            pay("2027-07-15", "50"),
           ],
         }),
         SETTLES,
@@ -82,7 +85,7 @@ describe("bond schedule", () => {
     expect(schedule.accruesFrom).toBe("2026-07-15");
     expect(schedule.flows).toEqual([
       { on: "2027-01-15", interest: 3.2, amortization: 30 },
-      { on: "2028-01-15", interest: 2, amortization: 50 },
+      { on: "2027-07-15", interest: 2, amortization: 50 },
     ]);
   });
 
@@ -91,9 +94,11 @@ describe("bond schedule", () => {
       bondSchedule(
         sheet({
           couponRate: "0.063",
+          issueDate: "2026-07-15",
+          maturityDate: "2027-07-15",
           payments: [
             pay("2027-01-15", "0", "3.125"),
-            pay("2028-01-15", "100", "3.125"),
+            pay("2027-07-15", "100", "3.125"),
           ],
         }),
         SETTLES,
@@ -107,19 +112,76 @@ describe("bond schedule", () => {
   it("accepts the header's rounding and a public bond's step-up", () => {
     const rounded = sheet({
       couponRate: "0.088",
-      payments: [pay("2028-01-15", "100", "8.75")],
+      maturityDate: "2026-08-15",
+      payments: [pay("2026-08-15", "100", "8.75")],
     });
     expect(read(bondSchedule(rounded, SETTLES)).couponBasis).toBe("schedule");
     const stepUp = sheet({
       subtype: "bond",
       bondType: "hard_dolar",
       couponRate: "0.05",
+      issueDate: "2026-07-15",
+      maturityDate: "2027-07-15",
       payments: [
         pay("2027-01-15", "0", "0.75"),
-        pay("2028-01-15", "100", "1.75"),
+        pay("2027-07-15", "100", "1.75"),
       ],
     });
     expect(read(bondSchedule(stepUp, SETTLES)).currentCoupon).toBe(0.75);
+  });
+
+  it("adds the interest payments that the numbering says are skipped", () => {
+    const skipped = {
+      payments: [
+        pay("2026-07-15", "0", "8", 1),
+        pay("2028-01-15", "100", "8", 4),
+      ],
+    };
+    const schedule = read(bondSchedule(sheet(skipped), SETTLES));
+    expect(schedule.paymentsFilled).toBe(2);
+    expect(schedule.flows).toEqual(read(bondSchedule(sheet(), SETTLES)).flows);
+    expect(yieldOf(skipped, 100)).toEqual(yieldOf({}, 100));
+  });
+
+  it("clamps a filled payment to the end of a shorter month", () => {
+    const schedule = read(
+      bondSchedule(
+        sheet({
+          issueDate: "2026-02-28",
+          maturityDate: "2027-08-31",
+          payments: [
+            pay("2026-08-31", "0", "8", 1),
+            pay("2027-08-31", "100", "8", 3),
+          ],
+        }),
+        "2026-09-01",
+      ),
+    );
+    expect(schedule.flows.map((flow) => flow.on)).toEqual([
+      "2027-02-28",
+      "2027-08-31",
+    ]);
+  });
+
+  it.each([
+    [
+      "the numbers do not skip any",
+      [pay("2026-07-15", "0", "8", 1), pay("2028-01-15", "100", "8", 2)],
+    ],
+    [
+      "the dates and the numbers disagree",
+      [pay("2026-07-15", "0", "8", 1), pay("2028-01-15", "100", "8", 3)],
+    ],
+    [
+      "the coupon changes in between",
+      [pay("2026-07-15", "0", "7", 1), pay("2028-01-15", "100", "8", 4)],
+    ],
+    ["it is the first one", [pay("2028-01-15", "100", "8", 1)]],
+  ])("does not guess a skipped payment when %s", (_reason, payments) => {
+    expect(bondSchedule(sheet({ payments }), SETTLES)).toEqual({
+      ok: false,
+      gap: "payments_missing",
+    });
   });
 
   it.each([
@@ -229,5 +291,71 @@ describe("IOL panel", () => {
 
   it("refuses a repeated species", () => {
     expect(panel(row("A", "1", book), row("A", "2", book)).ok).toBe(false);
+  });
+});
+
+describe("bills and capitalizing bonds", () => {
+  const bill = (overrides: Partial<IolInstrumentSheet> = {}) =>
+    sheet({
+      subtype: "bill",
+      issueDate: "2026-07-31",
+      maturityDate: "2026-12-30",
+      couponRate: null,
+      couponFrequency: null,
+      dayCount: null,
+      billRate: "0.02",
+      payments: [],
+      ...overrides,
+    });
+
+  it("pays everything at maturity, compounding by 30/360 months", () => {
+    const schedule = read(bondSchedule(bill(), "2026-08-30"));
+    // Cinco meses justos: 1,02 ^ 5.
+    expect(schedule.flows).toHaveLength(1);
+    expect(schedule.flows[0]!.on).toBe("2026-12-30");
+    expect(schedule.flows[0]!.interest).toBeCloseTo(10.40808032, 8);
+    const result = bondYield({
+      schedule,
+      settlesOn: "2026-08-30",
+      price: 102,
+    });
+    if (!result.ok) throw new Error(result.gap);
+    // 1,02 ^ 4 en 122 días, con el corrido de un mes.
+    expect(Number(result.value.tir)).toBeCloseTo(
+      (1.02 ** 4) ** (365 / 122) * 100 - 100,
+      3,
+    );
+    expect(result.value.accrued).toBe("2.0000");
+    expect(result.value.parity).toBe("100.0000");
+  });
+
+  it("reads a capitalizing bond's monthly rate from its yearly one", () => {
+    const schedule = read(
+      bondSchedule(
+        bill({
+          subtype: "bond",
+          couponType: "zero",
+          couponRate: "0.24",
+          billRate: null,
+        }),
+        "2026-08-30",
+      ),
+    );
+    expect(schedule.monthlyRate).toBeCloseTo(0.02, 12);
+    expect(schedule.flows[0]!.interest).toBeCloseTo(10.40808032, 8);
+  });
+
+  it.each([
+    ["indexed", { billRate: "0" }],
+    ["indexed", { billRate: null }],
+    ["indexed", { couponType: "floating" }],
+    ["no_schedule", { subtype: "note" }],
+    ["schedule_incomplete", { issueDate: null }],
+    ["schedule_ended", { maturityDate: "2026-08-30" }],
+  ] as const)("has no payment to compute: %s", (gap, overrides) => {
+    expect(bondSchedule(bill(overrides), "2026-08-30")).toEqual({
+      ok: false,
+      gap,
+    });
   });
 });

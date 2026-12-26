@@ -10027,8 +10027,24 @@ duration, corridos y paridad, y el parser del panel. Contrastado con todo lo med
 `F16-01`: 142 fichas, 0,05 puntos de diferencia máxima, y once con el cupón mal
 cargado por IOL que el portal corrige y marca.
 
-Falta: CER, dólar linked, tasa variable y el pago final de las letras; el calendario
-de feriados de BYMA para saber cuándo liquida; guardar panel y cierres; y la página.
+**2026-12-26, segundo incremento.** `/patrimonio/renta-fija/catalogo`, el guardado del
+panel y las fichas (migración `0012` de la base de trading) y tres familias: ON en
+dólares, bonos en dólares y tasa fija en pesos. Medido con el panel y las fichas
+bajados de IOL el 2026-12-23, en una base descartable:
+
+- 58 ON (43 comparables), 18 bonos en dólares (16) y 11 emisiones en pesos (11). Las
+  80 ON que se siguen son el 98,9 % de lo operado en dólares.
+- La TIR de once letras y bonos capitalizables sale igual a la de IOL, a 0,001 puntos.
+- **Ocho fichas saltean pagos de interés** e IOL no lo ve: una ON al 7,75 % figuraba
+  rindiendo 0,07 %. En siete, el número de pago y las fechas confirman cuántos faltan
+  y se agregan, marcados; la otra, y las que tienen el próximo pago a más de un período
+  sin esa prueba, quedan sin TIR.
+- 24 de las 134 emisiones seguidas no tienen ficha en IOL: se nombran en la página.
+
+Falta: CER, dólar linked y tasa variable; el mínimo de compra, que pide un pedido más
+por emisión y no entra en los 220 diarios; el calendario 2027 de BYMA, que no estaba
+publicado; y una lectura real en Production, que necesita que un titular abra la sesión
+«Renta fija».
 
 #### `F16-05` — el plan y el próximo aporte
 

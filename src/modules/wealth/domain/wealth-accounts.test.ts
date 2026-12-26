@@ -368,8 +368,12 @@ describe("what each holding is", () => {
     );
     expect(exposureOf(bond, "USD", sheet("USD", "ARS", null))).toBeNull();
     expect(
-      exposureOf(bond, "USD", sheet("ARS", "ARS", "hard_dolar")),
+      exposureOf(bond, "USD", sheet("ARS", null, "hard_dolar")),
     ).toBeNull();
+    // Cinco bonos del Tesoro en pesos vienen con ese rótulo.
+    expect(exposureOf(bond, "ARS", sheet("ARS", "ARS", "hard_dolar"))).toBe(
+      "ars",
+    );
     expect(exposureOf(bond, "USD", null)).toBeNull();
     expect(exposureOf("unclassified", "USD", null)).toBeNull();
   });

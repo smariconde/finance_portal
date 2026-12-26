@@ -3,6 +3,15 @@ import { randomUUID } from "node:crypto";
 import type { AccountParseResult } from "@/modules/account-security/domain/exact-response";
 import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
+import { sessionOf } from "@/modules/wealth/domain/byma-settlement";
+import {
+  ACTIVITY_DAYS,
+  FIXED_INCOME_PANELS,
+  followedIssues,
+  keepsQuote,
+  type FixedIncomePanel,
+  type StoredQuote,
+} from "@/modules/wealth/domain/fixed-income-catalog";
 import {
   IOL_SHEET_PARSER_VERSION,
   parseIolSheet,
@@ -18,6 +27,10 @@ import {
   parseMcpReadOnly,
   type IolMcpTool,
 } from "@/modules/wealth/domain/iol-mcp";
+import {
+  IOL_PANEL_PARSER_VERSION,
+  parseIolPanel,
+} from "@/modules/wealth/domain/iol-panel";
 import { planMovementRevisions } from "@/modules/wealth/domain/iol-movements";
 import {
   buenosAiresDay,
@@ -40,19 +53,21 @@ import type {
 } from "./wealth-account-store";
 
 /**
- * Pone al día las cuentas de a un paso (`wealth-sync-2.2.0`, ADR 0093): cada
+ * Pone al día las cuentas de a un paso (`wealth-sync-2.3.0`, ADR 0093): cada
  * llamada lee **una** parte de **un** titular y dice si falta más. La página
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
  *
  * La cuenta se lee por el MCP, y antes de cada parte se le pregunta si el acceso
  * sigue siendo de sólo lectura: si no, no se lee nada. Las fichas van por la API,
- * con la sesión de cualquiera que esté conectado ahí: no son de nadie.
+ * con la sesión de cualquiera que esté conectado ahí: no son de nadie. Por ahí
+ * van también los tres paneles de renta fija, y con ellos se piden las fichas de lo
+ * que más opera (`fixed-income-catalog`).
  *
  * Los pedidos van de a uno y separados por un segundo. Una parte que falla queda
  * registrada con su código y no frena a las otras.
  */
-export const WEALTH_SYNC_VERSION = "wealth-sync-2.2.0";
+export const WEALTH_SYNC_VERSION = "wealth-sync-2.3.0";
 
 const API = "https://api.iolinversiones.com/broker";
 const SPACING_MS = 1_000;
@@ -72,6 +87,14 @@ const PARSER_VERSION: Record<WealthPart, string> = {
   history: IOL_MCP_PARSER_VERSION,
   movements: IOL_MCP_PARSER_VERSION,
   sheets: IOL_SHEET_PARSER_VERSION,
+  panel: IOL_PANEL_PARSER_VERSION,
+};
+
+const PANEL_QUERY: Record<FixedIncomePanel, string> = {
+  notes:
+    "asset_type=obligaciones_negociables&panel=argobligacionesnegociablestodas",
+  bonds: "asset_type=bonos&panel=argbonostodos",
+  bills: "asset_type=letras&panel=argletrastodas",
 };
 
 export type WealthSyncDependencies = {
@@ -150,19 +173,28 @@ async function dueTasks(
     }
 
     if (sheetsVia === null) continue;
+    if (holderId === sheetsVia && partDue("panel", last("panel"), now)) {
+      tasks.push({ holderId, part: "panel" });
+    }
     const issues = [
-      ...new Set(
-        (state.snapshot?.positions ?? [])
+      ...new Set([
+        ...(state.snapshot?.positions ?? [])
           .filter((position) => isFixedIncome(assetClassOf(position)))
-          .map(issueSymbolOf)
-          .filter((symbol) => /^[A-Z0-9_]{1,32}$/u.test(symbol)),
-      ),
-    ];
+          .map(issueSymbolOf),
+        ...(holderId === sheetsVia
+          ? followedIssues(
+              await store.readQuoteBoard(
+                subtractDays(buenosAiresDay(now), ACTIVITY_DAYS),
+              ),
+            )
+          : []),
+      ]),
+    ].filter((symbol) => /^[A-Z0-9_]{1,32}$/u.test(symbol));
     if (issues.length === 0) continue;
     const checked = new Map(
       (await store.listSheets(issues)).map((row) => [
         row.symbol,
-        row.checkedAt,
+        row.outdated ? null : row.checkedAt,
       ]),
     );
     const due = issues.filter((symbol) =>
@@ -265,6 +297,7 @@ type Client = {
   requests(): number;
   /** Una ficha por la API. */
   getSheet(symbol: string): Promise<HttpReply>;
+  getPanel(panel: FixedIncomePanel): Promise<HttpReply>;
   /** Una herramienta de lectura del MCP. */
   call<T>(
     tool: IolMcpTool,
@@ -317,19 +350,24 @@ function createClient(
     if (status !== 200) throw new PartFailure(`http_${status}`);
     return unwrap(parse(body));
   };
+  const getFromApi = async (path: string): Promise<HttpReply> => {
+    if (sheetsVia === null) throw new PartFailure("credential_missing");
+    await pace();
+    const response = await dependencies.egress({
+      sourceId: "iol-api",
+      url: `${API}/${path}`,
+      accept: "application/json",
+      credentialSubject: sheetsVia,
+    });
+    return { status: response.status, body: response.body };
+  };
   return {
     requests: () => requests,
-    async getSheet(symbol) {
-      if (sheetsVia === null) throw new PartFailure("credential_missing");
-      await pace();
-      const response = await dependencies.egress({
-        sourceId: "iol-api",
-        url: `${API}/assets/${symbol}/fixed-income`,
-        accept: "application/json",
-        credentialSubject: sheetsVia,
-      });
-      return { status: response.status, body: response.body };
-    },
+    getSheet: (symbol) => getFromApi(`assets/${symbol}/fixed-income`),
+    getPanel: (panel) =>
+      getFromApi(
+        `market-data/screener?country=AR&${PANEL_QUERY[panel]}&term=T1`,
+      ),
     async call(tool, args, parse) {
       if (!readOnly) {
         readOnly = await request("get_access_mode", {}, parseMcpReadOnly);
@@ -449,13 +487,18 @@ const READERS: Record<WealthPart, Reader> = {
     for (const symbol of symbols) {
       const { status, body } = await client.getSheet(symbol);
       if (status === 404) {
-        sheets.push({ symbol, sheet: null, checkedAt: now });
+        sheets.push({ symbol, sheet: null, checkedAt: now, outdated: false });
         continue;
       }
       if (status !== 200) throw new PartFailure(`http_${status}`);
       const parsed = parseIolSheet(body, symbol);
       if (parsed.ok) {
-        sheets.push({ symbol, sheet: parsed.value, checkedAt: now });
+        sheets.push({
+          symbol,
+          sheet: parsed.value,
+          checkedAt: now,
+          outdated: false,
+        });
       } else {
         failure ??= partFailure(parsed);
       }
@@ -463,5 +506,21 @@ const READERS: Record<WealthPart, Reader> = {
     // Una ficha ilegible no se lleva a las demás: queda pendiente y, sola, falla.
     if (sheets.length === 0 && failure !== null) throw failure;
     return { part: "sheets", sheets };
+  },
+
+  async panel({ client, now }) {
+    const session = sessionOf(now);
+    const quotes: StoredQuote[] = [];
+    for (const panel of FIXED_INCOME_PANELS) {
+      const { status, body } = await client.getPanel(panel);
+      if (status !== 200) throw new PartFailure(`http_${status}`);
+      for (const quote of unwrap(parseIolPanel(body))) {
+        if (keepsQuote(quote)) {
+          quotes.push({ ...quote, panel, session, capturedAt: now });
+        }
+      }
+    }
+    if (quotes.length === 0) throw new PartFailure("empty_panel");
+    return { part: "panel", quotes };
   },
 };

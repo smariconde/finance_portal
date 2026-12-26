@@ -181,12 +181,13 @@ export function assetClassOf(position: Classifiable): AssetClass {
 export type Exposure = "usd" | "ars" | "ars_cer" | "ars_usd_linked" | null;
 
 /**
- * En qué paga el instrumento (`wealth-exposure-1.0.0`), que no es con qué se
+ * En qué paga el instrumento (`wealth-exposure-1.1.0`), que no es con qué se
  * compró. IOL escribe la moneda de cinco maneras y a veces la contradice con la
  * de liquidación o con el tipo de bono: ahí queda `null`, sin elegir una. El
- * CEDEAR paga lo que paga su subyacente, en dólares.
+ * CEDEAR paga lo que paga su subyacente, en dólares. Un bono del Tesoro en pesos
+ * que IOL rotula «hard dólar» es en pesos si las dos monedas de su ficha lo dicen.
  */
-export const EXPOSURE_VERSION = "wealth-exposure-1.0.0";
+export const EXPOSURE_VERSION = "wealth-exposure-1.1.0";
 
 export function exposureOf(
   assetClass: AssetClass,
@@ -210,7 +211,7 @@ export function exposureOf(
   if (pays === null || (settles !== null && settles !== pays)) return null;
   switch (sheet.bondType) {
     case "hard_dolar":
-      return pays === "usd" ? "usd" : null;
+      return pays === "usd" || settles === "ars" ? pays : null;
     case "cer":
       return pays === "ars" ? "ars_cer" : null;
     case "dolar_linked":

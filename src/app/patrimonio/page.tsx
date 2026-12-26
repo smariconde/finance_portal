@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { DatabaseZap, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 
@@ -10,7 +10,6 @@ import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { SectionNav } from "@/app/_components/section-nav";
 import { StatTile } from "@/app/_components/stat-tile";
 import { formatDateTime } from "@/app/_components/trading-format";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   servesRealData,
   servesWealthAccounts,
@@ -32,6 +31,7 @@ import {
   type WealthView,
 } from "@/server/wealth/wealth-portfolio";
 
+import { DatabaseNotice, Notice, WealthNav } from "./_components/wealth-frame";
 import { HoldingsTable } from "./_components/holdings-table";
 import { WealthCuts } from "./_components/wealth-cuts";
 import { PART_LABEL } from "./_components/wealth-labels";
@@ -52,30 +52,6 @@ const linkClass =
 const TILE = "[&>span:first-child]:min-h-6";
 const whole = (value: string) => formatAmount(value, { scale: 0 });
 const inPesos = (value: string) => `$ ${whole(value)}`;
-
-function Notice({
-  title,
-  icon,
-  children,
-}: {
-  readonly title: string;
-  readonly icon?: React.ReactNode;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle as="h2" className="flex items-center gap-2">
-          {icon}
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
-        {children}
-      </CardContent>
-    </Card>
-  );
-}
 
 function RateTip({ portfolio }: { readonly portfolio: WealthPortfolio }) {
   return (
@@ -263,7 +239,7 @@ export default async function WealthPage({
     return <RuntimeLockedNotice health={health} surface="El patrimonio" />;
   }
 
-  let nav: React.ReactNode;
+  let filter: React.ReactNode;
   let actions: React.ReactNode;
   let body: React.ReactNode;
   if (!servesWealthAccounts(health)) {
@@ -287,19 +263,7 @@ export default async function WealthPage({
       console.error("wealth read failed", reference, safeErrorSummary(error));
     }
     if (view === null) {
-      body = (
-        <Notice
-          title="Base de trading no disponible"
-          icon={<DatabaseZap className="size-4 shrink-0" aria-hidden="true" />}
-        >
-          <p>
-            Referencia{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              {reference}
-            </code>
-          </p>
-        </Notice>
-      );
+      body = <DatabaseNotice reference={reference} />;
     } else if (view.holders.length === 0) {
       body = (
         <Notice title="Todavía no hay titulares">
@@ -311,7 +275,7 @@ export default async function WealthPage({
       );
     } else {
       const { holders } = view;
-      nav =
+      filter =
         holders.length < 2 ? undefined : (
           <SectionNav
             label="Titular"
@@ -349,7 +313,12 @@ export default async function WealthPage({
       <PageHeader
         id="wealth-title"
         title="Patrimonio"
-        nav={nav}
+        nav={
+          <>
+            <WealthNav current="portfolio" />
+            {filter}
+          </>
+        }
         actions={actions}
       />
       {body}
