@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export function WealthNav({
   current,
 }: {
-  readonly current: "portfolio" | "fixed-income" | "plan";
+  readonly current: "portfolio" | "returns" | "fixed-income" | "plan";
 }) {
   return (
     <SectionNav
@@ -15,6 +15,11 @@ export function WealthNav({
       current={current}
       items={[
         { key: "portfolio", label: "Cartera", href: "/patrimonio" },
+        {
+          key: "returns",
+          label: "Rendimiento",
+          href: "/patrimonio/rendimiento",
+        },
         {
           key: "fixed-income",
           label: "Renta fija",

@@ -156,6 +156,17 @@ export function describeWealthAccountStoreContract(
       expect(await store.listMovements(a, "2000-01-01")).toEqual([]);
     });
 
+    it("lists the days of one holder in order", async () => {
+      const { a, b, store } = await setup();
+      await writeEveryPart(store, a);
+      expect((await store.listDays(a)).map(({ date }) => date)).toEqual([
+        "2026-12-21",
+        "2026-12-22",
+      ]);
+      expect((await store.listDays(a))[0]).toEqual(day("2026-12-21"));
+      expect(await store.listDays(b)).toEqual([]);
+    });
+
     it("reads what was held as spans of the same quantity", async () => {
       const { a, b, store } = await setup();
       const photo = async (on: string, held: Record<string, string>) => {

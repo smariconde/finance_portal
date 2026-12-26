@@ -68,6 +68,11 @@ export function createInMemoryWealthAccountStore(
         ),
       };
     },
+    async listDays(holderId) {
+      return [...(accounts.get(holderId)?.days.values() ?? [])].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      );
+    },
     async claim(holderId, now, until) {
       const account = accounts.get(holderId);
       if (

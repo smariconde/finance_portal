@@ -2267,6 +2267,17 @@ what is idle by today's balance. `/calendario` carries payments without amounts
 (`loadPaymentDates`). Coupon and amortization movement names come from IOL's
 documentation, not yet checked against a real one.
 
+Since `F16-09` (in progress, ADR 0093 amendment, no migration) `/patrimonio/rendimiento`
+measures the accounts over IOL's stored daily value, per holder or together, in dollars or
+pesos. `wealth-twr-daily-1.0.0` counts a deposit from the start of its day and a withdrawal
+until the end (IOL already shows both in that day's value); `wealth-xirr-1.0.0` solves the
+period's money-weighted return by bisection and refuses no root or several. Nothing is
+annualized under 365 days. Dollar value is IOL's own `equity_mep`, never pesos ÷ MEP (up to
+3 % apart). What was there on the first stored day is contributed, not gained; a same-day
+transfer between holders cancels, a later one is only flagged. References (idle dollars,
+`^SP500TR`, and Argentine inflation in pesos) invest the same flows on the same dates and
+name the last day they reach. Real return in dollars waits for a US CPI source.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

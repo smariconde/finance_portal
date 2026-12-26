@@ -150,7 +150,7 @@ export type FlowAccount = {
 };
 
 /** El nombre en castellano es el del MCP; el inglés, el de la API. */
-function collectionKind(row: IolMovement): CollectionKind | null {
+export function collectionKind(row: IolMovement): CollectionKind | null {
   if (row.kind !== "operation" || row.symbol === null || row.amount === null) {
     return null;
   }

@@ -84,6 +84,8 @@ export interface WealthAccountStore {
     claimedUntil: string,
     run: WealthSyncRun,
   ): Promise<void>;
+  /** El valor y los ingresos de cada día, ascendente. */
+  listDays(holderId: string): Promise<IolAccountDay[]>;
   /** Hasta dónde están verificados los movimientos; `null` antes de la primera carga. */
   readMovementWindow(holderId: string): Promise<{
     readonly historyFrom: string;
