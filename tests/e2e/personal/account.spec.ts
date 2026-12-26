@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { ROUTES, SENTINEL_VALUES } from "../support/runtime";
+import { withinMain } from "../support/streaming";
 
 /**
  * La cuenta Schwab (`F11-03`, `F11-04`) en el runtime personal del gate. La base de
@@ -81,7 +82,9 @@ test.describe("cuenta Schwab sin base de trading", () => {
     ).toHaveAttribute("aria-current", "page");
     // El catálogo es código: sin base sólo faltan las estrategias.
     await expect(
-      page.getByText(/La base de trading no respondió\. Referencia/u),
+      withinMain(page).getByText(
+        /La base de trading no respondió\. Referencia/u,
+      ),
     ).toBeVisible();
 
     await page.getByLabel("Exchange", { exact: true }).selectOption("nasd");
