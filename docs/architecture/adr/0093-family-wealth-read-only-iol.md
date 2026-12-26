@@ -1,7 +1,8 @@
 # ADR 0093: patrimonio familiar — dos titulares, cuentas de IOL en sólo lectura y un plan de aportes
 
-- Estado: **aceptada** (owner, 2026-12-23), con la API REST como puerta de las dos
-  cuentas y lo medido en `F16-01` a la vista.
+- Estado: **aceptada** (owner, 2026-12-23), con lo medido en `F16-01` a la vista. Desde
+  la [enmienda del 2026-12-25](#enmienda-del-2026-12-25-las-cuentas-se-leen-por-el-mcp)
+  las cuentas van por el MCP y la API REST queda para la renta fija.
 - Fecha: 2026-12-22
 - Alcance: abre la Fase 16. Enmienda
   [`01_PRODUCT_AND_SCOPE.md`](../../finance-portal-masterplan/01_PRODUCT_AND_SCOPE.md):
@@ -410,3 +411,52 @@ OpenRouter y Tavily no reciben tenencias.
   [planilla diaria de CAFCI](https://www.cafci.org.ar/),
   [uso de los datos de ArgentinaDatos](https://argentinadatos.com/docs/uso.html)
   y [`llms.txt` de BYMA](https://byma.com.ar/llms.txt).
+
+## Enmienda del 2026-12-25: las cuentas se leen por el MCP
+
+El owner aprobó el cambio con la medición a la vista. Reemplaza, para las cuentas,
+la elección de la API REST de la sección 2.
+
+**Por qué.** La sesión de la API vence a los 20 minutos: obligaba a cada titular a
+escribir su contraseña en cada visita. La del MCP se renovó después de **12 horas**
+sin uso, y su acceso no puede operar. El MCP se había descartado porque no trae
+panel ni fichas; eso sigue yendo por la API.
+
+- **Dos puertas** (`iol-door`). `mcp` lee saldos, posiciones, historia y
+  movimientos. `api` lee sólo fichas y panel, que no son de nadie: alcanza con que un
+  titular abra una sesión cuando quieran actualizarlos. La API pierde
+  `/broker/accounts/`.
+- **No hay una IA en el medio.** El MCP es un servidor web: código fijo llama a
+  cuatro herramientas de lectura y guarda en la misma base. Los datos van de IOL al
+  portal.
+- **El titular autoriza en la página de IOL** (OAuth con PKCE, cliente registrado en
+  cada conexión). Torii no ve la contraseña. El `state` dura diez minutos, sirve una
+  vez y se guarda por su hash.
+- **Sólo lectura, comprobado tres veces.** IOL guarda el modo. Torii lo pregunta con
+  el token recién recibido y, si no es `read_only`, no lo guarda; lo vuelve a
+  preguntar antes de leer cada parte. Y la puerta de salida lee el cuerpo de cada
+  pedido: en un MCP todo va por el mismo `POST`, así que sólo pasa un `tools/call` a
+  una de las cuatro herramientas, sin lotes ni claves repetidas
+  (`egress-policy-1.5.0`).
+- **De quién es la cuenta.** Con la sesión de otro titular abierta en el navegador,
+  IOL autoriza la cuenta equivocada sin preguntar. La identidad es el HMAC del número
+  de cliente (`iol-client-key-1.0.0`). La primera vez, además, el patrimonio del
+  último día guardado tiene que coincidir (1 %); si no se puede comprobar, no se
+  guarda.
+- **Movimientos** (`wealth-sync-2.0.0`): diez años en un pedido la primera vez, y
+  después los últimos 21 días. Lo que ya se guardó por la API conserva su identidad y
+  su comisión si coinciden día, moneda, símbolo, importe y cantidad
+  (`iol-movement-adoption-1.0.0`).
+- **Migración `0011`** de la base de trading: la conexión pasa a ser por titular y
+  puerta, y se agrega la autorización en curso. Las filas existentes quedan como
+  `api`.
+- **Topes:** `iol-mcp` 450, `iol-mcp-oauth` 100, `iol-api` 220 e `iol-oauth` 30. Suman
+  los mismos 800 por día.
+
+**Qué se pierde.** El MCP no informa comisión ni IVA de los movimientos nuevos: quedan
+nulos, nunca en cero. Una operación tampoco trae boleto, así que no se puede unir por
+ahí a su movimiento; `F16-09` tiene que resolverlo sin él. Y no trae el resultado del
+día con el que se conciliaba el patrimonio: queda la conciliación de posiciones.
+
+**Sin medir:** la autorización desde Production, si los IDs del MCP son los de la API,
+y cuánto dura una conexión sin uso más allá de 12 horas.

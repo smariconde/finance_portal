@@ -1,12 +1,21 @@
 # Conexión con IOL
 
 Runbook de `F16-02` ([ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md)).
-Cada titular conecta su cuenta desde `/configuracion/patrimonio`. Torii sólo lee:
-la puerta admite `POST` en `/auth/token` y `GET` en `/broker/accounts/`,
-`/broker/assets/` y `/broker/market-data/`, y un test fija esa lista.
+Todo se hace desde `/configuracion/patrimonio`. Torii sólo lee.
 
 El repositorio es público. No pegues acá, en un issue ni en una captura el
 nombre de un titular, su usuario, un número de cuenta ni un monto.
+
+## Dos accesos
+
+|                | Cuenta                                             | Renta fija                                      |
+| -------------- | -------------------------------------------------- | ----------------------------------------------- |
+| Qué lee        | Saldos, posiciones, historia y movimientos         | Fichas de bonos y ON, iguales para todos        |
+| Por dónde      | MCP de IOL                                         | API REST de IOL                                 |
+| Cómo se entra  | En la página de IOL                                | Usuario y contraseña en Torii                   |
+| Quién          | Cada titular, una vez                              | Cualquiera, cuando quieran actualizar           |
+| Cuánto dura    | Se renovó tras 12 horas sin uso; sin tope conocido | 20 minutos desde el último uso                  |
+| ¿Puede operar? | No: IOL lo guarda como sólo lectura                | El acceso podría; la puerta de Torii no lo deja |
 
 ## Qué hace falta
 
@@ -20,80 +29,93 @@ La base de trading y su clave, las mismas de
 
 Si falta alguna, la página dice cuál y el resto del portal sigue.
 
-Antes de desplegar, aplicá la migración `0009`:
+Antes de desplegar, aplicá las migraciones que falten:
 
 ```bash
 pnpm db:trading:status:neon    # sólo lectura; sale con 1 si falta alguna
 pnpm db:trading:migrate:neon
 ```
 
-## Conectar
+## Conectar una cuenta
 
-1. En `/configuracion/patrimonio`, agregá al titular con un nombre y la moneda en
-   la que opera.
-2. El titular escribe su usuario y su contraseña de IOL, y decide si el asistente
-   puede leer lo suyo.
-3. La página queda en «Conectada» con su vencimiento.
+1. Agregá al titular con un nombre y la moneda en la que opera.
+2. **Cerrá la sesión de IOL de otra persona en ese navegador**, o usá una ventana
+   privada. Si quedó abierta, IOL autoriza esa cuenta sin preguntar.
+3. «Conectar», elegir si el asistente puede leer lo suyo, y «Ir a IOL».
+4. El titular ingresa en la página de IOL y autoriza **sólo lectura**.
+5. IOL vuelve a Torii, que comprueba el modo y de quién es la cuenta antes de guardar
+   nada. La fila queda en «Conectada».
 
-La contraseña viaja una vez, a IOL, y no se guarda ni se loguea. Del usuario
-queda un HMAC, que impide dos cosas: conectar otra cuenta sobre el mismo titular
-y usar la misma cuenta en dos titulares.
+La autorización sirve una vez y vence a los diez minutos. Fuera de Vercel sólo
+funciona por https en esta máquina: `pnpm dev:https`.
 
-Torii renueva la conexión al usarla. IOL cambia el refresh token en cada uso y el
-nuevo dura 30 días; nadie midió todavía si hay un tope desde el login. La página
-avisa tres días antes.
+Del número de cliente queda un HMAC, que impide conectar otra cuenta sobre el mismo
+titular o la misma cuenta en dos titulares.
+
+## Actualizar la renta fija
+
+«Renta fija» → usuario y contraseña de IOL. Abre 20 minutos de lectura de fichas;
+después abrí `/patrimonio`. La contraseña viaja una vez, a IOL, y no se guarda ni se
+loguea.
 
 ## Desconectar, apagar el asistente y borrar
 
-- **Desconectar** borra los tokens guardados. IOL no documenta cómo revocarlos de
-  su lado: si sospechás una filtración, cambiá también la contraseña en IOL.
-- **Asistente:** se prende sólo al conectar y se apaga cuando quieras.
-- **Borrar** quita al titular, su conexión y sus eventos en una transacción. Queda
-  una fila con la fecha, sin decir de quién era.
+- **Desconectar** borra los tokens guardados de los dos accesos. El de la cuenta se
+  revoca además desde IOL. La API no documenta cómo: si sospechás una filtración,
+  cambiá la contraseña.
+- **Asistente:** se prende sólo al conectar la cuenta y se apaga cuando quieras.
+- **Borrar** quita al titular, sus conexiones y todo lo leído en una transacción.
+  Queda una fila con la fecha, sin decir de quién era.
 
 ## La cartera
 
 `/patrimonio` muestra lo guardado y después le pide a IOL sólo lo que falta. La
-primera vez trae un año de patrimonio y todos los movimientos que IOL entregue,
-así que tarda más; la página se va completando sola.
+primera vez trae un año de patrimonio y diez años de movimientos; la página se va
+completando sola.
 
 - **«Falta una parte»**: el ⓘ dice de quién, qué y el código. «Reintentar» vuelve a
   pedir sólo lo que falló.
+- **`not_read_only`**: IOL ya no dice que el acceso sea de sólo lectura. No se leyó
+  nada; volvé a conectar.
 - **`schema_changed:…`**: IOL cambió una respuesta. Lo que sigue al código es el
   camino de claves; con eso se corrige el parser, sin mirar valores.
-- **`http_400:…`**: IOL rechazó el pedido. Lo que sigue es el parámetro que nombró.
+- **`error_tool`**: IOL rechazó la consulta. Su mensaje no se guarda.
 - **«No coincide con IOL»**: el ⓘ da la diferencia en pesos.
 - **`mass_change_guard`**: más de un décimo de los movimientos dejó de venir y no se
   escribió nada. Mirá en IOL si es cierto antes de tocar algo; no hay un comando
   para aceptarlo.
 
+Los movimientos leídos por el MCP no traen comisión ni IVA: quedan sin informar.
+
 ## Kill switch y cuota
 
-Los topes son 100 pedidos por día para `iol-oauth` y 700 para `iol-api`, sumando
-las dos cuentas. Se administran en la base de trading:
+Topes por día, sumando las cuentas: `iol-mcp` 450, `iol-mcp-oauth` 100, `iol-api` 220
+e `iol-oauth` 30. Se administran en la base de trading:
 
 ```bash
 pnpm trading:sources
-pnpm trading:sources --source iol-oauth --disable --reason "…" --apply
-pnpm trading:sources --source iol-api --disable --reason "…" --apply
+pnpm trading:sources --source iol-mcp --disable --reason "…" --apply
 ```
 
-Apagar `iol-oauth` frena logins y renovaciones; apagar `iol-api`, las lecturas.
+Apagar `iol-mcp-oauth` frena autorizaciones y renovaciones; `iol-mcp`, las lecturas
+de cuentas; `iol-oauth` e `iol-api`, lo mismo para la renta fija.
 
-## Si algo falla
+## Si algo falla al conectar
 
-| Qué dice la página                     | Qué hacer                                                                                      |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| IOL no aceptó el ingreso               | Revisá usuario y contraseña. Una cuenta con segundo factor puede responder lo mismo: sin medir |
-| IOL no respondió como se esperaba      | Es transitorio. El código al lado dice la causa                                                |
-| Este titular ya tiene otra cuenta      | Usá el usuario de la primera vez, o borrá al titular y creálo de nuevo                         |
-| Reconectar                             | IOL rechazó la renovación. Torii deja de llamar hasta un login nuevo                           |
-| No se pudo guardar, con una referencia | Buscá esa referencia en el log; trae el tipo de error, nunca un valor                          |
+| Qué dice la página                    | Qué hacer                                                                                      |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| La autorización venció o ya se usó    | Empezá de nuevo, en el mismo navegador de principio a fin                                      |
+| No confirmó que sea de sólo lectura   | Elegí sólo lectura en IOL y volvé a conectar                                                   |
+| Se autorizó otra cuenta               | Cerrá la sesión de IOL en ese navegador y repetí                                               |
+| No se pudo comprobar de quién es      | IOL no devolvió la historia, o le falta el último día guardado. Probá más tarde                |
+| IOL no aceptó el ingreso (renta fija) | Revisá usuario y contraseña. Una cuenta con segundo factor puede responder lo mismo: sin medir |
+| Reconectar                            | IOL rechazó la renovación. Torii deja de llamar hasta una conexión nueva                       |
+| Una referencia al lado del mensaje    | Buscala en el log; trae el resultado o el tipo de error, nunca un valor                        |
 
 ## Qué falta medir
 
+- La autorización completa desde Production.
+- Si los IDs de movimientos del MCP son los mismos que los de la API.
+- Cuánto aguanta una conexión sin uso más allá de 12 horas.
 - Si los saldos por plazo son tramos o acumulados: si son acumulados, «No coincide
   con IOL» lo va a decir.
-- El login con segundo factor.
-- Cuánto dura la sesión del MCP. La de la API ya se midió: 20 minutos desde la
-  última renovación, así que hoy hay que reconectar en cada visita.

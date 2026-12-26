@@ -4,14 +4,18 @@ import { iolConnectionStatus } from "./iol-connection-status";
 import { holderFieldsSchema } from "./wealth-holder";
 
 const NOW = "2026-12-23T15:00:00.000Z";
-const at = (refreshExpiresAt: string, rejectedAt: string | null = null) =>
-  iolConnectionStatus({ refreshExpiresAt, rejectedAt }, NOW);
+const at = (
+  refreshExpiresAt: string | null,
+  rejectedAt: string | null = null,
+) => iolConnectionStatus({ refreshExpiresAt, rejectedAt }, NOW);
 
 describe("iolConnectionStatus", () => {
   it("reads each state at its edge", () => {
     expect(iolConnectionStatus(null, NOW)).toBe("not_connected");
-    expect(at("2026-12-26T15:00:00.001Z")).toBe("connected");
-    expect(at("2026-12-26T15:00:00.000Z")).toBe("expiring");
+    expect(at("2026-12-23T15:00:00.001Z")).toBe("connected");
+    // El MCP no dice cuándo vence.
+    expect(at(null)).toBe("connected");
+    expect(at(null, NOW)).toBe("rejected");
     expect(at(NOW)).toBe("expired");
     expect(at("2027-01-22T15:00:00.000Z", NOW)).toBe("rejected");
   });

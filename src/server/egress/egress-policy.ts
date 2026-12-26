@@ -20,7 +20,7 @@ import { classifyIpAddress } from "./ip-address-policy";
  * controles a propósito —uno responde «¿a dónde se puede abrir un socket?» y el
  * otro «¿tenemos derecho a estos datos?»— y ninguno cubre al otro.
  */
-export const EGRESS_POLICY_VERSION = "egress-policy-1.4.0";
+export const EGRESS_POLICY_VERSION = "egress-policy-1.5.0";
 
 export const egressRejectionCodeSchema = z.enum([
   "source_not_allowlisted",
@@ -35,6 +35,7 @@ export const egressRejectionCodeSchema = z.enum([
   "user_agent_missing",
   "method_not_allowed",
   "request_body_too_large",
+  "request_not_allowed",
   "credential_missing",
   "credential_invalid",
   "credential_in_url",
@@ -163,6 +164,7 @@ const envBasicCredentialSchema = z.object({
 export const egressCredentialProviderSchema = z.enum([
   "schwab-access-token",
   "iol-access-token",
+  "iol-mcp-access-token",
 ]);
 
 export type EgressCredentialProvider = z.infer<
@@ -217,6 +219,53 @@ export const egressCredentialSchema = z.union([
 
 export type EgressCredential = z.infer<typeof egressCredentialSchema>;
 
+/**
+ * Una fuente que es un servidor MCP (ADR 0093): lectura y escritura comparten
+ * método y ruta, y lo que las distingue es la herramienta que nombra el cuerpo.
+ * Por eso la puerta lee el cuerpo y deja pasar sólo un `tools/call` de esta lista.
+ */
+const egressMcpSchema = z.object({
+  tools: z
+    .array(z.string().regex(/^[a-z][a-z_]{2,63}$/u))
+    .min(1)
+    .max(16),
+  protocolVersion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
+});
+
+export type EgressMcp = z.infer<typeof egressMcpSchema>;
+
+const hasExactly = (value: unknown, keys: readonly string[]): boolean =>
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).sort().join() === [...keys].sort().join();
+
+/**
+ * Un pedido suelto, con exactamente las claves que se esperan. El texto tiene que
+ * ser el mismo que da volver a escribirlo: una clave repetida se leería distinto
+ * acá que en el servidor.
+ */
+export function isAllowedMcpCall(body: Uint8Array, mcp: EgressMcp): boolean {
+  const text = new TextDecoder().decode(body);
+  let call: unknown;
+  try {
+    call = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (!hasExactly(call, ["jsonrpc", "id", "method", "params"])) return false;
+  const { method, params } = call as { method: unknown; params: unknown };
+  if (method !== "tools/call" || !hasExactly(params, ["name", "arguments"])) {
+    return false;
+  }
+  const { name } = params as { name: unknown };
+  return (
+    typeof name === "string" &&
+    mcp.tools.includes(name) &&
+    JSON.stringify(call) === text
+  );
+}
+
 export const egressAllowlistEntrySchema = z
   .object({
     sourceId: sourceIdSchema,
@@ -224,6 +273,7 @@ export const egressAllowlistEntrySchema = z
     method: egressMethodSchema.default("GET"),
     identification: egressIdentificationSchema.default("owner_contact"),
     credential: egressCredentialSchema.nullable().default(null),
+    mcp: egressMcpSchema.optional(),
     /** Origen real de la aplicación para una clave CDN restringida por dominio. */
     refererOriginVariable: credentialVariableSchema.optional(),
     /**
@@ -248,6 +298,14 @@ export const egressAllowlistEntrySchema = z
     maxRedirects: z.number().int().min(0).max(5),
   })
   .superRefine((entry, context) => {
+    if (entry.mcp !== undefined && entry.method !== "POST") {
+      context.addIssue({
+        code: "custom",
+        path: ["mcp"],
+        message: "An MCP source is called with POST.",
+      });
+    }
+
     if (entry.method === "GET" && entry.maxRequestBytes !== 0) {
       context.addIssue({
         code: "custom",

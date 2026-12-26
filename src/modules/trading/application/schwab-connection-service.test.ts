@@ -8,7 +8,7 @@ import {
   type SchwabConnectionDependencies,
   type SchwabTokenResponse,
 } from "@/modules/trading/application/schwab-connection-service";
-import { hashOAuthState } from "@/modules/trading/domain/oauth-state";
+import { hashOAuthState } from "@/modules/account-security/domain/oauth-state";
 import { openToken, sealToken } from "@/modules/trading/domain/token-envelope";
 import { createInMemorySchwabConnectionStore } from "@/modules/trading/infrastructure/in-memory-schwab-connection-store";
 

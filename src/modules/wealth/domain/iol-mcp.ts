@@ -1,0 +1,406 @@
+import { z } from "zod";
+
+import {
+  exactDecimalSchema,
+  failure,
+  issuePath,
+  readExactJson,
+  type AccountParseResult,
+} from "@/modules/account-security/domain/exact-response";
+import { createDecimalOperations } from "@/modules/numeric/domain/decimal-policy";
+
+import {
+  balanceSchema,
+  type IolAccountDay,
+  type IolBalances,
+  type IolPosition,
+} from "./iol-account";
+import { identified, type IolMovement } from "./iol-movements";
+import { iolDateSchema, iolTextSchema } from "./iol-response";
+
+/**
+ * La cuenta leída por el MCP de IOL (`iol-mcp-account-1.0.0`, ADR 0093). Un
+ * programa fijo llama a cuatro herramientas de lectura; no hay un modelo en el
+ * medio. Las formas salen del esquema que publica el servidor y de una cuenta
+ * medida en `F16-01`. Cada número se lee de su texto.
+ */
+export const IOL_MCP_PARSER_VERSION = "iol-mcp-account-1.0.0";
+
+export const IOL_MCP_URL = "https://mcp.invertironline.com/";
+
+/** Las únicas que se piden; la puerta repite la lista y corta cualquier otra. */
+export const IOL_MCP_TOOLS = [
+  "get_access_mode",
+  "get_portfolio",
+  "get_aum_evolution",
+  "get_activities",
+] as const;
+export type IolMcpTool = (typeof IOL_MCP_TOOLS)[number];
+
+export function mcpCallBody(
+  tool: IolMcpTool,
+  args: Readonly<Record<string, string>> = {},
+): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: tool, arguments: args },
+    }),
+  );
+}
+
+const object = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+/** El servidor contesta JSON o un stream SSE con un mensaje por `data:`. */
+function messages(body: Uint8Array): readonly unknown[] {
+  const whole = readExactJson(body);
+  if (whole !== null) return [whole];
+  return new TextDecoder()
+    .decode(body)
+    .split(/\r?\n\r?\n/u)
+    .map((event) =>
+      event
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trimStart())
+        .join("\n"),
+    )
+    .filter((data) => data !== "")
+    .map((data) => readExactJson(new TextEncoder().encode(data)));
+}
+
+/** El resultado de una herramienta. Un error de IOL no cita su texto. */
+function parseTool<T>(
+  body: Uint8Array,
+  schema: z.ZodType<T>,
+): AccountParseResult<T> {
+  const replies = messages(body).map(object);
+  const reply = replies.find(
+    (message) =>
+      message !== null && ("result" in message || "error" in message),
+  );
+  if (!reply) return failure("not_json");
+  if ("error" in reply) return failure("error_rpc");
+  const result = object(reply.result);
+  if (result === null) return failure("envelope_changed");
+  if (result.isError === true) return failure("error_tool");
+  if (!("structuredContent" in result)) return failure("envelope_changed");
+  const parsed = schema.safeParse(result.structuredContent);
+  return parsed.success
+    ? { ok: true, value: parsed.data }
+    : failure("schema_changed", issuePath(parsed.error, "data"));
+}
+
+/** Los dos modos en `read_only`: el de la conexión y el guardado en IOL. */
+export function parseMcpReadOnly(
+  body: Uint8Array,
+): AccountParseResult<boolean> {
+  return parseTool(
+    body,
+    z
+      .object({ mode: z.string(), saved_mode: z.string() })
+      .transform(
+        (value) =>
+          value.mode === "read_only" && value.saved_mode === "read_only",
+      ),
+  );
+}
+
+const { parseDecimal, formatDecimal } = createDecimalOperations(
+  (code, message) => new Error(`${code}: ${message}`),
+);
+const PATH = "iol-mcp";
+
+const asset = z.object({
+  symbol: iolTextSchema(64).pipe(z.string().min(1)),
+  description: iolTextSchema(160),
+  type: iolTextSchema(64),
+  currency: iolTextSchema(16),
+  units_per_lot: exactDecimalSchema,
+});
+
+const position = z
+  .object({
+    quantity: exactDecimalSchema,
+    lot_price: exactDecimalSchema,
+    asset,
+    valuation: exactDecimalSchema.nullable(),
+    gain_amount: exactDecimalSchema.nullable(),
+    parent_asset: z
+      .object({ symbol: iolTextSchema(64).pipe(z.string().min(1)) })
+      .nullable()
+      .optional(),
+    due_date: iolDateSchema.nullable().optional(),
+  })
+  .transform((row): IolPosition => {
+    // IOL da el valor y el resultado: el costo es la resta. Sin resultado no hay
+    // costo que informar, y cero es como la cartera lo lee.
+    const cost =
+      row.valuation === null || row.gain_amount === null
+        ? "0"
+        : formatDecimal(
+            parseDecimal(row.valuation, PATH).minus(
+              parseDecimal(row.gain_amount, PATH),
+            ),
+            PATH,
+          );
+    return {
+      symbol: row.asset.symbol.toUpperCase(),
+      name: row.asset.description,
+      type: row.asset.type,
+      assetClass: row.asset.type,
+      currency: row.asset.currency.toUpperCase(),
+      lotSize: row.asset.units_per_lot,
+      quantity: row.quantity,
+      price: row.lot_price,
+      totalCost: cost,
+      unrealizedPl: row.gain_amount ?? row.valuation ?? "0",
+      parentSymbol: row.parent_asset?.symbol.toUpperCase() ?? null,
+      maturityDate: row.due_date ?? null,
+    };
+  });
+
+export type McpPortfolio = {
+  readonly balances: IolBalances;
+  readonly positions: readonly IolPosition[];
+  readonly positionsArs: string;
+};
+
+/** Exige la cuenta argentina en pesos: es la que se pidió. */
+export function parseMcpPortfolio(
+  body: Uint8Array,
+): AccountParseResult<McpPortfolio> {
+  return parseTool(
+    body,
+    z
+      .object({
+        country: z.string().regex(/^argentina$/iu),
+        currency: z.literal("ARS"),
+        portfolio_valuation: exactDecimalSchema,
+        balances: z.object({ arg_ars: balanceSchema, arg_usd: balanceSchema }),
+        positions: z.array(position).max(2_000),
+      })
+      .transform((value) => ({
+        balances: {
+          ars: value.balances.arg_ars,
+          usd: value.balances.arg_usd,
+        },
+        positions: value.positions,
+        positionsArs: value.portfolio_valuation,
+      })),
+  );
+}
+
+const snapshot = z.object({
+  client_id: exactDecimalSchema.pipe(z.string().regex(/^[1-9]\d{0,15}$/u)),
+  date: iolDateSchema,
+  valuation_ars: exactDecimalSchema,
+  valuation_mep: exactDecimalSchema,
+  valuation_ccl: exactDecimalSchema,
+  exchange_rate_mep: exactDecimalSchema,
+  exchange_rate_ccl: exactDecimalSchema,
+  daily_deposit_ars: exactDecimalSchema,
+  daily_deposit_usd: exactDecimalSchema,
+  daily_withdrawal_ars: exactDecimalSchema,
+  daily_withdrawal_usd: exactDecimalSchema,
+  has_caution_tomadora: z.boolean(),
+});
+
+export type McpHistory = {
+  /** El número de cliente de IOL: sólo para su HMAC, no se guarda. */
+  readonly clientId: string | null;
+  readonly days: readonly IolAccountDay[];
+};
+
+/** Un día repetido o dos clientes en una respuesta se rechazan. */
+export function parseMcpHistory(
+  body: Uint8Array,
+): AccountParseResult<McpHistory> {
+  return parseTool(
+    body,
+    z
+      .object({ snapshots: z.array(snapshot).max(800) })
+      .refine(
+        ({ snapshots }) =>
+          new Set(snapshots.map(({ date }) => date)).size ===
+            snapshots.length &&
+          new Set(snapshots.map((row) => row.client_id)).size <= 1,
+        { path: ["snapshots"] },
+      )
+      .transform(({ snapshots }) => ({
+        clientId: snapshots[0]?.client_id ?? null,
+        days: snapshots.map((row) => ({
+          date: row.date,
+          equityArs: row.valuation_ars,
+          equityMep: row.valuation_mep,
+          equityCcl: row.valuation_ccl,
+          mep: row.exchange_rate_mep,
+          ccl: row.exchange_rate_ccl,
+          depositsArs: row.daily_deposit_ars,
+          depositsUsd: row.daily_deposit_usd,
+          withdrawalsArs: row.daily_withdrawal_ars,
+          withdrawalsUsd: row.daily_withdrawal_usd,
+          pledged: row.has_caution_tomadora,
+        })),
+      })),
+  );
+}
+
+const id = exactDecimalSchema.pipe(z.string().regex(/^\d{1,20}$/u));
+const ticket = z
+  .string()
+  .max(64)
+  .nullable()
+  .transform((value) =>
+    value === null || !/^[A-Za-z0-9_.:-]+$/u.test(value) || /^0+$/u.test(value)
+      ? null
+      : value,
+  );
+
+/** El MCP no informa comisión ni IVA: quedan nulos, no en cero. */
+const activity = z
+  .object({
+    movement_account_id: id,
+    ticket_id: ticket,
+    account_type: iolTextSchema(32),
+    movement_type_name: iolTextSchema(64),
+    trade_date: iolDateSchema,
+    settlement_date: iolDateSchema.nullable(),
+    asset_quantity: exactDecimalSchema.nullable(),
+    currency_short: iolTextSchema(16),
+    asset_price: exactDecimalSchema.nullable(),
+    amount: exactDecimalSchema,
+    status: iolTextSchema(32),
+  })
+  .transform((row): IolMovement => ({
+    kind: "activity",
+    externalId: row.movement_account_id,
+    ticketId: row.ticket_id,
+    on: row.trade_date,
+    settlesOn: row.settlement_date,
+    type: row.movement_type_name,
+    status: row.status,
+    currency: currencyCode(row.currency_short),
+    accountType: row.account_type,
+    symbol: null,
+    description: null,
+    quantity: row.asset_quantity ?? "0",
+    price: row.asset_price ?? "0",
+    amount: row.amount,
+    fees: null,
+  }));
+
+/** La operación no trae boleto: no se puede unir por ahí a su movimiento. */
+const operation = z
+  .object({
+    transaction_id: id,
+    order_date: iolDateSchema,
+    type: iolTextSchema(64),
+    status: iolTextSchema(32),
+    symbol: iolTextSchema(64),
+    description: iolTextSchema(200).nullable(),
+    currency: iolTextSchema(16),
+    quantity: exactDecimalSchema.nullable(),
+    price: exactDecimalSchema.nullable(),
+    amount: exactDecimalSchema.nullable(),
+  })
+  .transform((row): IolMovement => ({
+    kind: "operation",
+    externalId: row.transaction_id,
+    ticketId: null,
+    on: row.order_date,
+    settlesOn: null,
+    type: row.type,
+    status: row.status,
+    currency: currencyCode(row.currency),
+    accountType: null,
+    symbol: row.symbol === "" ? null : row.symbol.toUpperCase(),
+    description: row.description,
+    quantity: row.quantity ?? "0",
+    price: row.price ?? "0",
+    amount: row.amount ?? "0",
+    fees: null,
+  }));
+
+function currencyCode(text: string): string {
+  const code = text.toUpperCase();
+  if (code === "AR$" || code === "$") return "ARS";
+  if (code === "US$" || code === "U$S") return "USD";
+  return code;
+}
+
+export function parseMcpActivities(
+  body: Uint8Array,
+): AccountParseResult<readonly IolMovement[]> {
+  const parsed = parseTool(
+    body,
+    z.object({
+      movements: z.array(activity).max(20_000),
+      operations: z.array(operation).max(20_000),
+    }),
+  );
+  if (!parsed.ok) return parsed;
+  return {
+    ok: true,
+    value: [
+      ...identified(parsed.value.movements),
+      ...identified(parsed.value.operations),
+    ],
+  };
+}
+
+const sameThing = (row: IolMovement) =>
+  [
+    row.kind,
+    row.on,
+    row.currency,
+    row.symbol ?? "",
+    row.amount,
+    row.quantity,
+  ].join("|");
+
+/**
+ * Lo que ya se guardó por la API conserva su identidad y su comisión
+ * (`iol-movement-adoption-1.0.0`). Las dos puertas pueden numerar distinto la
+ * misma fila; sin esto, el cambio de puerta la daría de baja y la volvería a
+ * cargar sin comisión. Sólo se emparejan filas con el mismo día, moneda, símbolo,
+ * importe y cantidad, de a una.
+ */
+export const MOVEMENT_ADOPTION_VERSION = "iol-movement-adoption-1.0.0";
+
+export function adoptStoredMovements(
+  fetched: readonly IolMovement[],
+  stored: readonly IolMovement[],
+): readonly IolMovement[] {
+  const keyOf = (row: IolMovement) => `${row.kind}:${row.externalId}`;
+  const own = new Map(stored.map((row) => [keyOf(row), row]));
+  // Una identidad que la respuesta también trae no se le presta a otra fila.
+  const arrived = new Set(fetched.map(keyOf));
+  const free = new Map<string, IolMovement[]>();
+  for (const row of stored) {
+    if (arrived.has(keyOf(row))) continue;
+    free.set(sameThing(row), [...(free.get(sameThing(row)) ?? []), row]);
+  }
+  return fetched.map((row) => {
+    const same = own.get(keyOf(row));
+    const match =
+      same === undefined
+        ? free.get(sameThing(row))?.shift()
+        : sameThing(same) === sameThing(row)
+          ? same
+          : undefined;
+    return match === undefined
+      ? row
+      : {
+          ...row,
+          externalId: match.externalId,
+          fees: match.fees,
+          ticketId: row.ticketId ?? match.ticketId,
+        };
+  });
+}

@@ -3,6 +3,7 @@ import {
   authorizeEgressUrl,
   describeEgressTarget,
   EgressBlockedError,
+  isAllowedMcpCall,
   MAX_EGRESS_URL_LENGTH,
   type EgressAllowlistEntry,
   type EgressCredential,
@@ -18,7 +19,7 @@ import type { EgressTransport } from "./https-transport";
  * proveedor construye el path de su recurso y nada más; no elige a dónde va el
  * socket (`TM-08`).
  */
-export const APPROVED_RESOURCE_CLIENT_VERSION = "egress-client-1.4.0";
+export const APPROVED_RESOURCE_CLIENT_VERSION = "egress-client-1.5.0";
 
 /**
  * Nombre con el que se presenta el proyecto ante una fuente que no exige
@@ -258,6 +259,13 @@ export async function fetchApprovedResource(
     );
   }
 
+  if (
+    entry.mcp !== undefined &&
+    (body === undefined || !isAllowedMcpCall(body, entry.mcp))
+  ) {
+    throw new EgressBlockedError("request_not_allowed", entry.sourceId);
+  }
+
   const userAgent =
     entry.identification === "project"
       ? EGRESS_PROJECT_USER_AGENT
@@ -279,6 +287,10 @@ export async function fetchApprovedResource(
 
   if (body !== undefined) {
     headers["content-type"] = request.contentType ?? "application/json";
+  }
+
+  if (entry.mcp !== undefined) {
+    headers["mcp-protocol-version"] = entry.mcp.protocolVersion;
   }
 
   const credentialSubject = credentialSubjectOf(request, entry);

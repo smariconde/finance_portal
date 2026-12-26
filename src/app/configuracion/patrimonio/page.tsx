@@ -24,6 +24,7 @@ import { safeErrorSummary } from "@/server/trading/safe-error";
 
 import { SettingsNav } from "../_components/settings-nav";
 import { HolderList, type HolderView } from "./_components/holder-list";
+import { returnMessage } from "./_components/holder-messages";
 
 export const metadata: Metadata = {
   title: "Patrimonio | Configuración | Torii Financiero",
@@ -47,6 +48,7 @@ const EVENT_LABEL: Record<WealthConnectionEventKind, string> = {
 const CODE_LABEL: Record<string, string> = {
   assistant_on: "con asistente",
   assistant_off: "sin asistente",
+  sheets: "renta fija",
   access_refreshed: "",
   disconnected: "",
   assistant_revoked: "",
@@ -70,8 +72,14 @@ async function readHolders(now: string): Promise<HolderView[]> {
       name: holder.name,
       currency: holder.currency,
       assistantAllowed: holder.assistantAllowed,
-      status: iolConnectionStatus(holder.connection, now),
-      refreshExpiresAt: holder.connection?.refreshExpiresAt ?? null,
+      status: iolConnectionStatus(holder.connections.mcp, now),
+      authorizedAt: holder.connections.mcp?.authorizedAt ?? null,
+      sheetsUntil:
+        iolConnectionStatus(holder.connections.api, now) === "connected"
+          ? (holder.connections.api?.refreshExpiresAt ?? null)
+          : null,
+      hasAccess:
+        holder.connections.mcp !== null || holder.connections.api !== null,
       events: (await store.listEvents(holder.holderId, 10)).map(eventView),
     })),
   );
@@ -112,13 +120,21 @@ function ConfigurationNeeded({ health }: { health: ConfigHealth }) {
 
 /**
  * Los titulares del patrimonio (`F16-02`, ADR 0093). Lee sólo la base de las
- * cuentas y nunca habla con IOL: eso pasa al conectar.
+ * cuentas y nunca habla con IOL: eso pasa al conectar. `iol` y `ref` son la vuelta
+ * de la página de IOL.
  */
-export default async function WealthSettingsPage() {
+export default async function WealthSettingsPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const health = await getRequestConfigHealth();
   if (!servesRealData(health)) {
     return <RuntimeLockedNotice health={health} surface="El patrimonio" />;
   }
+
+  const { iol, ref } = await searchParams;
+  const returned = returnMessage(iol, ref);
 
   let body: React.ReactNode;
   if (!servesWealthAccounts(health)) {
@@ -159,6 +175,24 @@ export default async function WealthSettingsPage() {
         title="Configuración"
         nav={<SettingsNav current="wealth" />}
       />
+      {returned === null ? null : (
+        <p
+          role="status"
+          className={
+            returned.connected
+              ? "text-sm text-positive"
+              : "text-sm text-negative"
+          }
+        >
+          {returned.text}
+          {returned.reference === null ? null : (
+            <>
+              {" "}
+              <Code>{returned.reference}</Code>
+            </>
+          )}
+        </p>
+      )}
       {body}
     </PageContainer>
   );

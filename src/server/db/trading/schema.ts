@@ -814,14 +814,17 @@ export const wealthHolders = pgTable(
     name: varchar("name", { length: 40 }).notNull(),
     operatingCurrency: varchar("operating_currency", { length: 3 }).notNull(),
     assistantAllowed: boolean("assistant_allowed").notNull(),
-    /** Nula hasta el primer login; después no cambia. */
+    /** Del usuario de la API. Nula hasta el primer ingreso; después no cambia. */
     accountKey: bytes("account_key"),
+    /** Del número de cliente que informa el MCP (`iol-client-key-1.0.0`). */
+    clientKey: bytes("client_key"),
     createdAt: instant("created_at").notNull(),
     updatedAt: instant("updated_at").notNull(),
   },
   (table) => [
     uniqueIndex("wealth_holders_name_uidx").on(sql`lower(${table.name})`),
     uniqueIndex("wealth_holders_account_uidx").on(table.accountKey),
+    uniqueIndex("wealth_holders_client_uidx").on(table.clientKey),
     check(
       "wealth_holders_name_check",
       sql`char_length(${table.name}) between 1 and 40 and ${table.name} = btrim(${table.name})`,
@@ -834,10 +837,14 @@ export const wealthHolders = pgTable(
       "wealth_holders_account_check",
       sql`${table.accountKey} is null or octet_length(${table.accountKey}) = 32`,
     ),
+    check(
+      "wealth_holders_client_check",
+      sql`${table.clientKey} is null or octet_length(${table.clientKey}) = 32`,
+    ),
     // El permiso se da al conectar: sin cuenta no hay quien lo haya dado.
     check(
       "wealth_holders_assistant_check",
-      sql`not ${table.assistantAllowed} or ${table.accountKey} is not null`,
+      sql`not ${table.assistantAllowed} or ${table.accountKey} is not null or ${table.clientKey} is not null`,
     ),
     check(
       "wealth_holders_timeline_check",
@@ -847,19 +854,24 @@ export const wealthHolders = pgTable(
 );
 
 /**
- * La conexión de un titular con IOL: una por titular, en sobres AES-256-GCM
- * atados a él (`iol-token-envelope-1.0.0`). Se va con el titular.
+ * Las conexiones de un titular con IOL: una por puerta (`mcp` para la cuenta,
+ * `api` para la renta fija), en sobres AES-256-GCM atados a él y a la puerta
+ * (`iol-token-envelope-1.0.0`). Se van con el titular.
  */
 export const wealthIolConnections = pgTable(
   "wealth_iol_connections",
   {
     holderId: uuid("holder_id")
-      .primaryKey()
+      .notNull()
       .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    door: varchar("door", { length: 8 }).notNull(),
+    /** El cliente OAuth registrado al autorizar; sólo por el MCP. */
+    clientId: varchar("client_id", { length: 128 }),
     accessEnvelope: bytes("access_envelope").notNull(),
     accessExpiresAt: instant("access_expires_at").notNull(),
     refreshEnvelope: bytes("refresh_envelope").notNull(),
-    refreshExpiresAt: instant("refresh_expires_at").notNull(),
+    /** Nulo por el MCP: IOL no dice cuándo vence. */
+    refreshExpiresAt: instant("refresh_expires_at"),
     envelopeVersion: varchar("envelope_version", { length: 64 }).notNull(),
     /** Cambia en cada escritura: IOL rota el refresh token en cada uso. */
     tokenVersion: uuid("token_version").notNull(),
@@ -870,13 +882,50 @@ export const wealthIolConnections = pgTable(
     rejectedAt: instant("rejected_at"),
   },
   (table) => [
+    primaryKey({
+      name: "wealth_iol_connections_pk",
+      columns: [table.holderId, table.door],
+    }),
+    check(
+      "wealth_iol_connections_door_check",
+      sql`(${table.door} = 'mcp' and ${table.clientId} is not null and ${table.refreshExpiresAt} is null) or (${table.door} = 'api' and ${table.clientId} is null and ${table.refreshExpiresAt} is not null)`,
+    ),
     check(
       "wealth_iol_connections_lifetime_check",
-      sql`${table.refreshExpiresAt} > ${table.authorizedAt}`,
+      sql`${table.refreshExpiresAt} is null or ${table.refreshExpiresAt} > ${table.authorizedAt}`,
     ),
     check(
       "wealth_iol_connections_timeline_check",
       sql`${table.updatedAt} >= ${table.authorizedAt}`,
+    ),
+  ],
+);
+
+/**
+ * Una autorización en curso en la página de IOL: diez minutos y un solo uso. El
+ * `state` va por su SHA-256 y el verificador de PKCE, sellado.
+ */
+export const wealthIolAuthorizations = pgTable(
+  "wealth_iol_authorizations",
+  {
+    stateHash: bytes("state_hash").primaryKey(),
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    clientId: varchar("client_id", { length: 128 }).notNull(),
+    verifierEnvelope: bytes("verifier_envelope").notNull(),
+    assistantAllowed: boolean("assistant_allowed").notNull(),
+    createdAt: instant("created_at").notNull(),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (table) => [
+    check(
+      "wealth_iol_authorizations_hash_check",
+      sql`octet_length(${table.stateHash}) = 32`,
+    ),
+    check(
+      "wealth_iol_authorizations_lifetime_check",
+      sql`${table.expiresAt} > ${table.createdAt}`,
     ),
   ],
 );

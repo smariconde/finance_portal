@@ -1,110 +1,17 @@
-import { z } from "zod";
-
-import {
-  exactDecimalSchema,
-  type AccountParseResult,
-} from "@/modules/account-security/domain/exact-response";
 import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
-
-import { iolDateSchema, iolTextSchema, parseIolData } from "./iol-response";
 
 /**
  * Movimientos y operaciones de una cuenta de IOL (`iol-movements-1.1.0`). El
- * movimiento trae la plata, las comisiones y ningún símbolo; la operación trae
- * el símbolo. Se guardan los dos y se unen por `ticketId`. Un tipo que no se
- * conoce se guarda como vino.
+ * movimiento trae la plata y ningún símbolo; la operación trae el símbolo. Se
+ * guardan los dos. Las filas que vinieron por la API traen además boleto en las
+ * dos y comisión en el movimiento; por el MCP, la operación no trae boleto y no
+ * hay comisión. Un tipo que no se conoce se guarda como vino.
  *
  * El ID de IOL no alcanza para identificar una fila: en una cuenta real se
  * repite con contenidos distintos. La identidad es ID y día, y un ordinal si
  * ese día se repite.
  */
-export const IOL_MOVEMENTS_PARSER_VERSION = "iol-movements-1.1.0";
-
-/** Deja lugar para el día y el ordinal en los 64 caracteres de la columna. */
-const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,48}$/u);
-/** Un movimiento sin boleto puede traer el campo vacío o en cero. */
-const ticket = z
-  .string()
-  .max(64)
-  .nullable()
-  .transform((value) =>
-    value === null || !/^[A-Za-z0-9_.:-]+$/u.test(value) || /^0+$/u.test(value)
-      ? null
-      : value,
-  );
-const unit = z.object({
-  qty: exactDecimalSchema,
-  price: exactDecimalSchema,
-  amount: exactDecimalSchema,
-});
-
-const activity = z
-  .object({
-    id,
-    ticket_id: ticket,
-    activity_type: iolTextSchema(64),
-    account_type: iolTextSchema(32),
-    trade_date: iolDateSchema,
-    settlement_date: iolDateSchema.nullable(),
-    qty: exactDecimalSchema,
-    price: exactDecimalSchema,
-    currency: iolTextSchema(16),
-    net_amount: exactDecimalSchema,
-    fees: z.object({
-      commission: exactDecimalSchema,
-      vat: exactDecimalSchema,
-      other: exactDecimalSchema,
-    }),
-    status: iolTextSchema(32),
-  })
-  .transform((row) => ({
-    kind: "activity" as const,
-    externalId: row.id,
-    ticketId: row.ticket_id,
-    on: row.trade_date,
-    settlesOn: row.settlement_date,
-    type: row.activity_type,
-    status: row.status,
-    currency: row.currency.toUpperCase(),
-    accountType: row.account_type,
-    symbol: null,
-    description: null,
-    quantity: row.qty,
-    price: row.price,
-    amount: row.net_amount,
-    fees: row.fees,
-  }));
-
-const operation = z
-  .object({
-    order_id: id,
-    ticket_id: ticket,
-    order_date: iolDateSchema,
-    execution_date: iolDateSchema.nullable(),
-    type: iolTextSchema(64),
-    status: iolTextSchema(32),
-    symbol: iolTextSchema(64),
-    description: iolTextSchema(200),
-    currency: iolTextSchema(16),
-    executed: unit,
-  })
-  .transform((row) => ({
-    kind: "operation" as const,
-    externalId: row.order_id,
-    ticketId: row.ticket_id,
-    on: row.order_date,
-    settlesOn: row.execution_date,
-    type: row.type,
-    status: row.status,
-    currency: row.currency.toUpperCase(),
-    accountType: null,
-    symbol: row.symbol === "" ? null : row.symbol.toUpperCase(),
-    description: row.description,
-    quantity: row.executed.qty,
-    price: row.executed.price,
-    amount: row.executed.amount,
-    fees: null,
-  }));
+export const IOL_MOVEMENT_IDENTITY_VERSION = "iol-movements-1.1.0";
 
 export type IolMovement = {
   readonly kind: "activity" | "operation";
@@ -128,9 +35,6 @@ export type IolMovement = {
   } | null;
 };
 
-const list = <Row extends z.ZodType<IolMovement>>(row: Row) =>
-  z.array(row).max(20_000);
-
 /** Lo que no cambia al liquidar: ordena las filas que comparten ID y día. */
 const stableOrder = (row: IolMovement) =>
   [
@@ -149,18 +53,17 @@ const stableOrder = (row: IolMovement) =>
  * una ventana más corta, que ve una sola de las filas, llega a la misma clave.
  * Dos copias idénticas son una, salvo que el ID sea puro cero y no diga nada.
  */
-function identified(
-  parsed: AccountParseResult<IolMovement[]>,
-): AccountParseResult<readonly IolMovement[]> {
-  if (!parsed.ok) return parsed;
+export function identified(
+  parsed: readonly IolMovement[],
+): readonly IolMovement[] {
   const groups = new Map<string, IolMovement[]>();
-  for (const row of parsed.value) {
+  for (const row of parsed) {
     const key = `${row.externalId}@${row.on}`;
     const group = groups.get(key) ?? [];
     group.push(row);
     groups.set(key, group);
   }
-  const rows = [...groups].flatMap(([key, group]) => {
+  return [...groups].flatMap(([key, group]) => {
     const seen = new Set<string>();
     return group
       .filter((row) => {
@@ -177,24 +80,11 @@ function identified(
         externalId: index === 0 ? key : `${key}:${index + 1}`,
       }));
   });
-  return { ok: true, value: rows };
-}
-
-export function parseIolActivities(
-  body: Uint8Array,
-): AccountParseResult<readonly IolMovement[]> {
-  return identified(parseIolData(body, list(activity)));
-}
-
-export function parseIolOperations(
-  body: Uint8Array,
-): AccountParseResult<readonly IolMovement[]> {
-  return identified(parseIolData(body, list(operation)));
 }
 
 export function movementHash(movement: IolMovement): string {
   return computeContentHash({
-    version: IOL_MOVEMENTS_PARSER_VERSION,
+    version: IOL_MOVEMENT_IDENTITY_VERSION,
     movement,
   });
 }

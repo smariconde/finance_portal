@@ -11,7 +11,7 @@ import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch"
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
 import { iolRightsBlockedBy } from "@/server/wealth/iol-connection";
-import { readableHolderIds } from "@/server/wealth/wealth-portfolio";
+import { readableHolders } from "@/server/wealth/wealth-portfolio";
 
 /**
  * Un paso de la puesta al día (`F16-03`, `TM-03`). El navegador no nombra ni un
@@ -33,7 +33,7 @@ export type SyncWealthResult =
 
 export async function syncWealth(input: unknown): Promise<SyncWealthResult> {
   const health = await getRequestConfigHealth();
-  if (!servesWealthAccounts(health) || iolRightsBlockedBy().length > 0) {
+  if (!servesWealthAccounts(health) || iolRightsBlockedBy("mcp").length > 0) {
     return { state: "unavailable" };
   }
   const request = inputSchema.safeParse(input);
@@ -43,7 +43,7 @@ export async function syncWealth(input: unknown): Promise<SyncWealthResult> {
     const step = await stepWealthSync(
       { egress: getTradingEgressFetch(), store: getWealthAccountStore(), now },
       {
-        holderIds: await readableHolderIds(now()),
+        ...(await readableHolders(now())),
         retryBefore: request.data.retryBefore,
       },
     );

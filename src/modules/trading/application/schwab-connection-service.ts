@@ -4,7 +4,7 @@ import {
   createOAuthState,
   hashOAuthState,
   OAUTH_STATE_TTL_MS,
-} from "@/modules/trading/domain/oauth-state";
+} from "@/modules/account-security/domain/oauth-state";
 import {
   accessNeedsRefresh,
   authorizationCodeForm,

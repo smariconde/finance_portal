@@ -2,89 +2,97 @@ import { describe, expect, it } from "vitest";
 
 import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
 import { createInMemoryWealthAccountStore } from "@/modules/wealth/infrastructure/in-memory-wealth-account-store";
-import { syntheticIolBodies as bodies } from "@/modules/wealth/infrastructure/synthetic-iol-account";
+import {
+  syntheticIolBodies,
+  syntheticMcpBodies as bodies,
+} from "@/modules/wealth/infrastructure/synthetic-iol-account";
 
 import { stepWealthSync } from "./wealth-sync-service";
 
 type Answer = { status: number; body?: Uint8Array };
+type Call = {
+  readonly name: string;
+  readonly args: Readonly<Record<string, string>>;
+  readonly holder: string;
+};
 
-function setup(
-  override: (path: string, holder: string) => Answer | Error | null = () =>
-    null,
-) {
-  const asked: { path: string; holder: string }[] = [];
+const SHEET = "https://api.iolinversiones.com/broker/assets/YMCXO/fixed-income";
+
+function setup(override: (call: Call) => Answer | Error | null = () => null) {
+  const asked: Call[] = [];
   let clock = Date.parse("2026-12-23T15:00:00.000Z");
   const store = createInMemoryWealthAccountStore(["A", "B"]);
-  const answer = (path: string): Answer => {
-    if (path.startsWith("/accounts/AR/balances")) {
-      return { status: 200, body: bodies.balances() };
+  const answer = ({ name }: Call): Answer => {
+    switch (name) {
+      case "get_access_mode":
+        return { status: 200, body: bodies.mode() };
+      case "get_portfolio":
+        return {
+          status: 200,
+          body: bodies.portfolio(
+            [bodies.position(), bodies.position("YMCXO", "OBL.NEG.")],
+            "2002.00",
+          ),
+        };
+      case "get_aum_evolution":
+        return {
+          status: 200,
+          body: bodies.history([bodies.day("2026-12-22")]),
+        };
+      case "get_activities":
+        return {
+          status: 200,
+          body: bodies.activities(
+            [bodies.movement("1", "2026-12-20")],
+            [bodies.operation("1", "2026-12-20")],
+          ),
+        };
+      default:
+        return { status: 200, body: syntheticIolBodies.sheet("YMCXO") };
     }
-    if (path.startsWith("/accounts/AR/positions")) {
-      return {
-        status: 200,
-        body: bodies.positions(
-          [
-            bodies.position(),
-            bodies.position("YMCXO", "obligaciones_negociables"),
-          ],
-          "2002.00",
-        ),
-      };
-    }
-    if (path.startsWith("/accounts/AR/portfolio/performance")) {
-      return { status: 200, body: bodies.performance() };
-    }
-    if (path.startsWith("/accounts/AR/portfolio/history")) {
-      return { status: 200, body: bodies.history([bodies.day("2026-12-22")]) };
-    }
-    if (path.startsWith("/accounts/activities/operations")) {
-      return {
-        status: 200,
-        body: bodies.list(
-          path.includes("end_date=2026-12-23")
-            ? [bodies.operation("1", "2026-12-20")]
-            : [],
-        ),
-      };
-    }
-    if (path.startsWith("/accounts/activities")) {
-      return {
-        status: 200,
-        body: bodies.list(
-          path.includes("end_date=2026-12-23")
-            ? [bodies.activity("1", "2026-12-20")]
-            : [],
-        ),
-      };
-    }
-    return { status: 200, body: bodies.sheet("YMCXO") };
   };
   const egress = (async (request: {
     url: string;
     sourceId: string;
+    body?: Uint8Array;
     credentialSubject?: string;
   }) => {
-    const path = request.url.replace(
-      "https://api.iolinversiones.com/broker",
-      "",
-    );
-    expect(request.sourceId).toBe("iol-api");
     const holder = request.credentialSubject!;
-    asked.push({ path, holder });
-    const result = override(path, holder) ?? answer(path);
+    let call: Call;
+    if (request.sourceId === "iol-api") {
+      expect(request.url).toBe(SHEET);
+      call = { name: "sheet", args: {}, holder };
+    } else {
+      expect(request).toMatchObject({
+        sourceId: "iol-mcp",
+        url: "https://mcp.invertironline.com/",
+        method: "POST",
+      });
+      const { params } = JSON.parse(new TextDecoder().decode(request.body));
+      call = { name: params.name, args: params.arguments, holder };
+    }
+    asked.push(call);
+    const result = override(call) ?? answer(call);
     if (result instanceof Error) throw result;
     return { status: result.status, body: result.body ?? new Uint8Array() };
   }) as unknown as EgressFetch;
   const now = () => new Date((clock += 1_000)).toISOString();
-  const step = (retryBefore: string | null = null, holderIds = ["A", "B"]) =>
+  const step = (
+    retryBefore: string | null = null,
+    holderIds = ["A", "B"],
+    sheetsVia: string | null = "B",
+  ) =>
     stepWealthSync(
       { egress, store, now, sleep: async () => {} },
-      { holderIds, retryBefore },
+      { holderIds, sheetsVia, retryBefore },
     );
-  async function drain(retryBefore: string | null = null) {
+  async function drain(
+    retryBefore: string | null = null,
+    sheetsVia: string | null = "B",
+  ) {
     const steps: string[] = [];
     for (let index = 0; index < 30; index += 1) {
-      const result = await step(retryBefore);
+      const result = await step(retryBefore, ["A", "B"], sheetsVia);
       if (result.state !== "stepped") return { steps, end: result.state };
       steps.push(
         `${result.holderId}:${result.part}:${result.code ?? result.outcome}`,
@@ -126,22 +134,55 @@ describe("wealth sync", () => {
   it("keeps each request with its holder's credential", async () => {
     const { step, asked } = setup();
     await step(null, ["B"]);
-    expect(new Set(asked.map((row) => row.holder))).toEqual(new Set(["B"]));
+    expect(asked.map((row) => [row.name, row.holder])).toEqual([
+      ["get_access_mode", "B"],
+      ["get_portfolio", "B"],
+    ]);
   });
 
-  it("walks the movements back until a year is empty", async () => {
-    const { drain, store, asked } = setup();
+  it("reads nothing of an account whose access is no longer read-only", async () => {
+    const { drain, asked, store } = setup(({ name, holder }) =>
+      name === "get_access_mode" && holder === "A"
+        ? { status: 200, body: bodies.mode(false) }
+        : null,
+    );
+    const { steps } = await drain();
+    expect(steps).toContain("A:account:not_read_only");
+    expect(steps).toContain("B:account:succeeded");
+    expect(
+      asked.filter(
+        ({ name, holder }) => holder === "A" && name !== "get_access_mode",
+      ),
+    ).toEqual([]);
+    expect((await store.readState("A")).snapshot).toBeNull();
+  });
+
+  it("asks for sheets only with someone's API session", async () => {
+    const { drain, asked } = setup();
+    expect((await drain(null, null)).steps.join()).not.toContain("sheets");
+    expect((await drain()).steps).toEqual(["A:sheets:succeeded"]);
+    // La ficha de A se pide con la sesión de B: no es de nadie.
+    expect(asked.at(-1)).toMatchObject({ name: "sheet", holder: "B" });
+  });
+
+  it("loads ten years of movements at once and then only the last weeks", async () => {
+    const { drain, store, asked, wait } = setup();
+    await drain();
+    wait(61);
     await drain();
     expect(await store.readMovementWindow("A")).toEqual({
-      historyFrom: "2024-12-24",
+      historyFrom: "2016-12-23",
       checkedThrough: "2026-12-23",
     });
     expect(await store.listMovements("A", "2000-01-01")).toHaveLength(2);
     expect(
-      asked.filter(
-        (row) => row.holder === "A" && row.path.includes("/operations"),
-      ),
-    ).toHaveLength(2);
+      asked
+        .filter((row) => row.holder === "A" && row.name === "get_activities")
+        .map((row) => row.args),
+    ).toEqual([
+      { start_date: "2016-12-23", end_date: "2026-12-23" },
+      { start_date: "2026-12-02", end_date: "2026-12-23" },
+    ]);
   });
 
   it("asks the daily history up to yesterday, the last closed day", async () => {
@@ -149,45 +190,17 @@ describe("wealth sync", () => {
     await drain();
     expect(
       asked
-        .filter((row) => row.holder === "A" && row.path.includes("/history"))
-        .map((row) => row.path),
+        .filter((row) => row.holder === "A" && row.name === "get_aum_evolution")
+        .map((row) => row.args),
     ).toEqual([
-      "/accounts/AR/portfolio/history?start_date=2025-12-24&end_date=2026-12-22",
+      { from_date: "2025-12-24", to_date: "2026-12-22", country: "ARG" },
     ]);
-  });
-
-  it("names the parameter IOL refused, never its message", async () => {
-    const message = JSON.stringify({ errors: { From: ["texto de IOL"] } });
-    const { drain } = setup((path) =>
-      path.includes("/portfolio/history")
-        ? {
-            status: 400,
-            body: new TextEncoder().encode(
-              JSON.stringify({ data: null, error: { message } }),
-            ),
-          }
-        : null,
-    );
-    expect((await drain()).steps).toContain("A:history:http_400:from");
-  });
-
-  it("starts the history where IOL stops giving it", async () => {
-    const { drain, store } = setup((path) =>
-      path.startsWith("/accounts/activities?") &&
-      !path.includes("end_date=2026-12-23")
-        ? { status: 400 }
-        : null,
-    );
-    await drain();
-    expect((await store.readMovementWindow("A"))?.historyFrom).toBe(
-      "2025-12-24",
-    );
   });
 
   it("isolates a failure, waits, and retries once when asked", async () => {
     let down = true;
-    const { drain, store, now } = setup((path, holder) =>
-      down && holder === "A" && path.includes("/balances")
+    const { drain, store, now } = setup(({ name, holder }) =>
+      down && holder === "A" && name === "get_portfolio"
         ? { status: 500 }
         : null,
     );
@@ -203,13 +216,13 @@ describe("wealth sync", () => {
   });
 
   it("logs the key path of a changed shape and the code of the door", async () => {
-    const changed = setup((path) =>
-      path.includes("/balances")
-        ? { status: 200, body: bodies.encode(`{"ars":{}}`) }
+    const changed = setup(({ name }) =>
+      name === "get_portfolio"
+        ? { status: 200, body: bodies.tool(`{"country":"Argentina"}`) }
         : null,
     );
     expect((await changed.drain()).steps[0]).toMatch(
-      /^A:account:schema_changed:data\.ars/u,
+      /^A:account:schema_changed:data\.currency/u,
     );
     const blocked = setup(() =>
       Object.assign(new Error("secret detail"), { code: "source_disabled" }),
@@ -217,30 +230,20 @@ describe("wealth sync", () => {
     expect((await blocked.drain()).steps[0]).toBe("A:account:source_disabled");
   });
 
-  it("reads the account even if IOL has no result for the day", async () => {
-    const { drain, store } = setup((path) =>
-      path.includes("/performance") ? { status: 404 } : null,
-    );
-    await drain();
-    const { snapshot } = await store.readState("A");
-    expect(snapshot?.positions).toHaveLength(2);
-    expect(snapshot?.performance).toBeNull();
-  });
-
   it("stores an account whose movements share an ID and then finds no news", async () => {
     const rows = [
-      bodies.activity("7", "2026-12-20"),
-      bodies.activity("7", "2026-12-20", "-1"),
-      bodies.activity("7", "2026-06-01"),
+      bodies.movement("7", "2026-12-20"),
+      bodies.movement("7", "2026-12-20", "-1"),
+      bodies.movement("7", "2026-06-01"),
     ];
-    const { drain, store, wait } = setup((path) =>
-      path.startsWith("/accounts/activities?") &&
-      path.includes("end_date=2026-12-23")
+    const { drain, store, wait } = setup(({ name, args }) =>
+      name === "get_activities"
         ? {
             status: 200,
             // La segunda lectura sólo cubre los últimos 21 días.
-            body: bodies.list(
-              path.includes("start_date=2025") ? rows : rows.slice(0, 2),
+            body: bodies.activities(
+              args.start_date!.startsWith("2016") ? rows : rows.slice(0, 2),
+              [],
             ),
           }
         : null,
@@ -261,13 +264,12 @@ describe("wealth sync", () => {
 
   it("does not write when many movements vanish", async () => {
     const many = Array.from({ length: 20 }, (_, index) =>
-      bodies.activity(String(index), "2026-12-20"),
+      bodies.movement(String(index), "2026-12-20"),
     );
     let rows = many;
-    const { drain, store, wait } = setup((path) =>
-      path.startsWith("/accounts/activities?") &&
-      path.includes("end_date=2026-12-23")
-        ? { status: 200, body: bodies.list(rows) }
+    const { drain, store, wait } = setup(({ name }) =>
+      name === "get_activities"
+        ? { status: 200, body: bodies.activities(rows, []) }
         : null,
     );
     await drain();
@@ -282,16 +284,16 @@ describe("wealth sync", () => {
   });
 
   it("notes a missing sheet and keeps the good ones beside a bad one", async () => {
-    const missing = setup((path) =>
-      path.startsWith("/assets/") ? { status: 404 } : null,
+    const missing = setup(({ name }) =>
+      name === "sheet" ? { status: 404 } : null,
     );
     await missing.drain();
     expect(await missing.store.listSheets(["YMCXO"])).toMatchObject([
       { sheet: null },
     ]);
-    const bad = setup((path) =>
-      path.startsWith("/assets/")
-        ? { status: 200, body: bodies.encode(`{"symbol":"OTRO"}`) }
+    const bad = setup(({ name }) =>
+      name === "sheet"
+        ? { status: 200, body: syntheticIolBodies.encode(`{"symbol":"OTRO"}`) }
         : null,
     );
     expect((await bad.drain()).steps.join()).toMatch(/sheets:schema_changed/u);

@@ -24,7 +24,10 @@ vi.mock("@/server/wealth/iol-connection", () => ({
   iolRightsBlockedBy: () => state.blocked,
 }));
 vi.mock("@/server/wealth/wealth-portfolio", () => ({
-  readableHolderIds: async () => state.holders,
+  readableHolders: async () => ({
+    holderIds: state.holders,
+    sheetsVia: null,
+  }),
 }));
 
 import { createInMemoryWealthAccountStore } from "@/modules/wealth/infrastructure/in-memory-wealth-account-store";

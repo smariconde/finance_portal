@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createOAuthState,
   hashOAuthState,
-} from "@/modules/trading/domain/oauth-state";
+} from "@/modules/account-security/domain/oauth-state";
 
 describe("oauth state", () => {
   it("emits 32 random bytes in base64url and stores only its hash", () => {

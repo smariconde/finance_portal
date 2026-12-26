@@ -2,26 +2,28 @@ import { describe, expect, it } from "vitest";
 
 import {
   syntheticBalances,
-  syntheticIolBodies as bodies,
+  syntheticIolBodies,
+  syntheticMcpBodies as bodies,
   syntheticPosition,
   syntheticSnapshot,
 } from "@/modules/wealth/infrastructure/synthetic-iol-account";
 
-import {
-  parseIolBalances,
-  parseIolHistory,
-  parseIolPerformance,
-  parseIolPositions,
-} from "./iol-account";
 import { parseIolSheet, type IolInstrumentSheet } from "./iol-instrument-sheet";
 import {
   movementHash,
-  parseIolActivities,
-  parseIolOperations,
   planMovementRevisions,
   type IolMovement,
   type StoredMovement,
 } from "./iol-movements";
+import {
+  adoptStoredMovements,
+  IOL_MCP_TOOLS,
+  mcpCallBody,
+  parseMcpActivities,
+  parseMcpHistory,
+  parseMcpPortfolio,
+  parseMcpReadOnly,
+} from "./iol-mcp";
 import { partDue, sheetDue, inLocalSession } from "./wealth-freshness";
 import {
   assetClassOf,
@@ -41,92 +43,158 @@ const value = <T>(parsed: { ok: true; value: T } | { ok: false }): T => {
   return parsed.value;
 };
 
-describe("IOL account parsers", () => {
+describe("IOL account through the MCP", () => {
   it("reads every amount from its text", () => {
-    expect(value(parseIolBalances(bodies.balances())).ars.totals.t0).toBe(
-      "100.1",
-    );
     const read = value(
-      parseIolPositions(
-        bodies.positions([bodies.position()], "98765432109876543.21"),
+      parseMcpPortfolio(
+        bodies.portfolio(
+          [bodies.position(), bodies.position("AL30", "TIT. PUBLICOS", null)],
+          "98765432109876543.21",
+        ),
       ),
     );
     // Un `number` perdería los centavos.
-    expect(read.totalMarketValue).toBe("98765432109876543.21");
+    expect(read.positionsArs).toBe("98765432109876543.21");
+    expect(read.balances.ars.totals.t0).toBe("100.1");
     expect(read.positions[0]).toMatchObject({
       symbol: "SPY",
+      currency: "ARS",
       price: "100.1",
       totalCost: "900.05",
+      unrealizedPl: "100.95",
       parentSymbol: null,
       maturityDate: null,
     });
-    expect(value(parseIolPerformance(bodies.performance()))).toMatchObject({
-      baseValue: "1000",
-      profitLoss: "1.5",
-    });
+    // Sin resultado no hay costo que informar.
+    expect(read.positions[1]).toMatchObject({ totalCost: "0" });
     expect(
-      value(parseIolHistory(bodies.history([bodies.day("2026-12-22")])))
-        .days[0],
-    ).toMatchObject({ date: "2026-12-22", equityArs: "1000.1" });
+      value(parseMcpHistory(bodies.history([bodies.day("2026-12-22")]))),
+    ).toMatchObject({
+      clientId: "900001",
+      days: [{ date: "2026-12-22", equityArs: "1000.1", mep: "1500.25" }],
+    });
+  });
+
+  it("reads the same reply as a stream", () => {
+    const json = new TextDecoder().decode(bodies.mode());
+    const stream = new TextEncoder().encode(
+      `event: message\r\ndata: {"jsonrpc":"2.0","method":"notifications/message"}\r\n\r\nevent: message\ndata: ${json}\n\n`,
+    );
+    expect(value(parseMcpReadOnly(stream))).toBe(true);
+  });
+
+  it("calls it read-only only when both modes say so", () => {
+    expect(value(parseMcpReadOnly(bodies.mode(false)))).toBe(false);
+    for (const modes of [
+      `{"mode":"read_only","saved_mode":"full"}`,
+      `{"mode":"full","saved_mode":"read_only"}`,
+    ]) {
+      expect(value(parseMcpReadOnly(bodies.tool(modes)))).toBe(false);
+    }
+    expect(parseMcpReadOnly(bodies.tool("{}")).ok).toBe(false);
   });
 
   it("names where the shape changed and never quotes a value", () => {
-    const changed = parseIolPositions(
-      bodies.encode(
-        `{"total_market_value":"SECRETO","currency":"ars","positions":[],"positions_count":0}`,
-      ),
-    );
+    const changed = parseMcpPortfolio(bodies.portfolio([], `"SECRETO"`));
     expect(changed).toMatchObject({ ok: false, code: "schema_changed" });
-    expect(JSON.stringify(changed)).toContain("total_market_value");
+    expect(JSON.stringify(changed)).toContain("portfolio_valuation");
     expect(JSON.stringify(changed)).not.toContain("SECRETO");
   });
 
-  it("refuses another currency, a short list, a repeated day and an error", () => {
-    const bad = [
-      parseIolPositions(
-        bodies.encode(
-          `{"total_market_value":0,"currency":"usd","positions":[],"positions_count":0}`,
+  it("refuses an error, a repeated day, two clients and another sheet", () => {
+    const text = (body: string) => new TextEncoder().encode(body);
+    expect(
+      parseMcpReadOnly(text(`{"jsonrpc":"2.0","id":1,"error":{"code":-1}}`)),
+    ).toMatchObject({ ok: false, code: "error_rpc" });
+    expect(
+      parseMcpReadOnly(
+        text(
+          `{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"SECRETO"}]}}`,
         ),
       ),
-      parseIolPositions(
-        bodies.encode(
-          `{"total_market_value":0,"currency":"ars","positions":[],"positions_count":3}`,
-        ),
+    ).toMatchObject({ ok: false, code: "error_tool" });
+    expect(parseMcpReadOnly(text("<html>"))).toMatchObject({
+      ok: false,
+      code: "not_json",
+    });
+    const same = bodies.day("2026-12-22");
+    expect(parseMcpHistory(bodies.history([same, same])).ok).toBe(false);
+    expect(
+      parseMcpHistory(
+        bodies.history([same, bodies.day("2026-12-21", { client: 900002 })]),
+      ).ok,
+    ).toBe(false);
+    expect(parseIolSheet(syntheticIolBodies.sheet("OTRO"), "YMCXO").ok).toBe(
+      false,
+    );
+  });
+
+  it("asks only for the four read tools", () => {
+    expect(
+      IOL_MCP_TOOLS.map(
+        (tool) =>
+          JSON.parse(new TextDecoder().decode(mcpCallBody(tool))).params,
       ),
-      parseIolHistory(
-        bodies.history([bodies.day("2026-12-22"), bodies.day("2026-12-22")]),
-      ),
-      parseIolBalances(
-        new TextEncoder().encode(`{"data":{},"error":{"code":"x"}}`),
-      ),
-      parseIolBalances(new TextEncoder().encode("<html>")),
-      parseIolSheet(bodies.sheet("OTRO"), "YMCXO"),
-    ];
-    expect(bad.map((row) => row.ok)).toEqual(bad.map(() => false));
+    ).toEqual(IOL_MCP_TOOLS.map((name) => ({ name, arguments: {} })));
   });
 });
 
 describe("IOL movements", () => {
   const activities = (...rows: string[]) =>
-    parseIolActivities(bodies.list(rows));
+    parseMcpActivities(bodies.activities(rows, []));
 
-  it("reads both kinds and joins them by ticket", () => {
-    const [money] = value(activities(bodies.activity("7", "2026-12-20")));
-    const [order] = value(
-      parseIolOperations(bodies.list([bodies.operation("7", "2026-12-20")])),
+  it("reads both kinds, without a commission it does not know", () => {
+    const [money, order] = value(
+      parseMcpActivities(
+        bodies.activities(
+          [bodies.movement("7", "2026-12-20")],
+          [bodies.operation("7", "2026-12-20")],
+        ),
+      ),
     );
     expect(money).toMatchObject({
+      kind: "activity",
       amount: "-1000.55",
+      currency: "ARS",
       settlesOn: "2026-12-20",
+      ticketId: "T7",
       symbol: null,
+      fees: null,
     });
-    expect(order).toMatchObject({ symbol: "SPY", ticketId: money!.ticketId });
+    expect(order).toMatchObject({
+      kind: "operation",
+      symbol: "SPY",
+      ticketId: null,
+    });
+  });
+
+  it("keeps the identity and the commission of what the API had stored", () => {
+    const fees = { commission: "0.5", vat: "0.05", other: "0" };
+    const [a, b] = value(
+      activities(
+        bodies.movement("7", "2026-12-20"),
+        bodies.movement("8", "2026-12-20"),
+      ),
+    ) as [IolMovement, IolMovement];
+    const before = [
+      { ...a, externalId: "api-1@2026-12-20", fees },
+      { ...b, fees },
+    ];
+    // `b` ya tiene su ID; `a` toma la única fila igual que quedó libre.
+    expect(adoptStoredMovements([a, b], before)).toEqual(before);
+    // Otra igual no la toma dos veces.
+    const third = { ...a, externalId: "9@2026-12-20" };
+    expect(
+      adoptStoredMovements([a, b, third], before).map((row) => row.externalId),
+    ).toEqual(["api-1@2026-12-20", "8@2026-12-20", "9@2026-12-20"]);
+    const other = { ...a, amount: "-5" };
+    expect(adoptStoredMovements([other], before)).toEqual([other]);
   });
 
   it("keeps every content under a repeated ID, in any order", () => {
-    const row = bodies.activity("7", "2026-12-20");
-    const other = bodies.activity("7", "2026-12-20", "-1");
-    const later = bodies.activity("7", "2026-12-21");
+    const row = bodies.movement("7", "2026-12-20");
+    const other = bodies.movement("7", "2026-12-20", "-1");
+    const later = bodies.movement("7", "2026-12-21");
     const keys = (...rows: string[]) =>
       value(activities(...rows))
         .map((read) => [read.externalId, read.amount])
@@ -143,7 +211,7 @@ describe("IOL movements", () => {
   });
 
   it("does not join two copies when the ID says nothing", () => {
-    const row = bodies.activity("0", "2026-12-20");
+    const row = bodies.movement("0", "2026-12-20");
     expect(value(activities(row, row)).map((read) => read.externalId)).toEqual([
       "0@2026-12-20",
       "0@2026-12-20:2",
@@ -160,7 +228,7 @@ describe("IOL movements", () => {
     value(
       activities(
         ...Array.from({ length: count }, (_, index) =>
-          bodies.activity(String(index), "2026-12-20", net),
+          bodies.movement(String(index), "2026-12-20", net),
         ),
       ),
     );
@@ -333,7 +401,7 @@ describe("what to ask on open", () => {
 describe("two accounts as one portfolio", () => {
   const rate = { value: "1000", on: "2026-12-22" };
   const sheet = (symbol: string): IolInstrumentSheet =>
-    value(parseIolSheet(bodies.sheet(symbol), symbol));
+    value(parseIolSheet(syntheticIolBodies.sheet(symbol), symbol));
   const bond = (symbol: string, currency: string, quantity: string) =>
     syntheticPosition({
       symbol,

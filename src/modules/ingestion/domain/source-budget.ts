@@ -98,10 +98,13 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     "schwab-trader": 3000,
     "schwab-marketdata": 2000,
     // IOL (ADR 0093): 800 pedidos por día entre todas las cuentas. El tarifario
-    // da 25.000 por mes sin cargo y 31 días al máximo son 24.800. El token se
-    // pide al conectar y cada 15 minutos de uso.
-    "iol-oauth": 100,
-    "iol-api": 700,
+    // da 25.000 por mes sin cargo y 31 días al máximo son 24.800. Las
+    // cuentas van por el MCP, con el token cada 15 minutos de uso; la API queda
+    // para la renta fija, cuando alguien se conecta a mano.
+    "iol-mcp-oauth": 100,
+    "iol-mcp": 450,
+    "iol-oauth": 30,
+    "iol-api": 220,
     // ADR 0033: las 16 ambiguas de la muestra del gate con los tres escalones
     // y una repetición con búsqueda son 96 llamadas en el peor caso. El gasto
     // en dólares tiene su propio tope (`ai-spend`), que suele mandar antes.

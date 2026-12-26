@@ -50,6 +50,8 @@ export function failureText(code: string | null): string {
   if (code === "source_disabled") return "IOL está apagado en Torii.";
   if (code.endsWith("budget_exhausted"))
     return "Se agotó la cuota diaria de pedidos a IOL.";
+  if (code === "not_read_only")
+    return "El acceso ya no es de sólo lectura: no se leyó nada. Volvé a conectar la cuenta.";
   if (code === "http_401" || code.includes("credential"))
     return "IOL no aceptó el acceso: volvé a conectar la cuenta.";
   if (code === "mass_change_guard")

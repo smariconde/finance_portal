@@ -54,36 +54,10 @@ const encode = (data: string) =>
 
 const TERMS = `{"t0":100.10,"t1":0,"t2":0,"t3":0}`;
 const BALANCE = `{"totals":${TERMS},"available":${TERMS},"committed":${TERMS}}`;
-const FLOW = `{"deposits":{"ars":0,"usd":0},"withdrawals":{"ars":0,"usd":0}}`;
 
-/** Respuestas con la forma medida en `F16-01`, escritas a mano. */
+/** Respuestas de la API con la forma medida en `F16-01`, escritas a mano. */
 export const syntheticIolBodies = {
   encode,
-  balances: () => encode(`{"ars":${BALANCE},"usd":${BALANCE}}`),
-  position: (
-    symbol = "SPY",
-    type = "cedear",
-    extra = "",
-  ) => `{"instrument":{"symbol":"${symbol}","name":"Instrumento ${symbol}","type":"${type}","asset_class":"${type}","currency":"ARS","lot_size":1},
-    "quantity":10,"cost_basis":{"total_cost":900.05},"market_value":{"current_price":100.10},
-    "profit_loss":{"unrealized_pl":100.95}${extra}}`,
-  positions: (rows: readonly string[], total: string) =>
-    encode(
-      `{"total_market_value":${total},"currency":"ars","positions":[${rows.join(",")}],"positions_count":${rows.length}}`,
-    ),
-  performance: () =>
-    encode(
-      `{"status":"complete","currency":"ars","base_value":1000,"profit_loss":1.50,"cash_flow":${FLOW}}`,
-    ),
-  day: (date: string, mep = "1500.25") =>
-    `{"date":"${date}","equity":{"ars":1000.10,"usd_mep":0.67,"usd_ccl":0.66},"exchange_rate":{"mep":${mep},"ccl":1520},"cash_flow":${FLOW},"has_pledged_collateral":false}`,
-  history: (days: readonly string[]) =>
-    encode(`{"status":"complete","history":[${days.join(",")}]}`),
-  activity: (id: string, on: string, net = "-1000.55") =>
-    `{"id":"${id}","ticket_id":"T${id}","activity_type":"compra","account_type":"ars","trade_date":"${on}","settlement_date":"${on}T00:00:00","qty":10,"price":100,"currency":"ars","net_amount":${net},"fees":{"commission":0.5,"vat":0.05,"other":0},"status":"liquidado"}`,
-  operation: (id: string, on: string) =>
-    `{"order_id":"${id}","ticket_id":"T${id}","order_date":"${on}","execution_date":null,"type":"compra","status":"terminada","symbol":"spy","description":"Compra","currency":"ars","executed":{"qty":10,"price":100,"amount":1000}}`,
-  list: (rows: readonly string[]) => encode(`[${rows.join(",")}]`),
   sheet: (symbol: string, extra: Record<string, unknown> = {}) =>
     encode(
       JSON.stringify({
@@ -111,5 +85,41 @@ export const syntheticIolBodies = {
         ],
         ...extra,
       }),
+    ),
+};
+
+const tool = (content: string) =>
+  new TextEncoder().encode(
+    `{"jsonrpc":"2.0","id":1,"result":{"content":[],"structuredContent":${content},"isError":false}}`,
+  );
+
+/** Las mismas cuentas inventadas, con la forma del MCP medida en `F16-01`. */
+export const syntheticMcpBodies = {
+  tool,
+  mode: (readOnly = true) => {
+    const mode = readOnly ? "read_only" : "full";
+    return tool(`{"mode":"${mode}","saved_mode":"${mode}"}`);
+  },
+  position: (
+    symbol = "SPY",
+    type = "CEDEARS",
+    gain: string | null = "100.95",
+  ) =>
+    `{"quantity":10,"lot_price":100.10,"asset":{"symbol":"${symbol}","description":"Instrumento ${symbol}","market":"BCBA","type":"${type}","currency":"ars","units_per_lot":1},"average_entry_lot_price":90.005,"valuation":1001.00,"valuation_status":"ok","gain_amount":${gain},"parent_asset":null,"due_date":null}`,
+  portfolio: (rows: readonly string[], total: string) =>
+    tool(
+      `{"country":"Argentina","currency":"ARS","exchange_rate":null,"portfolio_valuation":${total},"total_valuation":${total},"balances":{"arg_ars":${BALANCE},"arg_usd":${BALANCE},"eeuu_usd":${BALANCE}},"positions":[${rows.join(",")}]}`,
+    ),
+  day: (date: string, { ars = "1000.10", client = 900001 } = {}) =>
+    `{"client_id":${client},"date":"${date}","valuation_ars":${ars},"valuation_mep":0.67,"valuation_ccl":0.66,"exchange_rate_mep":1500.25,"exchange_rate_ccl":1520,"daily_deposit_ars":0,"daily_deposit_usd":0,"daily_withdrawal_ars":0,"daily_withdrawal_usd":0,"has_caution_tomadora":false}`,
+  history: (days: readonly string[]) =>
+    tool(`{"snapshots":[${days.join(",")}],"missing_dates":[],"status":"ok"}`),
+  movement: (id: string, on: string, amount = "-1000.55") =>
+    `{"movement_account_id":${id},"ticket_id":"T${id}","account_type":"ars","movement_type_name":"compra","trade_date":"${on}","settlement_date":"${on}","asset_quantity":10,"currency_short":"AR$","asset_price":100,"amount":${amount},"status":"liquidado"}`,
+  operation: (id: string, on: string) =>
+    `{"symbol":"spy","quantity":10,"amount":1000,"price":100,"currency":"ARS","market":"BCBA","term":"t1","transaction_id":${id},"order_date":"${on}","type":"compra","status":"terminada","description":"Compra","asset_type":"CEDEARS"}`,
+  activities: (movements: readonly string[], operations: readonly string[]) =>
+    tool(
+      `{"movements":[${movements.join(",")}],"operations":[${operations.join(",")}]}`,
     ),
 };

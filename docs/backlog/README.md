@@ -9899,6 +9899,24 @@ de la base de trading con su rollback, las fuentes `iol-oauth` e `iol-api`, y el
 Cierra con las dos cuentas conectadas, una renovación real y lo que responda IOL
 si una cuenta pide segundo factor.
 
+**`F16-02`, 2026-12-25.** Estado: `in_progress`. Las cuentas pasan al MCP de IOL
+(owner; [ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md), enmienda):
+la sesión de la API vence a los 20 minutos y la del MCP se renovó tras 12 horas sin
+uso. Cada titular autoriza en la página de IOL y Torii no ve su contraseña; la API
+queda para la renta fija, a mano. Migración `0011` con su rollback, probada ida y
+vuelta con una fila cargada. Evidencia:
+
+- La puerta lee el cuerpo de cada pedido: otra herramienta, un lote o una clave
+  repetida no salen, y el token ni se pide.
+- Un acceso que IOL no confirma como sólo lectura no se guarda, y uno que deja de
+  serlo no lee nada.
+- Autorizar con la sesión del otro titular abierta se rechaza, por su cuenta ya atada
+  o por el patrimonio guardado.
+- El contrato corre en memoria y en PostgreSQL: las dos puertas de un titular no se
+  pisan y una autorización se consume una sola vez.
+
+Cierra cuando los dos titulares autoricen en Production y se vea una renovación.
+
 #### `F16-03` — una sola cartera
 
 - **Depende de:** `F16-02`.
@@ -9954,6 +9972,12 @@ Production.
 Cierra cuando los movimientos de las dos cuentas se lean en Production.
 Sin confirmar con ellas: que los plazos de saldo sean tramos y no acumulados,
 cómo nombra IOL cada tipo de instrumento y cuántos años de movimientos entrega.
+
+**`F16-03`, 2026-12-25.** Estado: `in_progress`. La lectura pasa al MCP
+(`wealth-sync-2.0.0`). Lo guardado por la API conserva su identidad y su comisión; los
+movimientos nuevos no traen comisión, y una operación no trae boleto, que `F16-09` no
+va a poder usar para unirlos. Al cerrar hay que mirar en Production si los IDs
+coinciden y si se cargaron los movimientos que faltaban.
 
 #### `F16-04` — catálogo de ON, bonos y letras
 

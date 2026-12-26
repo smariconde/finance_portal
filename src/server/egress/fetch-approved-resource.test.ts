@@ -1080,8 +1080,8 @@ describe("fetchApprovedResource with one credential per subject", () => {
     [A]: "synthetic-token-of-a",
     [B]: "synthetic-token-of-b",
   };
-  const URL_OF_BALANCES =
-    "https://api.iolinversiones.com/broker/accounts/AR/balances";
+  const URL_OF_SHEET =
+    "https://api.iolinversiones.com/broker/assets/YMCXO/fixed-income";
 
   function iolHarness() {
     const base = harness([ok(), ok()]);
@@ -1105,7 +1105,7 @@ describe("fetchApprovedResource with one credential per subject", () => {
     const { dependencies, transport } = iolHarness();
     for (const credentialSubject of [A, B]) {
       await fetchApprovedResource(
-        { sourceId: "iol-api", url: URL_OF_BALANCES, credentialSubject },
+        { sourceId: "iol-api", url: URL_OF_SHEET, credentialSubject },
         dependencies,
       );
     }
@@ -1120,7 +1120,7 @@ describe("fetchApprovedResource with one credential per subject", () => {
       const { dependencies, transport, provideCredential } = iolHarness();
       await expectBlocked(
         fetchApprovedResource(
-          { sourceId: "iol-api", url: URL_OF_BALANCES, credentialSubject },
+          { sourceId: "iol-api", url: URL_OF_SHEET, credentialSubject },
           dependencies,
         ),
         "credential_subject_invalid",
@@ -1130,13 +1130,45 @@ describe("fetchApprovedResource with one credential per subject", () => {
     },
   );
 
+  it("reads what an MCP request asks for before its token leaves", async () => {
+    const { dependencies, transport, provideCredential } = iolHarness();
+    const send = (name: string) =>
+      fetchApprovedResource(
+        {
+          sourceId: "iol-mcp",
+          url: "https://mcp.invertironline.com/",
+          method: "POST",
+          body: new TextEncoder().encode(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name, arguments: {} },
+            }),
+          ),
+          credentialSubject: A,
+        },
+        dependencies,
+      );
+    await expectBlocked(send("place_order"), "request_not_allowed");
+    expect(provideCredential).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+
+    await send("get_portfolio");
+    expect(provideCredential).toHaveBeenCalledWith("iol-mcp-access-token", A);
+    expect(transport.mock.calls[0]![0].headers).toMatchObject({
+      authorization: `Bearer ${TOKENS[A]}`,
+      "mcp-protocol-version": "2025-06-18",
+    });
+  });
+
   it("refuses a holder without a connection and a subject nobody asked for", async () => {
     const { dependencies, transport } = iolHarness();
     await expectBlocked(
       fetchApprovedResource(
         {
           sourceId: "iol-api",
-          url: URL_OF_BALANCES,
+          url: URL_OF_SHEET,
           credentialSubject: "cccccccc-0000-4000-8000-000000000003",
         },
         dependencies,
@@ -1165,7 +1197,7 @@ describe("fetchApprovedResource with one credential per subject", () => {
       fetchApprovedResource(
         {
           sourceId: "iol-api",
-          url: URL_OF_BALANCES,
+          url: URL_OF_SHEET,
           method: "POST",
           body: new TextEncoder().encode("{}"),
           credentialSubject: A,

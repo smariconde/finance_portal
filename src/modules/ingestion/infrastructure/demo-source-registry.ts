@@ -671,25 +671,48 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       displayName: "IOL — autenticación",
       datasets: ["iol.oauth-token"],
       endpoints: ["https://api.iolinversiones.com/auth/token"],
-      rateLimit: "sin cuota publicada; 100 requests/día internos",
-      expectedCadence: "al conectar y cada 15 minutos de uso",
+      rateLimit: "sin cuota publicada; 30 requests/día internos",
+      expectedCadence: "al conectar la renta fija a mano",
       ownerNotes:
         "Cambia la contraseña por tokens y los renueva. La contraseña no se guarda ni se loguea; los tokens van cifrados y atados a su titular.",
     }),
     iolSource({
       sourceId: "iol-api",
-      displayName: "IOL — cuentas y mercado",
-      datasets: ["iol.accounts", "iol.activities", "iol.assets", "iol.market"],
+      displayName: "IOL — mercado y renta fija",
+      datasets: ["iol.assets", "iol.market"],
       endpoints: [
-        "https://api.iolinversiones.com/broker/accounts/",
         "https://api.iolinversiones.com/broker/assets/",
         "https://api.iolinversiones.com/broker/market-data/",
       ],
       rateLimit:
-        "25.000 llamadas mensuales sin cargo según el tarifario; 700 requests/día internos",
-      expectedCadence: "al abrir el patrimonio",
+        "25.000 llamadas mensuales sin cargo según el tarifario; 220 requests/día internos",
+      expectedCadence: "a mano, al actualizar la renta fija",
       ownerNotes:
         "Sólo GET. El token también puede operar: la puerta no admite otro método (ADR 0093, sección 2).",
+    }),
+    iolSource({
+      sourceId: "iol-mcp-oauth",
+      displayName: "IOL MCP — autorización",
+      datasets: ["iol.mcp-oauth-token"],
+      endpoints: [
+        "https://mcp.invertironline.com/register",
+        "https://mcp.invertironline.com/token",
+      ],
+      rateLimit: "sin cuota publicada; 100 requests/día internos",
+      expectedCadence: "al autorizar y cada 15 minutos de uso",
+      ownerNotes:
+        "El titular escribe su contraseña en la página de IOL; Torii recibe tokens de sólo lectura, cifrados y atados a su titular.",
+    }),
+    iolSource({
+      sourceId: "iol-mcp",
+      displayName: "IOL MCP — cuentas",
+      datasets: ["iol.mcp-accounts", "iol.mcp-activities"],
+      endpoints: ["https://mcp.invertironline.com/"],
+      rateLimit:
+        "25.000 llamadas mensuales sin cargo según el tarifario de la API; 450 requests/día internos",
+      expectedCadence: "al abrir el patrimonio",
+      ownerNotes:
+        "Cuatro herramientas de lectura. La puerta lee cada pedido y corta cualquier otra (ADR 0093, enmienda del 2026-12-25).",
     }),
     sourceRegistryEntrySchema.parse({
       sourceId: "damodaran-current-data",

@@ -87,6 +87,12 @@ export function getEgressClient(): EgressClient {
                   await import("@/server/wealth/iol-connection");
                 return provideIolAccessTokenForEgress(subject);
               }
+              case "iol-mcp-access-token": {
+                if (subject === null) return undefined;
+                const { provideIolMcpAccessTokenForEgress } =
+                  await import("@/server/wealth/iol-connection");
+                return provideIolMcpAccessTokenForEgress(subject);
+              }
             }
           },
         },
