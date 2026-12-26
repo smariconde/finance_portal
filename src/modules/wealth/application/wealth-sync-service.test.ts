@@ -185,6 +185,46 @@ describe("wealth sync", () => {
     ]);
   });
 
+  it("widens a shorter stored window and keeps a longer one", async () => {
+    for (const [stored, asked] of [
+      ["2024-12-24", "2016-12-23"],
+      ["2015-01-01", "2015-01-01"],
+    ] as const) {
+      const sync = setup();
+      const until = "2026-12-23T15:02:00.000Z";
+      await sync.store.claim("A", "2026-12-23T15:00:00.000Z", until);
+      await sync.store.complete(
+        "A",
+        until,
+        {
+          runId: "00000000-0000-4000-8000-000000000001",
+          part: "movements",
+          startedAt: "2026-12-20T15:00:00.000Z",
+          finishedAt: "2026-12-20T15:00:01.000Z",
+          requests: 1,
+          status: "succeeded",
+          code: null,
+          parserVersion: "synthetic",
+        },
+        {
+          part: "movements",
+          revisions: [],
+          historyFrom: stored,
+          checkedThrough: "2026-12-20",
+        },
+      );
+      await sync.drain();
+      expect(
+        sync.asked.find(
+          (row) => row.holder === "A" && row.name === "get_activities",
+        )?.args.start_date,
+      ).toBe(asked);
+      expect((await sync.store.readMovementWindow("A"))?.historyFrom).toBe(
+        asked,
+      );
+    }
+  });
+
   it("asks the daily history up to yesterday, the last closed day", async () => {
     const { drain, asked } = setup();
     await drain();

@@ -40,7 +40,7 @@ import type {
 } from "./wealth-account-store";
 
 /**
- * Pone al día las cuentas de a un paso (`wealth-sync-2.1.0`, ADR 0093): cada
+ * Pone al día las cuentas de a un paso (`wealth-sync-2.2.0`, ADR 0093): cada
  * llamada lee **una** parte de **un** titular y dice si falta más. La página
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
@@ -52,7 +52,7 @@ import type {
  * Los pedidos van de a uno y separados por un segundo. Una parte que falla queda
  * registrada con su código y no frena a las otras.
  */
-export const WEALTH_SYNC_VERSION = "wealth-sync-2.1.0";
+export const WEALTH_SYNC_VERSION = "wealth-sync-2.2.0";
 
 const API = "https://api.iolinversiones.com/broker";
 const SPACING_MS = 1_000;
@@ -60,7 +60,10 @@ const CLAIM_MS = 120_000;
 /** IOL no publica patrimonio de más de un año atrás. */
 const HISTORY_DAYS = 364;
 const HISTORY_OVERLAP_DAYS = 7;
-/** Diez años entran en una llamada: cada lectura compara la historia entera. */
+/**
+ * Diez años entran en una llamada: cada lectura compara la historia entera. Una
+ * ventana guardada sólo la alarga; una más corta, de la API, no la recorta.
+ */
 const MOVEMENT_FIRST_DAYS = 3_652;
 const SHEETS_PER_STEP = 10;
 
@@ -407,8 +410,11 @@ const READERS: Record<WealthPart, Reader> = {
   async movements({ client, store, holderId, now }) {
     const today = buenosAiresDay(now);
     const window = await store.readMovementWindow(holderId);
+    const tenYears = subtractDays(today, MOVEMENT_FIRST_DAYS);
     const historyFrom =
-      window?.historyFrom ?? subtractDays(today, MOVEMENT_FIRST_DAYS);
+      window !== null && window.historyFrom < tenYears
+        ? window.historyFrom
+        : tenYears;
     const fetched = await client.call(
       "get_activities",
       { start_date: historyFrom, end_date: today },

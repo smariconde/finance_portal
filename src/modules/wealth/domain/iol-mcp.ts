@@ -19,12 +19,12 @@ import { identified, type IolMovement } from "./iol-movements";
 import { iolDateSchema, iolTextSchema } from "./iol-response";
 
 /**
- * La cuenta leída por el MCP de IOL (`iol-mcp-account-1.1.0`, ADR 0093). Un
+ * La cuenta leída por el MCP de IOL (`iol-mcp-account-1.2.0`, ADR 0093). Un
  * programa fijo llama a cuatro herramientas de lectura; no hay un modelo en el
  * medio. Las formas salen del esquema que publica el servidor y de una cuenta
  * medida en `F16-01`. Cada número se lee de su texto.
  */
-export const IOL_MCP_PARSER_VERSION = "iol-mcp-account-1.1.0";
+export const IOL_MCP_PARSER_VERSION = "iol-mcp-account-1.2.0";
 
 export const IOL_MCP_URL = "https://mcp.invertironline.com/";
 
@@ -298,6 +298,15 @@ const activity = z
     fees: null,
   }));
 
+/**
+ * Lo que la orden no dice, IOL lo manda como un cero literal: una compra pedida
+ * por monto llega con cantidad y precio en cero. Ninguno puede valer cero en una
+ * orden, así que ese cero es un dato ausente.
+ */
+const orderedDecimal = exactDecimalSchema
+  .nullable()
+  .transform((value) => (value === "0" ? null : value));
+
 /** La operación no trae boleto: no se puede unir por ahí a su movimiento. */
 const operation = z
   .object({
@@ -308,9 +317,9 @@ const operation = z
     symbol: iolTextSchema(64),
     description: iolTextSchema(200).nullable(),
     currency: iolTextSchema(16),
-    quantity: exactDecimalSchema.nullable(),
-    price: exactDecimalSchema.nullable(),
-    amount: exactDecimalSchema.nullable(),
+    quantity: orderedDecimal,
+    price: orderedDecimal,
+    amount: orderedDecimal,
   })
   .transform((row): IolMovement => ({
     kind: "operation",
@@ -363,7 +372,7 @@ const sameThing = (row: IolMovement) =>
     row.on,
     row.currency,
     row.symbol ?? "",
-    // Hasta `iol-mcp-account-1.0.0` lo ausente se guardó como cero.
+    // Hasta `iol-mcp-account-1.1.0` lo ausente se guardó como cero.
     row.amount ?? "0",
     row.quantity ?? "0",
   ].join("|");

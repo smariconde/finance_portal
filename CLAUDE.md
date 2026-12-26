@@ -2161,7 +2161,7 @@ value.
 Phase 16 ([ADR 0093](docs/architecture/adr/0093-family-wealth-read-only-iol.md))
 is family wealth: two holders' IOL accounts, read-only, as one portfolio. Never
 write a holder's name, amount, holding or account number in this repository.
-Since `F16-02` (in progress until both holders authorize in Production; trading
+Since `F16-02` (done 2026-12-26; trading
 migrations `0009` and `0011`, [runbook](docs/runbooks/iol-connection.md))
 `/configuracion/patrimonio` connects each holder. `src/modules/wealth/` never
 imports trading; key derivation, the AES-256-GCM envelope and the OAuth `state`
@@ -2185,7 +2185,7 @@ turns on only by connecting. Deleting a holder cascades and leaves a dated row w
 no holder. `logging.serverFunctions` is off because Next's dev log prints Server
 Action arguments, passwords included.
 
-Since `F16-03` (in progress until both accounts' movements load, ADR 0093
+Since `F16-03` (in progress until the next Production read fixes the zeros, ADR 0093
 amendment, trading migration `0010`) `/patrimonio` reads both accounts as one
 portfolio (`wealth-portfolio-1.1.0`): total in IOL's own dated MEP with pesos
 beside, cash, one row per issue that opens per holder, and four cuts that always
@@ -2207,12 +2207,12 @@ declared (`declared-etf-cedears-1.0.0`): never trim the list to what is held. A
 company CEDEAR reaches its ticker through the registry (`readCedearCompanies`),
 because the BYMA symbol is not always the ticker.
 
-`wealth-sync-2.1.0` reads account, history and movements through the MCP and asks
+`wealth-sync-2.2.0` reads account, history and movements through the MCP and asks
 again that the access is read-only before each part; `sheets` needs a live `api`
 session. Movements: ten years in one request, every time; those stored
 from REST keep their ID and commission (`iol-movement-adoption-1.0.0`). The MCP
 publishes no commission or VAT (null, never zero) and no ticket on operations, whose
-quantity, price and amount are what the order **asked for** (null when unstated); the
+quantity, price and amount are what the order **asked for** (IOL sends a literal `0` when unstated, read as null); the
 executed figures are on the activity. The
 API session lives **20 minutes** since its last renewal; an MCP access renewed after
 12 hours unused, with no known limit.

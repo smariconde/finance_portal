@@ -58,13 +58,18 @@ describe("IOL account through the MCP", () => {
   it("keeps what an order does not state as null, and adopts older zeros", () => {
     const body = new TextDecoder()
       .decode(bodies.activities([], [bodies.operation("5", "2026-12-21")]))
-      .replace('"quantity":10', '"quantity":null');
+      .replace('"quantity":10', '"quantity":null')
+      // Así manda IOL lo que la orden no dice.
+      .replace('"price":100', '"price":0.00');
     const [row] = value(parseMcpActivities(new TextEncoder().encode(body)));
-    expect(row).toMatchObject({ quantity: null, amount: "1000" });
+    expect(row).toMatchObject({ quantity: null, price: null, amount: "1000" });
     const fees = { commission: "1", vat: "0", other: "0" };
     expect(
-      adoptStoredMovements([row!], [{ ...row!, quantity: "0", fees }]),
-    ).toMatchObject([{ quantity: null, fees }]);
+      adoptStoredMovements(
+        [row!],
+        [{ ...row!, quantity: "0", price: "0", fees }],
+      ),
+    ).toMatchObject([{ quantity: null, price: null, fees }]);
   });
 
   it("reads every amount from its text", () => {
