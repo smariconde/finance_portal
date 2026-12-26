@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { expectNoAccessibilityViolations } from "../support/accessibility";
 import { ROUTES } from "../support/runtime";
+import { withinMain } from "../support/streaming";
 
 /**
  * El calendario de mercado (`F12-01`, `market-sessions-1.0.0`). La tabla de la
@@ -34,7 +35,8 @@ test.describe("calendario", () => {
     ).toBeVisible();
 
     // El título del mes («noviembre 2026»); la marca de Schwab también es `aria-live`.
-    const title = page.locator("span[aria-live=polite]", {
+    // Dentro de `<main>`: mientras React mueve el contenido hay otra copia oculta.
+    const title = withinMain(page).locator("span[aria-live=polite]", {
       hasText: /^[a-z]+ \d{4}$/u,
     });
     const before = await title.textContent();
