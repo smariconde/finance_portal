@@ -524,3 +524,23 @@ Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene f
    primera letra del código (`X` CER, `D` dólar linked, `M` TAMAR).
 7. **Al día.** `/argentina` también actualiza CER y TAMAR, y el catálogo pide esa misma
    actualización cuando le falta un índice.
+
+## Enmienda del 2026-12-26: el plan y el próximo aporte (`F16-05`)
+
+1. **La política** (`wealth-policy-1.0.0`) son objetivos por clase que suman 100 %, con
+   banda opcional, y límites opcionales. Vacío es «no hay límite»; Torii no trae ningún
+   número. Cada cambio es una revisión con motivo, y deshacer es otra revisión.
+2. **Seis clases:** CEDEAR, acciones locales, ON, bonos públicos, letras y liquidez
+   (saldo, fondos y cauciones). Lo demás cuenta en el total y se dice aparte.
+3. **Topes.** Son sobre toda la cartera. Emisor y sector miran las ON; la deuda pública se
+   limita con el objetivo de su clase. Riesgo argentino es todo menos los CEDEAR y el
+   saldo; un fondo cuenta entero. El tope por grupo económico espera a `F16-06`.
+4. **El reparto.** `contribution-router-1.0.0` completa la reserva y después achica la
+   distancia más grande al objetivo hasta igualarla con la siguiente. No vende. Lo que un
+   tope o el mínimo no dejan entrar pasa a otra clase a la que le falte; si ninguna lo
+   admite, queda «sin destino», con el motivo.
+5. **Un cobro ya está en el saldo:** se declara así y no se suma otra vez.
+6. **ON.** Lista por vencimiento las del catálogo que compiten y no pasan un tope, con
+   cuánto más entra de cada emisor, y abre en el escalón más vacío. No elige una.
+7. **Sin una cuenta leída o sin MEP** no hay porcentajes ni reparto. El aporte no se
+   guarda ni se loguea.

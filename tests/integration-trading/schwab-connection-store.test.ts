@@ -25,6 +25,8 @@ import {
   writeEveryPart,
 } from "@/modules/wealth/application/wealth-account-store.contract";
 import { describeWealthHolderStoreContract } from "@/modules/wealth/application/wealth-holder-store.contract";
+import { describeWealthPolicyStoreContract } from "@/modules/wealth/application/wealth-policy-store.contract";
+import { createPostgresWealthPolicyStore } from "@/server/db/trading/postgres-wealth-policy-store";
 import { createPostgresWealthAccountStore } from "@/server/db/trading/postgres-wealth-account-store";
 import { createPostgresWealthHolderStore } from "@/server/db/trading/postgres-wealth-holder-store";
 import type { RoundTrip } from "@/modules/trading/domain/trade-round-trips";
@@ -52,6 +54,7 @@ const database = drizzle(client, { schema });
 beforeEach(async () => {
   await client`delete from wealth_holders`;
   await client`delete from wealth_instrument_sheets`;
+  await client`delete from wealth_policies`;
   await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;
   await client`delete from pre_market_trade_links`;
@@ -105,6 +108,10 @@ describeTradingRoutineStoreContract("trading postgres", () =>
 
 describeTradingRiskSettingsStoreContract("trading postgres", () =>
   createPostgresTradingRiskSettingsStore(database),
+);
+
+describeWealthPolicyStoreContract("trading postgres", () =>
+  createPostgresWealthPolicyStore(database),
 );
 
 describeWealthHolderStoreContract("trading postgres", () =>

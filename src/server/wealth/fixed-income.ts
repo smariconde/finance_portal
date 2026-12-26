@@ -5,6 +5,7 @@ import {
   ACTIVITY_DAYS,
   buildFixedIncomeCatalog,
   followedIssues,
+  type CatalogRow,
   type FixedIncomeCatalog,
 } from "@/modules/wealth/domain/fixed-income-catalog";
 import { iolConnectionStatus } from "@/modules/wealth/domain/iol-connection-status";
@@ -30,6 +31,30 @@ export type FixedIncomeView = {
     readonly code: string | null;
   }[];
 };
+
+/**
+ * Las ON en dólares que compiten por TIR, para el plan (`F16-05`): no necesitan los
+ * índices del BCRA. `null` si nunca se leyó un panel.
+ */
+export async function loadDollarNotes(
+  now: string,
+): Promise<readonly CatalogRow[] | null> {
+  const store = getWealthAccountStore();
+  const board = await store.readQuoteBoard(
+    subtractDays(buenosAiresDay(now), ACTIVITY_DAYS),
+  );
+  if (board.quotes.length === 0) return null;
+  const sheets = await store.listSheets(followedIssues(board));
+  const catalog = buildFixedIncomeCatalog({
+    board,
+    sheets: new Map(sheets.map(({ symbol, sheet }) => [symbol, sheet])),
+    held: new Set(),
+    book: null,
+  });
+  return (
+    catalog?.families.find(({ family }) => family === "notes_usd")?.rows ?? null
+  );
+}
 
 /** El catálogo guardado (`F16-04`). No habla con IOL. */
 export async function loadFixedIncomeView(

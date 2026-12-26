@@ -56,3 +56,20 @@ test("el catálogo de renta fija dice que la base no respondió", async ({
       .getByRole("link", { name: "Cartera" }),
   ).toHaveAttribute("href", ROUTES.wealth);
 });
+
+test("el plan dice que la base no respondió y no pide números", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.wealthPlan);
+  const main = withinMain(page);
+  await expect(
+    main.getByRole("heading", { level: 1, name: "Plan" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", {
+      level: 2,
+      name: "Base de trading no disponible",
+    }),
+  ).toBeVisible();
+  await expect(main.getByRole("textbox")).toHaveCount(0);
+});

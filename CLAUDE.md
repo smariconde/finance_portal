@@ -2243,6 +2243,17 @@ draws one local robust curve per family, only when it beats a flat line out of s
 dollar bonds get the Treasury's two, by law, and a BOPREAL (issued by the BCRA, though
 IOL says «República Argentina») or a province is never compared. `iol-panel-1.0.0` reads a zero as no price.
 
+Since `F16-05` (in progress, ADR 0093 amendment, trading migration `0013`)
+`/patrimonio/plan` holds the holders' policy (`wealth-policy-1.0.0`, append-only
+revisions with a reason in `wealth_policies`; Torii never suggests a number and an
+empty limit does not exist) and routes a contribution (`contribution-router-1.0.0`):
+the reserve first, then the largest distance to target, levelled, never selling. What a
+cap or the minimum keeps out goes to another class that lacks it, or is left
+«sin destino» with its reason. A collected coupon is `in_account`, so it is not counted
+twice. Issuer and sector caps look at ON only; Argentine risk is everything but CEDEARs
+and cash. ON are listed by maturity per ladder step, never chosen. The amount is never
+stored or logged. A cap per economic group waits for `F16-06`'s declarations.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

@@ -126,6 +126,7 @@ export const ROUTES = {
   argentina: "/argentina",
   wealth: "/patrimonio",
   fixedIncome: "/patrimonio/renta-fija/catalogo",
+  wealthPlan: "/patrimonio/plan",
   account: "/cuenta",
   plan: "/plan",
   finviz: "/plan/finviz",

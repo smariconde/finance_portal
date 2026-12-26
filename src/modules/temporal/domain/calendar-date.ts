@@ -47,6 +47,10 @@ export function subtractCalendarYears(date: string, years: number): string {
   ].join("-");
 }
 
+/** Misma fecha `years` años después, con la misma regla para el 29 de febrero. */
+export const addCalendarYears = (date: string, years: number) =>
+  subtractCalendarYears(date, -years);
+
 export function subtractDays(date: string, days: number): string {
   return new Date(toUtcMs(date) - days * DAY_MS).toISOString().slice(0, 10);
 }
