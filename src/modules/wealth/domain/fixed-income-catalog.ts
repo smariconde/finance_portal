@@ -1,15 +1,21 @@
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 
-import { bondSchedule, type BondScheduleGap } from "./bond-schedule";
-import { bondYield, type BondYield } from "./bond-yield";
+import {
+  bondSchedule,
+  type BondSchedule,
+  type BondScheduleGap,
+} from "./bond-schedule";
+import { bondYield, type BondYield, type BondYieldResult } from "./bond-yield";
 import { settlesOnFrom } from "./byma-settlement";
+import type { IndexBook } from "./index-book";
 import type { IolInstrumentSheet } from "./iol-instrument-sheet";
 import type { IolQuote } from "./iol-panel";
+import { tamarMargin } from "./tamar-margin";
 import { exposureOf, localSectorOf } from "./wealth-instrument";
 import { yieldCurve, type CurvePoint } from "./yield-curve";
 
 /**
- * El catálogo de renta fija (`fixed-income-catalog-1.1.0`, `F16-04`): una fila por
+ * El catálogo de renta fija (`fixed-income-catalog-1.2.0`, `F16-04`): una fila por
  * emisión con su TIR, en familias que no comparten eje. Entra lo que más opera, no
  * el panel entero (owner, 2026-12-23), más lo que ya se tiene.
  *
@@ -17,7 +23,7 @@ import { yieldCurve, type CurvePoint } from "./yield-curve";
  * un bono en dólares, la de pesos de una letra. Ordena por TIR sólo lo que se puede
  * comprar a ese precio: con operaciones en las últimas ruedas y las puntas cerca.
  */
-export const FIXED_INCOME_CATALOG_VERSION = "fixed-income-catalog-1.1.0";
+export const FIXED_INCOME_CATALOG_VERSION = "fixed-income-catalog-1.2.0";
 
 export const FIXED_INCOME_PANELS = ["notes", "bonds", "bills"] as const;
 export type FixedIncomePanel = (typeof FIXED_INCOME_PANELS)[number];
@@ -28,7 +34,7 @@ export type FixedIncomePanel = (typeof FIXED_INCOME_PANELS)[number];
  */
 const FOLLOWED: Record<FixedIncomePanel, number> = {
   notes: 80,
-  bonds: 40,
+  bonds: 60,
   bills: 15,
 };
 /** Para elegir qué seguir y para decir si algo opera. */
@@ -114,21 +120,67 @@ export const FIXED_INCOME_FAMILIES = [
   "notes_usd",
   "bonds_usd",
   "fixed_ars",
+  "cer",
+  "usd_linked",
+  "tamar",
 ] as const;
 export type FixedIncomeFamily = (typeof FIXED_INCOME_FAMILIES)[number];
 
+const TREASURY = "República Argentina";
+
 /**
- * En qué familia va una ficha; `null` si todavía no tiene una: lo que ajusta por
- * CER, por dólar o por una tasa variable.
+ * Un dual paga lo mejor de dos cosas y la ficha de IOL trae una sola. El Tesoro
+ * informa sus duales por la pata CER (`TXM…`) o la dólar linked (`TMV…`), que es
+ * lo mínimo que pagan: van con esa familia, marcados.
+ */
+export function dualFamilyOf(
+  sheet: IolInstrumentSheet,
+): "cer" | "usd_linked" | null {
+  if (sheet.bondType !== "tamar" || sheet.issuer !== TREASURY) return null;
+  if (sheet.symbol.startsWith("TXM")) return "cer";
+  return sheet.symbol.startsWith("TMV") ? "usd_linked" : null;
+}
+
+/** El Tesoro codifica en la primera letra por qué ajusta una letra: la ficha no lo dice. */
+const BILL_FAMILY: Readonly<Record<string, FixedIncomeFamily>> = {
+  X: "cer",
+  D: "usd_linked",
+  M: "tamar",
+};
+
+/**
+ * En qué familia va una ficha; `null` si no tiene una: una provincia a tasa
+ * variable, una ON en pesos o lo que se contradice.
  */
 export function familyOf(sheet: IolInstrumentSheet): FixedIncomeFamily | null {
-  if (sheet.couponType === "floating") return null;
+  const dual = dualFamilyOf(sheet);
+  if (dual !== null) return dual;
   const exposure = exposureOf("government_bond", "", sheet);
+  if (exposure === "ars_cer") return "cer";
+  if (exposure === "ars_usd_linked") return "usd_linked";
+  const inPesos = exposure === "ars" && sheet.subtype !== "note";
+  if (inPesos && sheet.subtype === "bill" && sheet.issuer === TREASURY) {
+    const coded = /^[A-Z]\d/u.test(sheet.symbol)
+      ? BILL_FAMILY[sheet.symbol[0]!]
+      : undefined;
+    const floats = sheet.couponType === "floating";
+    if (coded !== undefined)
+      return (coded === "tamar") === floats ? coded : null;
+  }
+  if (
+    inPesos &&
+    sheet.bondType === "tamar" &&
+    sheet.couponType === "zero" &&
+    sheet.issuer === TREASURY
+  ) {
+    return "tamar";
+  }
+  if (sheet.couponType === "floating") return null;
   if (exposure === "usd") {
     if (sheet.subtype === "note") return "notes_usd";
     return sheet.subtype === "bond" ? "bonds_usd" : null;
   }
-  if (exposure !== "ars" || sheet.subtype === "note") return null;
+  if (!inPesos) return null;
   if (sheet.subtype === "bill") {
     return Number(sheet.billRate ?? 0) > 0 ? "fixed_ars" : null;
   }
@@ -136,7 +188,12 @@ export function familyOf(sheet: IolInstrumentSheet): FixedIncomeFamily | null {
 }
 
 export type CatalogGap =
-  BondScheduleGap | "no_price" | "price_not_positive" | "yield_out_of_bounds";
+  | BondScheduleGap
+  /** El CER, el mayorista o la TAMAR no están guardados al día. */
+  | "index_missing"
+  | "no_price"
+  | "price_not_positive"
+  | "yield_out_of_bounds";
 
 export type CatalogRow = {
   readonly symbol: string;
@@ -160,6 +217,10 @@ export type CatalogRow = {
   readonly gap: CatalogGap | null;
   /** Lo que cobra IOL al comprar, en porcentaje del monto. */
   readonly feePercent: number;
+  /** Paga esto o la otra pata, lo que sea más: el rendimiento es un piso. */
+  readonly dual: boolean;
+  /** Sólo en TAMAR: TIR en pesos si la tasa no cambia. */
+  readonly pesoYield: string | null;
   /** IOL carga mal este cupón y el portal lo corrige. */
   readonly couponCorrected: boolean;
   /** Pagos de interés que la ficha saltea y el portal agrega. */
@@ -197,6 +258,8 @@ export type FixedIncomeCatalog = {
   readonly withoutSheet: readonly string[];
   /** Su ficha todavía no se pidió. */
   readonly pending: number;
+  /** Falta un índice para alguna emisión con precio. */
+  readonly indexMissing: boolean;
 };
 
 /** Compite el que se puede comprar hoy a ese precio y no hay que revisar. */
@@ -208,7 +271,81 @@ function spreadOf(quote: StoredQuote): number | null {
   return (Number(quote.ask.price) / Number(quote.bid.price) - 1) * 100;
 }
 
+type Priced = {
+  readonly result: BondYieldResult | { ok: false; gap: CatalogGap };
+  readonly schedule: BondSchedule | null;
+  readonly pesoYield: string | null;
+};
+
+/** El rendimiento en la medida de la familia: ver `FixedIncomeFamily`. */
+function priced(input: {
+  readonly sheet: IolInstrumentSheet;
+  readonly family: FixedIncomeFamily;
+  readonly price: string | null;
+  readonly settlesOn: string;
+  readonly feePercent: number;
+  readonly book: IndexBook | null;
+}): Priced {
+  const { sheet, family, settlesOn, feePercent, book } = input;
+  const failed = (
+    gap: CatalogGap,
+    schedule: BondSchedule | null = null,
+  ): Priced => ({ result: { ok: false, gap }, schedule, pesoYield: null });
+  const { issueDate, maturityDate } = sheet;
+  if (family === "tamar") {
+    if (issueDate === null || maturityDate === null) {
+      return failed("schedule_incomplete");
+    }
+    if (maturityDate <= settlesOn) return failed("schedule_ended");
+    if (input.price === null) return failed("no_price");
+    const reading =
+      book === null
+        ? null
+        : tamarMargin({
+            issuedOn: issueDate,
+            settlesOn,
+            maturesOn: maturityDate,
+            margin: Number(sheet.billRate ?? sheet.couponRate ?? 0) * 100,
+            price: Number(input.price),
+            feePercent,
+            book,
+          });
+    return reading === null
+      ? failed("index_missing")
+      : { ...reading, schedule: null };
+  }
+  const unadjusted = family === "cer" || family === "usd_linked";
+  // La ficha de un dual trae el margen de la otra pata: ésta es cero cupón.
+  const schedule = bondSchedule(
+    dualFamilyOf(sheet) === null ? sheet : { ...sheet, payments: [] },
+    settlesOn,
+    { unadjusted },
+  );
+  if (!schedule.ok) return failed(schedule.gap);
+  if (input.price === null) return failed("no_price", schedule);
+  let scale: number | null = 1;
+  if (family === "cer") {
+    scale = book?.cerRatio(issueDate!, settlesOn) ?? null;
+  } else if (family === "usd_linked") {
+    scale = book?.wholesaleFor(settlesOn) ?? null;
+  }
+  if (scale === null) return failed("index_missing", schedule);
+  return {
+    result: bondYield({
+      schedule,
+      settlesOn,
+      price: Number(input.price),
+      feePercent,
+      scale,
+    }),
+    schedule,
+    pesoYield: null,
+  };
+}
+
 function rowOf(input: {
+  readonly family: FixedIncomeFamily;
+  readonly book: IndexBook | null;
   readonly sheet: IolInstrumentSheet;
   readonly species: string;
   readonly quote: StoredQuote | null;
@@ -222,22 +359,15 @@ function rowOf(input: {
     quote !== null && quote.last !== null && Number(quote.volume ?? 0) > 0;
   const price = traded ? quote.last : (quote?.ask?.price ?? null);
   const spreadPercent = quote === null ? null : spreadOf(quote);
-  const schedule = bondSchedule(sheet, settlesOn);
   const feePercent = sheet.subtype === "bill" ? IOL_FEES.bill : IOL_FEES.bond;
-  let reading: BondYield | null = null;
-  let gap: CatalogGap | null = null;
-  if (!schedule.ok) gap = schedule.gap;
-  else if (price === null) gap = "no_price";
-  else {
-    const result = bondYield({
-      schedule,
-      settlesOn,
-      price: Number(price),
-      feePercent,
-    });
-    if (result.ok) reading = result.value;
-    else gap = result.gap;
-  }
+  const { result, schedule, pesoYield } = priced({
+    sheet,
+    family: input.family,
+    price,
+    settlesOn,
+    feePercent,
+    book: input.book,
+  });
   return {
     symbol: sheet.symbol,
     species: input.species,
@@ -253,11 +383,14 @@ function rowOf(input: {
     spreadPercent,
     amount: traded ? amountOf(quote) : 0,
     lastTradedOn,
-    reading,
-    gap,
+    reading: result.ok ? result.value : null,
+    gap: result.ok ? null : result.gap,
     feePercent,
-    paymentsFilled: schedule.ok ? schedule.paymentsFilled : 0,
-    couponCorrected: schedule.ok && schedule.couponBasis === "header_annual",
+    dual: dualFamilyOf(sheet) !== null,
+    pesoYield,
+    paymentsFilled: schedule?.ok ? schedule.paymentsFilled : 0,
+    couponCorrected:
+      schedule?.ok === true && schedule.couponBasis === "header_annual",
     illiquid:
       lastTradedOn === null || lastTradedOn < subtractDays(session, RECENT_DAYS)
         ? "no_recent_trades"
@@ -304,15 +437,22 @@ const tirOf = (row: CatalogRow) => Number(row.reading!.tir);
 /**
  * Un rendimiento a más de una vez y media la distancia entre cuartiles por fuera
  * de ellos es una ficha mal cargada o un riesgo que la TIR no cuenta: se marca y
- * no compite. Uno negativo, igual. Por debajo sólo se mira lo que tarda más de un
+ * no compite. Uno negativo, igual, salvo contra un índice: perderle a la inflación o
+ * a la TAMAR es un precio posible. Por debajo sólo se mira lo que tarda más de un
  * año: al filo del vencimiento una TIR baja es un centavo de precio.
  */
-function reviewed(rows: readonly CatalogRow[]): {
+function reviewed(
+  family: FixedIncomeFamily,
+  rows: readonly CatalogRow[],
+): {
   readonly rows: CatalogRow[];
   readonly medianYield: number | null;
 } {
+  const canBeNegative =
+    family === "cer" || family === "usd_linked" || family === "tamar";
+  const negative = (row: CatalogRow) => !canBeNegative && tirOf(row) < 0;
   const yields = rows
-    .filter((row) => competes(row) && tirOf(row) >= 0)
+    .filter((row) => competes(row) && !negative(row))
     .map(tirOf)
     .sort((a, b) => a - b);
   const enough = yields.length >= MIN_PEERS;
@@ -322,7 +462,7 @@ function reviewed(rows: readonly CatalogRow[]): {
   const floor = enough ? q1 - 1.5 * (q3 - q1) : -Infinity;
   const result = rows.map((row): CatalogRow => {
     if (row.reading === null) return row;
-    if (tirOf(row) < 0) return { ...row, review: "negative_yield" };
+    if (negative(row)) return { ...row, review: "negative_yield" };
     if (tirOf(row) > ceiling) return { ...row, review: "far_above_peers" };
     return tirOf(row) < floor && Number(row.reading.modified) > 1
       ? { ...row, review: "far_below_peers" }
@@ -351,12 +491,13 @@ function reviewed(rows: readonly CatalogRow[]): {
  * varios puntos menos que un bono del Tesoro del mismo plazo.
  */
 const isTreasury = (row: CatalogRow) =>
-  row.issuer === "República Argentina" && !row.symbol.startsWith("BPO");
+  row.issuer === TREASURY && !row.symbol.startsWith("BPO");
 
 /**
  * Compara cada emisión con la curva de las suyas. En bonos en dólares la curva es
- * la del Tesoro, una por ley: una sola promediaría las dos. Una provincia o un
- * BOPREAL se dibujan sin compararse.
+ * la del Tesoro, una por ley: una sola promediaría las dos. Una provincia, un
+ * BOPREAL o un dual, que se paga más caro por su otra pata, se dibujan sin
+ * compararse.
  */
 function withCurves(
   family: FixedIncomeFamily,
@@ -368,6 +509,7 @@ function withCurves(
   for (const law of groups) {
     const belongs = (row: CatalogRow) =>
       competes(row) &&
+      !row.dual &&
       (law === null || (isTreasury(row) && row.law?.toLowerCase() === law));
     const curve = yieldCurve(
       rows.filter(belongs).map((row) => ({
@@ -395,8 +537,10 @@ export function buildFixedIncomeCatalog(input: {
   readonly sheets: ReadonlyMap<string, IolInstrumentSheet | null>;
   /** Las emisiones que tiene cualquiera de las cuentas. */
   readonly held: ReadonlySet<string>;
+  /** `null` si no se pudieron leer los índices. */
+  readonly book: IndexBook | null;
 }): FixedIncomeCatalog | null {
-  const { board, sheets, held } = input;
+  const { board, sheets, held, book } = input;
   const [first] = board.quotes;
   if (first === undefined) return null;
   const { session } = first;
@@ -421,6 +565,8 @@ export function buildFixedIncomeCatalog(input: {
           : symbol;
     rows.get(family)!.push(
       rowOf({
+        family,
+        book,
         sheet,
         species,
         quote: quotes.get(species) ?? null,
@@ -434,12 +580,15 @@ export function buildFixedIncomeCatalog(input: {
   return {
     session,
     settlesOn,
+    indexMissing: [...rows.values()]
+      .flat()
+      .some((row) => row.gap === "index_missing"),
     capturedAt: board.quotes.reduce(
       (latest, { capturedAt }) => (capturedAt > latest ? capturedAt : latest),
       first.capturedAt,
     ),
     families: FIXED_INCOME_FAMILIES.map((family) => {
-      const { rows: ranked, medianYield } = reviewed(rows.get(family)!);
+      const { rows: ranked, medianYield } = reviewed(family, rows.get(family)!);
       return { family, medianYield, ...withCurves(family, ranked) };
     }),
     withoutSheet: followed.filter((symbol) => sheets.get(symbol) === null),

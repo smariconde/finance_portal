@@ -41,8 +41,8 @@ const tick = (value: number) =>
     scale: Number.isInteger(value) ? 0 : Number.isInteger(value * 10) ? 1 : 2,
   });
 
-export const describeRow = (row: CatalogRow) =>
-  `${row.symbol}${row.issuer === null ? "" : `, ${row.issuer}`}: TIR ${formatAmount(row.reading!.tir, { scale: 2 })} %, duration ${formatAmount(row.reading!.modified, { scale: 2 })} años${row.curveGap === null ? "" : `, ${curveGapLabel(row)}`}${row.held ? ", en cartera" : ""}`;
+export const describeRow = (row: CatalogRow, measure: string) =>
+  `${row.symbol}${row.issuer === null ? "" : `, ${row.issuer}`}: ${measure} ${formatAmount(row.reading!.tir, { scale: 2 })} %, duration ${formatAmount(row.reading!.modified, { scale: 2 })} años${row.curveGap === null ? "" : `, ${curveGapLabel(row)}`}${row.held ? ", en cartera" : ""}`;
 
 type Box = readonly [x0: number, y0: number, x1: number, y1: number];
 const overlaps = (a: Box, b: Box) =>
@@ -124,10 +124,12 @@ function Curves({ curves }: { readonly curves: readonly CatalogCurve[] }) {
 /** Cada punto es un control: se enfoca con Tab y dice todo en su nombre. */
 function Points({
   points,
+  measure,
   selected,
   onSelect,
 }: {
   readonly points: readonly Point[];
+  readonly measure: string;
   readonly selected: string | null;
   readonly onSelect: (symbol: string) => void;
 }) {
@@ -153,7 +155,7 @@ function Points({
             key={row.symbol}
             role="button"
             tabIndex={0}
-            aria-label={describeRow(row)}
+            aria-label={describeRow(row, measure)}
             aria-pressed={active}
             className="cursor-pointer outline-none [&:focus-visible>.focus-ring]:opacity-100"
             onClick={select}
@@ -232,12 +234,14 @@ function Points({
 /** Cuánto rinde contra cuánto tarda en devolver la plata. Una familia por vez. */
 export function YieldChart({
   rows,
+  measure,
   curves,
   selected,
   onSelect,
   titleId,
 }: {
   readonly rows: readonly CatalogRow[];
+  readonly measure: string;
   readonly curves: readonly CatalogCurve[];
   readonly selected: string | null;
   readonly onSelect: (symbol: string) => void;
@@ -261,7 +265,7 @@ export function YieldChart({
         className="mb-1 flex items-center gap-1 text-xs text-muted-foreground"
       >
         <ArrowUp className="size-3" />
-        TIR anual, %
+        {measure} anual, %
       </p>
       <ChartContainer
         config={config}
@@ -307,7 +311,12 @@ export function YieldChart({
             legendType="none"
           />
           <Curves curves={curves} />
-          <Points points={points} selected={selected} onSelect={onSelect} />
+          <Points
+            measure={measure}
+            points={points}
+            selected={selected}
+            onSelect={onSelect}
+          />
         </ScatterChart>
       </ChartContainer>
     </div>

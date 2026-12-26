@@ -121,6 +121,9 @@ const SETTINGS_PAGES = [
  * mapa no conoce devuelve una lista vacía y el header muestra el nombre del
  * portal, en vez de inventar un lugar.
  */
+/** Tramos de la dirección que agrupan páginas y no son una: van sin enlace. */
+const PAGELESS_PATHS: ReadonlySet<string> = new Set(["/patrimonio/renta-fija"]);
+
 export function breadcrumbsFor(pathname: string): readonly Crumb[] {
   const path =
     pathname.length > 1 && pathname.endsWith("/")
@@ -162,7 +165,7 @@ export function breadcrumbsFor(pathname: string): readonly Crumb[] {
         DYNAMIC_SEGMENT[item.href]?.(decoded(segment));
       if (label === undefined) break;
       href = `${href}/${segment}`;
-      crumbs.push({ label, href });
+      crumbs.push({ label, href: PAGELESS_PATHS.has(href) ? null : href });
     }
 
     const last = crumbs.at(-1);

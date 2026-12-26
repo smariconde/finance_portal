@@ -17,6 +17,8 @@ import {
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
 import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 
+import { readBondIndexes } from "./bond-indexes";
+
 export type FixedIncomeView = {
   /** `null` si nunca se leyó un panel. */
   readonly catalog: FixedIncomeCatalog | null;
@@ -51,14 +53,16 @@ export async function loadFixedIncomeView(
   const board = await store.readQuoteBoard(
     subtractDays(buenosAiresDay(now), ACTIVITY_DAYS),
   );
-  const sheets = await store.listSheets([
-    ...new Set([...followedIssues(board), ...held]),
+  const [sheets, book] = await Promise.all([
+    store.listSheets([...new Set([...followedIssues(board), ...held])]),
+    board.quotes.length === 0 ? null : readBondIndexes(now),
   ]);
   return {
     catalog: buildFixedIncomeCatalog({
       board,
       sheets: new Map(sheets.map(({ symbol, sheet }) => [symbol, sheet])),
       held,
+      book,
     }),
     canRefresh: holders.some(
       ({ connections }) =>

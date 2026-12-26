@@ -38,7 +38,9 @@ const NO_SETTLEMENT: ReadonlySet<string> = new Set([
 
 const isWeekend = (date: string) =>
   [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-const hasSession = (date: string) => !isWeekend(date) && !NO_SESSION.has(date);
+/** Día hábil en la Argentina, desde el 2026-12-25. */
+export const hasSession = (date: string) =>
+  !isWeekend(date) && !NO_SESSION.has(date);
 
 /** La liquidación a un día hábil (T+1), que es el plazo del panel. */
 export function settlesOnFrom(session: string): string {

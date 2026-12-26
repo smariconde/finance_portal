@@ -32,7 +32,7 @@ export function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className={cn(segmentGroupClass, "shrink-0")}
+      className={cn(segmentGroupClass, "shrink-0 flex-wrap")}
     >
       {options.map((option) => (
         <button

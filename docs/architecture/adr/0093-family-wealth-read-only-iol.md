@@ -501,3 +501,26 @@ IOL sólo completa para el país pedido.
    «República Argentina» y emite el BCRA, y una provincia no se comparan.
 9. **Guardado.** `wealth_fixed_income_quotes`, una fila por especie y rueda: es la
    historia de cierres que ninguna fuente gratuita da. No depende de ningún titular.
+
+## Enmienda del 2026-12-26: CER, dólar linked y TAMAR (`F16-04`)
+
+Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene familia
+(`fixed-income-catalog-1.2.0`) y cada una rinde en su propia unidad.
+
+1. **Índices.** `bond-index-1.0.0` lee del BCRA el CER (variable 30), el dólar mayorista
+   (5) y la TAMAR de bancos privados (44), guardados en la base de análisis. Las reglas son
+   las de las resoluciones de emisión: el CER, de diez días hábiles antes; el mayorista,
+   de tres. Sin el dato, la emisión queda sin TIR (`index_missing`), nunca con el último
+   disponible. Si la base de análisis no responde, las demás familias siguen.
+2. **CER.** La TIR es real: por encima de la inflación que mide el CER. Puede ser negativa
+   y compite igual.
+3. **Dólar linked.** La TIR es en dólares al mayorista, aunque se cobre en pesos.
+4. **TAMAR.** Se muestra el margen sobre la TAMAR (`tamar-margin-1.0.0`), no una TIR: el
+   pago final depende de una tasa que todavía no se conoce. La TIR en pesos se muestra
+   aparte, dicha como «si la TAMAR no cambia».
+5. **Duales.** Pagan la mejor de dos patas. Van en la que informa el Tesoro —CER o dólar
+   linked—, marcados, con lo mínimo que rinden, y no entran en la curva.
+6. **Letras.** La ficha de IOL no dice con qué ajusta una letra del Tesoro: lo dice la
+   primera letra del código (`X` CER, `D` dólar linked, `M` TAMAR).
+7. **Al día.** `/argentina` también actualiza CER y TAMAR, y el catálogo pide esa misma
+   actualización cuando le falta un índice.
