@@ -61,6 +61,12 @@ describe("breadcrumbsFor", () => {
   });
 
   it("una ruta hermana vincula a su página", () => {
+    expect(breadcrumbsFor("/patrimonio/renta-fija/catalogo")).toEqual([
+      { label: "Familia", href: null },
+      { label: "Patrimonio", href: "/patrimonio" },
+      { label: "Renta fija", href: null },
+      { label: "Catálogo", href: null },
+    ]);
     expect(breadcrumbsFor("/diario/estadisticas")).toEqual([
       { label: "Trading", href: null },
       { label: "Diario", href: "/diario" },

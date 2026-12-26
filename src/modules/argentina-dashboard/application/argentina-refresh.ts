@@ -39,6 +39,7 @@ import { AMBITO_COUNTRY_RISK_PARSER_VERSION } from "@/modules/macro-series/domai
 import { BCR_CAC_PIZARRA_PARSER_VERSION } from "@/modules/macro-series/domain/bcr-cac-pizarra-parser";
 import { DECLARED_COUNTRY_RISK } from "@/modules/macro-series/domain/declared-country-risk";
 import { BNA_DIVISAS_PARSER_VERSION } from "@/modules/macro-series/domain/bna-divisas-parser";
+import { BOND_INDEX_VARIABLES } from "@/modules/macro-series/domain/declared-bcra-series";
 import { DECLARED_ARGENTINA_INDICATORS } from "@/modules/macro-series/domain/declared-argentina-indicators";
 import { DECLARED_SOY_INDICATORS } from "@/modules/macro-series/domain/declared-soy-indicators";
 import { MAGYP_ESTIMACIONES_PARSER_VERSION } from "@/modules/macro-series/domain/magyp-estimaciones-parser";
@@ -118,7 +119,10 @@ export type RefreshSource = {
  */
 export const REM_OBSERVED_IPC_ID = "ipc_nacional";
 
-/** Only what `/argentina` reads: the rest stays a hand-run command. */
+/**
+ * What `/argentina` reads, plus the indexes the fixed-income catalog adjusts
+ * by (`F16-04`): the rest stays a hand-run command.
+ */
 export const ARGENTINA_REFRESH_SOURCES: readonly RefreshSource[] = [
   {
     sourceId: "bcra-monetarias-v4",
@@ -127,7 +131,12 @@ export const ARGENTINA_REFRESH_SOURCES: readonly RefreshSource[] = [
     parserVersion: BCRA_MONETARY_PROFILE.parserVersion,
     cadence: "market-close",
     label: "BCRA",
-    subjects: Object.values(DASHBOARD_BCRA_VARIABLES).map(String),
+    subjects: [
+      ...new Set([
+        ...Object.values(DASHBOARD_BCRA_VARIABLES),
+        ...Object.values(BOND_INDEX_VARIABLES),
+      ]),
+    ].map(String),
   },
   {
     sourceId: "yahoo-finance",

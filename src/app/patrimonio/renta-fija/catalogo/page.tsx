@@ -29,6 +29,7 @@ import {
 import { PART_LABEL } from "../../_components/wealth-labels";
 import { WealthSync } from "../../_components/wealth-sync";
 import { CatalogWorkspace } from "./_components/catalog-workspace";
+import { IndexRefresh } from "./_components/index-refresh";
 
 export const metadata: Metadata = {
   title: "Renta fija | Torii Financiero",
@@ -57,10 +58,6 @@ function Provenance({ catalog }: { readonly catalog: FixedIncomeCatalog }) {
           compra de esa rueda liquida el {formatCalendarDate(catalog.settlesOn)}
           .
         </p>
-        <p>
-          Todavía no están los bonos que ajustan por CER o por dólar, ni los de
-          tasa variable.
-        </p>
         {catalog.withoutSheet.length === 0 ? null : (
           <p>
             Operan y IOL no publica su ficha:{" "}
@@ -80,7 +77,12 @@ function Provenance({ catalog }: { readonly catalog: FixedIncomeCatalog }) {
 
 function bodyOf(view: FixedIncomeView) {
   if (view.catalog !== null) {
-    return <CatalogWorkspace families={view.catalog.families} />;
+    return (
+      <>
+        {view.catalog.indexMissing ? <IndexRefresh /> : null}
+        <CatalogWorkspace families={view.catalog.families} />
+      </>
+    );
   }
   return (
     <Notice title="Todavía no hay precios">

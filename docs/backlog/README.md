@@ -10046,7 +10046,23 @@ en Neon. El gráfico suma una curva por familia (`yield-curve-1.0.0`), pedida po
 owner, y cada emisión dice a cuántos puntos queda. En bonos en dólares son dos, las
 del Tesoro por ley. Sin migración.
 
-Falta: CER, dólar linked y tasa variable; el mínimo de compra, que pide un pedido más
+**2026-12-26, cuarto incremento.** Tres familias más: CER, dólar linked y TAMAR, con
+las series del BCRA que ya guarda la base de análisis (variables 30, 5 y 44); la página
+las pone al día sola si les falta el último dato. Sin migración. Medido con las series
+reales y el panel del 2026-12-23, en una base descartable, contra lo que publica IOL:
+
+- CER, 21 emisiones: de 0,05 a 0,3 puntos de diferencia, y hasta 0,9 en letras a un
+  mes, porque IOL no descuenta el feriado de liquidación del 24/12.
+- Dólar linked, 7 emisiones: hasta 0,2 puntos. TAMAR, 6 emisiones: de 0,1 a 0,35.
+- Los duales no se comparan con IOL, que rinde la otra pata.
+
+De paso, el camino de la página enlazaba «Renta fija» a una dirección que no existe.
+
+Pendiente anotado: en los cortes de `/patrimonio`, una letra del Tesoro que ajusta por
+CER o dólar, o un dual, cuenta como pesos sin ajuste, porque la ficha de IOL no lo dice.
+
+Falta: los bonos con intereses capitalizados sobre el capital (DICP y CUAP), que quedan
+sin TIR; el mínimo de compra, que pide un pedido más
 por emisión y no entra en los 220 diarios; el calendario 2027 de BYMA, que no estaba
 publicado; y una lectura real en Production, que necesita que un titular abra la sesión
 «Renta fija».

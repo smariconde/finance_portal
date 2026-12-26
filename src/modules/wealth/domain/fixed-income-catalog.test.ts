@@ -9,6 +9,7 @@ import {
   type QuoteBoard,
   type StoredQuote,
 } from "./fixed-income-catalog";
+import { indexBook, type IndexBook } from "./index-book";
 import type { IolInstrumentSheet } from "./iol-instrument-sheet";
 
 const SESSION = "2026-12-23";
@@ -96,6 +97,7 @@ const build = (
   sheets: readonly IolInstrumentSheet[],
   held: readonly string[] = [],
   missing: readonly string[] = [],
+  book: IndexBook | null = null,
 ) =>
   buildFixedIncomeCatalog({
     board: value,
@@ -104,6 +106,7 @@ const build = (
       ...missing.map((symbol) => [symbol, null] as const),
     ]),
     held: new Set(held),
+    book,
   })!;
 const familyRows = (catalog: ReturnType<typeof build>, family = "notes_usd") =>
   catalog.families.find((row) => row.family === family)!;
@@ -151,13 +154,39 @@ describe("fixed income families", () => {
         }),
       ),
     ).toBe("fixed_ars");
-    for (const bondType of ["cer", "dolar_linked", "tamar", null]) {
-      expect(
-        familyOf(
-          note("TX99", { ...pesos, settlementCurrency: "ARS", bondType }),
-        ),
-      ).toBeNull();
-    }
+    const indexed = (bondType: string | null, symbol = "TX99") =>
+      note(symbol, {
+        ...pesos,
+        settlementCurrency: "ARS",
+        bondType,
+        couponType: "zero",
+        issuer: "República Argentina",
+      });
+    expect(familyOf(indexed("cer"))).toBe("cer");
+    expect(familyOf(indexed("dolar_linked"))).toBe("usd_linked");
+    expect(familyOf(indexed("tamar"))).toBe("tamar");
+    expect(familyOf(indexed(null))).toBeNull();
+    // Un dual va con la pata por la que lo informa el Tesoro.
+    expect(familyOf(indexed("tamar", "TXMZ9"))).toBe("cer");
+    expect(familyOf(indexed("tamar", "TMVZ9"))).toBe("usd_linked");
+    // Una provincia a tasa variable no se mezcla con el Tesoro.
+    expect(
+      familyOf({ ...indexed("tamar"), issuer: "Provincia Sintética" }),
+    ).toBeNull();
+  });
+
+  it("reads what a Treasury bill adjusts by from its code", () => {
+    const treasury = (symbol: string, couponType = "fixed") => ({
+      ...bill(symbol, "0"),
+      couponType,
+      issuer: "República Argentina",
+    });
+    expect(familyOf(treasury("X99E7"))).toBe("cer");
+    expect(familyOf(treasury("D99E7"))).toBe("usd_linked");
+    expect(familyOf(treasury("M99E7", "floating"))).toBe("tamar");
+    // El código dice una cosa y la ficha otra.
+    expect(familyOf(treasury("M99E7"))).toBeNull();
+    expect(familyOf(treasury("X99E7", "floating"))).toBeNull();
   });
 });
 
@@ -370,6 +399,66 @@ describe("fixed income catalog", () => {
     expect(family.rows[0]!.curveGap).toBeNull();
   });
 
+  it("measures an indexed bond over its index, and says when it is missing", () => {
+    const days = (count: number, value: (index: number) => number) =>
+      Array.from({ length: count }, (_, index) => ({
+        on: new Date(Date.parse("2025-12-01") + index * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        value: value(index),
+      }));
+    // El CER no se movió y el dólar vale 1000: se lee el precio tal cual.
+    const book = indexBook({
+      cer: days(389, () => 700),
+      wholesale: days(389, () => 1000),
+      tamar: days(389, () => 24),
+    });
+    const zero = (symbol: string, bondType: string) =>
+      note(symbol, {
+        subtype: "bond",
+        issuer: "República Argentina",
+        bondType,
+        paymentCurrency: "ARS",
+        settlementCurrency: "ARS",
+        couponType: "zero",
+        couponFrequency: "zero",
+        couponRate: "0.03",
+        maturityDate: "2027-12-28",
+        payments: [
+          { number: 1, on: "2027-12-28", amortization: "100", coupon: "0" },
+        ],
+      });
+    const sheets = [
+      zero("TZX99", "cer"),
+      zero("TXM99", "tamar"),
+      zero("TZV99", "dolar_linked"),
+    ];
+    const pesos = { panel: "bonds", currency: "ARS" } as const;
+    const quotes = board([
+      quote("TZX99", { ...pesos, last: "90" }),
+      quote("TXM99", { ...pesos, last: "90" }),
+      quote("TZV99", { ...pesos, last: "90000" }),
+    ]);
+    const catalog = build(quotes, sheets, [], [], book);
+    // 100 / 90 a un año.
+    const expected = { tir: "11.1111", parity: "90.0000" };
+    expect(familyRows(catalog, "cer").rows).toMatchObject([
+      { symbol: "TXM99", dual: true, reading: expected },
+      { symbol: "TZX99", dual: false, reading: expected },
+    ]);
+    expect(familyRows(catalog, "usd_linked").rows).toMatchObject([
+      { reading: { ...expected, technicalValue: "100000.0000" } },
+    ]);
+    expect(catalog.indexMissing).toBe(false);
+
+    const without = build(quotes, sheets);
+    expect(without.indexMissing).toBe(true);
+    expect(familyRows(without, "cer").rows[0]).toMatchObject({
+      reading: null,
+      gap: "index_missing",
+    });
+  });
+
   it("keeps an issue without flows, with its reason and no yield", () => {
     const [row] = familyRows(
       build(board([quote("AAAAD")]), [note("AAAAO", { payments: [] })]),
@@ -417,6 +506,7 @@ describe("fixed income catalog", () => {
         board: { quotes: [], activity: [] },
         sheets: new Map(),
         held: new Set(),
+        book: null,
       }),
     ).toBeNull();
   });

@@ -2219,17 +2219,21 @@ API session lives **20 minutes** since its last renewal; an MCP access renewed a
 
 Since `F16-04` (in progress, ADR 0093 amendments, trading migration `0012`)
 `/patrimonio/renta-fija/catalogo` reads stored IOL panels and sheets
-(`fixed-income-catalog-1.1.0`) in three families that never share an axis: dollar ON,
-dollar bonds and fixed-rate pesos. CER, dollar-linked and TAMAR have none yet, so the UI
-says so. `wealth-sync-2.3.0` adds the part `panel` (three requests) and follows what
+(`fixed-income-catalog-1.2.0`) in six families that never share an axis: dollar ON,
+dollar bonds, fixed-rate pesos, CER (real yield), dollar-linked (yield in dollars) and
+TAMAR (`tamar-margin-1.0.0`: a margin, not a yield). `bond-index-1.0.0` reads BCRA variables
+30, 5 and 44 from the analysis database, 10 (CER, TAMAR) or 3 (wholesale) business days
+back; a missing one is `index_missing`, never the last value. A Treasury bill's first
+letter says what it adjusts by (X, D, M); a dual sits in the leg the Treasury reports,
+marked, outside the curve. `wealth-sync-2.3.0` adds the part `panel` (three requests) and follows what
 traded most in 30 days plus what is held; both need someone's `api` session.
 `wealth_fixed_income_quotes` keeps one row per species and session. A bond is computed
-from its sheet: `bond-schedule-1.1.0` turns it into cash flows or names one gap; eleven
+from its sheet: `bond-schedule-1.2.0` turns it into cash flows or names one gap; eleven
 sheets carry the per-period coupon in the schedule and the annual one in the header,
 which IOL divides twice, so matching IOL there would be the bug (`header_annual`), and
 eight skip interest payments (one ON at 7.75 % read 0.07 %): they are added only when
 payment numbers and dates agree (`paymentsFilled`), else `payments_missing`.
-`bond-yield-1.1.0` (effective annual, days over 365 from settlement, in `number`: a rate
+`bond-yield-1.2.0` (effective annual, days over 365 from settlement, in `number`: a rate
 to compare, never an amount) takes the price in the bond's own payment currency; a
 capitalizing bill or bond pays `100 × (1 + monthly) ^ (30/360 days ÷ 30)`.
 `byma-settlement-1.0.0` declares BYMA's non-settlement days; its 2027 is the holiday

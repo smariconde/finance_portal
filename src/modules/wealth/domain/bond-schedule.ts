@@ -3,7 +3,7 @@ import { calendarDaysBetween } from "@/modules/temporal/domain/calendar-date";
 import type { IolInstrumentSheet } from "./iol-instrument-sheet";
 
 /**
- * De la ficha de IOL a los pagos que faltan (`bond-schedule-1.1.0`, `F16-04`),
+ * De la ficha de IOL a los pagos que faltan (`bond-schedule-1.2.0`, `F16-04`),
  * por cada 100 de valor nominal original. Una ficha que se contradice no tiene
  * flujos: sale con su motivo y no se completa a mano.
  *
@@ -25,8 +25,11 @@ import type { IolInstrumentSheet } from "./iol-instrument-sheet";
  * ellos la TIR sale casi cero. Se completan sólo si el número de pago y las fechas
  * dicen lo mismo, con el mismo cupón a los dos lados; un período más largo que el
  * de la ficha y sin esa prueba es `payments_missing`. IOL no lo mira.
+ *
+ * De lo que ajusta por CER o por dólar se pueden pedir los pagos **sin** el ajuste
+ * (`unadjusted`): quien llama pone el índice.
  */
-export const BOND_SCHEDULE_VERSION = "bond-schedule-1.1.0";
+export const BOND_SCHEDULE_VERSION = "bond-schedule-1.2.0";
 
 /** El encabezado viene redondeado a un decimal: 8,75 figura como 8,8. */
 const COUPON_ROUNDING = 0.0501;
@@ -91,10 +94,16 @@ const gap = (value: BondScheduleGap): BondSchedule => ({
 export function bondSchedule(
   sheet: IolInstrumentSheet,
   settlesOn: string,
+  options: { readonly unadjusted: boolean } = { unadjusted: false },
 ): BondSchedule {
+  const { unadjusted } = options;
+  if (unadjusted && sheet.payments.length === 0) {
+    return singlePayment(sheet, settlesOn);
+  }
   if (
-    sheet.couponType === "floating" ||
-    (sheet.bondType !== null && INDEXED.has(sheet.bondType))
+    !unadjusted &&
+    (sheet.couponType === "floating" ||
+      (sheet.bondType !== null && INDEXED.has(sheet.bondType)))
   ) {
     return gap("indexed");
   }
@@ -106,7 +115,10 @@ export function bondSchedule(
   ) {
     return gap("schedule_incomplete");
   }
-  const perYear = PAYMENTS_PER_YEAR[sheet.couponFrequency ?? ""];
+  const perYear =
+    PAYMENTS_PER_YEAR[sheet.couponFrequency ?? ""] ??
+    // Cero cupón: no hay período que medir.
+    (sheet.payments.every((row) => Number(row.coupon) === 0) ? 1 : undefined);
   if (perYear === undefined) return gap("frequency_unknown");
 
   const published: ScheduleRow[] = [];
@@ -180,6 +192,29 @@ export function bondSchedule(
     dayCount: sheet.dayCount,
     couponBasis: basis,
     paymentsFilled: rows.length - published.length,
+    monthlyRate: null,
+  };
+}
+
+/** Una letra a descuento que ajusta: devuelve el 100 % ajustado al vencer. */
+function singlePayment(
+  sheet: IolInstrumentSheet,
+  settlesOn: string,
+): BondSchedule {
+  const { issueDate, maturityDate } = sheet;
+  if (issueDate === null || maturityDate === null) {
+    return gap("schedule_incomplete");
+  }
+  if (maturityDate <= settlesOn) return gap("schedule_ended");
+  return {
+    ok: true,
+    flows: [{ on: maturityDate, interest: 0, amortization: 100 }],
+    outstanding: 100,
+    currentCoupon: 0,
+    accruesFrom: issueDate,
+    dayCount: "30/360",
+    couponBasis: "schedule",
+    paymentsFilled: 0,
     monthlyRate: null,
   };
 }

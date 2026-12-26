@@ -3,7 +3,7 @@ import { calendarDaysBetween } from "@/modules/temporal/domain/calendar-date";
 import { capitalized, days360, type BondSchedule } from "./bond-schedule";
 
 /**
- * TIR, duration, intereses corridos y paridad (`bond-yield-1.1.0`, `F16-04`).
+ * TIR, duration, intereses corridos y paridad (`bond-yield-1.2.0`, `F16-04`).
  *
  * TIR efectiva anual, descontando por días corridos sobre 365 desde la
  * liquidación: es la convención de IOL, reproducida al redondeo sobre su panel.
@@ -11,9 +11,12 @@ import { capitalized, days360, type BondSchedule } from "./bond-schedule";
  * original y en la moneda en que paga el bono: el tipo de cambio lo pone quien
  * llama.
  *
+ * En lo que ajusta, `scale` es cuántos pesos vale hoy cada unidad de un pago: la TIR
+ * queda por encima de la inflación o en dólares, y los importes, en pesos.
+ *
  * Trabaja en `number`, como el AVM: es una tasa para comparar, nunca un importe.
  */
-export const BOND_YIELD_VERSION = "bond-yield-1.1.0";
+export const BOND_YIELD_VERSION = "bond-yield-1.2.0";
 
 const LOWEST = -0.95;
 const HIGHEST = 10;
@@ -47,8 +50,10 @@ export function bondYield(input: {
   readonly price: number;
   /** Comisión e IVA de la compra, en porcentaje del monto. */
   readonly feePercent?: number;
+  readonly scale?: number;
 }): BondYieldResult {
-  const { schedule, settlesOn, price } = input;
+  const { schedule, settlesOn, scale = 1 } = input;
+  const price = input.price / scale;
   if (!Number.isFinite(price) || price <= 0) {
     return { ok: false, gap: "price_not_positive" };
   }
@@ -83,9 +88,9 @@ export function bondYield(input: {
       tirAfterFee: afterFee === null ? null : print(afterFee * 100),
       macaulay: print(macaulay),
       modified: print(macaulay / (1 + rate)),
-      accrued: print(accrued),
-      cleanPrice: print(price - accrued),
-      technicalValue: print(technicalValue),
+      accrued: print(accrued * scale),
+      cleanPrice: print((price - accrued) * scale),
+      technicalValue: print(technicalValue * scale),
       parity: print((price / technicalValue) * 100),
     },
   };
@@ -128,4 +133,5 @@ function yearFraction(
 }
 
 /** Sin `-0.0000`. */
-const print = (value: number) => (Number(value.toFixed(4)) + 0).toFixed(4);
+export const print = (value: number) =>
+  (Number(value.toFixed(4)) + 0).toFixed(4);

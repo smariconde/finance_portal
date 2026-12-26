@@ -127,3 +127,10 @@ export function findDeclaredBcraSeries(
     null
   );
 }
+
+/** Los índices con los que ajusta la deuda en pesos (`F16-04`). */
+export const BOND_INDEX_VARIABLES = {
+  cer: 30,
+  wholesale: 5,
+  tamar: 44,
+} as const satisfies Record<string, BcraVariableId>;

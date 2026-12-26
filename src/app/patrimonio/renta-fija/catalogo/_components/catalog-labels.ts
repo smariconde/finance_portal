@@ -6,13 +6,45 @@ import type {
   FixedIncomeFamily,
 } from "@/modules/wealth/domain/fixed-income-catalog";
 
+const PLAIN = {
+  measure: "TIR",
+  meaning:
+    "lo que rinde por año si se compra a este precio, se cobra todo y se espera al vencimiento.",
+};
+
 export const FAMILY: Record<
   FixedIncomeFamily,
-  { readonly label: string; readonly currency: string }
+  {
+    readonly label: string;
+    readonly currency: string;
+    /** Qué mide el rendimiento de esta familia. */
+    readonly measure: string;
+    readonly meaning: string;
+  }
 > = {
-  notes_usd: { label: "ON en dólares", currency: "US$" },
-  bonds_usd: { label: "Bonos en dólares", currency: "US$" },
-  fixed_ars: { label: "Tasa fija en pesos", currency: "$" },
+  notes_usd: { label: "ON en dólares", currency: "US$", ...PLAIN },
+  bonds_usd: { label: "Bonos en dólares", currency: "US$", ...PLAIN },
+  fixed_ars: { label: "Tasa fija en pesos", currency: "$", ...PLAIN },
+  cer: {
+    label: "CER",
+    currency: "$",
+    measure: "TIR real",
+    meaning: "lo que rinde por año por encima de la inflación que mide el CER.",
+  },
+  usd_linked: {
+    label: "Dólar linked",
+    currency: "$",
+    measure: "TIR en dólares",
+    meaning:
+      "lo que rinde por año medido al dólar mayorista, que es el que usa para pagar en pesos.",
+  },
+  tamar: {
+    label: "TAMAR",
+    currency: "$",
+    measure: "Margen",
+    meaning:
+      "cuánto paga por año por encima de la TAMAR, la tasa de los plazos fijos grandes. Es una tasa variable: no se sabe hoy cuánto va a rendir en pesos.",
+  },
 };
 
 export const GAP_LABEL: Record<CatalogGap, string> = {
@@ -24,8 +56,9 @@ export const GAP_LABEL: Record<CatalogGap, string> = {
   payments_missing: "a la ficha le faltan pagos en el medio",
   schedule_ended: "los pagos de la ficha ya terminaron",
   schedule_misses_maturity: "los pagos no llegan al vencimiento",
-  amortization_not_100: "los pagos no devuelven el 100 % del capital",
+  amortization_not_100: "los pagos de la ficha no suman el 100 % del capital",
   coupon_contradicts: "la ficha trae dos cupones distintos",
+  index_missing: "falta el índice con el que ajusta",
   no_price: "sin precio en la rueda",
   price_not_positive: "sin precio en la rueda",
   yield_out_of_bounds: "el precio no da un rendimiento razonable",

@@ -81,7 +81,7 @@ function Flag({ row }: { readonly row: CatalogRow }) {
     row.reading === null
       ? row.gap === "no_price" || row.gap === "price_not_positive"
         ? "Sin precio"
-        : "Sin TIR"
+        : "Sin rendimiento"
       : row.review !== null
         ? "Revisar"
         : row.illiquid !== null
@@ -106,9 +106,11 @@ function Flag({ row }: { readonly row: CatalogRow }) {
 function Detail({
   row,
   currency,
+  measure,
 }: {
   readonly row: CatalogRow;
   readonly currency: string;
+  readonly measure: string;
 }) {
   const { reading } = row;
   const facts: readonly (readonly [string, string | null])[] = [
@@ -117,10 +119,14 @@ function Detail({
     ["Ley", lawLabel(row.law)],
     ["Calificación", ratingLabel(row.rating)],
     [
-      "TIR con comisión",
+      `${measure} con comisión`,
       reading?.tirAfterFee
         ? `${percent(reading.tirAfterFee)}, con ${formatAmount(String(row.feePercent), { scale: 2 })} % al comprar`
         : null,
+    ],
+    [
+      "TIR en pesos si la TAMAR no cambia",
+      row.pesoYield === null ? null : percent(row.pesoYield),
     ],
     ["Contra la curva", curveGapLabel(row)],
     ["Paridad", reading === null ? null : percent(reading.parity)],
@@ -142,7 +148,10 @@ function Detail({
   const notes = [
     row.gap === null || row.gap === "no_price"
       ? null
-      : `No tiene TIR: ${GAP_LABEL[row.gap]}.`,
+      : `No tiene rendimiento: ${GAP_LABEL[row.gap]}.`,
+    row.dual
+      ? "Es un dual: al vencer paga esto o la TAMAR, lo que sea más. El rendimiento es lo mínimo que paga."
+      : null,
     row.review === null ? null : REVIEW_LABEL[row.review],
     row.illiquid === null
       ? null
@@ -161,7 +170,7 @@ function Detail({
           {note}
         </p>
       ))}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 lg:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <dl className="grid grid-cols-[fit-content(10rem)_minmax(0,1fr)] gap-x-4 gap-y-1 lg:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
         {facts.map(([label, value]) =>
           value === null ? null : (
             <Fragment key={label}>
@@ -184,7 +193,7 @@ function IssueTable({
   readonly opened: string | null;
   readonly onToggle: (symbol: string) => void;
 }) {
-  const { currency, label } = FAMILY[family.family];
+  const { currency, label, measure } = FAMILY[family.family];
   const [sort, onSort] = useTableSort<SortKey>(
     { key: "ranking", direction: "descending" },
     (key) =>
@@ -226,7 +235,7 @@ function IssueTable({
             onSort={onSort}
             align="right"
           >
-            TIR
+            {measure}
           </SortableTableHead>
           <SortableTableHead
             sortKey="curve"
@@ -300,6 +309,9 @@ function IssueTable({
                         {row.held ? (
                           <Badge variant="secondary">En cartera</Badge>
                         ) : null}
+                        {row.dual ? (
+                          <Badge variant="outline">Dual</Badge>
+                        ) : null}
                       </span>
                       <span className="max-w-32 truncate text-xs text-muted-foreground sm:max-w-72">
                         {row.issuer ?? "Emisor no informado"}
@@ -352,7 +364,7 @@ function IssueTable({
                     colSpan={7}
                     className="px-4 py-3 whitespace-normal"
                   >
-                    <Detail row={row} currency={currency} />
+                    <Detail row={row} currency={currency} measure={measure} />
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -374,6 +386,7 @@ export function CatalogWorkspace({
   const [selected, setSelected] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const family = families.find((row) => row.family === key)!;
+  const { measure, meaning } = FAMILY[key];
   const comparable = family.rows.filter(competes);
   const left = family.rows.length - comparable.length;
   const chosen = comparable.find((row) => row.symbol === selected) ?? null;
@@ -408,8 +421,7 @@ export function CatalogWorkspace({
             )}
             <InfoTip title="Cómo leerlo">
               <p>
-                <strong>TIR</strong>: lo que rinde por año si se compra a este
-                precio, se cobra todo y se espera al vencimiento.
+                <strong>{measure}</strong>: {meaning}
               </p>
               <p>
                 <strong>Duration</strong>: en cuántos años vuelve la plata, en
@@ -422,7 +434,8 @@ export function CatalogWorkspace({
                 debajo, menos.
               </p>
               <p>
-                Más TIR con el mismo plazo es más riesgo, no una mejor compra.
+                Más rendimiento con el mismo plazo es más riesgo, no una mejor
+                compra.
               </p>
             </InfoTip>
           </span>
@@ -440,11 +453,12 @@ export function CatalogWorkspace({
                     Elegí un punto para ver qué es.
                   </span>
                 ) : (
-                  describeRow(chosen)
+                  describeRow(chosen, measure)
                 )}
               </p>
               <YieldChart
                 rows={comparable}
+                measure={measure}
                 curves={family.curves}
                 selected={selected}
                 onSelect={setSelected}
@@ -487,7 +501,7 @@ export function CatalogWorkspace({
                 {left === 0 ? null : (
                   <span>
                     {left} sin dibujar, por poca liquidez, dato dudoso o falta
-                    de TIR. Están en la tabla.
+                    de rendimiento. Están en la tabla.
                   </span>
                 )}
               </p>
