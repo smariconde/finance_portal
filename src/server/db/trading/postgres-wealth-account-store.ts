@@ -304,6 +304,14 @@ export function createPostgresWealthAccountStore(
         ),
       };
     },
+    async listDays(holderId) {
+      const rows = await database
+        .select()
+        .from(days)
+        .where(eq(days.holderId, holderId))
+        .orderBy(asc(days.day));
+      return rows.map(toDay);
+    },
     async claim(holderId, now, until) {
       // `insert … select`: un titular borrado no deja una fila huérfana.
       const rows = await database

@@ -561,3 +561,20 @@ Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene f
 5. **Escalera.** Usa los escalones del plan y las ON del catálogo que pasan sus límites.
    Una emisión sin ficha legible queda nombrada fuera de las sumas.
 6. **Calendario.** Lleva emisión, qué paga y si está demorado; nunca el importe.
+
+## Enmienda del 2026-12-26: cuánto se puso y cuánto rindió (`F16-09`)
+
+1. **Base.** El valor diario de IOL y sus ingresos y retiros. Lo que ya había el primer día
+   leído cuenta como puesto, no como ganado. Las cuentas se suman donde todas tienen
+   historia; un día que falta frena el cálculo y se dice.
+2. **Dos tasas.** El TWR encadena días: un ingreso cuenta desde el comienzo y un retiro
+   hasta el final. El XIRR busca el rendimiento de todo el período por bisección entre
+   −99,99 % y +1.000 %; sin raíz o con más de una, no elige. Antes de 365 días no se
+   anualiza.
+3. **Traspasos.** El del mismo día se cancela en la suma. Uno que llega hasta cinco días
+   después se avisa; no se corrige solo.
+4. **Alternativas.** Los mismos movimientos en las mismas fechas: dólares quietos,
+   `^SP500TR` y, en pesos, la inflación mensual del BCRA. Cada una llega hasta su último
+   dato y lo dice. Son sin comisiones ni impuestos.
+5. **Lo cobrado** ya está dentro de lo ganado y no se suma otra vez; el capital que vuelve
+   va aparte.
