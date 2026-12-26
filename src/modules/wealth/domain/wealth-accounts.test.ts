@@ -44,6 +44,29 @@ const value = <T>(parsed: { ok: true; value: T } | { ok: false }): T => {
 };
 
 describe("IOL account through the MCP", () => {
+  it("refuses a portfolio without the Argentine balances", () => {
+    const usa = new TextDecoder()
+      .decode(bodies.portfolio([], "0"))
+      .replace(/"arg_ars":\{.*?\}\s*,"arg_usd"/u, '"arg_ars":null,"arg_usd"');
+    expect(usa).toContain('"arg_ars":null');
+    expect(parseMcpPortfolio(new TextEncoder().encode(usa))).toMatchObject({
+      ok: false,
+      code: "schema_changed",
+    });
+  });
+
+  it("keeps what an order does not state as null, and adopts older zeros", () => {
+    const body = new TextDecoder()
+      .decode(bodies.activities([], [bodies.operation("5", "2026-12-21")]))
+      .replace('"quantity":10', '"quantity":null');
+    const [row] = value(parseMcpActivities(new TextEncoder().encode(body)));
+    expect(row).toMatchObject({ quantity: null, amount: "1000" });
+    const fees = { commission: "1", vat: "0", other: "0" };
+    expect(
+      adoptStoredMovements([row!], [{ ...row!, quantity: "0", fees }]),
+    ).toMatchObject([{ quantity: null, fees }]);
+  });
+
   it("reads every amount from its text", () => {
     const read = value(
       parseMcpPortfolio(

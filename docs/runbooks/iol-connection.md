@@ -114,8 +114,6 @@ de cuentas; `iol-oauth` e `iol-api`, lo mismo para la renta fija.
 
 ## Qué falta medir
 
-- La autorización completa desde Production.
-- Si los IDs de movimientos del MCP son los mismos que los de la API.
 - Cuánto aguanta una conexión sin uso más allá de 12 horas.
 - Si los saldos por plazo son tramos o acumulados: si son acumulados, «No coincide
   con IOL» lo va a decir.

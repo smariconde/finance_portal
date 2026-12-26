@@ -443,8 +443,7 @@ panel ni fichas; eso sigue yendo por la API.
   de cliente (`iol-client-key-1.0.0`). La primera vez, además, el patrimonio del
   último día guardado tiene que coincidir (1 %); si no se puede comprobar, no se
   guarda.
-- **Movimientos** (`wealth-sync-2.0.0`): diez años en un pedido la primera vez, y
-  después los últimos 21 días. Lo que ya se guardó por la API conserva su identidad y
+- **Movimientos** (`wealth-sync-2.1.0`): diez años en un pedido, siempre. Lo que ya se guardó por la API conserva su identidad y
   su comisión si coinciden día, moneda, símbolo, importe y cantidad
   (`iol-movement-adoption-1.0.0`).
 - **Migración `0011`** de la base de trading: la conexión pasa a ser por titular y
@@ -458,5 +457,12 @@ nulos, nunca en cero. Una operación tampoco trae boleto, así que no se puede u
 ahí a su movimiento; `F16-09` tiene que resolverlo sin él. Y no trae el resultado del
 día con el que se conciliaba el patrimonio: queda la conciliación de posiciones.
 
-**Sin medir:** la autorización desde Production, si los IDs del MCP son los de la API,
-y cuánto dura una conexión sin uso más allá de 12 horas.
+**Medido en Production el mismo día** (`iol-mcp-account-1.1.0`). Los dos titulares
+autorizaron. Los movimientos traen los mismos IDs que la API y conservaron su comisión;
+las operaciones no: traen otro ID, y su cantidad, precio e importe son lo que se
+**pidió** en la orden. Lo ejecutado está en el movimiento. Lo que la orden no dice
+queda nulo. El campo `country` de la cartera es un texto libre que no repite el valor
+pedido, así que no se lee: alcanza con exigir los saldos de la cuenta argentina, que
+IOL sólo completa para el país pedido.
+
+**Sin medir:** cuánto dura una conexión sin uso más allá de 12 horas.

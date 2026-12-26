@@ -108,7 +108,7 @@ export const syntheticMcpBodies = {
     `{"quantity":10,"lot_price":100.10,"asset":{"symbol":"${symbol}","description":"Instrumento ${symbol}","market":"BCBA","type":"${type}","currency":"ars","units_per_lot":1},"average_entry_lot_price":90.005,"valuation":1001.00,"valuation_status":"ok","gain_amount":${gain},"parent_asset":null,"due_date":null}`,
   portfolio: (rows: readonly string[], total: string) =>
     tool(
-      `{"country":"Argentina","currency":"ARS","exchange_rate":null,"portfolio_valuation":${total},"total_valuation":${total},"balances":{"arg_ars":${BALANCE},"arg_usd":${BALANCE},"eeuu_usd":${BALANCE}},"positions":[${rows.join(",")}]}`,
+      `{"country":"un texto","currency":"ARS","exchange_rate":null,"portfolio_valuation":${total},"total_valuation":${total},"balances":{"arg_ars":${BALANCE},"arg_usd":${BALANCE},"eeuu_usd":${BALANCE}},"positions":[${rows.join(",")}]}`,
     ),
   day: (date: string, { ars = "1000.10", client = 900001 } = {}) =>
     `{"client_id":${client},"date":"${date}","valuation_ars":${ars},"valuation_mep":0.67,"valuation_ccl":0.66,"exchange_rate_mep":1500.25,"exchange_rate_ccl":1520,"daily_deposit_ars":0,"daily_deposit_usd":0,"daily_withdrawal_ars":0,"daily_withdrawal_usd":0,"has_caution_tomadora":false}`,

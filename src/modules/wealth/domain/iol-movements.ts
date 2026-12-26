@@ -25,9 +25,13 @@ export type IolMovement = {
   readonly accountType: string | null;
   readonly symbol: string | null;
   readonly description: string | null;
-  readonly quantity: string;
-  readonly price: string;
-  readonly amount: string;
+  /**
+   * Nulo si IOL no lo informa. En una operación leída por el MCP son lo que se
+   * pidió —un monto o una cantidad—; lo que pasó de verdad está en el movimiento.
+   */
+  readonly quantity: string | null;
+  readonly price: string | null;
+  readonly amount: string | null;
   readonly fees: {
     readonly commission: string;
     readonly vat: string;
