@@ -85,6 +85,7 @@ const FIXED_SEGMENTS: Readonly<Record<string, string>> = {
   rendimiento: "Rendimiento",
   "renta-fija": "Renta fija",
   catalogo: "Catálogo",
+  emisores: "Emisores",
 };
 
 /**

@@ -66,6 +66,8 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("iol-mcp-oauth")).toBe(100);
     expect(declaredDailyBudget("iol-mcp")).toBe(450);
     expect(declaredDailyBudget("cafci-planilla")).toBe(6);
+    expect(declaredDailyBudget("cnv-emisoras")).toBe(260);
+    expect(declaredDailyBudget("fix-scr")).toBe(40);
     expect(declaredDailyBudget("bcr-cac-pizarra")).toBe(20);
     expect(declaredDailyBudget("bna-fx")).toBe(20);
     expect(declaredDailyBudget("magyp-estimaciones")).toBe(20);
@@ -90,11 +92,13 @@ describe("topes declarados", () => {
       "bna-fx",
       "cafci-planilla",
       "caja-valores-cedear",
+      "cnv-emisoras",
       "comafi-cedear",
       "cordoba-gobierno-abierto",
       "damodaran-current-data",
       "datahub-sp500-pddl",
       "ecb-data-portal",
+      "fix-scr",
       "fred",
       "georef-ar",
       "idecor-geoserver",

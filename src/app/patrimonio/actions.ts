@@ -48,6 +48,9 @@ export async function syncWealth(input: unknown): Promise<SyncWealthResult> {
       {
         ...(await readableHolders(now())),
         readsFunds: rightsBlockedBy("cafci-planilla").length === 0,
+        readsIssuers: (["cnv-emisoras", "fix-scr"] as const).every(
+          (sourceId) => rightsBlockedBy(sourceId).length === 0,
+        ),
         retryBefore: request.data.retryBefore,
       },
     );

@@ -100,7 +100,9 @@ pnpm trading:sources --source iol-mcp --disable --reason "…" --apply
 
 Apagar `iol-mcp-oauth` frena autorizaciones y renovaciones; `iol-mcp`, las lecturas
 de cuentas y de la tasa de caución; `iol-oauth` e `iol-api`, lo mismo para la renta fija.
-Los fondos comunes son otra fuente, `cafci-planilla`, con 6 pedidos por día.
+Los fondos comunes son otra fuente, `cafci-planilla`, con 6 pedidos por día. Los
+balances de los emisores salen de `cnv-emisoras` (260) y sus calificaciones de
+`fix-scr` (40).
 
 ## Si algo falla al conectar
 

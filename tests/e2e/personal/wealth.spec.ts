@@ -23,7 +23,7 @@ test("el patrimonio dice que la base no respondió y no inventa un total", async
     }),
   ).toBeVisible();
   await expect(main.getByText("US$")).toHaveCount(0);
-  await expect(main.getByText("Leyendo IOL")).toHaveCount(0);
+  await expect(main.getByText("Actualizando")).toHaveCount(0);
 });
 
 test("el inicio lleva al patrimonio", async ({ page }) => {
@@ -94,4 +94,21 @@ test("los cobros dicen que la base no respondió y no prometen nada", async ({
       .getByRole("navigation", { name: "Renta fija" })
       .getByRole("link", { name: "Catálogo" }),
   ).toHaveAttribute("href", ROUTES.fixedIncome);
+});
+
+test("los emisores dicen que la base no respondió y no inventan un dato", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.issuers);
+  const main = withinMain(page);
+  await expect(
+    main.getByRole("heading", { level: 1, name: "Renta fija" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", {
+      level: 2,
+      name: "Base de trading no disponible",
+    }),
+  ).toBeVisible();
+  await expect(main.getByText("veces")).toHaveCount(0);
 });

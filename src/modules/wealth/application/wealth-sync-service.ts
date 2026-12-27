@@ -9,6 +9,21 @@ import {
   CAFCI_URL,
   parseCafciFunds,
 } from "@/modules/wealth/domain/cafci-funds";
+import {
+  CNV_PARSER_VERSION,
+  cnvFilingUrl,
+  cnvIssuerUrl,
+  filingsToKeep,
+  parseCnvIndex,
+  parseCnvStatement,
+  type CnvStatement,
+} from "@/modules/wealth/domain/cnv-statements";
+import { DECLARED_ISSUERS } from "@/modules/wealth/domain/declared-issuers";
+import {
+  fixIssuerUrl,
+  parseFixRating,
+  type IssuerRating,
+} from "@/modules/wealth/domain/fix-rating";
 import { idleTermAt, type RepoRate } from "@/modules/wealth/domain/idle-cash";
 import {
   ACTIVITY_DAYS,
@@ -42,6 +57,7 @@ import {
 import { planMovementRevisions } from "@/modules/wealth/domain/iol-movements";
 import {
   buenosAiresDay,
+  issuerDue,
   partDue,
   sheetDue,
   WEALTH_PARTS,
@@ -61,7 +77,7 @@ import type {
 } from "./wealth-account-store";
 
 /**
- * Pone al día las cuentas de a un paso (`wealth-sync-2.4.0`, ADR 0093): cada
+ * Pone al día las cuentas de a un paso (`wealth-sync-2.5.0`, ADR 0093): cada
  * llamada lee **una** parte de **un** titular y dice si falta más. La página
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
@@ -73,12 +89,13 @@ import type {
  * que más opera (`fixed-income-catalog`).
  *
  * Los fondos de CAFCI y la tasa de caución tampoco son de nadie: los lee el primer
- * titular conectado (`F16-08`).
+ * titular conectado (`F16-08`). También los emisores, uno por paso (`F16-06`): su
+ * índice en la CNV, los balances que falten y su página en FIX.
  *
  * Los pedidos van de a uno y separados por un segundo. Una parte que falla queda
  * registrada con su código y no frena a las otras.
  */
-export const WEALTH_SYNC_VERSION = "wealth-sync-2.4.0";
+export const WEALTH_SYNC_VERSION = "wealth-sync-2.5.0";
 
 const API = "https://api.iolinversiones.com/broker";
 const SPACING_MS = 1_000;
@@ -101,6 +118,7 @@ const PARSER_VERSION: Record<WealthPart, string> = {
   panel: IOL_PANEL_PARSER_VERSION,
   funds: CAFCI_PARSER_VERSION,
   repos: IOL_MCP_REPO_PARSER_VERSION,
+  issuers: CNV_PARSER_VERSION,
 };
 
 const PANEL_QUERY: Record<FixedIncomePanel, string> = {
@@ -157,7 +175,7 @@ async function dueTasks(
   store: WealthAccountStore,
   holderIds: readonly string[],
   sheetsVia: string | null,
-  readsFunds: boolean,
+  reads: { readonly funds: boolean; readonly issuers: boolean },
   now: string,
   retryBefore: string | null,
 ): Promise<{
@@ -187,8 +205,31 @@ async function dueTasks(
     }
     if (holderId === holderIds[0]) {
       for (const part of ["funds", "repos"] as const) {
-        if (part === "funds" && !readsFunds) continue;
+        if (part === "funds" && !reads.funds) continue;
         if (partDue(part, last(part), now)) tasks.push({ holderId, part });
+      }
+      const attempt = last("issuers");
+      const waits =
+        attempt !== null &&
+        attempt.status !== "succeeded" &&
+        !partDue("account", attempt, now);
+      if (reads.issuers && !waits) {
+        const checks = new Map(
+          (await store.listIssuers()).map(({ check }) => [check.cuit, check]),
+        );
+        const due = DECLARED_ISSUERS.find(({ cuit }) => {
+          const check = checks.get(cuit);
+          if (check === undefined || check.outdated) return true;
+          const retried =
+            check.code !== null &&
+            retryBefore !== null &&
+            Date.parse(check.checkedAt) <= Date.parse(retryBefore);
+          return retried || issuerDue(check, now);
+        });
+        if (due !== undefined) {
+          tasks.push({ holderId, part: "issuers" });
+          symbols.set("issuer", [due.cuit]);
+        }
       }
     }
 
@@ -245,6 +286,8 @@ export async function stepWealthSync(
     readonly sheetsVia: string | null;
     /** Los derechos de CAFCI lo permiten. */
     readonly readsFunds: boolean;
+    /** Los de la CNV y FIX. */
+    readonly readsIssuers: boolean;
     /**
      * Vuelve a pedir, sin esperar, lo que falló hasta este instante. Es un
      * instante y no un «sí» para que repetir el paso no repita la misma falla.
@@ -258,7 +301,7 @@ export async function stepWealthSync(
     store,
     input.holderIds,
     input.sheetsVia,
-    input.readsFunds,
+    { funds: input.readsFunds, issuers: input.readsIssuers },
     startedAt,
     input.retryBefore,
   );
@@ -297,7 +340,7 @@ export async function stepWealthSync(
       store,
       holderId,
       now: startedAt,
-      symbols: symbols.get(holderId) ?? [],
+      symbols: symbols.get(part === "issuers" ? "issuer" : holderId) ?? [],
     });
   } catch (error) {
     const code = failureCode(error);
@@ -323,6 +366,11 @@ type Client = {
   getPanel(panel: FixedIncomePanel): Promise<HttpReply>;
   /** La planilla pública de CAFCI: va sin titular ni credencial. */
   getFunds(): Promise<HttpReply>;
+  /** Una página pública de la CNV o de FIX, también sin credencial. */
+  getPage(
+    sourceId: "cnv-emisoras" | "fix-scr",
+    url: string,
+  ): Promise<HttpReply>;
   /** Una herramienta de lectura del MCP. */
   call<T>(
     tool: IolMcpTool,
@@ -400,6 +448,15 @@ function createClient(
         url: CAFCI_URL,
         accept:
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      return { status: response.status, body: response.body };
+    },
+    async getPage(sourceId, url) {
+      await pace();
+      const response = await dependencies.egress({
+        sourceId,
+        url,
+        accept: "text/html",
       });
       return { status: response.status, body: response.body };
     },
@@ -569,6 +626,85 @@ const READERS: Record<WealthPart, Reader> = {
       );
     }
     return { part: "repos", rates };
+  },
+
+  async issuers({ client, store, now, symbols }) {
+    const issuer = DECLARED_ISSUERS.find(({ cuit }) => cuit === symbols[0])!;
+    const stored = (await store.listIssuers()).find(
+      ({ check }) => check.cuit === issuer.cuit,
+    );
+    const known = new Set(
+      stored === undefined || stored.check.outdated
+        ? []
+        : stored.statements.map(({ number }) => number),
+    );
+    let code: string | null = null;
+    /** Lo de un emisor no frena a los demás; una fuente apagada o sin cuota, sí. */
+    const attempt = async <T>(read: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await read();
+      } catch (error) {
+        const failed = failureCode(error);
+        if (failed === "source_disabled" || failed.includes("budget")) {
+          throw error;
+        }
+        code ??= failed;
+        return null;
+      }
+    };
+    const page = async (
+      sourceId: "cnv-emisoras" | "fix-scr",
+      url: string,
+    ): Promise<Uint8Array> => {
+      const { status, body } = await client.getPage(sourceId, url);
+      if (status !== 200) throw new PartFailure(`http_${status}`);
+      return body;
+    };
+
+    const index = await attempt(async () =>
+      unwrap(
+        parseCnvIndex(
+          await page("cnv-emisoras", cnvIssuerUrl(issuer.cuit)),
+          issuer.cuit,
+        ),
+      ),
+    );
+    const statements: CnvStatement[] = [];
+    for (const filing of filingsToKeep(index?.filings ?? [])) {
+      if (known.has(filing.number)) continue;
+      const statement = await attempt(async () =>
+        unwrap(
+          parseCnvStatement(
+            await page("cnv-emisoras", cnvFilingUrl(filing.id)),
+            filing,
+          ),
+        ),
+      );
+      if (statement !== null) statements.push(statement);
+    }
+    const { fix } = issuer;
+    const rating: IssuerRating | null =
+      fix === null
+        ? null
+        : await attempt(async () =>
+            unwrap(
+              parseFixRating(
+                await page("fix-scr", fixIssuerUrl(fix.id)),
+                fix.name,
+              ),
+            ),
+          );
+    return {
+      part: "issuers",
+      check: {
+        cuit: issuer.cuit,
+        checkedAt: now,
+        code,
+        misdated: index?.misdated ?? stored?.check.misdated ?? 0,
+      },
+      statements,
+      rating,
+    };
   },
 
   async panel({ client, now }) {

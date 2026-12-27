@@ -28,6 +28,14 @@ import {
   CAFCI_PARSER_VERSION,
   type FundKind,
 } from "@/modules/wealth/domain/cafci-funds";
+import {
+  CNV_PARSER_VERSION,
+  type CnvStatement,
+} from "@/modules/wealth/domain/cnv-statements";
+import {
+  FIX_PARSER_VERSION,
+  type IssuerRating,
+} from "@/modules/wealth/domain/fix-rating";
 import type { FixedIncomePanel } from "@/modules/wealth/domain/fixed-income-catalog";
 import type { CashCurrency } from "@/modules/wealth/domain/idle-cash";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
@@ -62,6 +70,11 @@ const sheets = schema.wealthInstrumentSheets;
 const quotes = schema.wealthFixedIncomeQuotes;
 const fundQuotes = schema.wealthFundQuotes;
 const repoRates = schema.wealthRepoRates;
+const issuerChecks = schema.wealthIssuerChecks;
+const issuerStatements = schema.wealthIssuerStatements;
+const issuerRatings = schema.wealthIssuerRatings;
+/** Cambia si cambia cualquiera de los dos parsers: el emisor se vuelve a leer. */
+const ISSUER_PARSERS = `${CNV_PARSER_VERSION}+${FIX_PARSER_VERSION}`;
 
 /** La base de trading corre con una conexión: de a mil filas por sentencia. */
 const BATCH = 500;
@@ -326,11 +339,106 @@ export function createPostgresWealthAccountStore(
             // Una lectura sin tasa no borra la última que hubo.
             setWhere: sql`excluded.rate is not null or ${repoRates.rate} is null`,
           });
+        return;
+      }
+      case "issuers": {
+        const { cuit, checkedAt, code, misdated } = data.check;
+        const checked = {
+          checkedAt: new Date(checkedAt),
+          code,
+          misdated,
+          parserVersion: ISSUER_PARSERS,
+        };
+        await tx
+          .insert(issuerChecks)
+          .values({ cuit, ...checked })
+          .onConflictDoUpdate({ target: issuerChecks.cuit, set: checked });
+        for (const { id, ...statement } of data.statements) {
+          const values = {
+            ...statement,
+            filingId: id,
+            recordedAt: at,
+            parserVersion: CNV_PARSER_VERSION,
+          };
+          await tx
+            .insert(issuerStatements)
+            .values({ cuit, ...values })
+            .onConflictDoUpdate({
+              target: [issuerStatements.cuit, issuerStatements.number],
+              set: values,
+            });
+        }
+        if (data.rating !== null) {
+          const values = {
+            ...data.rating,
+            recordedAt: at,
+            parserVersion: FIX_PARSER_VERSION,
+          };
+          await tx
+            .insert(issuerRatings)
+            .values({ cuit, ...values })
+            .onConflictDoUpdate({
+              target: [issuerRatings.cuit, issuerRatings.on],
+              set: values,
+            });
+        }
       }
     }
   };
 
   return {
+    async listIssuers() {
+      const checks = await database
+        .select()
+        .from(issuerChecks)
+        .orderBy(asc(issuerChecks.cuit));
+      const statementRows = await database
+        .selectDistinctOn([issuerStatements.cuit, issuerStatements.closedOn])
+        .from(issuerStatements)
+        .orderBy(
+          asc(issuerStatements.cuit),
+          asc(issuerStatements.closedOn),
+          desc(issuerStatements.number),
+        );
+      const ratingRows = await database
+        .select()
+        .from(issuerRatings)
+        .orderBy(asc(issuerRatings.cuit), asc(issuerRatings.on));
+      return checks.map((row) => ({
+        check: {
+          cuit: row.cuit,
+          checkedAt: row.checkedAt.toISOString(),
+          code: row.code,
+          misdated: row.misdated,
+          outdated: row.parserVersion !== ISSUER_PARSERS,
+        },
+        statements: statementRows
+          .filter(({ cuit }) => cuit === row.cuit)
+          .map((item): CnvStatement => ({
+            id: item.filingId,
+            number: item.number,
+            closedOn: item.closedOn,
+            scope: item.scope as CnvStatement["scope"],
+            annual: item.annual,
+            unit: item.unit as CnvStatement["unit"],
+            assets: item.assets,
+            equity: item.equity,
+            cash: item.cash,
+            debtShort: item.debtShort,
+            debtLong: item.debtLong,
+            operatingResult: item.operatingResult,
+            ebitda: item.ebitda,
+            financialCosts: item.financialCosts,
+          })),
+        ratings: ratingRows
+          .filter(({ cuit }) => cuit === row.cuit)
+          .map(({ on, rating, outlook }): IssuerRating => ({
+            on,
+            rating,
+            outlook,
+          })),
+      }));
+    },
     async listFundQuotes(from) {
       const rows = await database
         .select()
