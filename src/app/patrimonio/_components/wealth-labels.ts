@@ -45,6 +45,7 @@ export const PART_LABEL: Record<WealthPart, string> = {
   panel: "precios de renta fija",
   funds: "fondos comunes",
   repos: "tasa de caución",
+  issuers: "balances y calificaciones de emisores",
 };
 
 /** Qué pasó, en palabras; el código queda al lado para buscarlo. */

@@ -21,7 +21,7 @@ export type SyncFailure = {
 };
 
 /**
- * Trae de IOL lo que falta, de a una parte, y relee la página después de cada
+ * Trae lo que falta, de a una parte, y relee la página después de cada
  * una (`F16-03`). Una falla queda escrita con su motivo; no se repite sola.
  */
 export function WealthSync({
@@ -88,7 +88,7 @@ export function WealthSync({
           className="size-4 motion-safe:animate-spin"
           aria-hidden="true"
         />
-        Leyendo IOL
+        Actualizando
       </span>
     );
   }

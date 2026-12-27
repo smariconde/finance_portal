@@ -31,11 +31,11 @@ export function WealthNav({
   );
 }
 
-/** Las dos caras de la renta fija: lo que se tiene y lo que hay. */
+/** Las caras de la renta fija: lo que se cobra, lo que hay y quién lo debe. */
 export function FixedIncomeNav({
   current,
 }: {
-  readonly current: "flows" | "catalog";
+  readonly current: "flows" | "catalog" | "issuers";
 }) {
   return (
     <SectionNav
@@ -47,6 +47,11 @@ export function FixedIncomeNav({
           key: "catalog",
           label: "Catálogo",
           href: "/patrimonio/renta-fija/catalogo",
+        },
+        {
+          key: "issuers",
+          label: "Emisores",
+          href: "/patrimonio/renta-fija/emisores",
         },
       ]}
     />

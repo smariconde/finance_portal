@@ -2252,7 +2252,7 @@ cap or the minimum keeps out goes to another class that lacks it, or is left
 «sin destino» with its reason. A collected coupon is `in_account`, so it is not counted
 twice. Issuer and sector caps look at ON only; Argentine risk is everything but CEDEARs
 and cash. ON are listed by maturity per ladder step, never chosen. The amount is never
-stored or logged. A cap per economic group waits for `F16-06`'s declarations.
+stored or logged. A cap per economic group is pending.
 
 Since `F16-07` (in progress, ADR 0093 amendment, no migration) `/patrimonio/renta-fija`
 shows what is left to collect; the catalog stays beside it (`FixedIncomeNav`).
@@ -2290,6 +2290,19 @@ classes of `IOL_FUNDS`) and `repos` (`get_caucion_rate`, the MCP's fifth tool, e
 minutes in session). What a fund is comes from CAFCI, never from IOL's label: only
 money-market with same-day redemption is liquidity. The repo answer's shape is
 undocumented and still unmeasured.
+
+Since `F16-06` (in progress, ADR 0093 amendment, trading migration `0015`)
+`/patrimonio/renta-fija/emisores` reads 25 declared issuers as debtors
+(`declared-issuers-1.0.0`: CUIT, sector, group and FIX number, each with its source; never
+matched by a similar name; no banks). `cnv-statements-1.0.0` reads the coded accounts inside
+each CNV filing (five fiscal years plus the later quarter, one scope) and keeps only what
+balances. `issuer-credit-1.0.0` takes every ratio from **one** filing —pesos of two filings
+have different purchasing power—, annualizes a year-to-date EBITDA and says so, and never
+copies the issuer's own «deuda / EBITDA». `fix-rating-1.0.0` is the national long-term issuer
+rating, expired after 365 days; IOL's can be stale. A missing figure says why; there is no
+score. `wealth-sync-2.5.0` reads one issuer per step, weekly (`cnv-emisoras` 260/day,
+`fix-scr` 40/day, both `owner_accepted`, in the trading database). A cap per group in the
+plan is pending.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

@@ -67,6 +67,10 @@ describe("breadcrumbsFor", () => {
       { label: "Renta fija", href: "/patrimonio/renta-fija" },
       { label: "Catálogo", href: null },
     ]);
+    expect(breadcrumbsFor("/patrimonio/renta-fija/emisores").at(-1)).toEqual({
+      label: "Emisores",
+      href: null,
+    });
     expect(breadcrumbsFor("/diario/estadisticas")).toEqual([
       { label: "Trading", href: null },
       { label: "Diario", href: "/diario" },

@@ -107,6 +107,10 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     "iol-api": 220,
     // CAFCI (ADR 0093): una planilla de 900 KB por día y sus reintentos.
     "cafci-planilla": 6,
+    // CNV y FIX (`F16-06`): 25 emisores por semana. La primera carga son 25 índices
+    // y unos 145 balances; después, casi sólo los índices.
+    "cnv-emisoras": 260,
+    "fix-scr": 40,
     // ADR 0033: las 16 ambiguas de la muestra del gate con los tres escalones
     // y una repetición con búsqueda son 96 llamadas en el peor caso. El gasto
     // en dólares tiene su propio tope (`ai-spend`), que suele mandar antes.

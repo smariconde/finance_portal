@@ -1,4 +1,5 @@
 import type {
+  StoredIssuer,
   StoredSheet,
   WealthAccountStore,
   WealthSyncRun,
@@ -53,6 +54,7 @@ export function createInMemoryWealthAccountStore(
   const quotes = new Map<string, StoredQuote>();
   const funds = new Map<string, FundQuote>();
   const rates = new Map<string, RepoRate>();
+  const issuers = new Map<string, StoredIssuer>();
 
   return {
     runs: (holderId) => accounts.get(holderId)?.runs ?? [],
@@ -144,6 +146,32 @@ export function createInMemoryWealthAccountStore(
             const key = `${row.currency}:${row.dueOn}`;
             if (row.rate !== null || !rates.get(key)?.rate) rates.set(key, row);
           }
+          break;
+        case "issuers": {
+          const kept = issuers.get(write.check.cuit);
+          const statements = new Map(
+            (kept?.statements ?? []).map((row) => [row.closedOn, row]),
+          );
+          for (const row of write.statements) {
+            const other = statements.get(row.closedOn);
+            if (other === undefined || other.number <= row.number) {
+              statements.set(row.closedOn, row);
+            }
+          }
+          const ratings = new Map(
+            (kept?.ratings ?? []).map((row) => [row.on, row]),
+          );
+          if (write.rating !== null) ratings.set(write.rating.on, write.rating);
+          issuers.set(write.check.cuit, {
+            check: { ...write.check, outdated: false },
+            statements: [...statements.values()].sort((a, b) =>
+              a.closedOn.localeCompare(b.closedOn),
+            ),
+            ratings: [...ratings.values()].sort((a, b) =>
+              a.on.localeCompare(b.on),
+            ),
+          });
+        }
       }
       account.runs.push(run);
       account.claimedUntil = null;
@@ -192,6 +220,11 @@ export function createInMemoryWealthAccountStore(
             a.currency.localeCompare(b.currency) ||
             a.dueOn.localeCompare(b.dueOn),
         );
+    },
+    async listIssuers() {
+      return [...issuers.values()].sort((a, b) =>
+        a.check.cuit.localeCompare(b.check.cuit),
+      );
     },
     async readQuoteBoard(from) {
       const rows = [...quotes.values()].sort(

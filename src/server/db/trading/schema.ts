@@ -1120,7 +1120,7 @@ export const wealthSyncRuns = pgTable(
     ),
     check(
       "wealth_sync_runs_part_check",
-      sql`${table.part} in ('account', 'history', 'movements', 'sheets', 'panel', 'funds', 'repos')`,
+      sql`${table.part} in ('account', 'history', 'movements', 'sheets', 'panel', 'funds', 'repos', 'issuers')`,
     ),
     check(
       "wealth_sync_runs_status_check",
@@ -1247,6 +1247,81 @@ export const wealthRepoRates = pgTable(
       "wealth_repo_rates_value_check",
       sql`${table.currency} in ('ARS', 'USD') and ${table.days} > 0 and (${table.rate} is null or ${table.rate} > 0)`,
     ),
+  ],
+);
+
+/** La última lectura de cada emisor declarado (`F16-06`): tampoco es de nadie. */
+export const wealthIssuerChecks = pgTable(
+  "wealth_issuer_checks",
+  {
+    cuit: varchar("cuit", { length: 11 }).primaryKey(),
+    checkedAt: instant("checked_at").notNull(),
+    code: varchar("code", { length: 64 }),
+    misdated: integer("misdated").notNull(),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    check(
+      "wealth_issuer_checks_shape_check",
+      sql`${table.cuit} ~ '^[0-9]{11}$' and ${table.misdated} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * Los balances de la CNV (`cnv-statements-1.0.0`), en la unidad en que los presentó
+ * el emisor. Una rectificación es otra fila: vale la de número más alto.
+ */
+export const wealthIssuerStatements = pgTable(
+  "wealth_issuer_statements",
+  {
+    cuit: varchar("cuit", { length: 11 }).notNull(),
+    number: integer("number").notNull(),
+    filingId: uuid("filing_id").notNull(),
+    closedOn: date("closed_on", { mode: "string" }).notNull(),
+    scope: varchar("scope", { length: 16 }).notNull(),
+    annual: boolean("annual").notNull(),
+    /** Pesos por unidad; nula si la que declaró no es creíble. */
+    unit: integer("unit"),
+    assets: numeric("assets", { mode: "string" }).notNull(),
+    equity: numeric("equity", { mode: "string" }).notNull(),
+    cash: numeric("cash", { mode: "string" }),
+    debtShort: numeric("debt_short", { mode: "string" }),
+    debtLong: numeric("debt_long", { mode: "string" }),
+    operatingResult: numeric("operating_result", { mode: "string" }),
+    ebitda: numeric("ebitda", { mode: "string" }),
+    financialCosts: numeric("financial_costs", { mode: "string" }),
+    recordedAt: instant("recorded_at").notNull(),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.cuit, table.number],
+      name: "wealth_issuer_statements_pk",
+    }),
+    check(
+      "wealth_issuer_statements_shape_check",
+      sql`${table.scope} in ('consolidated', 'individual') and (${table.unit} is null or ${table.unit} in (1, 1000, 1000000)) and ${table.assets} > 0 and (${table.financialCosts} is null or ${table.financialCosts} >= 0)`,
+    ),
+  ],
+);
+
+/** Cada calificación de emisor leída en FIX (`fix-rating-1.0.0`), por su fecha. */
+export const wealthIssuerRatings = pgTable(
+  "wealth_issuer_ratings",
+  {
+    cuit: varchar("cuit", { length: 11 }).notNull(),
+    on: date("on", { mode: "string" }).notNull(),
+    rating: varchar("rating", { length: 16 }).notNull(),
+    outlook: varchar("outlook", { length: 40 }),
+    recordedAt: instant("recorded_at").notNull(),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.cuit, table.on],
+      name: "wealth_issuer_ratings_pk",
+    }),
   ],
 );
 

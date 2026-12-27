@@ -3,16 +3,16 @@ import { calendarDaysBetween } from "@/modules/temporal/domain/calendar-date";
 import { hasSession } from "./byma-settlement";
 
 /**
- * Qué pedir al abrir (`wealth-freshness-1.2.0`). Se decide por el último intento
+ * Qué pedir al abrir (`wealth-freshness-1.3.0`). Se decide por el último intento
  * de cada parte, no por el dato: un día sin movimientos también está al día. La
  * cuenta y el panel de renta fija se vuelven a pedir a los 5 minutos en la rueda y a la hora fuera de ella;
  * los movimientos, a la hora; la historia, una vez por día; la ficha de una
  * emisión, una vez por semana. Los
  * fondos de CAFCI, una vez por día; la tasa de caución, cada media hora y sólo con la
- * rueda abierta, porque afuera no hay tasa. Una falla no se repite sola durante 5
- * minutos.
+ * rueda abierta, porque afuera no hay tasa. Un emisor, una vez por semana, o al otro
+ * día si algo suyo no se pudo leer. Una falla no se repite sola durante 5 minutos.
  */
-export const WEALTH_FRESHNESS_VERSION = "wealth-freshness-1.2.0";
+export const WEALTH_FRESHNESS_VERSION = "wealth-freshness-1.3.0";
 
 const MINUTE = 60_000;
 const OPEN_MS = 5 * MINUTE;
@@ -29,6 +29,7 @@ export const WEALTH_PARTS = [
   "sheets",
   "funds",
   "repos",
+  "issuers",
 ] as const;
 export type WealthPart = (typeof WEALTH_PARTS)[number];
 
@@ -51,7 +52,7 @@ export function inLocalSession(now: string): boolean {
 }
 
 export function partDue(
-  part: Exclude<WealthPart, "sheets">,
+  part: Exclude<WealthPart, "sheets" | "issuers">,
   last: PartAttempt | null,
   now: string,
 ): boolean {
@@ -76,6 +77,18 @@ export function partDue(
     case "history":
       return buenosAiresDay(last.finishedAt) !== buenosAiresDay(now);
   }
+}
+
+export function issuerDue(
+  last: { readonly checkedAt: string; readonly code: string | null } | null,
+  now: string,
+): boolean {
+  if (last === null) return true;
+  const days = calendarDaysBetween(
+    buenosAiresDay(last.checkedAt),
+    buenosAiresDay(now),
+  );
+  return days >= (last.code === null ? SHEET_DAYS : 1);
 }
 
 export function sheetDue(checkedAt: string | null, now: string): boolean {

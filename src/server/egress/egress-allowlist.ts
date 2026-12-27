@@ -735,6 +735,38 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     deadlineMs: 30_000,
     maxRedirects: 0,
   }),
+  egressAllowlistEntrySchema.parse({
+    sourceId: "cnv-emisoras",
+    origins: [
+      {
+        host: "www.cnv.gov.ar",
+        pathPrefixes: ["/SitioWeb/Empresas/Empresa/"],
+      },
+      {
+        host: "aif2.cnv.gov.ar",
+        pathPrefixes: ["/presentations/publicview/"],
+      },
+    ],
+    identification: "project",
+    // El índice de YPF pesa 6,7 MB: trae todo lo que presentó.
+    maxResponseBytes: 16 * 1024 * 1024,
+    deadlineMs: 30_000,
+    maxRedirects: 0,
+  }),
+  egressAllowlistEntrySchema.parse({
+    sourceId: "fix-scr",
+    origins: [
+      {
+        // La empresa va en la consulta, que una ruta exacta no admite.
+        host: "www.fixscr.com",
+        pathPrefixes: ["/emisor/view"],
+      },
+    ],
+    identification: "project",
+    maxResponseBytes: 2 * 1024 * 1024,
+    deadlineMs: 30_000,
+    maxRedirects: 0,
+  }),
 ]);
 
 const BY_SOURCE_ID: ReadonlyMap<string, EgressAllowlistEntry> = new Map(

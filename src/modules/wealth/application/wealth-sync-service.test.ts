@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
+import { DECLARED_ISSUERS } from "@/modules/wealth/domain/declared-issuers";
 import { createInMemoryWealthAccountStore } from "@/modules/wealth/infrastructure/in-memory-wealth-account-store";
 import {
   syntheticIolBodies,
@@ -11,6 +12,13 @@ import {
   cafciFund,
   syntheticCafciSheet,
 } from "@/modules/wealth/infrastructure/synthetic-cafci-sheet";
+
+import {
+  filingId,
+  syntheticCnvIndex,
+  syntheticCnvStatement,
+  syntheticFixPage,
+} from "@/modules/wealth/infrastructure/synthetic-issuer-pages";
 
 import { stepWealthSync } from "./wealth-sync-service";
 
@@ -24,7 +32,13 @@ type Call = {
 const SHEET = "https://api.iolinversiones.com/broker/assets/YMCXO/fixed-income";
 const PANEL = "https://api.iolinversiones.com/broker/market-data/screener?";
 
-function setup(override: (call: Call) => Answer | Error | null = () => null) {
+const CNV = "https://www.cnv.gov.ar/SitioWeb/Empresas/Empresa/";
+const FILING = "https://aif2.cnv.gov.ar/presentations/publicview/";
+
+function setup(
+  override: (call: Call) => Answer | Error | null = () => null,
+  readsIssuers = false,
+) {
   const asked: Call[] = [];
   let clock = Date.parse("2026-12-23T15:00:00.000Z");
   const store = createInMemoryWealthAccountStore(["A", "B"]);
@@ -76,6 +90,28 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
               : [],
           ),
         };
+      case "cnv-index":
+        return {
+          status: 200,
+          body: syntheticCnvIndex(args["cuit"]!, [
+            { number: 1, closedOn: "2025-12-31" },
+            { number: 2, closedOn: "2026-09-30", period: "TRIMESTRAL" },
+          ]),
+        };
+      case "cnv-filing":
+        return {
+          status: 200,
+          body:
+            args["id"] === filingId(1)
+              ? syntheticCnvStatement(1, "2025-12-31")
+              : syntheticCnvStatement(2, "2026-09-30"),
+        };
+      case "fix": {
+        const issuer = DECLARED_ISSUERS.find(
+          ({ fix }) => fix?.id === args["id"],
+        );
+        return { status: 200, body: syntheticFixPage(issuer!.fix!.name) };
+      }
       default:
         return { status: 200, body: syntheticIolBodies.sheet("YMCXO") };
     }
@@ -95,6 +131,30 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
         accept: expect.any(String),
       });
       call = { name: "funds", args: {}, holder: "nobody" };
+    } else if (
+      request.sourceId === "cnv-emisoras" ||
+      request.sourceId === "fix-scr"
+    ) {
+      // Es público: nunca lleva titular ni credencial.
+      expect(Object.keys(request).sort()).toEqual([
+        "accept",
+        "sourceId",
+        "url",
+      ]);
+      const { url } = request;
+      call = url.startsWith(CNV)
+        ? { name: "cnv-index", args: { cuit: url.slice(CNV.length) }, holder }
+        : url.startsWith(FILING)
+          ? {
+              name: "cnv-filing",
+              args: { id: url.slice(FILING.length) },
+              holder,
+            }
+          : {
+              name: "fix",
+              args: { id: new URL(url).searchParams.get("id")! },
+              holder,
+            };
     } else if (request.sourceId === "iol-api") {
       const panel = request.url.startsWith(PANEL);
       if (!panel) expect(request.url).toBe(SHEET);
@@ -127,14 +187,20 @@ function setup(override: (call: Call) => Answer | Error | null = () => null) {
   ) =>
     stepWealthSync(
       { egress, store, now, sleep: async () => {} },
-      { holderIds, sheetsVia, readsFunds: true, retryBefore },
+      {
+        holderIds,
+        sheetsVia,
+        readsFunds: true,
+        readsIssuers,
+        retryBefore,
+      },
     );
   async function drain(
     retryBefore: string | null = null,
     sheetsVia: string | null = "B",
   ) {
     const steps: string[] = [];
-    for (let index = 0; index < 30; index += 1) {
+    for (let index = 0; index < 60; index += 1) {
       const result = await step(retryBefore, ["A", "B"], sheetsVia);
       if (result.state !== "stepped") return { steps, end: result.state };
       steps.push(
@@ -460,5 +526,84 @@ describe("wealth sync", () => {
       );
       expect((await drain()).steps.at(-1)).toContain(`A:repos:${code}`);
     }
+  });
+
+  describe("issuers", () => {
+    const FIRST = DECLARED_ISSUERS[0]!;
+    const issuerSteps = (steps: readonly string[]) =>
+      steps.filter((step) => step.startsWith("A:issuers"));
+    const pages = (asked: readonly Call[]) =>
+      asked.filter(({ name }) =>
+        ["cnv-index", "cnv-filing", "fix"].includes(name),
+      );
+
+    it("reads each one once, then only its index and rating a week later", async () => {
+      const { asked, drain, store, wait } = setup(() => null, true);
+      expect(issuerSteps((await drain()).steps)).toHaveLength(25);
+      const first = pages(asked);
+      const rated = DECLARED_ISSUERS.filter(({ fix }) => fix !== null).length;
+      expect(first).toHaveLength(25 * 3 + rated);
+      expect((await store.listIssuers())[0]).toMatchObject({
+        check: { code: null, misdated: 0 },
+        statements: [{ number: 1 }, { number: 2 }],
+        ratings: [{ rating: "AA-(arg)" }],
+      });
+
+      wait(6 * 24 * 60);
+      expect(issuerSteps((await drain()).steps)).toEqual([]);
+      wait(25 * 60);
+      expect(issuerSteps((await drain()).steps)).toHaveLength(25);
+      expect(pages(asked).slice(first.length)).toHaveLength(25 + rated);
+    });
+
+    it("keeps what it could read, goes on with the others and retries when asked", async () => {
+      let broken = true;
+      const { asked, drain, now, store } = setup(
+        ({ name, args }) =>
+          broken && name === "cnv-filing" && args["id"] === filingId(2)
+            ? { status: 503 }
+            : null,
+        true,
+      );
+      const { steps, end } = await drain();
+      expect(issuerSteps(steps)).toHaveLength(25);
+      expect(end).toBe("fresh");
+      const stored = (await store.listIssuers()).find(
+        ({ check }) => check.cuit === FIRST.cuit,
+      );
+      expect(stored).toMatchObject({
+        check: { code: "http_503" },
+        statements: [{ number: 1 }],
+        ratings: [{ rating: "AA-(arg)" }],
+      });
+
+      broken = false;
+      const before = pages(asked).length;
+      await drain(now());
+      // Sólo el balance que faltaba, con el índice y la calificación.
+      expect(
+        pages(asked)
+          .slice(before)
+          .filter(({ name }) => name === "cnv-filing"),
+      ).toHaveLength(25);
+      expect(
+        (await store.listIssuers()).every(({ check }) => check.code === null),
+      ).toBe(true);
+    });
+
+    it("stops the part when the source is out of quota", async () => {
+      const { asked, drain } = setup(
+        ({ name }) =>
+          name === "cnv-index"
+            ? Object.assign(new Error("quota"), {
+                code: "daily_budget_exhausted",
+              })
+            : null,
+        true,
+      );
+      const { steps } = await drain();
+      expect(issuerSteps(steps)).toEqual([expect.stringContaining("budget")]);
+      expect(pages(asked)).toHaveLength(1);
+    });
   });
 });

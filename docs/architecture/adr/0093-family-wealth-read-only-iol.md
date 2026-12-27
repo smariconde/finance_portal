@@ -594,3 +594,30 @@ Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene f
   [las tarifas de IOL](https://www.invertironline.com/tarifas) leídas el 2026-12-26.
 - **Un fondo se estima, una caución se calcula.** Lo primero usa el rendimiento del
   último mes y lo dice; lo segundo, la tasa leída y su día.
+
+## Enmienda del 2026-12-26: el emisor como deudor (`F16-06`)
+
+- **La fuente de los balances es la CNV, no la SEC.** Se midieron las dos: a la SEC le
+  faltan emisores del panel (Tecpetrol, Pluspetrol, Pan American, Mega) y los trimestres
+  llegan sin cuentas legibles. La CNV tiene a los 25 declarados, con las cuentas
+  codificadas adentro de la página. Donde hay de las dos, el balance anual coincide.
+- **Cada relación sale de un solo balance.** Los pesos de cada presentación tienen otro
+  poder de compra: sumar trimestres de dos balances da un número falso. Lo que va del
+  ejercicio se lleva a un año multiplicando, y se dice. La «deuda / EBITDA» que informa
+  la propia empresa no se copia: en septiembre divide por nueve meses.
+- **Lo carga cada empresa a mano,** con errores medidos: fechas de cierre imposibles,
+  unidades mal puestas, números con y sin puntos y la grilla repetida. Entra sólo lo que
+  cierra (activo = pasivo + patrimonio); lo demás se nombra.
+- **La calificación es la de FIX SCR,** de emisor, de largo plazo y en escala argentina,
+  pedida por el número declarado de cada empresa. Vence al año. La que trae IOL no se usa:
+  se midió una atrasada varios escalones. Una emisión puede tener otra que su emisor.
+  Moody's Local rechaza la lectura automática y queda afuera.
+- **Grupo, sector y CUIT se declaran con su fuente** (`declared-issuers-1.0.0`); nada se
+  cruza por parecido de nombre: «MSU S.A.» no es «MSU Energy S.A.». Un grupo se nombra
+  sólo si otro declarado lo comparte, y nunca presta sus números.
+- **No hay bancos:** su deuda son depósitos y estas relaciones no les sirven.
+- **Derechos.** Ni la CNV ni FIX tienen a la vista términos de reúso. El owner aceptó las
+  dos el 2026-12-26 para uso personal (`owner_accepted`); nunca van a una superficie
+  pública. Con la misma fecha aceptó CAFCI. Cuota e interruptor viven en la base de
+  trading.
+- **Sin puntaje propio.** Torii muestra relaciones y a quién se le atribuye cada dato.

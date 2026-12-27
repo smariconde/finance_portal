@@ -106,6 +106,13 @@
       "when": 1798318688800,
       "tag": "0014_wealth_idle_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798330662368,
+      "tag": "0015_wealth_issuers",
+      "breakpoints": true
     }
   ]
 }

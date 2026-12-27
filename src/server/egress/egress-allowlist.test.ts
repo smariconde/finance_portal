@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  cnvFilingUrl,
+  cnvIssuerUrl,
+} from "@/modules/wealth/domain/cnv-statements";
+import { DECLARED_ISSUERS } from "@/modules/wealth/domain/declared-issuers";
+import { fixIssuerUrl } from "@/modules/wealth/domain/fix-rating";
+import { filingId } from "@/modules/wealth/infrastructure/synthetic-issuer-pages";
 import { IOL_MCP_TOOLS, mcpCallBody } from "@/modules/wealth/domain/iol-mcp";
 
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
@@ -56,6 +63,8 @@ describe("egress allowlist", () => {
         "iol-mcp-oauth",
         "iol-mcp",
         "cafci-planilla",
+        "cnv-emisoras",
+        "fix-scr",
       ],
     );
   });
@@ -934,6 +943,22 @@ describe("egress allowlist", () => {
     ]) {
       expect(authorizeEgressUrl(url, entry!).allowed).toBe(false);
     }
+  });
+
+  it("reaches the page of every declared issuer and nothing else of those sites", () => {
+    const allowed = (sourceId: string, url: string) =>
+      authorizeEgressUrl(url, findEgressAllowlistEntry(sourceId)!).allowed;
+    for (const { cuit, fix } of DECLARED_ISSUERS) {
+      expect(allowed("cnv-emisoras", cnvIssuerUrl(cuit))).toBe(true);
+      if (fix !== null) {
+        expect(allowed("fix-scr", fixIssuerUrl(fix.id)), fix.name).toBe(true);
+      }
+    }
+    expect(allowed("cnv-emisoras", cnvFilingUrl(filingId(1)))).toBe(true);
+    expect(allowed("cnv-emisoras", "https://www.cnv.gov.ar/SitioWeb/")).toBe(
+      false,
+    );
+    expect(allowed("fix-scr", "https://www.fixscr.com/site/login")).toBe(false);
   });
 
   it("authorizes the SEC endpoints that Phase 2 needs", () => {

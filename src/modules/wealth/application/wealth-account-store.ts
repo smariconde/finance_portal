@@ -10,6 +10,8 @@ import type {
   WealthPart,
 } from "@/modules/wealth/domain/wealth-freshness";
 import type { FundQuote } from "@/modules/wealth/domain/cafci-funds";
+import type { CnvStatement } from "@/modules/wealth/domain/cnv-statements";
+import type { IssuerRating } from "@/modules/wealth/domain/fix-rating";
 import type { RepoRate } from "@/modules/wealth/domain/idle-cash";
 import type { HoldingHistory } from "@/modules/wealth/domain/holding-history";
 import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
@@ -39,6 +41,26 @@ export type StoredSheet = {
   readonly outdated: boolean;
 };
 
+/** La última lectura de un emisor (`F16-06`). */
+export type IssuerCheck = {
+  readonly cuit: string;
+  readonly checkedAt: string;
+  /** La primera cosa que no se pudo leer; `null` si salió todo. */
+  readonly code: string | null;
+  /** Balances presentados con una fecha de cierre imposible. */
+  readonly misdated: number;
+  /** La leyó otra versión de los parsers. */
+  readonly outdated: boolean;
+};
+
+export type StoredIssuer = {
+  readonly check: IssuerCheck;
+  /** La presentación vigente de cada cierre; ascendente. */
+  readonly statements: readonly CnvStatement[];
+  /** Cada calificación leída; ascendente. */
+  readonly ratings: readonly IssuerRating[];
+};
+
 export type WealthAccountState = {
   readonly snapshot: AccountSnapshot | null;
   readonly lastDay: IolAccountDay | null;
@@ -62,7 +84,13 @@ export type WealthWrite =
   /** Precios del mercado: tampoco son de nadie. */
   | { readonly part: "panel"; readonly quotes: readonly StoredQuote[] }
   | { readonly part: "funds"; readonly funds: readonly FundQuote[] }
-  | { readonly part: "repos"; readonly rates: readonly RepoRate[] };
+  | { readonly part: "repos"; readonly rates: readonly RepoRate[] }
+  | {
+      readonly part: "issuers";
+      readonly check: Omit<IssuerCheck, "outdated">;
+      readonly statements: readonly CnvStatement[];
+      readonly rating: IssuerRating | null;
+    };
 
 export interface WealthAccountStore {
   readState(holderId: string): Promise<WealthAccountState>;
@@ -109,4 +137,5 @@ export interface WealthAccountStore {
   listFundQuotes(from: string): Promise<FundQuote[]>;
   /** Las tasas de caución con vencimiento desde un día. */
   listRepoRates(from: string): Promise<RepoRate[]>;
+  listIssuers(): Promise<StoredIssuer[]>;
 }

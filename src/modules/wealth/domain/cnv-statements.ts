@@ -206,6 +206,8 @@ const ACCOUNTS = {
   financialCosts: "3021500",
 } as const;
 
+const USED: ReadonlySet<string> = new Set(Object.values(ACCOUNTS));
+
 const UNITS: Readonly<Record<string, 1 | 1_000 | 1_000_000>> = {
   $: 1,
   "MILES DE $": 1_000,
@@ -260,15 +262,27 @@ export function parseCnvStatement(
   }
 
   const raw = new Map<string, string>();
+  let twoEbitdas = false;
   const rows =
     /<fila [^>]*><propiedad id="Nro"[^>]*>(\d{7})<\/propiedad><propiedad id="Rubro"[^>]*>[^<]*<\/propiedad><propiedad id="Monto"[^>]*>([^<]*)<\/propiedad><\/fila>/gu;
   for (const [, code, amount] of model.matchAll(rows)) {
-    if (raw.has(code!)) return failure("schema_changed", `account_${code}`);
-    raw.set(code!, amount!);
+    // Hay grillas cargadas dos veces: valen si lo que se usa coincide.
+    const other = raw.get(code!)?.trim();
+    const value = amount!.trim();
+    if (value === "" || value === "-") continue;
+    if (other !== undefined && other !== value) {
+      if (code === ACCOUNTS.ebitda) twoEbitdas = true;
+      else if (USED.has(code!)) {
+        return failure("schema_changed", `account_${code}`);
+      }
+      continue;
+    }
+    raw.set(code!, value);
   }
   if (raw.size === 0) return failure("schema_changed", "accounts");
-  const dotted = [...raw.values()].some((value) =>
-    /\d\.\d{3}\.\d{3}/u.test(value),
+  // Sólo por las cuentas que se usan: otra puede estar escrita distinto.
+  const dotted = [...USED].some((code) =>
+    /\d\.\d{3}\.\d{3}/u.test(raw.get(code) ?? ""),
   );
   const read = {} as Record<keyof typeof ACCOUNTS, string | null>;
   for (const key of Object.keys(ACCOUNTS) as (keyof typeof ACCOUNTS)[]) {
@@ -309,6 +323,7 @@ export function parseCnvStatement(
       // Sumar amortizaciones nunca baja el resultado: si baja, el campo está mal.
       ebitda:
         ebitda === null ||
+        twoEbitdas ||
         (operating !== null && parse(ebitda).lt(parse(operating)))
           ? null
           : ebitda,
@@ -321,11 +336,12 @@ export function parseCnvStatement(
   };
 }
 
-/** Meses del período; `null` si no es de 3, 6 o 9. */
+/** Meses del período desde un cierre anual, aunque sea de años antes. */
 export function interimMonths(
   yearEnd: string,
   closedOn: string,
 ): 3 | 6 | 9 | null {
-  const months = Math.round(calendarDaysBetween(yearEnd, closedOn) / 30.44);
+  const months =
+    Math.round(calendarDaysBetween(yearEnd, closedOn) / 30.44) % 12;
   return months === 3 || months === 6 || months === 9 ? months : null;
 }

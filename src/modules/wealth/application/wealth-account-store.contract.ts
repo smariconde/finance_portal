@@ -453,6 +453,79 @@ export function describeWealthAccountStoreContract(
       expect(await store.listRepoRates("2026-12-29")).toEqual([]);
     });
 
+    it("keeps the latest filing of each close and every rating of an issuer", async () => {
+      const { a, store } = await setup();
+      const write = async (data: WealthWrite) => {
+        await store.claim(a, T0, UNTIL);
+        expect(await store.complete(a, UNTIL, wealthRun(data.part), data)).toBe(
+          true,
+        );
+      };
+      const statement = {
+        id: "00000000-0000-4000-8000-000000000001",
+        number: 1,
+        closedOn: "2025-12-31",
+        scope: "consolidated",
+        annual: true,
+        unit: 1_000_000,
+        assets: "50000.00",
+        equity: "20000.00",
+        cash: "100.00",
+        debtShort: "200.00",
+        debtLong: "800.00",
+        operatingResult: "240.00",
+        ebitda: null,
+        financialCosts: "100.00",
+      } as const;
+      const fixed = {
+        ...statement,
+        id: "00000000-0000-4000-8000-000000000003",
+        number: 3,
+        cash: "110.00",
+      };
+      const older = { ...statement, number: 2, closedOn: "2024-12-31" };
+      const rating = {
+        on: "2026-07-01",
+        rating: "AA(arg)",
+        outlook: "Perspectiva Estable",
+      };
+      const check = {
+        cuit: "30546689979",
+        checkedAt: T0,
+        code: "http_503",
+        misdated: 1,
+      };
+      await write({
+        part: "issuers",
+        check,
+        statements: [statement, older],
+        rating,
+      });
+      await write({
+        part: "issuers",
+        check: { ...check, checkedAt: T1, code: null },
+        statements: [fixed],
+        rating: { ...rating, on: "2026-12-01", rating: "AA-(arg)" },
+      });
+      // Una lectura sin nada nuevo no borra lo que había.
+      await write({
+        part: "issuers",
+        check: { ...check, checkedAt: T1, code: null },
+        statements: [],
+        rating: null,
+      });
+      expect(await store.listIssuers()).toEqual([
+        {
+          check: { ...check, checkedAt: T1, code: null, outdated: false },
+          statements: [older, fixed],
+          ratings: [
+            rating,
+            { ...rating, on: "2026-12-01", rating: "AA-(arg)" },
+          ],
+        },
+      ]);
+    });
+
     it("logs a failure, releases the claim and keeps the data", async () => {
       const { a, store } = await setup();
       await writeEveryPart(store, a);

@@ -743,6 +743,57 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       recordedAt: "2026-12-26T00:00:00.000Z",
     }),
     sourceRegistryEntrySchema.parse({
+      ...iolSource({
+        sourceId: "cnv-emisoras",
+        displayName: "CNV — balances de emisoras",
+        datasets: ["cnv.issuer-statements"],
+        endpoints: [
+          "https://www.cnv.gov.ar/SitioWeb/Empresas/Empresa/",
+          "https://aif2.cnv.gov.ar/presentations/publicview/",
+        ],
+        rateLimit: "sin cuota publicada; 260 requests/día internos",
+        expectedCadence:
+          "cada emisor una vez por semana, al abrir el patrimonio",
+        ownerNotes:
+          "Sin términos de reúso a la vista: `owner_accepted` el 2026-12-26. Se guardan nueve cuentas de cada balance de los emisores declarados.",
+      }),
+      owner: "Comisión Nacional de Valores",
+      canonicalUrl: "https://www.argentina.gob.ar/cnv",
+      documentationUrls: ["https://www.argentina.gob.ar/cnv"],
+      authentication: "none",
+      applicablePlan: null,
+      attribution: "CNV",
+      parserVersion: "cnv-statements-1.0.0",
+      fixturePolicy: "Páginas sintéticas; ninguna de la CNV en el repositorio.",
+      reviewedAt: "2026-12-26T00:00:00.000Z",
+      rightsReviewedAt: "2026-12-26T00:00:00.000Z",
+      recordedAt: "2026-12-26T00:00:00.000Z",
+    }),
+    sourceRegistryEntrySchema.parse({
+      ...iolSource({
+        sourceId: "fix-scr",
+        displayName: "FIX SCR — calificación de emisor",
+        datasets: ["fix.issuer-rating"],
+        endpoints: ["https://www.fixscr.com/emisor/view"],
+        rateLimit: "sin cuota publicada; 40 requests/día internos",
+        expectedCadence:
+          "cada emisor una vez por semana, al abrir el patrimonio",
+        ownerNotes:
+          "Sin términos de reúso a la vista: `owner_accepted` el 2026-12-26. Sólo la calificación de emisor de largo plazo, su fecha y su perspectiva.",
+      }),
+      owner: "FIX SCR S.A. Agente de Calificación de Riesgo",
+      canonicalUrl: "https://www.fixscr.com/",
+      documentationUrls: ["https://www.fixscr.com/"],
+      authentication: "none",
+      applicablePlan: null,
+      attribution: "FIX SCR",
+      parserVersion: "fix-rating-1.0.0",
+      fixturePolicy: "Páginas sintéticas; ninguna de FIX en el repositorio.",
+      reviewedAt: "2026-12-26T00:00:00.000Z",
+      rightsReviewedAt: "2026-12-26T00:00:00.000Z",
+      recordedAt: "2026-12-26T00:00:00.000Z",
+    }),
+    sourceRegistryEntrySchema.parse({
       sourceId: "damodaran-current-data",
       displayName: "Damodaran Online — datos actuales",
       owner: "Aswath Damodaran (NYU Stern)",
