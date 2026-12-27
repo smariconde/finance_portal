@@ -15,7 +15,11 @@ import {
   syntheticSnapshot,
 } from "@/modules/wealth/infrastructure/synthetic-iol-account";
 
-import type { WealthAccountStore, WealthSyncRun } from "./wealth-account-store";
+import type {
+  WealthAccountStore,
+  WealthSyncRun,
+  WealthWrite,
+} from "./wealth-account-store";
 
 /** Contrato de las cuentas leídas, contra el doble en memoria y PostgreSQL. */
 const T0 = "2026-12-23T15:00:00.000Z";
@@ -392,6 +396,61 @@ export function describeWealthAccountStoreContract(
       expect((await store.readQuoteBoard("2026-12-23")).activity).toMatchObject(
         [{ symbol: "AAA1D", amount: 2030 }],
       );
+    });
+
+    it("keeps a fund's published change and the last known repo rate", async () => {
+      const { a, store } = await setup();
+      const write = async (data: WealthWrite) => {
+        await store.claim(a, T0, UNTIL);
+        expect(await store.complete(a, UNTIL, wealthRun(data.part), data)).toBe(
+          true,
+        );
+      };
+      const fund = {
+        code: "2565",
+        name: "Fondo Sintético",
+        kind: "money_market",
+        currency: "ARS",
+        on: "2026-12-23",
+        shareValue: "20063.872",
+        monthChange: "1.255",
+        monthFrom: "2026-11-30",
+        redemptionDays: 0,
+        annualCost: "2.961",
+        tradingCost: "0",
+        rating: "AAf.ar",
+        minimum: "1",
+      } as const;
+      const rate = {
+        currency: "ARS",
+        days: 5,
+        dueOn: "2026-12-28",
+        rate: "22.5",
+        capturedAt: T0,
+      } as const;
+      await write({ part: "funds", funds: [fund] });
+      // Al día siguiente la planilla repite la fila sin variaciones.
+      await write({
+        part: "funds",
+        funds: [
+          { ...fund, monthChange: null, monthFrom: null, rating: null },
+          { ...fund, code: "1531", monthChange: null, monthFrom: null },
+        ],
+      });
+      expect(await store.listFundQuotes("2026-12-23")).toEqual([
+        { ...fund, code: "1531", monthChange: null, monthFrom: null },
+        { ...fund, rating: null },
+      ]);
+      expect(await store.listFundQuotes("2026-12-24")).toEqual([]);
+
+      const usd = { ...rate, currency: "USD", rate: null } as const;
+      await write({ part: "repos", rates: [rate, usd] });
+      await write({
+        part: "repos",
+        rates: [{ ...rate, rate: null, capturedAt: T1 }],
+      });
+      expect(await store.listRepoRates("2026-12-28")).toEqual([rate, usd]);
+      expect(await store.listRepoRates("2026-12-29")).toEqual([]);
     });
 
     it("logs a failure, releases the claim and keeps the data", async () => {

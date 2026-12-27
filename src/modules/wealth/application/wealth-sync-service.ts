@@ -5,6 +5,12 @@ import type { EgressFetch } from "@/modules/ingestion/application/egress-fetch";
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 import { sessionOf } from "@/modules/wealth/domain/byma-settlement";
 import {
+  CAFCI_PARSER_VERSION,
+  CAFCI_URL,
+  parseCafciFunds,
+} from "@/modules/wealth/domain/cafci-funds";
+import { idleTermAt, type RepoRate } from "@/modules/wealth/domain/idle-cash";
+import {
   ACTIVITY_DAYS,
   FIXED_INCOME_PANELS,
   followedIssues,
@@ -19,12 +25,14 @@ import {
 import {
   adoptStoredMovements,
   IOL_MCP_PARSER_VERSION,
+  IOL_MCP_REPO_PARSER_VERSION,
   IOL_MCP_URL,
   mcpCallBody,
   parseMcpActivities,
   parseMcpHistory,
   parseMcpPortfolio,
   parseMcpReadOnly,
+  parseMcpRepoRate,
   type IolMcpTool,
 } from "@/modules/wealth/domain/iol-mcp";
 import {
@@ -53,7 +61,7 @@ import type {
 } from "./wealth-account-store";
 
 /**
- * Pone al día las cuentas de a un paso (`wealth-sync-2.3.0`, ADR 0093): cada
+ * Pone al día las cuentas de a un paso (`wealth-sync-2.4.0`, ADR 0093): cada
  * llamada lee **una** parte de **un** titular y dice si falta más. La página
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
@@ -64,10 +72,13 @@ import type {
  * van también los tres paneles de renta fija, y con ellos se piden las fichas de lo
  * que más opera (`fixed-income-catalog`).
  *
+ * Los fondos de CAFCI y la tasa de caución tampoco son de nadie: los lee el primer
+ * titular conectado (`F16-08`).
+ *
  * Los pedidos van de a uno y separados por un segundo. Una parte que falla queda
  * registrada con su código y no frena a las otras.
  */
-export const WEALTH_SYNC_VERSION = "wealth-sync-2.3.0";
+export const WEALTH_SYNC_VERSION = "wealth-sync-2.4.0";
 
 const API = "https://api.iolinversiones.com/broker";
 const SPACING_MS = 1_000;
@@ -88,6 +99,8 @@ const PARSER_VERSION: Record<WealthPart, string> = {
   movements: IOL_MCP_PARSER_VERSION,
   sheets: IOL_SHEET_PARSER_VERSION,
   panel: IOL_PANEL_PARSER_VERSION,
+  funds: CAFCI_PARSER_VERSION,
+  repos: IOL_MCP_REPO_PARSER_VERSION,
 };
 
 const PANEL_QUERY: Record<FixedIncomePanel, string> = {
@@ -144,6 +157,7 @@ async function dueTasks(
   store: WealthAccountStore,
   holderIds: readonly string[],
   sheetsVia: string | null,
+  readsFunds: boolean,
   now: string,
   retryBefore: string | null,
 ): Promise<{
@@ -170,6 +184,12 @@ async function dueTasks(
     for (const part of ["account", "history", "movements"] as const) {
       if (!readable.has(holderId)) break;
       if (partDue(part, last(part), now)) tasks.push({ holderId, part });
+    }
+    if (holderId === holderIds[0]) {
+      for (const part of ["funds", "repos"] as const) {
+        if (part === "funds" && !readsFunds) continue;
+        if (partDue(part, last(part), now)) tasks.push({ holderId, part });
+      }
     }
 
     if (sheetsVia === null) continue;
@@ -223,6 +243,8 @@ export async function stepWealthSync(
     readonly holderIds: readonly string[];
     /** Un titular con la sesión de la API abierta; sin nadie, no hay fichas. */
     readonly sheetsVia: string | null;
+    /** Los derechos de CAFCI lo permiten. */
+    readonly readsFunds: boolean;
     /**
      * Vuelve a pedir, sin esperar, lo que falló hasta este instante. Es un
      * instante y no un «sí» para que repetir el paso no repita la misma falla.
@@ -236,6 +258,7 @@ export async function stepWealthSync(
     store,
     input.holderIds,
     input.sheetsVia,
+    input.readsFunds,
     startedAt,
     input.retryBefore,
   );
@@ -298,10 +321,12 @@ type Client = {
   /** Una ficha por la API. */
   getSheet(symbol: string): Promise<HttpReply>;
   getPanel(panel: FixedIncomePanel): Promise<HttpReply>;
+  /** La planilla pública de CAFCI: va sin titular ni credencial. */
+  getFunds(): Promise<HttpReply>;
   /** Una herramienta de lectura del MCP. */
   call<T>(
     tool: IolMcpTool,
-    args: Readonly<Record<string, string>>,
+    args: Readonly<Record<string, string | number>>,
     parse: (body: Uint8Array) => AccountParseResult<T>,
   ): Promise<T>;
 };
@@ -368,6 +393,16 @@ function createClient(
       getFromApi(
         `market-data/screener?country=AR&${PANEL_QUERY[panel]}&term=T1`,
       ),
+    async getFunds() {
+      await pace();
+      const response = await dependencies.egress({
+        sourceId: "cafci-planilla",
+        url: CAFCI_URL,
+        accept:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      return { status: response.status, body: response.body };
+    },
     async call(tool, args, parse) {
       if (!readOnly) {
         readOnly = await request("get_access_mode", {}, parseMcpReadOnly);
@@ -506,6 +541,34 @@ const READERS: Record<WealthPart, Reader> = {
     // Una ficha ilegible no se lleva a las demás: queda pendiente y, sola, falla.
     if (sheets.length === 0 && failure !== null) throw failure;
     return { part: "sheets", sheets };
+  },
+
+  async funds({ client }) {
+    const { status, body } = await client.getFunds();
+    if (status !== 200) throw new PartFailure(`http_${status}`);
+    return { part: "funds", funds: unwrap(parseCafciFunds(body)) };
+  },
+
+  async repos({ client, now }) {
+    // La lista de plazos de IOL ofrece días que no liquidan, sin tasa.
+    const { days, until } = idleTermAt(now);
+    const rates: RepoRate[] = [];
+    for (const currency of ["ARS", "USD"] as const) {
+      rates.push(
+        await client.call(
+          "get_caucion_rate",
+          { days, currency, caucion_type: "colocadora" },
+          (body) =>
+            parseMcpRepoRate(body, {
+              currency,
+              days,
+              dueOn: until,
+              capturedAt: now,
+            }),
+        ),
+      );
+    }
+    return { part: "repos", rates };
   },
 
   async panel({ client, now }) {

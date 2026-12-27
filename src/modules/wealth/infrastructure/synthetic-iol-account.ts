@@ -143,6 +143,10 @@ export const syntheticMcpBodies = {
     `{"movement_account_id":${id},"ticket_id":"T${id}","account_type":"ars","movement_type_name":"compra","trade_date":"${on}","settlement_date":"${on}","asset_quantity":10,"currency_short":"AR$","asset_price":100,"amount":${amount},"status":"liquidado"}`,
   operation: (id: string, on: string) =>
     `{"symbol":"spy","quantity":10,"amount":1000,"price":100,"currency":"ARS","market":"BCBA","term":"t1","transaction_id":${id},"order_date":"${on}","type":"compra","status":"terminada","description":"Compra","asset_type":"CEDEARS"}`,
+  repo: (days: number, dueOn: string, rate: string | null = "22.5") =>
+    tool(
+      `{"days":${days},"due_date":"${dueOn}T00:00:00","rate":${rate},"min_amount":100000}`,
+    ),
   activities: (movements: readonly string[], operations: readonly string[]) =>
     tool(
       `{"movements":[${movements.join(",")}],"operations":[${operations.join(",")}]}`,

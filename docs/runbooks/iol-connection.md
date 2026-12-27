@@ -99,7 +99,8 @@ pnpm trading:sources --source iol-mcp --disable --reason "…" --apply
 ```
 
 Apagar `iol-mcp-oauth` frena autorizaciones y renovaciones; `iol-mcp`, las lecturas
-de cuentas; `iol-oauth` e `iol-api`, lo mismo para la renta fija.
+de cuentas y de la tasa de caución; `iol-oauth` e `iol-api`, lo mismo para la renta fija.
+Los fondos comunes son otra fuente, `cafci-planilla`, con 6 pedidos por día.
 
 ## Si algo falla al conectar
 

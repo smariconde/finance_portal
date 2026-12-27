@@ -9,6 +9,8 @@ import type {
   PartAttempt,
   WealthPart,
 } from "@/modules/wealth/domain/wealth-freshness";
+import type { FundQuote } from "@/modules/wealth/domain/cafci-funds";
+import type { RepoRate } from "@/modules/wealth/domain/idle-cash";
 import type { HoldingHistory } from "@/modules/wealth/domain/holding-history";
 import type { AccountSnapshot } from "@/modules/wealth/domain/wealth-portfolio";
 
@@ -58,7 +60,9 @@ export type WealthWrite =
     }
   | { readonly part: "sheets"; readonly sheets: readonly StoredSheet[] }
   /** Precios del mercado: tampoco son de nadie. */
-  | { readonly part: "panel"; readonly quotes: readonly StoredQuote[] };
+  | { readonly part: "panel"; readonly quotes: readonly StoredQuote[] }
+  | { readonly part: "funds"; readonly funds: readonly FundQuote[] }
+  | { readonly part: "repos"; readonly rates: readonly RepoRate[] };
 
 export interface WealthAccountStore {
   readState(holderId: string): Promise<WealthAccountState>;
@@ -101,4 +105,8 @@ export interface WealthAccountStore {
    * nunca se leyó un panel.
    */
   readQuoteBoard(from: string): Promise<QuoteBoard>;
+  /** Las cuotapartes desde un día, por código y fecha. */
+  listFundQuotes(from: string): Promise<FundQuote[]>;
+  /** Las tasas de caución con vencimiento desde un día. */
+  listRepoRates(from: string): Promise<RepoRate[]>;
 }

@@ -1120,7 +1120,7 @@ export const wealthSyncRuns = pgTable(
     ),
     check(
       "wealth_sync_runs_part_check",
-      sql`${table.part} in ('account', 'history', 'movements', 'sheets', 'panel')`,
+      sql`${table.part} in ('account', 'history', 'movements', 'sheets', 'panel', 'funds', 'repos')`,
     ),
     check(
       "wealth_sync_runs_status_check",
@@ -1183,6 +1183,69 @@ export const wealthFixedIncomeQuotes = pgTable(
     check(
       "wealth_fixed_income_quotes_price_check",
       sql`(${table.last} is null or ${table.last} > 0) and (${table.bid} is null or ${table.bid} > 0) and (${table.ask} is null or ${table.ask} > 0) and (${table.volume} is null or ${table.volume} >= 0)`,
+    ),
+  ],
+);
+
+/**
+ * Los fondos de IOL en la planilla de CAFCI (`cafci-daily-sheet-1.0.0`, `F16-08`):
+ * una fila por clase y día. Es un dato del mercado, no de un titular.
+ */
+export const wealthFundQuotes = pgTable(
+  "wealth_fund_quotes",
+  {
+    code: varchar("code", { length: 8 }).notNull(),
+    on: date("on", { mode: "string" }).notNull(),
+    name: varchar("name", { length: 160 }).notNull(),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull(),
+    shareValue: numeric("share_value", { mode: "string" }).notNull(),
+    monthChange: numeric("month_change", { mode: "string" }),
+    monthFrom: date("month_from", { mode: "string" }),
+    redemptionDays: integer("redemption_days").notNull(),
+    annualCost: numeric("annual_cost", { mode: "string" }).notNull(),
+    tradingCost: numeric("trading_cost", { mode: "string" }).notNull(),
+    rating: varchar("rating", { length: 32 }),
+    minimum: numeric("minimum", { mode: "string" }),
+    capturedAt: instant("captured_at").notNull(),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.code, table.on],
+      name: "wealth_fund_quotes_pk",
+    }),
+    check(
+      "wealth_fund_quotes_kind_check",
+      sql`${table.kind} in ('money_market', 'fixed_income', 'mixed', 'other') and ${table.currency} in ('ARS', 'USD')`,
+    ),
+    check(
+      "wealth_fund_quotes_value_check",
+      sql`${table.shareValue} > 0 and ${table.redemptionDays} >= 0 and ${table.annualCost} >= 0 and ${table.tradingCost} >= 0 and (${table.monthChange} is null) = (${table.monthFrom} is null)`,
+    ),
+  ],
+);
+
+/** La última tasa colocadora leída para cada vencimiento (`F16-08`). */
+export const wealthRepoRates = pgTable(
+  "wealth_repo_rates",
+  {
+    currency: varchar("currency", { length: 3 }).notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    days: integer("days").notNull(),
+    /** TNA en %; nula si IOL no la informó. */
+    rate: numeric("rate", { mode: "string" }),
+    capturedAt: instant("captured_at").notNull(),
+    parserVersion: varchar("parser_version", { length: 64 }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.currency, table.dueOn],
+      name: "wealth_repo_rates_pk",
+    }),
+    check(
+      "wealth_repo_rates_value_check",
+      sql`${table.currency} in ('ARS', 'USD') and ${table.days} > 0 and (${table.rate} is null or ${table.rate} > 0)`,
     ),
   ],
 );

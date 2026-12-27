@@ -8,6 +8,8 @@ import {
   amountOf,
   type StoredQuote,
 } from "@/modules/wealth/domain/fixed-income-catalog";
+import type { FundQuote } from "@/modules/wealth/domain/cafci-funds";
+import type { RepoRate } from "@/modules/wealth/domain/idle-cash";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import {
   movementKey,
@@ -49,6 +51,8 @@ export function createInMemoryWealthAccountStore(
   );
   const sheets = new Map<string, StoredSheet>();
   const quotes = new Map<string, StoredQuote>();
+  const funds = new Map<string, FundQuote>();
+  const rates = new Map<string, RepoRate>();
 
   return {
     runs: (holderId) => accounts.get(holderId)?.runs ?? [],
@@ -118,6 +122,28 @@ export function createInMemoryWealthAccountStore(
               quotes.set(key, row);
             }
           }
+          break;
+        case "funds":
+          for (const row of write.funds) {
+            const key = `${row.code}:${row.on}`;
+            const kept = funds.get(key);
+            funds.set(
+              key,
+              row.monthChange === null && kept !== undefined
+                ? {
+                    ...row,
+                    monthChange: kept.monthChange,
+                    monthFrom: kept.monthFrom,
+                  }
+                : row,
+            );
+          }
+          break;
+        case "repos":
+          for (const row of write.rates) {
+            const key = `${row.currency}:${row.dueOn}`;
+            if (row.rate !== null || !rates.get(key)?.rate) rates.set(key, row);
+          }
       }
       account.runs.push(run);
       account.claimedUntil = null;
@@ -150,6 +176,22 @@ export function createInMemoryWealthAccountStore(
     },
     async listSheets(symbols) {
       return symbols.flatMap((symbol) => sheets.get(symbol) ?? []);
+    },
+    async listFundQuotes(from) {
+      return [...funds.values()]
+        .filter(({ on }) => on >= from)
+        .sort(
+          (a, b) => a.code.localeCompare(b.code) || a.on.localeCompare(b.on),
+        );
+    },
+    async listRepoRates(from) {
+      return [...rates.values()]
+        .filter(({ dueOn }) => dueOn >= from)
+        .sort(
+          (a, b) =>
+            a.currency.localeCompare(b.currency) ||
+            a.dueOn.localeCompare(b.dueOn),
+        );
     },
     async readQuoteBoard(from) {
       const rows = [...quotes.values()].sort(

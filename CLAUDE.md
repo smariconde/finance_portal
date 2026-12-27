@@ -2175,7 +2175,7 @@ ten-minute `state`), so Torii never sees that password. The token is saved only 
 number's HMAC, and the first time the equity of the last stored day within 1 %,
 because a browser logged in as the other holder authorizes the wrong account
 silently. Every MCP request is the same `POST`, so the door reads its body
-(`egress-policy-1.5.0`) and admits one `tools/call` to four read tools, no batch or
+(`egress-policy-1.5.0`) and admits one `tools/call` to five read tools, no batch or
 repeated key. Budgets in the trading database, 800/day in all: `iol-mcp` 450,
 `iol-mcp-oauth` 100, `iol-api` 220 (`GET` under assets and market-data only),
 `iol-oauth` 30. A request must carry `credentialSubject`, the holder's ID, and the
@@ -2277,6 +2277,19 @@ annualized under 365 days. Dollar value is IOL's own `equity_mep`, never pesos �
 transfer between holders cancels, a later one is only flagged. References (idle dollars,
 `^SP500TR`, and Argentine inflation in pesos) invest the same flows on the same dates and
 name the last day they reach. Real return in dollars waits for a US CPI source.
+
+Since `F16-08` (in progress, ADR 0093 amendment, trading migration `0014`) `/patrimonio`
+carries «Plata quieta»: per account and currency, what is free, for how many days and what
+a repo or a money-market fund would leave (`idle-cash-1.0.0`). IOL's balance terms are
+**tranches, not running totals**: free cash is today's minus what a later term must still
+pay. The term is the next day that settles (`idleTermAt`), because IOL's own term list
+offers days that do not settle, with no rate. Repo costs come from the dated `REPO_TARIFF`.
+Two parts join `wealth-sync-2.4.0`, both read through the first connected holder: `funds`
+(CAFCI's daily sheet, source `cafci-planilla`, `owner_accepted`, once a day, only the six
+classes of `IOL_FUNDS`) and `repos` (`get_caucion_rate`, the MCP's fifth tool, every 30
+minutes in session). What a fund is comes from CAFCI, never from IOL's label: only
+money-market with same-day redemption is liquidity. The repo answer's shape is
+undocumented and still unmeasured.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

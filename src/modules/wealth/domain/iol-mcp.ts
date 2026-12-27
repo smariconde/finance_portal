@@ -17,10 +17,11 @@ import {
 } from "./iol-account";
 import { identified, type IolMovement } from "./iol-movements";
 import { iolDateSchema, iolTextSchema } from "./iol-response";
+import type { CashCurrency, RepoRate } from "./idle-cash";
 
 /**
  * La cuenta leída por el MCP de IOL (`iol-mcp-account-1.2.0`, ADR 0093). Un
- * programa fijo llama a cuatro herramientas de lectura; no hay un modelo en el
+ * programa fijo llama a cinco herramientas de lectura; no hay un modelo en el
  * medio. Las formas salen del esquema que publica el servidor y de una cuenta
  * medida en `F16-01`. Cada número se lee de su texto.
  */
@@ -34,12 +35,13 @@ export const IOL_MCP_TOOLS = [
   "get_portfolio",
   "get_aum_evolution",
   "get_activities",
+  "get_caucion_rate",
 ] as const;
 export type IolMcpTool = (typeof IOL_MCP_TOOLS)[number];
 
 export function mcpCallBody(
   tool: IolMcpTool,
-  args: Readonly<Record<string, string>> = {},
+  args: Readonly<Record<string, string | number>> = {},
 ): Uint8Array {
   return new TextEncoder().encode(
     JSON.stringify({
@@ -364,6 +366,52 @@ export function parseMcpActivities(
       ...identified(parsed.value.operations),
     ],
   };
+}
+
+/**
+ * La tasa colocadora de un plazo (`iol-mcp-repo-1.0.0`, `F16-08`). IOL no publica
+ * la forma de esta respuesta: se espera la de su lista de plazos. Un vencimiento
+ * que no es el pedido se rechaza, y una tasa en pesos menor a 1 % también: sería una
+ * fracción y no un porcentaje.
+ */
+export const IOL_MCP_REPO_PARSER_VERSION = "iol-mcp-repo-1.0.0";
+
+const repoRow = z.object({
+  days: exactDecimalSchema.pipe(z.string().regex(/^[1-9]\d{0,2}$/u)),
+  due_date: iolDateSchema,
+  rate: exactDecimalSchema.nullable(),
+});
+
+export function parseMcpRepoRate(
+  body: Uint8Array,
+  asked: {
+    readonly currency: CashCurrency;
+    readonly days: number;
+    readonly dueOn: string;
+    readonly capturedAt: string;
+  },
+): AccountParseResult<RepoRate> {
+  const parsed = parseTool(
+    body,
+    z.union([
+      repoRow,
+      z.object({ result: repoRow }).transform((v) => v.result),
+    ]),
+  );
+  if (!parsed.ok) return parsed;
+  const { days, due_date: dueOn, rate } = parsed.value;
+  if (Number(days) !== asked.days || dueOn !== asked.dueOn) {
+    return failure("repo_term_mismatch");
+  }
+  // Un cero es que nadie ofrece, no una tasa.
+  const known = rate === null || Number(rate) === 0 ? null : rate;
+  if (
+    known !== null &&
+    (Number(known) < (asked.currency === "ARS" ? 1 : 0) || Number(known) > 500)
+  ) {
+    return failure("repo_rate_out_of_range");
+  }
+  return { ok: true, value: { ...asked, rate: known } };
 }
 
 const sameThing = (row: IolMovement) =>

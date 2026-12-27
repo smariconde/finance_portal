@@ -99,6 +99,13 @@
       "when": 1798307954841,
       "tag": "0013_wealth_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798318688800,
+      "tag": "0014_wealth_idle_cash",
+      "breakpoints": true
     }
   ]
 }

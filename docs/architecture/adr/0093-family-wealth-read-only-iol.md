@@ -578,3 +578,19 @@ Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene f
    dato y lo dice. Son sin comisiones ni impuestos.
 5. **Lo cobrado** ya está dentro de lo ganado y no se suma otra vez; el capital que vuelve
    va aparte.
+
+## Enmienda del 2026-12-26: la plata sin invertir (`F16-08`)
+
+- **CAFCI entra como fuente** (`cafci-planilla`): su planilla diaria pública, un `GET` a
+  una sola ruta, seis pedidos por día como tope y uno en la práctica. No se encontraron
+  términos de reúso, así que los derechos son `owner_accepted` y personales; la planilla
+  no se guarda, sólo las clases declaradas. Cuota e interruptor viven en la base de
+  trading, con las cuentas.
+- **Una quinta herramienta del MCP,** `get_caucion_rate`: es de lectura y la puerta sigue
+  cortando cualquier otra. Se pide cada media hora y sólo con la rueda abierta. Una
+  respuesta para otro plazo o en otra unidad se rechaza por nombre.
+- **El tarifario se declara con su fecha:** comisión de 1,8 % anual en pesos y 0,4 % en
+  dólares, derecho de mercado de 0,045 % cada 90 días, e IVA sobre los dos, de
+  [las tarifas de IOL](https://www.invertironline.com/tarifas) leídas el 2026-12-26.
+- **Un fondo se estima, una caución se calcula.** Lo primero usa el rendimiento del
+  último mes y lo dice; lo segundo, la tasa leída y su día.
