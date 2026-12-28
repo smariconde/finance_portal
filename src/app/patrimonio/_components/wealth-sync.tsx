@@ -22,7 +22,9 @@ export type SyncFailure = {
 
 /**
  * Trae lo que falta, de a una parte, y relee la página después de cada
- * una (`F16-03`). Una falla queda escrita con su motivo; no se repite sola.
+ * una (`F16-03`). Con las cuentas al día sigue con los emisores, que tardan
+ * minutos y no cambian la cartera: lo dice aparte. Una falla queda escrita con su
+ * motivo; no se repite sola.
  */
 export function WealthSync({
   failures,
@@ -30,20 +32,23 @@ export function WealthSync({
   readonly failures: readonly SyncFailure[];
 }) {
   const router = useRouter();
-  const [phase, setPhase] = useState<"running" | "done" | "error">("running");
+  const [phase, setPhase] = useState<"running" | "issuers" | "done" | "error">(
+    "running",
+  );
   const [, startTransition] = useTransition();
   const generation = useRef(0);
   const serverTime = useRef<string | null>(null);
 
   const drain = useCallback(
     async (
-      retryBefore: string | null,
+      input: { readonly retryBefore: string | null; readonly issuers: boolean },
       current: () => boolean,
     ): Promise<"done" | "error"> => {
+      let changed = false;
       for (let step = 0; step < MAX_STEPS && current(); step += 1) {
         let result: SyncWealthResult;
         try {
-          result = await syncWealth({ retryBefore });
+          result = await syncWealth(input);
         } catch {
           return "error";
         }
@@ -53,7 +58,14 @@ export function WealthSync({
         if (result.state === "busy") {
           await new Promise((resolve) => setTimeout(resolve, BUSY_RETRY_MS));
         }
-        if (current()) startTransition(() => router.refresh());
+        changed = true;
+        // Releer la página por cada emisor sería leer todo 25 veces.
+        if (current() && !input.issuers) {
+          startTransition(() => router.refresh());
+        }
+      }
+      if (changed && current() && input.issuers) {
+        startTransition(() => router.refresh());
       }
       return "done";
     },
@@ -64,9 +76,15 @@ export function WealthSync({
     (retryBefore: string | null) => {
       const mine = ++generation.current;
       const current = () => generation.current === mine;
-      void drain(retryBefore, current).then((next) => {
-        if (current()) setPhase(next);
-      });
+      void (async () => {
+        const accounts = await drain({ retryBefore, issuers: false }, current);
+        if (accounts === "done" && current()) {
+          setPhase("issuers");
+          // Si se corta, sigue en la próxima visita: las cuentas ya están.
+          await drain({ retryBefore, issuers: true }, current);
+          if (current()) setPhase("done");
+        } else if (current()) setPhase(accounts);
+      })();
     },
     [drain],
   );
@@ -93,7 +111,7 @@ export function WealthSync({
     );
   }
 
-  if (phase === "done" && failures.length === 0) {
+  if (phase !== "error" && failures.length === 0) {
     return (
       <span
         role="status"
@@ -101,6 +119,15 @@ export function WealthSync({
       >
         <CircleCheck className="size-4 text-positive" aria-hidden="true" />
         Al día
+        {phase === "issuers" ? (
+          <InfoTip title="Leyendo emisores">
+            <p>
+              Tus cuentas ya están al día. Con la página abierta, Torii lee los
+              balances y calificaciones de las empresas que emiten ON. La
+              primera vez tarda unos diez minutos; después, una vez por semana.
+            </p>
+          </InfoTip>
+        ) : null}
       </span>
     );
   }

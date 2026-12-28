@@ -31,6 +31,7 @@ const EXIT_LABEL: Record<IdleExit["kind"], string> = {
   remunerated: "Cuenta remunerada",
 };
 const GAP_TEXT: Record<ExitGap, string> = {
+  not_asked: "Se lee con la rueda abierta, de 11 a 17",
   no_rate: "IOL no informó la tasa",
   stale_rate: "La última tasa leída es vieja",
   rate_not_published: "IOL no publica cuánto paga",

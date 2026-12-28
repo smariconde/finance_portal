@@ -651,3 +651,11 @@ código: hasta que se implemente, la puerta y la conexión siguen siendo de lect
   apagado, sus filas no salen.
 - **`F16-10` va primero** y suma que el agente pueda pedir una actualización de las
   cuentas: el horario lo pone su tarea programada, así que no hace falta Vercel Cron.
+
+## Enmienda del 2026-12-28: «Al día» habla de las cuentas (`F16-03`, `F16-06`)
+
+La primera lectura de emisores en Production tardó unos 30 segundos por empresa y dejaba
+«Actualizando» más de diez minutos con las cuentas ya leídas en diez segundos. La página
+ahora termina las cuentas, dice «Al día» y sigue con los emisores aparte, releyéndose una
+sola vez al final. Sin ninguna tasa de caución leída, el motivo es `not_asked` (se pide de
+11 a 17, con rueda), no que IOL no la informó.

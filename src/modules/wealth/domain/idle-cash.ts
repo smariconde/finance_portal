@@ -80,7 +80,12 @@ export function idleTermAt(now: string): IdleTerm {
 }
 
 export type ExitGap =
-  "no_rate" | "stale_rate" | "rate_not_published" | "no_fund" | "no_return";
+  | "not_asked"
+  | "no_rate"
+  | "stale_rate"
+  | "rate_not_published"
+  | "no_fund"
+  | "no_return";
 
 export type IdleExit = {
   readonly kind: "repo" | "fund" | "remunerated";
@@ -169,7 +174,14 @@ function repoExit(
         Number(b.dueOn === term.until) - Number(a.dueOn === term.until) ||
         b.capturedAt.localeCompare(a.capturedAt),
     )[0];
-  if (known === undefined) return exit("repo", { gap: "no_rate" });
+  if (known === undefined) {
+    // Sin ninguna lectura no se sabe: se pide sólo con la rueda abierta.
+    return exit("repo", {
+      gap: rates.some((row) => row.currency === currency)
+        ? "no_rate"
+        : "not_asked",
+    });
+  }
   const on = localDay(known.capturedAt);
   if (calendarDaysBetween(on, today) > STALE_DAYS) {
     return exit("repo", { gap: "stale_rate", on });
