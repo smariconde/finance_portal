@@ -17,6 +17,7 @@ import {
 import type { SourceBudgetStore } from "@/modules/ingestion/application/source-budget-store";
 import type { DealSettingsStore } from "@/modules/real-estate/application/deal-settings-store";
 import type { ThesisStore } from "@/modules/real-estate/application/thesis-store";
+import type { AssistantOrders } from "@/modules/owner-mcp/application/wealth-orders";
 import type { RefreshResult } from "@/modules/owner-mcp/application/wealth-records";
 import type { SourceRegistryEntry } from "@/modules/ingestion/domain/source-registry-entry";
 import type { EngineWriter } from "@/modules/owner-mcp/application/mcp-engine";
@@ -69,12 +70,14 @@ export type OwnerMcpRequestDependencies = {
     readonly theses: Pick<ThesisStore, "append">;
   } | null;
   /**
-   * Pone al día las cuentas de IOL (`F16-10`): lo único del MCP que abre la red, con
+   * Pone al día las cuentas de IOL (`F16-10`): abre la red, con
    * los cupos y el interruptor de IOL. Sólo con el token completo.
    */
   readonly refreshAccounts?: (
     health: ConfigHealth,
   ) => (() => Promise<RefreshResult>) | null;
+  /** Las órdenes que se validan en IOL (`F16-13`). Sólo con el token completo. */
+  readonly orders?: (health: ConfigHealth) => AssistantOrders | null;
   readonly registry: readonly SourceRegistryEntry[];
   readonly requestId: string;
   readonly now: () => number;
@@ -299,6 +302,10 @@ export async function handleOwnerMcpRequest(
         refreshAccounts:
           servedAccess === "full"
             ? (dependencies.refreshAccounts?.(dependencies.health) ?? null)
+            : null,
+        orders:
+          servedAccess === "full"
+            ? (dependencies.orders?.(dependencies.health) ?? null)
             : null,
         registry: dependencies.registry,
         requestId: dependencies.requestId,

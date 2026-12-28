@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 /**
- * Una pregunta de los evals del MCP (`owner-mcp-evals-1.1.0`, ADR 0091, sección
+ * Una pregunta de los evals del MCP (`owner-mcp-evals-1.2.0`, ADR 0091, sección
  * 9): lo que el owner le pediría a su asistente, con una respuesta que el
  * código puede verificar. La prosa no se puntúa.
  */
-export const OWNER_MCP_EVALS_VERSION = "owner-mcp-evals-1.1.0";
+export const OWNER_MCP_EVALS_VERSION = "owner-mcp-evals-1.2.0";
 
 export const EVAL_CATEGORIES = [
   "find",

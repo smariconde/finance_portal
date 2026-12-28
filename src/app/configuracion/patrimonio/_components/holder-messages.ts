@@ -57,8 +57,8 @@ const RETURN_COPY: Record<
   code_invalid: "IOL no devolvió un código válido. Empezá de nuevo.",
   rights_blocked: COPY.rights_blocked,
   exchange_failed: "IOL no completó la conexión. Probá de nuevo en un rato.",
-  not_read_only:
-    "IOL no confirmó que el acceso sea de sólo lectura, así que no se guardó. Elegí sólo lectura en IOL y probá de nuevo.",
+  access_mode_refused:
+    "El acceso quedó en «Automático» o IOL no dijo en qué modo está, así que no se guardó. En IOL elegí «Sólo lectura» o «Confirmar operaciones» y probá de nuevo.",
   identity_unavailable:
     "No se pudo comprobar de quién es la cuenta, así que no se guardó. Probá de nuevo en un rato.",
   account_mismatch:

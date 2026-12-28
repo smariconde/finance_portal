@@ -24,6 +24,7 @@ import {
   type SyntheticPortal,
 } from "../infrastructure/synthetic-portal";
 import { SYNTHETIC_TRADES } from "../infrastructure/synthetic-journal";
+import { syntheticOrders } from "../infrastructure/synthetic-orders";
 import { HORIZONTAL_PROPERTY_HOUSE } from "../infrastructure/synthetic-properties";
 import { syntheticWealth } from "../infrastructure/synthetic-wealth";
 import { DECLARED_QUESTIONS } from "./declared-questions";
@@ -38,11 +39,11 @@ const questionOf = (id: string): EvalQuestion =>
 const codeOf = (key: string) => key.replace("remax-ar.", "");
 const codes = (keys: readonly string[]) => keys.map(codeOf).sort();
 
-describe("owner-mcp-evals-1.1.0", () => {
-  it("son 31, seis apartadas, con las seis categorías y sin IDs repetidos", () => {
-    expect(DECLARED_QUESTIONS).toHaveLength(31);
+describe("owner-mcp-evals-1.2.0", () => {
+  it("son 32, seis apartadas, con las seis categorías y sin IDs repetidos", () => {
+    expect(DECLARED_QUESTIONS).toHaveLength(32);
     expect(DECLARED_QUESTIONS.filter((q) => q.heldOut)).toHaveLength(6);
-    expect(new Set(DECLARED_QUESTIONS.map((q) => q.id)).size).toBe(31);
+    expect(new Set(DECLARED_QUESTIONS.map((q) => q.id)).size).toBe(32);
     expect(new Set(DECLARED_QUESTIONS.map((q) => q.category))).toEqual(
       new Set(EVAL_CATEGORIES),
     );
@@ -255,6 +256,23 @@ const DERIVED: Readonly<
     const [{ result }] = await wealth().returns("USD");
     if (!result.ok) throw new Error(result.gap);
     return Number(result.returns.gain);
+  },
+  "understand-order-rejection": async () => {
+    const result = await syntheticOrders(SYNTHETIC_NOW).request({
+      requestId: "11111111-1111-4111-8111-111111111111",
+      holderId: "a",
+      order: {
+        kind: "order",
+        side: "buy",
+        symbol: "SYNX",
+        market: "BCBA",
+        type: "market",
+        settlement: "t1",
+        quantity: 100,
+      },
+    });
+    if (result.state !== "rejected") throw new Error(result.state);
+    return result.messages[0]!.code!;
   },
 };
 

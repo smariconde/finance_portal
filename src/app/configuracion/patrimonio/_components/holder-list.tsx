@@ -278,7 +278,7 @@ function ConnectForm({
       }}
     >
       <p className="max-w-prose text-sm text-muted-foreground">
-        {holder.name} ingresa en la página de IOL y autoriza sólo lectura. Si en
+        {holder.name} ingresa en la página de IOL y autoriza el acceso. Si en
         este navegador quedó abierta la sesión de IOL de otra persona, cerrala
         antes.
       </p>
@@ -606,8 +606,12 @@ export function HolderList({
           <InfoTip title="Cómo se conecta cada cuenta">
             <p>
               Cada titular autoriza su cuenta en la página de IOL. Torii recibe
-              un acceso de sólo lectura, lo guarda cifrado y no ve la
-              contraseña.
+              un acceso, lo guarda cifrado y no ve la contraseña.
+            </p>
+            <p>
+              Con «Sólo lectura» nadie puede operar desde Torii. Con «Confirmar
+              operaciones», tu asistente puede preparar una orden y el titular
+              la confirma en la página de IOL.
             </p>
             <p>
               Se renueva cada vez que se lee la cuenta. IOL no dice cuándo

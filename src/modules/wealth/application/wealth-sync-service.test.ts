@@ -253,14 +253,14 @@ describe("wealth sync", () => {
     ]);
   });
 
-  it("reads nothing of an account whose access is no longer read-only", async () => {
+  it("reads nothing of an account whose access is automatic", async () => {
     const { drain, asked, store } = setup(({ name, holder }) =>
       name === "get_access_mode" && holder === "A"
-        ? { status: 200, body: bodies.mode(false) }
+        ? { status: 200, body: bodies.mode("automatic") }
         : null,
     );
     const { steps } = await drain();
-    expect(steps).toContain("A:account:not_read_only");
+    expect(steps).toContain("A:account:access_mode_refused");
     expect(steps).toContain("B:account:succeeded");
     expect(
       asked.filter(

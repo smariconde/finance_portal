@@ -30,7 +30,7 @@ const form = (fields: Record<string, string>) =>
 export function registrationBody(callbackUrl: string): Uint8Array {
   return encode(
     JSON.stringify({
-      client_name: "Cliente MCP (sólo lectura)",
+      client_name: "Cliente MCP",
       redirect_uris: [callbackUrl],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],

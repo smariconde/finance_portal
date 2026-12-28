@@ -43,10 +43,10 @@ import {
   IOL_MCP_REPO_PARSER_VERSION,
   IOL_MCP_URL,
   mcpCallBody,
+  parseMcpAccessMode,
   parseMcpActivities,
   parseMcpHistory,
   parseMcpPortfolio,
-  parseMcpReadOnly,
   parseMcpRepoRate,
   type IolMcpTool,
 } from "@/modules/wealth/domain/iol-mcp";
@@ -82,8 +82,8 @@ import type {
  * repite y se vuelve a leer entre paso y paso, así la cartera aparece antes que
  * la historia. Primero la foto de todas las cuentas; después lo demás.
  *
- * La cuenta se lee por el MCP, y antes de cada parte se le pregunta si el acceso
- * sigue siendo de sólo lectura: si no, no se lee nada. Las fichas van por la API,
+ * La cuenta se lee por el MCP, y antes de cada parte se le pregunta en qué modo está
+ * el acceso: en «Automático» o en uno desconocido no se lee nada. Las fichas van por la API,
  * con la sesión de cualquiera que esté conectado ahí: no son de nadie. Por ahí
  * van también los tres paneles de renta fija, y con ellos se piden las fichas de lo
  * que más opera (`fixed-income-catalog`).
@@ -408,7 +408,7 @@ function createClient(
     dependencies.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let requests = 0;
-  let readOnly = false;
+  let modeAccepted = false;
   const pace = async () => {
     if (requests > 0) await sleep(SPACING_MS);
     requests += 1;
@@ -461,9 +461,10 @@ function createClient(
       return { status: response.status, body: response.body };
     },
     async call(tool, args, parse) {
-      if (!readOnly) {
-        readOnly = await request("get_access_mode", {}, parseMcpReadOnly);
-        if (!readOnly) throw new PartFailure("not_read_only");
+      if (!modeAccepted) {
+        const mode = await request("get_access_mode", {}, parseMcpAccessMode);
+        if (mode === "refused") throw new PartFailure("access_mode_refused");
+        modeAccepted = true;
       }
       return request(tool, args, parse);
     },

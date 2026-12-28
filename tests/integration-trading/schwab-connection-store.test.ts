@@ -26,6 +26,8 @@ import {
 } from "@/modules/wealth/application/wealth-account-store.contract";
 import { describeWealthAlertStoreContract } from "@/modules/wealth/application/wealth-alert-store.contract";
 import { describeWealthHolderStoreContract } from "@/modules/wealth/application/wealth-holder-store.contract";
+import { describeOrderRequestStoreContract } from "@/modules/wealth/application/order-request-store.contract";
+import { createPostgresOrderRequestStore } from "@/server/db/trading/postgres-order-request-store";
 import { describeWealthPolicyStoreContract } from "@/modules/wealth/application/wealth-policy-store.contract";
 import { createPostgresWealthPolicyStore } from "@/server/db/trading/postgres-wealth-policy-store";
 import { createPostgresWealthAccountStore } from "@/server/db/trading/postgres-wealth-account-store";
@@ -429,6 +431,23 @@ describeWealthAccountStoreContract("trading postgres", async (holders) => {
     });
   }
   return createPostgresWealthAccountStore(database);
+});
+
+describeOrderRequestStoreContract("trading postgres", async () => {
+  const holders = createPostgresWealthHolderStore(database);
+  const [holder, denied] = [randomUUID(), randomUUID()];
+  for (const holderId of [holder, denied])
+    await holders.createHolder({
+      holderId,
+      name: `Titular ${holderId.slice(0, 4)}`,
+      currency: "ARS",
+      now: "2026-12-23T12:00:00.000Z",
+    });
+  await client`
+    update wealth_holders
+    set assistant_allowed = true, client_key = decode(${"ab".repeat(32)}, 'hex')
+    where holder_id = ${holder}`;
+  return { store: createPostgresOrderRequestStore(database), holder, denied };
 });
 
 describe("wealth accounts of a deleted holder", () => {

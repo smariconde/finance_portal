@@ -2159,11 +2159,10 @@ URL, both tokens by name and a snippet per client with `<…>` holes, never a
 value.
 
 Phase 16 ([ADR 0093](docs/architecture/adr/0093-family-wealth-read-only-iol.md))
-is family wealth: two holders' IOL accounts, read-only, as one portfolio. Never
+is family wealth: two holders' IOL accounts as one portfolio. Never
 write a holder's name, amount, holding or account number in this repository.
-The owner decided on 2026-12-27 (ADR 0093 amendment) that Torii **may place orders** when
-the owner's own AI agent asks through the MCP, with no approval screen in Torii; that is
-`F16-13`, not built yet, so every door below is still read-only.
+Since `F16-13` the owner's own AI agent may prepare orders through the MCP, with no approval
+screen in Torii (owner's decision); the holder confirms each one on IOL's page.
 Since `F16-02` (done 2026-12-26; trading
 migrations `0009` and `0011`, [runbook](docs/runbooks/iol-connection.md))
 `/configuracion/patrimonio` connects each holder. `src/modules/wealth/` never
@@ -2174,12 +2173,13 @@ accounts through IOL's MCP, called by fixed code with no AI, and `api` (REST) re
 only bond sheets and the panel, when someone types their IOL credentials. The holder
 authorizes on IOL's page (PKCE, a client registered per attempt, a single-use
 ten-minute `state`), so Torii never sees that password. The token is saved only if
-`get_access_mode` says read-only **and** the account is the holder's: the client
+`get_access_mode` gives an accepted mode **and** the account is the holder's: the client
 number's HMAC, and the first time the equity of the last stored day within 1 %,
 because a browser logged in as the other holder authorizes the wrong account
-silently. Every MCP request is the same `POST`, so the door reads its body
+silently. Since `F16-13` «Confirmar operaciones» is accepted too, and «Automático» or an
+unknown mode is `access_mode_refused`. Every MCP request is the same `POST`, so the door reads its body
 (`egress-policy-1.5.0`) and admits one `tools/call` to five read tools, no batch or
-repeated key. Budgets in the trading database, 800/day in all: `iol-mcp` 450,
+repeated key. Budgets in the trading database, 800/day in all: `iol-mcp` 420, `iol-mcp-orders` 30,
 `iol-mcp-oauth` 100, `iol-api` 220 (`GET` under assets and market-data only),
 `iol-oauth` 30. A request must carry `credentialSubject`, the holder's ID, and the
 envelope's AAD carries door and holder. Refresh tokens rotate, so writes are fenced
@@ -2211,7 +2211,7 @@ company CEDEAR reaches its ticker through the registry (`readCedearCompanies`),
 because the BYMA symbol is not always the ticker.
 
 `wealth-sync-2.2.0` reads account, history and movements through the MCP and asks
-again that the access is read-only before each part; `sheets` needs a live `api`
+again for the access mode before each part; `sheets` needs a live `api`
 session. Movements: ten years in one request, every time; those stored
 from REST keep their ID and commission (`iol-movement-adoption-1.0.0`). The MCP
 publishes no commission or VAT (null, never zero) and no ticket on operations, whose
@@ -2324,10 +2324,22 @@ Since `F16-10` (in progress, ADR 0091 and 0092 amendments, trading migration `00
 loader takes a `HolderScope` (`holder-scope.ts`), the one point that filters and renames
 holders («Titular A»): one without the permission is never read nor summed, is named in
 `withheldRows`, and blocks plan status and contributions, whose result would reveal it.
-`refresh_accounts` is the only MCP tool that opens the network: the page's own steps for up
+`refresh_accounts` opens the network: the page's own steps for up
 to 35 s, full token only. `wealth-alerts-1.0.0` runs after a finished refresh and sends one
 Telegram message without amounts, instruments or names; each fact once, stored as a hash in
 `wealth_alerts`. There is no cron: the schedule is the owner's agent's.
+
+Since `F16-13` (in progress, ADR 0093 amendment, trading migration `0017`,
+`portal-mcp-tools-2.2.0`) `request_order` asks IOL to validate an order, a repo or a fund
+subscription or redemption and returns IOL's confirmation link, single use, three minutes;
+the order exists only if the holder confirms it there. Measured without sending any: in
+«Confirmar operaciones» IOL does not even offer the tools that place orders. The door
+`iol-mcp-orders` admits the four `validate_*` tools only; never add one that executes,
+cancels or accepts a declaration. Each request is stored in `wealth_order_requests` before
+the call: the same `requestId` never goes out twice, nor does the same order while its link
+may still be confirmed; a lost answer is not retried. The link is never stored or logged.
+`list_orders` reads IOL's operations of the last week. Full token only, and a holder with
+the assistant permission. The repo and fund replies are still unmeasured.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

@@ -701,7 +701,7 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       rateLimit: "sin cuota publicada; 100 requests/día internos",
       expectedCadence: "al autorizar y cada 15 minutos de uso",
       ownerNotes:
-        "El titular escribe su contraseña en la página de IOL; Torii recibe tokens de sólo lectura, cifrados y atados a su titular.",
+        "El titular escribe su contraseña en la página de IOL; Torii recibe tokens cifrados y atados a su titular.",
     }),
     iolSource({
       sourceId: "iol-mcp",
@@ -713,10 +713,21 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       ],
       endpoints: ["https://mcp.invertironline.com/"],
       rateLimit:
-        "25.000 llamadas mensuales sin cargo según el tarifario de la API; 450 requests/día internos",
+        "25.000 llamadas mensuales sin cargo según el tarifario de la API; 420 requests/día internos",
       expectedCadence: "al abrir el patrimonio",
       ownerNotes:
         "Cinco herramientas de lectura. La puerta lee cada pedido y corta cualquier otra (ADR 0093, enmienda del 2026-12-25).",
+    }),
+    iolSource({
+      sourceId: "iol-mcp-orders",
+      displayName: "IOL MCP — validar órdenes",
+      datasets: ["iol.mcp-order-validations"],
+      endpoints: ["https://mcp.invertironline.com/"],
+      rateLimit:
+        "25.000 llamadas mensuales sin cargo según el tarifario de la API; 30 requests/día internos",
+      expectedCadence: "cuando el agente del owner pide una orden",
+      ownerNotes:
+        "Sólo valida: IOL devuelve un enlace y el titular confirma en su página. La puerta no admite ninguna herramienta que ejecute (ADR 0093, enmienda del 2026-12-28).",
     }),
     sourceRegistryEntrySchema.parse({
       ...iolSource({

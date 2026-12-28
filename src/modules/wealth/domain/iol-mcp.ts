@@ -39,10 +39,13 @@ export const IOL_MCP_TOOLS = [
 ] as const;
 export type IolMcpTool = (typeof IOL_MCP_TOOLS)[number];
 
-export function mcpCallBody(
-  tool: IolMcpTool,
-  args: Readonly<Record<string, string | number>> = {},
-): Uint8Array {
+type McpArguments = Readonly<Record<string, string | number | boolean>>;
+
+export const mcpCallBody = (tool: IolMcpTool, args: McpArguments = {}) =>
+  mcpBody(tool, args);
+
+/** El pedido de una herramienta; cuál se admite lo decide la puerta. */
+export function mcpBody(tool: string, args: McpArguments): Uint8Array {
   return new TextEncoder().encode(
     JSON.stringify({
       jsonrpc: "2.0",
@@ -77,7 +80,7 @@ function messages(body: Uint8Array): readonly unknown[] {
 }
 
 /** El resultado de una herramienta. Un error de IOL no cita su texto. */
-function parseTool<T>(
+export function parseTool<T>(
   body: Uint8Array,
   schema: z.ZodType<T>,
 ): AccountParseResult<T> {
@@ -98,18 +101,29 @@ function parseTool<T>(
     : failure("schema_changed", issuePath(parsed.error, "data"));
 }
 
-/** Los dos modos en `read_only`: el de la conexión y el guardado en IOL. */
-export function parseMcpReadOnly(
+/**
+ * Qué puede hacer el acceso, según lo que el titular eligió en IOL
+ * (`iol-access-mode-1.0.0`). `confirm` («Confirmar operaciones») pide un enlace por
+ * orden. En «Automático» IOL operaría sin que nadie confirme: Torii lo rechaza, igual
+ * que cualquier modo que no conozca.
+ */
+export type IolAccessMode = "read" | "confirm" | "refused";
+
+export function parseMcpAccessMode(
   body: Uint8Array,
-): AccountParseResult<boolean> {
+): AccountParseResult<IolAccessMode> {
   return parseTool(
     body,
     z
       .object({ mode: z.string(), saved_mode: z.string() })
-      .transform(
-        (value) =>
-          value.mode === "read_only" && value.saved_mode === "read_only",
-      ),
+      .transform(({ mode, saved_mode: saved }): IolAccessMode => {
+        // El de la conexión y el guardado: los dos tienen que ser conocidos.
+        const known = [mode, saved].every((value) =>
+          ["read_only", "manual"].includes(value),
+        );
+        if (!known) return "refused";
+        return mode === "manual" && saved === "manual" ? "confirm" : "read";
+      }),
   );
 }
 

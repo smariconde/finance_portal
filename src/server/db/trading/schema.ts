@@ -1376,3 +1376,42 @@ export const wealthAlerts = pgTable(
     ),
   ],
 );
+
+/**
+ * Lo que el agente del owner pidió validar en IOL (`F16-13`). Se anota antes de
+ * llamar y se cierra una vez; el enlace de confirmación nunca se guarda.
+ */
+export const wealthOrderRequests = pgTable(
+  "wealth_order_requests",
+  {
+    requestId: uuid("request_id").primaryKey(),
+    holderId: uuid("holder_id")
+      .notNull()
+      .references(() => wealthHolders.holderId, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    payload: jsonb("payload").notNull(),
+    status: varchar("status", { length: 20 }).notNull(),
+    code: varchar("code", { length: 64 }),
+    requestedAt: instant("requested_at").notNull(),
+    answeredAt: instant("answered_at"),
+    linkExpiresAt: instant("link_expires_at"),
+  },
+  (table) => [
+    index("wealth_order_requests_holder_idx").on(
+      table.holderId,
+      table.requestedAt,
+    ),
+    check(
+      "wealth_order_requests_kind_check",
+      sql`${table.kind} in ('order', 'repo', 'fund_subscription', 'fund_redemption') and jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+    check(
+      "wealth_order_requests_status_check",
+      sql`${table.status} in ('asked', 'link_sent', 'rejected', 'needs_declaration', 'failed') and (${table.status} = 'asked') = (${table.answeredAt} is null) and (${table.status} = 'link_sent') = (${table.linkExpiresAt} is not null) and (${table.status} <> 'failed' or ${table.code} is not null)`,
+    ),
+    check(
+      "wealth_order_requests_timeline_check",
+      sql`${table.answeredAt} is null or ${table.answeredAt} >= ${table.requestedAt}`,
+    ),
+  ],
+);

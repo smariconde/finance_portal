@@ -385,13 +385,13 @@ describe("authorizing on IOL's page", () => {
     });
     harness.requestToken.mockResolvedValueOnce(mcpGrant("1"));
     let days = [day("2026-12-22")];
-    let readOnly = true;
+    let mode = "read_only";
     harness.callWithToken.mockImplementation(async (token, body) => {
       expect(token).toBe("mcp-access-1");
       const { params } = JSON.parse(new TextDecoder().decode(body));
       return reply(
         params.name === "get_access_mode"
-          ? syntheticMcpBodies.mode(readOnly)
+          ? syntheticMcpBodies.mode(mode)
           : syntheticMcpBodies.history(days),
       );
     });
@@ -421,7 +421,7 @@ describe("authorizing on IOL's page", () => {
       start,
       complete,
       setDays: (value: string[]) => (days = value),
-      setReadOnly: (value: boolean) => (readOnly = value),
+      setMode: (value: string) => (mode = value),
     };
   }
 
@@ -485,11 +485,19 @@ describe("authorizing on IOL's page", () => {
     });
   });
 
-  it("does not store an access IOL does not confirm as read-only", async () => {
+  it("stores an access that asks for confirmation", async () => {
     const harness = await started();
-    harness.setReadOnly(false);
+    harness.setMode("manual");
+    expect(await harness.complete((await harness.start()).oauthState)).toBe(
+      "connected",
+    );
+  });
+
+  it("does not store an automatic access", async () => {
+    const harness = await started();
+    harness.setMode("automatic");
     const { oauthState } = await harness.start();
-    expect(await harness.complete(oauthState)).toBe("not_read_only");
+    expect(await harness.complete(oauthState)).toBe("access_mode_refused");
     expect(await harness.store.readConnection(A, "mcp")).toBeNull();
     expect(harness.callWithToken).toHaveBeenCalledTimes(1);
   });

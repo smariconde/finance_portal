@@ -1,18 +1,18 @@
 # MCP del owner
 
-Ruta `POST /mcp` de sólo lectura para el asistente de IA del owner
+Ruta `POST /mcp` para el asistente de IA del owner
 ([ADR 0078](../architecture/adr/0078-owner-read-only-mcp.md), `F11-17`; motor
 de la [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md),
 `F14-02`). Lee lo que el portal ya guardó —valuaciones, inmuebles y diario— y
-nada más: no abre la red, no escribe, no encola jobs y no lee la cuenta en vivo
-de Schwab.
+poco más: escribe notas y dos cambios aprobados, y con el token completo le habla a IOL.
+No encola jobs ni lee la cuenta en vivo de Schwab.
 
 Si el asistente le saca provecho se mide con los [evals del MCP](owner-mcp-evals.md)
 (`F14-01`).
 
 ## Qué expone
 
-Catálogo `portal-mcp-tools-2.1.0` (`F14-02`, `F16-10`). El motor:
+Catálogo `portal-mcp-tools-2.2.0` (`F14-02`, `F16-10`, `F16-13`). El motor:
 
 | Herramienta        | Para qué                                                                                    | Entrada                                                                              |
 | ------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -23,6 +23,8 @@ Catálogo `portal-mcp-tools-2.1.0` (`F14-02`, `F16-10`). El motor:
 | `get_record`       | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
 | `simulate`         | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
 | `refresh_accounts` | Pedir a IOL lo que falta de las cuentas y guardarlo (`F16-10`); no opera                    | nada                                                                                 |
+| `request_order`    | Preparar una orden en IOL y devolver el enlace para confirmarla (`F16-13`)                  | `requestId`, `holder`, `order`                                                       |
+| `list_orders`      | Lo pedido y las operaciones que IOL tiene de la última semana (`F16-13`)                    | `holder`                                                                             |
 | `write_note`       | Agregar una nota al cuaderno (`F14-05`)                                                     | `kind`, `subject`, `text` ≤ 2.000, ≤ 10 `evidence`, `prediction` (sólo hipótesis)    |
 | `prepare_change`   | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
 | `apply_change`     | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
@@ -58,6 +60,8 @@ y el plan responde `holder_permission_off`. Una tarea programada del agente llam
 `refresh_accounts` hasta que responda `up_to_date` y después consulta. `busy`: otra
 lectura en curso, esperar un minuto. `no_connection`: hay que reconectar en
 Configuración → Patrimonio.
+
+Para operar, ver [Operar desde el agente](iol-connection.md#operar-desde-el-agente).
 
 Desde `F15-15`, una casa se audita: `get_record` en `full` trae dirección, enlaces,
 expensas e historial de precios, y en `evidence` el desglose de cada negocio;

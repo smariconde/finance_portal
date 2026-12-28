@@ -181,9 +181,7 @@ export function ContributionCard({
               <strong>ya está en la cuenta</strong>: elegí esa opción para no
               contarlo dos veces.
             </p>
-            <p>
-              No incluye comisiones. Torii no opera: la compra es de ustedes.
-            </p>
+            <p>No incluye comisiones. Repartir no compra nada.</p>
           </InfoTip>
         </CardTitle>
       </CardHeader>

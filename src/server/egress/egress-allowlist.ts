@@ -668,8 +668,7 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     deadlineMs: 15_000,
     maxRedirects: 0,
   }),
-  // El MCP de IOL lee las cuentas con un acceso que cada titular autoriza como de
-  // sólo lectura. Todo va por `POST /`: la lista de herramientas es el control.
+  // El MCP de IOL va con el acceso que cada titular autoriza en su página. Todo va por `POST /`: la lista de herramientas es el control.
   egressAllowlistEntrySchema.parse({
     sourceId: "iol-mcp-oauth",
     origins: [
@@ -718,6 +717,41 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     // Años de movimientos vienen en una sola respuesta.
     maxResponseBytes: 16 * 1024 * 1024,
     deadlineMs: 30_000,
+    maxRedirects: 0,
+  }),
+  // Las órdenes que pide el agente del owner (`F16-13`): sólo las que **validan**. IOL
+  // responde un enlace y la orden la confirma el titular en su página. Ninguna
+  // herramienta que ejecute entra acá.
+  egressAllowlistEntrySchema.parse({
+    sourceId: "iol-mcp-orders",
+    origins: [
+      {
+        host: "mcp.invertironline.com",
+        pathPrefixes: [],
+        exactPaths: ["/"],
+      },
+    ],
+    method: "POST",
+    identification: "project",
+    credential: {
+      kind: "provided_bearer",
+      provider: "iol-mcp-access-token",
+      subject: "required",
+      header: "authorization",
+      scheme: "Bearer",
+    },
+    mcp: {
+      tools: [
+        "validate_order",
+        "validate_caucion",
+        "validate_fci_subscription",
+        "validate_fci_redemption",
+      ],
+      protocolVersion: "2025-06-18",
+    },
+    maxRequestBytes: 4 * 1024,
+    maxResponseBytes: 256 * 1024,
+    deadlineMs: 20_000,
     maxRedirects: 0,
   }),
   egressAllowlistEntrySchema.parse({

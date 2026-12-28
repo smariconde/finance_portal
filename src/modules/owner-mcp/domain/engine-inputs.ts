@@ -18,6 +18,7 @@ import { DEAL_PARAMETER_KEYS } from "@/modules/real-estate/domain/deal-settings"
 import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
 import { THESIS_DEAL_KINDS } from "@/modules/real-estate/domain/real-estate-thesis";
 import { CONTRIBUTION_SOURCES } from "@/modules/wealth/domain/contribution-router";
+import { orderRequestSchema } from "@/modules/wealth/domain/iol-orders";
 
 import { recordRefSchema } from "./record-ref";
 
@@ -172,6 +173,28 @@ export type SimulateInput = z.output<typeof simulateInputSchema>;
 
 /** `refresh_accounts` (`F16-10`): no elige cuenta ni parte; lo decide el portal. */
 export const refreshAccountsInputSchema = z.strictObject({});
+
+const holderLabelSchema = z
+  .string()
+  .regex(/^Titular [A-Z]$/u)
+  .describe("La cuenta: Titular A, Titular B…");
+
+/** `request_order` (`F16-13`): una orden, una caución o un fondo, sobre una cuenta. */
+export const requestOrderInputSchema = z.strictObject({
+  requestId: z
+    .uuid()
+    .toLowerCase()
+    .describe(
+      "Un UUID nuevo por cada orden que quiere el owner; el mismo si repetís la llamada.",
+    ),
+  holder: holderLabelSchema,
+  order: orderRequestSchema,
+});
+export type RequestOrderInput = z.output<typeof requestOrderInputSchema>;
+
+export const listOrdersInputSchema = z.strictObject({
+  holder: holderLabelSchema,
+});
 
 /**
  * `write_note` (`F14-05`): una nota del asistente en el cuaderno. Sólo agrega;

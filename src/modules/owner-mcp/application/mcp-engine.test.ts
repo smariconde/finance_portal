@@ -56,7 +56,7 @@ async function rejection(promise: Promise<unknown>): Promise<EngineError> {
   throw new Error("expected a rejection");
 }
 
-describe("portal-mcp-tools-2.1.0 sobre el portal sintético", () => {
+describe("portal-mcp-tools-2.2.0 sobre el portal sintético", () => {
   it("companies trae la misma cifra que la lista de /valuacion", async () => {
     const { companies } = await portal.companies.list();
     const result = await query({

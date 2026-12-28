@@ -120,6 +120,13 @@
       "when": 1798423419375,
       "tag": "0016_wealth_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798473489390,
+      "tag": "0017_wealth_order_requests",
+      "breakpoints": true
     }
   ]
 }
