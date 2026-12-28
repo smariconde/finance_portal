@@ -73,7 +73,7 @@ function bestUseOf(
   };
 }
 
-describe("opportunity-ranking-1.10.0", () => {
+describe("opportunity-ranking-1.11.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
@@ -86,7 +86,7 @@ describe("opportunity-ranking-1.10.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.10.0");
+    expect(result.version).toBe("opportunity-ranking-1.11.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.

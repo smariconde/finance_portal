@@ -1,4 +1,4 @@
-import type { AvmUnit, BarrioNeighbors } from "../domain/avm-comparable";
+import type { BarrioNeighbors } from "../domain/avm-comparable";
 import {
   BARRIO_PRICES_VERSION,
   barrioLandValuesOf,
@@ -9,7 +9,10 @@ import { simplifyMultiPolygon } from "../domain/geo-simplify";
 import type { MultiPolygon } from "../domain/geo-geometry";
 import { pointKey, type LocationReading } from "../domain/listing-location";
 import { displayBarrioName } from "./barrio-neighbors";
-import type { ListingValuationReading } from "./listing-valuation";
+import {
+  measuredUnits,
+  type ListingValuationReading,
+} from "./listing-valuation";
 import type { LocationStore } from "./location-store";
 
 /** Lo que se pide por la misma propiedad en cada barrio, de lo ya leído. */
@@ -20,7 +23,7 @@ export function readBarrioPrices(input: {
   readonly neighbors: BarrioNeighbors;
 }): BarrioPrices {
   const { valuation, locations, landValues, neighbors } = input;
-  const units: AvmUnit[] = [...new Set(valuation.units.values())];
+  const units = measuredUnits(valuation);
   const modelled = (type: "house" | "apartment") => {
     const segment = valuation.segments.get(type);
     return segment?.status === "published"

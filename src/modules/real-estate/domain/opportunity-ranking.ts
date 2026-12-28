@@ -1,4 +1,5 @@
 import type {
+  AreaEstimate,
   AvmBand,
   AvmUnit,
   AvmUnitReading,
@@ -131,13 +132,17 @@ import { zonePairsReader, type ZonePairs } from "./zone-pairs";
  * (`pending-details-1.0.0`) no está en «Revisar»: se cuenta y se lista aparte
  * (`detail_pending`), ordenada por lo que pide contra las parecidas.
  *
+ * Desde `1.11.0` (`F15-24`) una casa que publica su lote y no sus metros
+ * cubiertos tiene banda, percentil y negocios como las demás, con los metros
+ * estimados a la vista (`areaEstimate`): no espera ninguna ficha.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.10.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.11.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -281,6 +286,8 @@ export type RankedOpportunity = OpportunityBase & {
   readonly priceUsd: number;
   readonly usdPerM2: number;
   readonly areaM2: number;
+  /** Los metros se estimaron por el lote (`lot-valuation-1.0.0`). */
+  readonly areaEstimate?: AreaEstimate;
   readonly band: AvmBand;
   readonly bandPerM2: AvmBand;
   readonly percentile: number;
@@ -613,7 +620,9 @@ export function rankOpportunities(input: {
   const valued = input.candidates.flatMap((candidate) =>
     candidate.valuation.status === "excluded" ? [] : [candidate.valuation.unit],
   );
-  const zonePairs = zonePairsReader(valued, input.neighbors);
+  // Unos metros estimados no comparan a nadie; su precio sí.
+  const measured = valued.filter((unit) => unit.areaEstimate === undefined);
+  const zonePairs = zonePairsReader(measured, input.neighbors);
   const pendingDetail = pendingDetailReader(valued, input.neighbors);
   const ranked: RankedOpportunity[] = [];
   const unranked: UnrankedOpportunity[] = [];
@@ -643,12 +652,15 @@ export function rankOpportunities(input: {
         priceUsd,
         usdPerM2: Math.round(unit.usdPerM2),
         areaM2: unit.areaM2,
+        ...(unit.areaEstimate === undefined
+          ? {}
+          : { areaEstimate: unit.areaEstimate }),
         band: reading.bandTotal,
         bandPerM2: reading.bandPerM2,
         percentile: reading.percentile,
         zone,
         farBelowBand,
-        barrioComparison: barrioComparison(unit, valued, input.neighbors),
+        barrioComparison: barrioComparison(unit, measured, input.neighbors),
         zonePairs: zonePairs(unit, reading.bandTotal.p50),
       });
     } else {

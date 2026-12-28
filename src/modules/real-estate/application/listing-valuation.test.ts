@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_DEAL_PARAMETERS } from "../domain/deal-settings";
 import { parseListingCapture } from "../domain/listing-capture";
 import { createInMemoryListingStore } from "../infrastructure/in-memory-listing-store";
 import {
@@ -7,7 +8,14 @@ import {
   SAME_HOUSE_THREE_AGENCIES,
 } from "../infrastructure/synthetic-listings";
 import { loadListingMarket } from "./listing-market";
-import { rateOn, readListingValuation } from "./listing-valuation";
+import { readListingDeals } from "./listing-deals";
+import {
+  comparablesOf,
+  measuredUnits,
+  rateOn,
+  readListingValuation,
+  segmentOf,
+} from "./listing-valuation";
 
 const NOW = "2026-11-30T12:00:00.000Z";
 
@@ -21,7 +29,7 @@ async function marketOf(captures: readonly unknown[]) {
   return loadListingMarket(store, NOW);
 }
 
-describe("listing-valuation-1.3.0", () => {
+describe("listing-valuation-1.4.0", () => {
   it("toma el tipo del día o el último antes, hasta siete días", () => {
     const rates = [
       { on: "2026-11-20", arsPerUsd: 1500 },
@@ -188,5 +196,105 @@ describe("listing-valuation-1.3.0", () => {
     expect(unit.priceUsd).toBe(30_000);
     expect(unit.usdPerM2).toBe(100);
     expect(unit.areaM2).toBe(300);
+  });
+
+  describe("casas que publican su lote y no los metros cubiertos (1.4.0)", () => {
+    const [base] = SAME_HOUSE_THREE_AGENCIES.captures;
+    /** Casas distintas entre sí: ni fotos, ni texto, ni pin en común. */
+    const measured = (count: number) =>
+      Array.from({ length: count }, (_, index) => {
+        const lot = 200 + (index % 10) * 40;
+        const covered = lot * 0.4 + 60;
+        return {
+          ...(base as object),
+          externalId: `SYN-LOT-${index}`,
+          canonicalUrl: `https://www.remax.com.ar/listings/sintetica-lote-${index}`,
+          priceAmount: String(Math.round(covered * (850 + (index % 5) * 40))),
+          coveredAreaM2: String(covered),
+          totalAreaM2: null,
+          landAreaM2: String(lot),
+          addressDeclared: null,
+          latitude: null,
+          longitude: null,
+          descriptionSimhash: null,
+          photoDhashes: [],
+        };
+      });
+    const card = {
+      ...(base as object),
+      source: "lavoz-clasificados",
+      externalId: "5600001",
+      canonicalUrl:
+        "https://clasificados.lavoz.com.ar/avisos/inmuebles/casa/5600001/casa-sintetica",
+      pageKind: "search_result",
+      priceAmount: "150000",
+      coveredAreaM2: null,
+      totalAreaM2: null,
+      landAreaM2: "360",
+      rooms: null,
+      addressDeclared: null,
+      latitude: null,
+      longitude: null,
+      descriptionSimhash: null,
+      photoDhashes: [],
+    };
+    const KEY = "lavoz-clasificados.5600001";
+    const read = async (count: number) => {
+      const market = await marketOf([...measured(count), card]);
+      return {
+        market,
+        valuation: readListingValuation({
+          market,
+          locations: new Map(),
+          rates: [],
+        }),
+      };
+    };
+
+    it("tienen banda y metros estimados, y no enseñan a las demás", async () => {
+      const { market, valuation } = await read(40);
+      const unit = valuation.units.get(KEY)!;
+      expect(unit.areaEstimate).toBeDefined();
+      // 360 m² de lote: 204 cubiertos por la regla de las casas medidas.
+      expect(unit.areaM2).toBeGreaterThan(190);
+      expect(unit.areaM2).toBeLessThan(220);
+      expect(valuation.excluded.no_area).toBe(0);
+      expect(valuation.unsized.size).toBe(0);
+
+      const segment = segmentOf(valuation, "house", unit)!;
+      expect(segment).toMatchObject({ status: "published", valuedBy: "lot" });
+      const covered = valuation.segments.get("house")!;
+      expect(covered).toMatchObject({ status: "published", n: 40 });
+      expect(
+        covered.status === "published" && covered.units.has(unit.key),
+      ).toBe(false);
+      expect(measuredUnits(valuation)).toHaveLength(40);
+      const [other] = measuredUnits(valuation);
+      expect(comparablesOf(valuation, KEY).length).toBeGreaterThan(0);
+      expect(
+        comparablesOf(valuation, other.key).some(({ key }) => key === KEY),
+      ).toBe(false);
+
+      const deals = readListingDeals({
+        listingKey: KEY,
+        market,
+        valuation,
+        locations: new Map(),
+        rates: [],
+        parameters: DEFAULT_DEAL_PARAMETERS,
+        now: NOW,
+      })!;
+      expect(deals.context.coveredAreaM2).toBe(unit.areaM2);
+      expect(deals.quality.reasons).not.toContain("area_missing");
+    });
+
+    it("sin treinta casas medidas siguen esperando su ficha", async () => {
+      const { valuation } = await read(12);
+      expect(valuation.units.has(KEY)).toBe(false);
+      expect(valuation.excluded.no_area).toBe(1);
+      expect([...valuation.unsized.values()]).toMatchObject([
+        { key: KEY, priceUsd: 150_000 },
+      ]);
+    });
   });
 });

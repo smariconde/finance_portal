@@ -64,6 +64,7 @@ import {
   type ListingNegotiation,
 } from "@/modules/real-estate/application/listing-negotiation";
 import {
+  segmentOf,
   zonePairsOf,
   type ListingValuationReading,
 } from "@/modules/real-estate/application/listing-valuation";
@@ -260,6 +261,8 @@ async function ListingSheet({
       : unitReadingOf(valuation, listingKey, facts.propertyType);
   const percentile = unitReading?.percentile ?? null;
   const unitBand = unitReading?.bandTotal ?? null;
+  const valued = valuation?.units.get(listingKey);
+  const estimated = valued?.areaEstimate === undefined ? null : valued;
   const best = deals === null ? null : bestUseOfDeals(deals);
   const verdict =
     deals === null
@@ -269,6 +272,7 @@ async function ListingSheet({
           ifFullWorks: fullWorksVerdict(deals),
           title: deals.title,
           zonePairs: zonePairs ?? undefined,
+          areaEstimate: estimated?.areaEstimate,
         });
   const rent = best?.rent ?? null;
   const usesFigure =
@@ -457,7 +461,7 @@ async function ListingSheet({
             outcomes={scopeOutcomes(deals)}
           />
         )}
-        <Facts facts={facts} />
+        <Facts facts={facts} estimatedAreaM2={estimated?.areaM2 ?? null} />
       </section>
 
       {portfolio === null || excluded ? null : (
@@ -660,21 +664,38 @@ function unitReadingOf(
   propertyType: ListingFacts["propertyType"],
 ) {
   const unit = valuation.units.get(listingKey);
-  const segment = valuation.segments.get(propertyType);
+  const segment = segmentOf(valuation, propertyType, unit);
   return unit !== undefined && segment?.status === "published"
     ? (segment.units.get(unit.key) ?? null)
     : null;
 }
 
 /** Lo que publica, en una tira de íconos; lo que falta no se muestra. */
-function Facts({ facts }: { readonly facts: ListingFacts }) {
+function Facts({
+  facts,
+  estimatedAreaM2,
+}: {
+  readonly facts: ListingFacts;
+  /** Los cubiertos estimados por el lote, si el aviso no los publica. */
+  readonly estimatedAreaM2: number | null;
+}) {
   const land = formatArea(facts.landAreaM2 ?? facts.totalAreaM2);
   const items: readonly {
     readonly icon: LucideIcon;
     readonly label: string;
     readonly value: string | null;
   }[] = [
-    { icon: Ruler, label: "Cubierta", value: formatArea(facts.coveredAreaM2) },
+    estimatedAreaM2 === null
+      ? {
+          icon: Ruler,
+          label: "Cubierta",
+          value: formatArea(facts.coveredAreaM2),
+        }
+      : {
+          icon: Ruler,
+          label: "Cubierta estimada",
+          value: `≈ ${formatArea(String(estimatedAreaM2))}`,
+        },
     {
       icon: LandPlot,
       label: facts.landAreaM2 === null ? "Total" : "Terreno",

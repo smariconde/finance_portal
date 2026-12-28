@@ -7,6 +7,11 @@ import {
   type AvmUnit,
   type Comparable,
 } from "../domain/avm-comparable";
+import {
+  LOT_VALUED,
+  valueByLot,
+  type LotSubject,
+} from "../domain/lot-valuation";
 import type { PropertyType } from "../domain/listing-capture";
 import type { ListingRevision } from "../domain/listing-revisions";
 import type { UnitHistory } from "../domain/listing-price-history";
@@ -44,8 +49,13 @@ import type { ListingMarketReading } from "./listing-market";
  * aparte, a la vista; lo temporario —que cobra por noche— y lo imposible quedan
  * afuera por su motivo. Un aviso que no dice cómo se alquila entra como
  * `unknown`: son casi todos.
+ *
+ * `1.4.0` (`F15-24`): una casa que publica su lote y no sus metros cubiertos
+ * —casi todas las de La Voz— se valúa por el lote (`lot-valuation-1.0.0`). Está
+ * en `units` con `areaEstimate` y se lee con `segmentOf`; lo que compara o
+ * enseña usa `measuredUnits`, sin ella.
  */
-export const LISTING_VALUATION_VERSION = "listing-valuation-1.3.0";
+export const LISTING_VALUATION_VERSION = "listing-valuation-1.4.0";
 
 const FX_MAX_AGE_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -63,6 +73,11 @@ export type RentalExclusion =
 export type ListingValuationReading = {
   readonly version: typeof LISTING_VALUATION_VERSION;
   readonly segments: ReadonlyMap<PropertyType, AvmSegment>;
+  /**
+   * El segmento de las casas valuadas por su lote (`lot-valuation-1.0.0`), si
+   * hay alguna: se elige con `segmentOf`.
+   */
+  readonly lotSegments?: ReadonlyMap<PropertyType, AvmSegment>;
   /** La unidad de cada aviso que entró, por su clave. */
   readonly units: ReadonlyMap<string, AvmUnit>;
   readonly excluded: Readonly<Record<ExclusionReason, number>>;
@@ -83,6 +98,26 @@ export type ListingValuationReading = {
     readonly segment: AvmSegment | null;
   };
 };
+
+/** El segmento con que se lee una casa: el de su lote si se valuó por él. */
+export function segmentOf(
+  valuation: Pick<ListingValuationReading, "segments" | "lotSegments">,
+  propertyType: PropertyType,
+  unit: AvmUnit | undefined,
+): AvmSegment | undefined {
+  return unit?.areaEstimate === undefined
+    ? valuation.segments.get(propertyType)
+    : valuation.lotSegments?.get(propertyType);
+}
+
+/** Las unidades con superficie publicada: las que comparan y enseñan. */
+export function measuredUnits(
+  valuation: Pick<ListingValuationReading, "units">,
+): readonly AvmUnit[] {
+  return [...new Set(valuation.units.values())].filter(
+    (unit) => unit.areaEstimate === undefined,
+  );
+}
 
 /** El tipo del día o el último antes, hasta siete días (un sábado usa el viernes). */
 export function rateOn(
@@ -137,6 +172,7 @@ export function readListingValuation(
   const unitOfListing = new Map<string, AvmUnit>();
   const excludedUnits = new Map<string, ExclusionReason>();
   const unsized = new Map<string, UnsizedUnit>();
+  const byLot = new Map<string, LotSubject>();
   const exclude = (unitKey: string, reason: ExclusionReason) => {
     excluded[reason] += 1;
     excludedUnits.set(unitKey, reason);
@@ -179,9 +215,17 @@ export function readListingValuation(
     }
     const unit = unitOf(members, history, input);
     if (typeof unit === "string") {
-      exclude(unitKey, unit);
-      if (unit === "no_area")
+      if (unit === "no_area") {
+        const subject = LOT_VALUED.has(propertyType)
+          ? lotSubjectOf(members, history, input)
+          : null;
+        if (subject !== null) {
+          byLot.set(unitKey, subject);
+          continue;
+        }
         unsized.set(unitKey, unsizedOf(members, history, input));
+      }
+      exclude(unitKey, unit);
       continue;
     }
     for (const member of members) unitOfListing.set(member, unit);
@@ -206,9 +250,41 @@ export function readListingValuation(
       }),
     );
   }
+  const lotSegments = new Map<PropertyType, AvmSegment>();
+  for (const propertyType of LOT_VALUED) {
+    const subjects = [...byLot].filter(
+      ([, subject]) => subject.propertyType === propertyType,
+    );
+    if (subjects.length === 0) continue;
+    const valued = valueByLot({
+      propertyType,
+      measured: byType.get(propertyType) ?? [],
+      subjects: subjects.map(([, subject]) => subject),
+      covered: segments.get(propertyType),
+      window: subjects.reduce<Window | undefined>(
+        (own, [unitKey]) => widen(own, market.histories.get(unitKey)!),
+        windows.get(propertyType),
+      )!,
+      neighbors: input.neighbors,
+    });
+    if (valued !== null) lotSegments.set(propertyType, valued.segment);
+    const estimated = new Map(valued?.units.map((unit) => [unit.key, unit]));
+    for (const [unitKey, subject] of subjects) {
+      const members = market.units.members.get(unitKey)!;
+      const unit = estimated.get(subject.key);
+      if (unit === undefined) {
+        exclude(unitKey, "no_area");
+        unsized.set(
+          unitKey,
+          unsizedOf(members, market.histories.get(unitKey)!, input),
+        );
+      } else for (const member of members) unitOfListing.set(member, unit);
+    }
+  }
   return {
     version: LISTING_VALUATION_VERSION,
     segments,
+    lotSegments,
     units: unitOfListing,
     excluded,
     excludedUnits,
@@ -296,6 +372,19 @@ function unsizedOf(
   };
 }
 
+/** Una casa sin metros cubiertos con lote y precio; `null` si le falta algo. */
+function lotSubjectOf(
+  members: readonly string[],
+  history: UnitHistory,
+  input: ValuationInput,
+): LotSubject | null {
+  const price = history.currentPrice!;
+  const { key, latest } = askingOf(members, price, input.market);
+  const priceUsd = usdOf(price, latest.observedAt, input.rates);
+  if (priceUsd === null || !(Number(latest.facts.landAreaM2) > 0)) return null;
+  return traitsOf(key, latest, priceUsd, input);
+}
+
 /** La unidad que entra al modelo, o por qué no entra. */
 function unitOf(
   members: readonly string[],
@@ -323,19 +412,31 @@ function unitOf(
         : (facts.totalAreaM2 ?? facts.coveredAreaM2),
   );
   if (!(area > 0)) return "no_area";
-  const pricedOn = latest.observedAt.slice(0, 10);
   const priceUsd = usdOf(price, latest.observedAt, input.rates);
   if (priceUsd === null) return "fx_unavailable";
-  const location = input.locations.get(asking.key);
+  return {
+    ...traitsOf(asking.key, latest, priceUsd, input),
+    usdPerM2: priceUsd / area,
+    areaM2: area,
+  };
+}
+
+/** Lo que el modelo lee de un aviso, menos la superficie que lo mide. */
+function traitsOf(
+  key: string,
+  latest: ListingRevision,
+  priceUsd: number,
+  input: ValuationInput,
+): LotSubject {
+  const { facts } = latest;
+  const location = input.locations.get(key);
   const point = location?.point ?? null;
   return {
-    key: asking.key,
+    key,
     propertyType: facts.propertyType,
-    usdPerM2: priceUsd / area,
     priceUsd,
-    areaM2: area,
     landAreaM2:
-      facts.landAreaM2 === null || basis === "land"
+      facts.landAreaM2 === null || SURFACE_BASIS[facts.propertyType] === "land"
         ? null
         : Number(facts.landAreaM2),
     rooms: facts.rooms,
@@ -351,7 +452,7 @@ function unitOf(
     barrio: location?.barrio?.barrioKey ?? null,
     landValue:
       point === null ? null : (input.landValues?.get(pointKey(point)) ?? null),
-    month: pricedOn.slice(0, 7),
+    month: latest.observedAt.slice(0, 7),
     // Un pin que la lectura descartó por el barrio declarado no ubica.
     latitude:
       point?.latitude ??
@@ -377,9 +478,9 @@ export function zonePairsOf(
 ): ZonePairs | null {
   const subject = reading.units.get(listingKey);
   if (subject === undefined) return null;
-  const segment = reading.segments.get(subject.propertyType);
+  const segment = segmentOf(reading, subject.propertyType, subject);
   if (segment?.status !== "published") return null;
-  return zonePairsReader(new Set(reading.units.values()), neighbors)(
+  return zonePairsReader(measuredUnits(reading), neighbors)(
     subject,
     segment.units.get(subject.key)!.bandTotal.p50,
   );
@@ -392,7 +493,7 @@ export function comparablesOf(
 ): readonly Comparable[] {
   const subject = reading.units.get(listingKey);
   if (subject === undefined) return [];
-  const peers = [...new Set(reading.units.values())].filter(
+  const peers = measuredUnits(reading).filter(
     (unit) => unit.propertyType === subject.propertyType,
   );
   return nearestComparables(subject, peers);

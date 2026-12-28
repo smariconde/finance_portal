@@ -20,6 +20,7 @@ import type { RentalKind } from "../domain/rental-terms";
 import {
   comparablesOf,
   rateOn,
+  segmentOf,
   type ListingValuationReading,
   type RentalExclusion,
   type UsdArsRate,
@@ -72,6 +73,8 @@ export type EvidenceModel =
       readonly n: number;
       readonly window: { readonly from: string; readonly to: string };
       readonly surfaceBasis: string;
+      /** Se aprendió por m² de lote; los cubiertos son estimados. */
+      readonly valuedBy?: "lot";
       readonly barrioPrior: "city" | "neighbors";
       readonly barrioShrinkK: number;
       readonly medianAbsError: number;
@@ -173,6 +176,7 @@ function modelOf(segment: AvmSegment): EvidenceModel {
     n: segment.n,
     window: segment.window,
     surfaceBasis: segment.surfaceBasis,
+    ...(segment.valuedBy === undefined ? {} : { valuedBy: segment.valuedBy }),
     barrioPrior: segment.barrioPrior,
     barrioShrinkK: segment.barrioShrinkK,
     medianAbsError: segment.validation.medianAbsError,
@@ -236,7 +240,7 @@ export function unitEvidenceOf(
   const zone =
     barrio === null ? [] : [barrio, ...(input.neighbors?.get(barrio) ?? [])];
   const unit = valuation.units.get(key);
-  const segment = valuation.segments.get(facts.propertyType);
+  const segment = segmentOf(valuation, facts.propertyType, unit);
   const rentals = similarRentals(
     valuation,
     unit,

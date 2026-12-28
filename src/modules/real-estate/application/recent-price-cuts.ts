@@ -2,7 +2,7 @@ import type { PropertyType } from "../domain/listing-capture";
 import type { PriceCut } from "../domain/listing-price-history";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import type { ListingMarketReading } from "./listing-market";
-import type { ListingValuationReading } from "./listing-valuation";
+import { segmentOf, type ListingValuationReading } from "./listing-valuation";
 
 /**
  * Las casas en venta que bajaron en los últimos días (`F13-31`), de la baja
@@ -26,7 +26,7 @@ export function readRecentPriceCuts(input: {
   readonly market: Pick<ListingMarketReading, "units" | "histories">;
   readonly valuation: Pick<
     ListingValuationReading,
-    "units" | "segments" | "excludedUnits"
+    "units" | "segments" | "lotSegments" | "excludedUnits"
   >;
   readonly now: string;
 }): RecentPriceCut[] {
@@ -42,7 +42,7 @@ export function readRecentPriceCuts(input: {
     const segment =
       unit === undefined
         ? undefined
-        : valuation.segments.get(unit.propertyType);
+        : segmentOf(valuation, unit.propertyType, unit);
     const band =
       unit !== undefined && segment?.status === "published"
         ? segment.units.get(unit.key)?.bandTotal

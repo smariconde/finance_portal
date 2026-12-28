@@ -3176,6 +3176,16 @@ evaluation run publishes it inside the compressed index (`barrioPrices`), and
 (`geo-simplify-1.0.0`). It is context: it enters no case, verdict, order or alert, and
 «more expensive» is never written as safer or better.
 
+Since `F15-24` (done 2026-12-28, ADR 0089 amendment, no migration) a house that publishes
+its lot and not its covered area —nearly every La Voz house— is valued by the lot
+(`lot-valuation-1.0.0`): the band comes from the price per m² of land of every house with a
+lot (median error 28.9 % on La Voz cards against 20.8 % by covered m²), and the covered
+area is estimated apart (17.2 %), only for the works and USD/m². Such a unit carries
+`areaEstimate`, shown as `≈` and «m² estimados»; read its segment with `segmentOf`, never
+`segments.get`, and take peers from `measuredUnits`, because an estimated home never
+teaches the model nor compares with another. «Falta la ficha» keeps what publishes no area
+at all.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

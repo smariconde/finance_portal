@@ -9,7 +9,7 @@
  * campo y qué clase de dato es. `query_data` sólo acepta lo que está acá: nunca
  * SQL ni un nombre que el catálogo no declare (`TM-07`).
  */
-export const OWNER_MCP_DATASETS_VERSION = "owner-mcp-datasets-1.5.0";
+export const OWNER_MCP_DATASETS_VERSION = "owner-mcp-datasets-1.6.0";
 
 /** Qué clase de dato es un campo. */
 export const DATA_KINDS = [

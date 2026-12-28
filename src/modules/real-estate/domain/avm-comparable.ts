@@ -137,6 +137,9 @@ const LEGAL_FLAGS: readonly LegalFlag[] = [
   "possession",
 ];
 
+/** De cuánto a cuánto van unos metros cubiertos estimados (p25–p75). */
+export type AreaEstimate = { readonly fromM2: number; readonly toM2: number };
+
 export type AvmUnit = {
   /** La clave del aviso que representa a la unidad (`portal.id`). */
   readonly key: string;
@@ -145,6 +148,8 @@ export type AvmUnit = {
   readonly usdPerM2: number;
   readonly priceUsd: number;
   readonly areaM2: number;
+  /** Sólo si `areaM2` se estimó por el lote (`lot-valuation-1.0.0`). */
+  readonly areaEstimate?: AreaEstimate;
   readonly landAreaM2: number | null;
   readonly rooms: number | null;
   /** Para elegir pares (`zone-pairs-1.0.0`); no es atributo del modelo. */
@@ -505,6 +510,8 @@ export type AvmSegment =
       /** El `k` de la contracción del barrio que menos erró (`1.2.0`). */
       readonly barrioShrinkK: number;
       readonly surfaceBasis: SurfaceBasis;
+      /** El precio se aprendió por m² de lote (`lot-valuation-1.0.0`). */
+      readonly valuedBy?: "lot";
       readonly n: number;
       readonly window: { readonly from: string; readonly to: string };
       readonly validation: {

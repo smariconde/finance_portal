@@ -17,6 +17,7 @@ import type { ListingDeals } from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
 import {
   rateOn,
+  segmentOf,
   type ListingValuationReading,
   type UsdArsRate,
 } from "./listing-valuation";
@@ -102,7 +103,9 @@ export function readListingNegotiation(input: {
   const segment =
     facts === undefined
       ? undefined
-      : valuation?.segments.get(facts.propertyType);
+      : valuation === null
+        ? undefined
+        : segmentOf(valuation, facts.propertyType, unit);
   const reading =
     unit !== undefined && segment?.status === "published"
       ? segment.units.get(unit.key)

@@ -1,3 +1,4 @@
+import type { AreaEstimate } from "./avm-comparable";
 import type { BestUse } from "./best-use";
 import type { DealStress } from "./deal-stress";
 import type { ListingCurrency, PropertyType } from "./listing-capture";
@@ -56,6 +57,8 @@ export type ThesisUnit = {
   readonly barrio: string | null;
   readonly address: string | null;
   readonly priceUsd: number;
+  /** Los metros se estimaron por el lote (`lot-valuation-1.0.0`). */
+  readonly areaEstimate?: AreaEstimate;
   readonly percentile: number | null;
   readonly daysListed: number;
   readonly daysListedAtMost: number | null;

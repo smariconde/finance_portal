@@ -3,6 +3,7 @@ import {
   CircleAlert,
   FileWarning,
   HardHat,
+  Ruler,
   Scale,
   UsersRound,
   SignalHigh,
@@ -21,7 +22,10 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { AvmBand } from "@/modules/real-estate/domain/avm-comparable";
+import type {
+  AreaEstimate,
+  AvmBand,
+} from "@/modules/real-estate/domain/avm-comparable";
 import type {
   LeanBestUse,
   LeanStress,
@@ -147,6 +151,8 @@ export type ListingFlags = {
   readonly almostWithin?: number;
   /** Los pares de la zona al lado del p50 (`zone-pairs-1.0.0`). */
   readonly zonePairs?: ZonePairs;
+  /** Sólo si los m² cubiertos se estimaron por el lote. */
+  readonly areaEstimate?: AreaEstimate;
 };
 
 /** Lo que una tarjeta necesita para decir su veredicto. */
@@ -168,6 +174,8 @@ export type VerdictReading = {
    * una referencia que ellos no acompañan; si no, `null`.
    */
   readonly pairsGap: number | null;
+  /** Los m² con que se calculó, si se estimaron por el lote. */
+  readonly areaEstimate: AreaEstimate | null;
 };
 
 function flagged(
@@ -200,6 +208,7 @@ function flagged(
       pairsQuestionSale(flags.zonePairs, base.kind)
         ? flags.zonePairs.gap
         : null,
+    areaEstimate: flags.areaEstimate ?? null,
   };
 }
 
@@ -249,12 +258,14 @@ export function flagsOf(item: {
   readonly ifFullWorks: Verdict | null;
   readonly title: TitleMarks;
   readonly zonePairs?: ZonePairs;
+  readonly areaEstimate?: AreaEstimate;
 }): ListingFlags {
   return {
     reasons: item.quality.reasons,
     ifFullWorks: item.ifFullWorks,
     title: item.title,
     zonePairs: item.zonePairs,
+    areaEstimate: item.areaEstimate,
   };
 }
 
@@ -296,12 +307,13 @@ function VerdictPill({ verdict }: { readonly verdict: ShownVerdict }) {
 
 /** Lo que condiciona el veredicto: el título y el estado sin publicar. */
 function VerdictQualifiers({ reading }: { readonly reading: VerdictReading }) {
-  const { title, ifGood, pairsGap } = reading;
+  const { title, ifGood, pairsGap, areaEstimate } = reading;
   if (
     title.verdictMark === null &&
     !title.succession &&
     !ifGood &&
-    pairsGap === null
+    pairsGap === null &&
+    areaEstimate === null
   )
     return null;
   return (
@@ -328,6 +340,17 @@ function VerdictQualifiers({ reading }: { readonly reading: VerdictReading }) {
           </Badge>
         </li>
       ) : null}
+      {areaEstimate === null ? null : (
+        <li>
+          <Badge
+            variant="outline"
+            title={`El aviso publica el lote y no los metros cubiertos: serían entre ${integer.format(areaEstimate.fromM2)} y ${integer.format(areaEstimate.toM2)} m²`}
+          >
+            <Ruler aria-hidden="true" />
+            m² estimados
+          </Badge>
+        </li>
+      )}
       {pairsGap === null ? null : (
         <li>
           <PairsMark gap={pairsGap} />

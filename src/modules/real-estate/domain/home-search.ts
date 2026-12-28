@@ -109,6 +109,8 @@ export function homeCost(input: {
 }
 
 export type HomeCandidate = {
+  /** `coveredAreaM2` se estimó por el lote (`lot-valuation-1.0.0`). */
+  readonly areaEstimated?: true;
   /** El aviso que representa a la casa (`portal.id`). */
   readonly key: string;
   readonly unitKey: string;

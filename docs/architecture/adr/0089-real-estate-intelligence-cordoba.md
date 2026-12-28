@@ -2171,3 +2171,26 @@ Decisiones:
    entero.
 6. **El encuadre** deja afuera el 2 % más lejano de cada lado: unos pocos pines mal
    puestos abrían el mapa sobre el campo.
+
+### Enmienda del 2026-12-28: una casa se puede valuar por su lote (`F15-24`)
+
+`F15-22` dejó 591 casas de La Voz esperando su ficha. El owner lo corrigió: el portal
+publica de otra manera y sus datos tienen que servir. La tarjeta dice lote,
+dormitorios, baños, barrio y precio; sólo falta lo cubierto.
+
+Decisiones:
+
+1. **La banda sale del lote.** `lot-valuation-1.0.0` ajusta el mismo modelo sobre el
+   precio por m² de lote de todas las casas que lo publican. No usa metros estimados,
+   así que su error es el que se mide: 28,9 % en La Voz contra 20,8 % del modelo por
+   m² cubierto. La banda es más ancha y la página lo muestra tal cual.
+2. **Los metros se estiman aparte** (error mediano 17,2 %), sólo para la obra y el
+   USD/m². Van con `≈`, la marca «m² estimados» y su p25–p75.
+3. **Una estimada no enseña**: queda fuera del modelo por m² cubierto, de los
+   comparables, de los pares de la zona, de la mediana del barrio y del mapa.
+4. **Puede pasar.** Compite por su margen como las demás. La regla del percentil bajo
+   sin ficha (`F15-01`) sigue mandando a «Revisar» lo más dudoso, y el barrido pide
+   primero la ficha de lo que pasa o casi: los metros publicados reemplazan a los
+   estimados.
+5. **Sólo casas.** En un departamento, un local o una cochera, La Voz publica la
+   superficie de la unidad o ninguna: sin ella siguen en «Falta la ficha».
