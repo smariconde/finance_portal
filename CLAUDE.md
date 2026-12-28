@@ -838,7 +838,16 @@ registry reads only `cedear` programs. Alpha Vantage publishes consensus in the
 **statements' currency** without saying so (measured on NVO and SPOT): the Forward
 P/E converts each close at its own day's rate, or is refused. Measured on a
 replica: 1,142 DKK against 277, because `fcff_three_stage` repeats a 20.4 % CAGR
-after a 6.4 % year; that rule is `F6-59`, the owner's decision.
+after a 6.4 % year.
+
+Since `F6-59` (done 2026-12-28, ADR 0063 amendment, no migration) growth runs use
+`derived-growth-trajectory-2.0.0`: years 1 and 2 from the stored revenue consensus
+(`consensus-revenue-path-1.0.0`, its own module, shared with `fcff_base`),
+uncapped and possibly below the terminal rate; year 3 holds year 2's rate capped at
+30 %; years 4–10 converge. Without a usable consensus the numbers are `1.0.0` with
+the reason frozen. A 20-F filer declares `consensusCurrency`, measured against its
+own revenue, so SPOT's `fcff_base` uses it too. Measured: NVO 1,142 → 465 DKK,
+LLY P/V 0.86 → 1.30, NVDA 0.54 → 0.28 (its current margin is held for ten years).
 
 Since `F12-01` (done 2026-12-22, [ADR 0088](docs/architecture/adr/0088-market-calendar-agenda.md))
 the portal knows when New York trades. `declared-market-sessions.ts` holds the

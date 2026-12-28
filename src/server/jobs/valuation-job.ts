@@ -51,6 +51,7 @@ import {
 } from "@/modules/valuation/application/read-valued-companies";
 import {
   assembleValuationSnapshot,
+  valuationDate,
   type ValuationSnapshotResult,
 } from "@/modules/valuation/application/assemble-valuation-snapshot";
 import { runValuation } from "@/modules/valuation/application/run-valuation";
@@ -71,6 +72,7 @@ import {
   INDUSTRY_CAPITAL_DATASET,
   INDUSTRY_RETURNS_DATASET,
 } from "@/modules/valuation/domain/derived-assumptions";
+import { selectConsensusRevenue } from "@/modules/valuation/domain/consensus-revenue-path";
 import { consecutiveRevenueHistory } from "@/modules/valuation/domain/derived-assumptions";
 import { deriveGrowthTrajectory } from "@/modules/valuation/domain/derived-growth-trajectory";
 import {
@@ -1015,6 +1017,9 @@ export async function prepareValuationRun(
         ),
   ]);
 
+  // La fuente no dice su moneda: la de un 20-F se declara (`F6-59`).
+  const consensusCurrency = declaredForeignFiler(cik)?.consensusCurrency;
+
   // Varias clases en la carátula (`F6-32`): sin un conteo sin dimensiones
   // visible al corte, se suman las clases del último 10-Q o 10-K.
   const coverCounts = shareCounts.filter(
@@ -1067,7 +1072,9 @@ export async function prepareValuationRun(
     prices: { sourceId: PRICES_SOURCE_ID, ...prices },
     industryReturns,
     industryCapital,
-    ...(consensus === undefined ? {} : { consensus }),
+    ...(consensus === undefined
+      ? {}
+      : { consensus: { ...consensus, currency: consensusCurrency } }),
   };
 
   if (awaitsGrowth) {
@@ -1103,6 +1110,17 @@ export async function prepareValuationRun(
     const trajectory = deriveGrowthTrajectory(
       history,
       assessment.costOfCapital.costOfCapital.derived.riskFree,
+      consensus === undefined
+        ? undefined
+        : selectConsensusRevenue({
+            years: consensus.years,
+            capturedAt: consensus.capturedAt,
+            historyEnd: base.fiscalYearEnd,
+            baseAsOf: base.fiscalYearEnd,
+            asOf: valuationDate(prices.closes, job.knownAt),
+            currency: assessment.costOfCapital.costOfCapital.currency,
+            consensusCurrency,
+          }),
     );
     if (trajectory.status !== "ready")
       return {

@@ -16,9 +16,12 @@ import {
 import { monetaryFactSchema } from "./valuation-facts";
 import { ValuationPolicyError } from "./valuation-error";
 import type { ValuationInput } from "./valuation-input";
+import { consensusDecisionHolds } from "./consensus-revenue-path";
 import {
+  CONSENSUS_GROWTH_TRAJECTORY_VERSION,
   deriveGrowthTrajectory,
   derivedGrowthTrajectorySchema,
+  nearTermGrowthOf,
 } from "./derived-growth-trajectory";
 import { growthMarginReferenceSchema } from "./derived-growth-margin";
 
@@ -140,6 +143,7 @@ export function deriveRevenueMargin(
     "initialRevenueGrowth",
   );
   const stable = parseDecimal(terminalGrowth, "terminalGrowth");
+  const nearTerm = nearTermGrowthOf(plan.derivedFrom?.trajectory);
   return {
     currentMargin: formatDecimal(current, "currentMargin"),
     targetMargin: plan.targetMargin,
@@ -163,22 +167,27 @@ export function deriveRevenueMargin(
     ),
     periodGrowth: Array.from({ length: periodCount }, (_, i) =>
       formatDecimal(
-        i < plan.highGrowthYears
-          ? initial
-          : initial.plus(
-              stable
-                .minus(initial)
-                .times(
-                  divide(
-                    parseDecimal(String(i + 1 - plan.highGrowthYears), "year"),
-                    parseDecimal(
-                      String(periodCount - plan.highGrowthYears),
+        nearTerm?.[i] !== undefined
+          ? parseDecimal(nearTerm[i]!, `nearTermGrowth.${i}`)
+          : i < plan.highGrowthYears
+            ? initial
+            : initial.plus(
+                stable
+                  .minus(initial)
+                  .times(
+                    divide(
+                      parseDecimal(
+                        String(i + 1 - plan.highGrowthYears),
+                        "year",
+                      ),
+                      parseDecimal(
+                        String(periodCount - plan.highGrowthYears),
+                        "years",
+                      ),
                       "years",
                     ),
-                    "years",
                   ),
-                ),
-            ),
+              ),
         "growth",
       ),
     ),
@@ -247,7 +256,25 @@ export function revenueMarginMismatches(input: ValuationInput): string[] {
     const recalculated = deriveGrowthTrajectory(
       trajectory.revenueHistory,
       input.terminal.growth,
+      trajectory.version === CONSENSUS_GROWTH_TRAJECTORY_VERSION
+        ? trajectory.consensus
+        : undefined,
     );
+    if (
+      trajectory.version === CONSENSUS_GROWTH_TRAJECTORY_VERSION &&
+      trajectory.consensus.status === "used" &&
+      !consensusDecisionHolds({
+        consensus: trajectory.consensus,
+        historyEnd: trajectory.revenueHistory[0]!.fiscalYearEnd,
+        baseAsOf: input.baseRevenue.asOf,
+        run: {
+          asOf: input.asOf,
+          knownAt: input.knowledge.knownAt ?? input.knowledge.effectiveAt,
+          currency: input.currency,
+        },
+      })
+    )
+      paths.push("revenueMargin.derivedFrom.trajectory.consensus");
     if (
       recalculated.status !== "ready" ||
       computeContentHash(recalculated.trajectory) !==
@@ -317,10 +344,12 @@ export function revenueMarginMismatches(input: ValuationInput): string[] {
     parseDecimal(plan.targetMargin, "targetMargin").gt(1)
   )
     paths.push("revenueMargin.targetMargin");
+  // Una tasa por debajo de la terminal sólo vale si la publica el consenso.
   if (
-    parseDecimal(plan.initialRevenueGrowth, "growth").lt(
-      parseDecimal(input.terminal.growth, "terminalGrowth"),
-    ) ||
+    (nearTermGrowthOf(plan.derivedFrom?.trajectory) === null &&
+      parseDecimal(plan.initialRevenueGrowth, "growth").lt(
+        parseDecimal(input.terminal.growth, "terminalGrowth"),
+      )) ||
     parseDecimal(input.terminal.growth, "growth").lt(0)
   )
     paths.push("revenueMargin.initialRevenueGrowth");

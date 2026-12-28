@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { selectConsensusRevenue } from "@/modules/valuation/domain/consensus-revenue-path";
 import {
   deriveAssumptions,
   DERIVED_ASSUMPTIONS_V3_VERSION,
-  selectConsensusRevenue,
 } from "@/modules/valuation/domain/derived-assumptions";
 import { DEMO_VALUATION_INPUT } from "@/modules/valuation/infrastructure/demo-valuation-fixtures";
 

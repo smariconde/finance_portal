@@ -9,7 +9,10 @@ import {
   REVENUE_MARGIN_VERSION,
   revenueMarginSchema,
 } from "../domain/revenue-margin";
-import type { DerivedGrowthTrajectory } from "../domain/derived-growth-trajectory";
+import {
+  nearTermGrowthOf,
+  type DerivedGrowthTrajectory,
+} from "../domain/derived-growth-trajectory";
 import type { GrowthMarginReference } from "../domain/derived-growth-margin";
 import {
   valuationInputSchema,
@@ -62,7 +65,9 @@ export function assembleGrowthSnapshot(input: {
     highGrowthYears: trajectory.highGrowthYears,
     initialRevenueGrowth: trajectory.initialRevenueGrowth,
     revenueRationale:
-      "derived-growth-trajectory-1.0.0: three-year revenue CAGR capped at 30%, three high-growth years and a linear fade to terminal growth.",
+      nearTermGrowthOf(trajectory) !== null
+        ? `${trajectory.version}: analyst revenue consensus for years 1 and 2, the second year's rate held (capped at 30%) in year 3 and a linear fade to terminal growth.`
+        : `${trajectory.version}: three-year revenue CAGR capped at 30%, three high-growth years and a linear fade to terminal growth.`,
     targetMargin: target.value,
     marginConvergenceYears: trajectory.marginConvergenceYears,
     targetMarginRationale:

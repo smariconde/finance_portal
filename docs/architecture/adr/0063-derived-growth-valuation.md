@@ -137,3 +137,46 @@ Resultado en Production el mismo día: MU registró la primera corrida
 `sales_to_capital_unavailable`, RDDT en `shares_outstanding_unavailable` y
 CRWD en distress porque su deuda, publicada sólo como no corriente, no cierra
 ninguna receta.
+
+## Enmienda del 2026-12-28: los dos primeros años salen del consenso (`F6-59`)
+
+Decisión del owner con NVO medida: `1.0.0` repetía tres años el compuesto pasado
+(20,4 %) cuando la empresa ya había crecido 6,4 % y los analistas esperaban 0,8 %.
+
+`derived-growth-trajectory-2.0.0`:
+
+- **Años 1 y 2**: el nivel promedio de ventas del consenso, con la misma regla y los
+  mismos rechazos que `fcff_base` (`consensus-revenue-path-1.0.0`, ADR 0085). Sin techo:
+  es un dato publicado, no una extrapolación. Puede quedar por debajo de la terminal.
+- **Año 3**: sostiene la tasa del año 2, con el techo de 30 %.
+- **Años 4 a 10**: línea recta hasta la terminal. El margen no cambia.
+- **Sin un consenso que sirva**: los números de `1.0.0`, con el motivo guardado.
+
+El snapshot congela el consenso y el motor vuelve a decidirlo contra el corte. Las
+corridas `1.0.0` conservan hashes y replay. El consenso no trae bear ni bull acá: el
+método de crecimiento sigue sin escenarios.
+
+**Moneda.** La fuente publica en la moneda de los estados sin decirlo (ADR 0087). Un
+20-F declara `consensusCurrency`, medida contra sus ventas (NVO en DKK, SPOT en EUR);
+sin declarar son dólares. Por eso SPOT, que corre `fcff_base`, también lo usa ahora:
+antes lo descartaba como `currency_mismatch`.
+
+Medido en una réplica local, las dos reglas sobre el mismo snapshot:
+
+| Empresa   | Compuesto 3 años | Último año | Consenso 1 / 2 | Valor antes | Valor ahora | P/V antes → ahora |
+| --------- | ---------------- | ---------- | -------------- | ----------- | ----------- | ----------------- |
+| NVO (DKK) | 20,4 %           | 6,4 %      | 0,8 / 1,7 %    | 1.142,18    | 464,88      | 0,24 → 0,60       |
+| LLY       | 31,7 %           | 44,7 %     | 40,9 / 16,5 %  | 1.565,65    | 1.034,88    | 0,86 → 1,30       |
+| GE        | 16,3 %           | 18,5 %     | 11,0 / 11,7 %  | 193,53      | 158,71      | 1,86 → 2,27       |
+| CRWD      | 29,0 %           | 21,7 %     | 26,4 / 24,0 %  | 54,32       | 45,19       | 4,78 → 5,75       |
+| META      | 19,9 %           | 22,2 %     | 27,8 / 22,0 %  | 843,53      | 957,44      | 0,87 → 0,77       |
+| MSFT      | 16,1 %           | 17,8 %     | 19,4 / 20,8 %  | 458,41      | 550,98      | 1,02 → 0,85       |
+| PLTR      | 32,9 %           | 56,2 %     | 91,1 / 55,1 %  | 23,21       | 47,30       | 8,97 → 4,40       |
+| NVDA      | 100,0 %          | 65,5 %     | 96,1 / 71,7 %  | 260,38      | 508,99      | 0,54 → 0,28       |
+
+SPOT (`fcff_base`): 359,65 → 346,25 EUR. MU corre hoy por ciclo y RDDT no llega a
+método; no usan esta regla.
+
+La regla no acerca el valor al precio en todas: aleja a NVDA, porque el consenso casi
+duplica sus ventas y el modelo sostiene su margen actual los diez años. Ese supuesto de
+margen, no el crecimiento, es lo que queda por medir en una empresa en su pico.
