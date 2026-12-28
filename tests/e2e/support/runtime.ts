@@ -131,6 +131,7 @@ export const ROUTES = {
   issuers: "/patrimonio/renta-fija/emisores",
   wealthPlan: "/patrimonio/plan",
   wealthScenarios: "/patrimonio/escenarios",
+  wealthProjection: "/patrimonio/proyeccion",
   account: "/cuenta",
   plan: "/plan",
   finviz: "/plan/finviz",

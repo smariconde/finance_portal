@@ -1361,6 +1361,34 @@ export const wealthPolicies = pgTable(
   ],
 );
 
+/**
+ * Los supuestos y objetivos de la proyección (`wealth-projection-1.0.0`, `F16-12`),
+ * como revisiones append-only. Igual que la política, es de la cartera junta.
+ */
+export const wealthProjections = pgTable(
+  "wealth_projections",
+  {
+    revision: integer("revision").primaryKey(),
+    version: varchar("version", { length: 64 }).notNull(),
+    projection: jsonb("projection").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+    supersededAt: instant("superseded_at"),
+  },
+  (table) => [
+    uniqueIndex("wealth_projections_current_uidx")
+      .on(sql`(true)`)
+      .where(sql`${table.supersededAt} is null`),
+    check(
+      "wealth_projections_shape_check",
+      sql`${table.revision} >= 1 and jsonb_typeof(${table.projection}) = 'object'`,
+    ),
+    check(
+      "wealth_projections_superseded_check",
+      sql`${table.supersededAt} is null or ${table.supersededAt} >= ${table.recordedAt}`,
+    ),
+  ],
+);
+
 /** Lo que ya se avisó por Telegram (`F16-10`): el hecho va como hash. */
 export const wealthAlerts = pgTable(
   "wealth_alerts",
