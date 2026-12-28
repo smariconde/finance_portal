@@ -16,9 +16,9 @@ import {
   issueSymbolOf,
 } from "@/modules/wealth/domain/wealth-instrument";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
-import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 
 import { readBondIndexes } from "./bond-indexes";
+import { scopedHolders, type HolderScope } from "./holder-scope";
 
 export type FixedIncomeView = {
   /** `null` si nunca se leyó un panel. */
@@ -59,9 +59,10 @@ export async function loadDollarNotes(
 /** El catálogo guardado (`F16-04`). No habla con IOL. */
 export async function loadFixedIncomeView(
   now: string,
+  scope: HolderScope = null,
 ): Promise<FixedIncomeView> {
   const store = getWealthAccountStore();
-  const holders = await getWealthHolderStore().listHolders();
+  const holders = await scopedHolders(scope);
   const states = await Promise.all(
     holders.map(async (holder) => ({
       holder,

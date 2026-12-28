@@ -1360,3 +1360,19 @@ export const wealthPolicies = pgTable(
     ),
   ],
 );
+
+/** Lo que ya se avisó por Telegram (`F16-10`): el hecho va como hash. */
+export const wealthAlerts = pgTable(
+  "wealth_alerts",
+  {
+    keyHash: varchar("key_hash", { length: 64 }).primaryKey(),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    notifiedAt: instant("notified_at").notNull(),
+  },
+  (table) => [
+    check(
+      "wealth_alerts_shape_check",
+      sql`${table.keyHash} ~ '^[0-9a-f]{64}$' and ${table.kind} in ('late_payment', 'limit', 'connection', 'idle_cash')`,
+    ),
+  ],
+);

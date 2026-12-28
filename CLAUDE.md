@@ -2161,6 +2161,9 @@ value.
 Phase 16 ([ADR 0093](docs/architecture/adr/0093-family-wealth-read-only-iol.md))
 is family wealth: two holders' IOL accounts, read-only, as one portfolio. Never
 write a holder's name, amount, holding or account number in this repository.
+The owner decided on 2026-12-27 (ADR 0093 amendment) that Torii **may place orders** when
+the owner's own AI agent asks through the MCP, with no approval screen in Torii; that is
+`F16-13`, not built yet, so every door below is still read-only.
 Since `F16-02` (done 2026-12-26; trading
 migrations `0009` and `0011`, [runbook](docs/runbooks/iol-connection.md))
 `/configuracion/patrimonio` connects each holder. `src/modules/wealth/` never
@@ -2303,6 +2306,18 @@ rating, expired after 365 days; IOL's can be stale. A missing figure says why; t
 score. `wealth-sync-2.5.0` reads one issuer per step, weekly (`cnv-emisoras` 260/day,
 `fix-scr` 40/day, both `owner_accepted`, in the trading database). A cap per group in the
 plan is pending.
+
+Since `F16-10` (in progress, ADR 0091 and 0092 amendments, trading migration `0016`,
+`portal-mcp-tools-2.1.0`) the owner's assistant reads the family accounts:
+`wealth_positions`, `wealth_flows`, `wealth_returns` (`currency eq` required), `bonds`,
+`wealth:plan`, `wealth:cash` and `simulate` with `model: "contribution"`. Every wealth
+loader takes a `HolderScope` (`holder-scope.ts`), the one point that filters and renames
+holders («Titular A»): one without the permission is never read nor summed, is named in
+`withheldRows`, and blocks plan status and contributions, whose result would reveal it.
+`refresh_accounts` is the only MCP tool that opens the network: the page's own steps for up
+to 35 s, full token only. `wealth-alerts-1.0.0` runs after a finished refresh and sends one
+Telegram message without amounts, instruments or names; each fact once, stored as a hash in
+`wealth_alerts`. There is no cron: the schedule is the owner's agent's.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

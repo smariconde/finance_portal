@@ -17,6 +17,7 @@ import {
 import { DEAL_PARAMETER_KEYS } from "@/modules/real-estate/domain/deal-settings";
 import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
 import { THESIS_DEAL_KINDS } from "@/modules/real-estate/domain/real-estate-thesis";
+import { CONTRIBUTION_SOURCES } from "@/modules/wealth/domain/contribution-router";
 
 import { recordRefSchema } from "./record-ref";
 
@@ -78,7 +79,11 @@ export const getRecordInputSchema = z.strictObject({
     ),
 });
 
-export const SIMULATION_MODELS = ["valuation", "property"] as const;
+export const SIMULATION_MODELS = [
+  "valuation",
+  "property",
+  "contribution",
+] as const;
 export type SimulationModel = (typeof SIMULATION_MODELS)[number];
 export const MAX_SIMULATION_SCENARIOS = 8;
 
@@ -126,13 +131,34 @@ const scenarioSchema = z.strictObject({
     .max(BUSINESS_KINDS.length)
     .optional()
     .describe("Los negocios apagados en el escenario; sin él, los de hoy."),
+  contribution: z
+    .strictObject({
+      amount: z
+        .number()
+        .positive()
+        .max(999_999_999_999)
+        .refine(
+          (value) => Number(value.toFixed(2)) === value,
+          "hasta dos decimales",
+        ),
+      currency: z.enum(["USD", "ARS"]),
+      source: z
+        .enum(CONTRIBUTION_SOURCES)
+        .describe(
+          "new es plata que todavía no está en la cuenta; in_account, un cobro o saldo que ya está.",
+        ),
+    })
+    .optional()
+    .describe("Con contribution, el aporte a repartir según el plan."),
 });
 export type SimulationScenario = z.output<typeof scenarioSchema>;
 
 export const simulateInputSchema = z.strictObject({
   model: z
     .enum(SIMULATION_MODELS)
-    .describe("valuation: una empresa valuada; property: la lista de casas."),
+    .describe(
+      "valuation: una empresa valuada; property: la lista de casas; contribution: a dónde iría un aporte según el plan de los titulares.",
+    ),
   ref: recordRefSchema
     .optional()
     .describe("Con valuation, la empresa: company:<ticker>."),
@@ -143,6 +169,9 @@ export const simulateInputSchema = z.strictObject({
     .describe("De 1 a 8 escenarios, cada uno contra lo guardado."),
 });
 export type SimulateInput = z.output<typeof simulateInputSchema>;
+
+/** `refresh_accounts` (`F16-10`): no elige cuenta ni parte; lo decide el portal. */
+export const refreshAccountsInputSchema = z.strictObject({});
 
 /**
  * `write_note` (`F14-05`): una nota del asistente en el cuaderno. Sólo agrega;

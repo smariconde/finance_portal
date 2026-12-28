@@ -14,7 +14,6 @@ import {
 import {
   buildWealthReturns,
   possibleTransfers,
-  type HolderDays,
   type Level,
   type ReturnCurrency,
   type WealthReturnsResult,
@@ -22,8 +21,9 @@ import {
 import { getMacroSeriesRepository } from "@/server/persistence/get-macro-series-repository";
 import { getPriceRepository } from "@/server/persistence/get-price-repository";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
-import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
+
+import { scopedHolders, type HolderScope } from "./holder-scope";
 
 /** Inflación mensual del BCRA, la misma que encadena `/argentina`. */
 const MONTHLY_INFLATION = 27;
@@ -91,17 +91,15 @@ const readInflation = (now: string) =>
         );
   });
 
-/** Cuánto se puso y cuánto rindió (`F16-09`), de lo guardado. No habla con IOL. */
-export async function loadReturnsView(
-  requested: string | null,
+/** Lo guardado que hace falta para medir; una vez para todas las cuentas. */
+async function readReturnInputs(
   currency: ReturnCurrency,
   now: string,
-): Promise<ReturnsView> {
+  scope: HolderScope,
+) {
   const store = getWealthAccountStore();
   const on = buenosAiresDay(now);
-  const holders = await getWealthHolderStore().listHolders();
-  const selected =
-    holders.find(({ holderId }) => holderId === requested)?.holderId ?? null;
+  const holders = await scopedHolders(scope);
   const accounts = await Promise.all(
     holders.map(async ({ holderId, name }) => {
       const [days, movements] = await Promise.all([
@@ -111,10 +109,7 @@ export async function loadReturnsView(
       return { holderId, name, days, movements };
     }),
   );
-  const shown = accounts.filter(
-    ({ holderId }) => selected === null || holderId === selected,
-  );
-  const first = shown.flatMap(({ days }) => days[0]?.date ?? []).sort()[0];
+  const first = accounts.flatMap(({ days }) => days[0]?.date ?? []).sort()[0];
   const [sp500, inflation] =
     first === undefined
       ? [[], []]
@@ -122,10 +117,30 @@ export async function loadReturnsView(
           readSp500(subtractDays(first, 10), on),
           currency === "ARS" ? readInflation(now) : [],
         ]);
-  const nameOf = new Map(holders.map(({ holderId, name }) => [holderId, name]));
-  const days: readonly HolderDays[] = accounts;
+  return { on, accounts, sp500, inflation };
+}
+
+/** Cuánto se puso y cuánto rindió (`F16-09`), de lo guardado. No habla con IOL. */
+export async function loadReturnsView(
+  requested: string | null,
+  currency: ReturnCurrency,
+  now: string,
+): Promise<ReturnsView> {
+  const { on, accounts, sp500, inflation } = await readReturnInputs(
+    currency,
+    now,
+    null,
+  );
+  const selected =
+    accounts.find(({ holderId }) => holderId === requested)?.holderId ?? null;
+  const shown = accounts.filter(
+    ({ holderId }) => selected === null || holderId === selected,
+  );
+  const nameOf = new Map(
+    accounts.map(({ holderId, name }) => [holderId, name]),
+  );
   return {
-    holders: holders.map(({ holderId, name }) => ({ holderId, name })),
+    holders: accounts.map(({ holderId, name }) => ({ holderId, name })),
     selected,
     currency,
     result: buildWealthReturns({ holders: shown, currency, sp500, inflation }),
@@ -145,11 +160,41 @@ export async function loadReturnsView(
     }),
     transfers:
       selected === null
-        ? possibleTransfers(days).map((row) => ({
+        ? possibleTransfers(accounts).map((row) => ({
             ...row,
             from: nameOf.get(row.from)!,
             to: nameOf.get(row.to)!,
           }))
         : [],
   };
+}
+
+export type ScopedReturns = {
+  /** `null` es la suma de las cuentas del alcance. */
+  readonly holder: string | null;
+  readonly result: WealthReturnsResult;
+};
+
+/** El rendimiento de cada cuenta del alcance y, si son varias, el de todas juntas. */
+export async function loadScopedReturns(
+  currency: ReturnCurrency,
+  now: string,
+  scope: HolderScope,
+): Promise<readonly ScopedReturns[]> {
+  const { accounts, sp500, inflation } = await readReturnInputs(
+    currency,
+    now,
+    scope,
+  );
+  const measure = (
+    holder: string | null,
+    holders: typeof accounts,
+  ): ScopedReturns => ({
+    holder,
+    result: buildWealthReturns({ holders, currency, sp500, inflation }),
+  });
+  return [
+    ...accounts.map((account) => measure(account.name, [account])),
+    ...(accounts.length > 1 ? [measure(null, accounts)] : []),
+  ];
 }

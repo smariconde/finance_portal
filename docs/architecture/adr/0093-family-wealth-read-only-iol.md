@@ -621,3 +621,33 @@ Reemplaza el final del punto 2 de la enmienda anterior: lo que ajusta ya tiene f
   pública. Con la misma fecha aceptó CAFCI. Cuota e interruptor viven en la base de
   trading.
 - **Sin puntaje propio.** Torii muestra relaciones y a quién se le atribuye cada dato.
+
+## Enmienda del 2026-12-27: Torii puede operar, a pedido de un agente (`F16-13`)
+
+Decisión del owner. Reemplaza «sólo lectura» como límite de Torii; todavía no hay
+código: hasta que se implemente, la puerta y la conexión siguen siendo de lectura.
+
+- **Quién decide.** Un agente de IA del owner, conectado al MCP de Torii, consulta, simula
+  y manda la orden. Cuándo consultar y cuándo operar lo resuelve ese agente con las reglas
+  que el owner le dé. Torii **no** suma pantallas ni botones de aprobación: el owner lo
+  descartó por ruido.
+- **IOL ya tiene la confirmación.** Según la descripción de `validate_order`, una orden
+  válida devuelve un `validation_id` para `place_order` (flujo directo) o un
+  `confirmation_url` que vence, donde la persona confirma en la página de IOL. Torii
+  devuelve al agente lo que IOL conteste. Falta medir qué modo da cada flujo.
+- **Cada titular habilita su cuenta** al elegir el modo en la página de IOL. Una cuenta en
+  sólo lectura no opera, sin importar qué pida el agente.
+- **Lo que Torii sí cuida, sin pantalla.** Una orden por pedido, con un identificador que
+  impide mandarla dos veces; un envío sin respuesta no se repite: se consulta su estado.
+  Cada orden queda registrada. Fuente propia, con cupo e interruptor. Las herramientas que
+  operan existen sólo para el token que viaja en un encabezado, nunca para el de lectura,
+  que puede ir en la dirección.
+- **La ruta es el MCP de IOL.** La puerta suma por nombre las herramientas medidas; la API
+  REST sigue en `GET`.
+- **Riesgo aceptado.** Un agente con acceso directo puede operar mal, por error o porque
+  un texto lo engañó, y Torii no lo frena. Con el flujo de confirmación de IOL ese riesgo
+  baja sin agregar nada a la app.
+- **Las tenencias llegan al proveedor del agente.** Sigue valiendo el permiso por titular:
+  apagado, sus filas no salen.
+- **`F16-10` va primero** y suma que el agente pueda pedir una actualización de las
+  cuentas: el horario lo pone su tarea programada, así que no hace falta Vercel Cron.

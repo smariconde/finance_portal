@@ -6,6 +6,12 @@ const state = vi.hoisted(() => ({
   egress: vi.fn(),
   store: null as unknown,
   holders: [] as string[],
+  alerts: vi.fn(async () => {}),
+}));
+
+vi.mock("next/server", () => ({ after: (run: () => unknown) => run() }));
+vi.mock("@/server/wealth/alerts", () => ({
+  deliverWealthAlerts: state.alerts,
 }));
 
 vi.mock("@/server/config/app-environment", () => ({
@@ -44,6 +50,7 @@ beforeEach(() => {
   state.holders = [HOLDER];
   state.store = createInMemoryWealthAccountStore([HOLDER]);
   state.egress.mockReset();
+  state.alerts.mockClear();
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -81,6 +88,8 @@ describe("syncWealth", () => {
       state: "fresh",
     });
     expect(state.egress).not.toHaveBeenCalled();
+    // Los avisos salen recién con todo al día.
+    expect(state.alerts).toHaveBeenCalledTimes(1);
   });
 
   it("returns only the state of a step that failed", async () => {
@@ -88,6 +97,7 @@ describe("syncWealth", () => {
     const result = await syncWealth({ retryBefore: null });
     expect(Object.keys(result).sort()).toEqual(["at", "state"]);
     expect(result.state).toBe("stepped");
+    expect(state.alerts).not.toHaveBeenCalled();
   });
 
   it("logs a reference and never the message", async () => {

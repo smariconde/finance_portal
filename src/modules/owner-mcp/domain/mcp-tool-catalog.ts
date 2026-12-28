@@ -34,8 +34,12 @@
  * el enlace de su aviso, `evidence` trae el desglose de cada negocio y
  * `property_comparables` es un dataset. Una oferta puntual la calcula el
  * agente con esas cifras: no hay simulador por casa (owner, 2026-12-21).
+ *
+ * `2.1.0` (`F16-10`): el patrimonio familiar —`wealth_positions`,
+ * `wealth_flows`, `wealth_returns`, `bonds`, `wealth:plan` y `wealth:cash`—,
+ * `simulate` sobre un aporte y `refresh_accounts`, la única que abre la red.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.0.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.1.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
@@ -78,19 +82,25 @@ export const MCP_TOOLS = [
     name: "query_data",
     title: "Consultar un dataset",
     description:
-      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events y notes (el cuaderno). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events, notes (el cuaderno), wealth_positions, wealth_flows y wealth_returns (las cuentas de la familia en IOL) y bonds (ON, bonos y letras). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
   },
   {
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes; de una casa, además dirección, enlaces, expensas e historial de precios) o evidence (versiones, hashes y fuentes; de una casa, el desglose de cada negocio para rehacer la cuenta); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes; de una casa, además dirección, enlaces, expensas e historial de precios) o evidence (versiones, hashes y fuentes; de una casa, el desglose de cada negocio para rehacer la cuenta); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió; wealth:plan, el plan de los titulares y cómo va; wealth:cash, la plata sin invertir y qué dejaría colocarla.",
   },
   {
     name: "simulate",
     title: "Simular con otros supuestos",
     description:
-      "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation y simulate:property.",
+      "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). model contribution, a dónde iría un aporte según el plan de los titulares. Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation, simulate:property y simulate:contribution.",
+  },
+  {
+    name: "refresh_accounts",
+    title: "Actualizar las cuentas",
+    description:
+      "Pedir a IOL lo que falte de las cuentas de la familia —saldos, tenencias, movimientos, precios de renta fija, fondos y caución— y guardarlo. Sólo lee: no opera. Usalo si piden el dato de ahora o antes de proponer qué hacer con la plata; para una pregunta común alcanza lo guardado. Si responde in_progress, volvé a llamarlo; lo leído hace minutos no se pide de nuevo.",
   },
   {
     name: "write_note",

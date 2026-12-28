@@ -113,6 +113,13 @@
       "when": 1798330662368,
       "tag": "0015_wealth_issuers",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798423419375,
+      "tag": "0016_wealth_alerts",
+      "breakpoints": true
     }
   ]
 }

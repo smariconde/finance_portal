@@ -6,19 +6,11 @@ import {
 } from "@/modules/real-estate/application/real-estate-alert-delivery";
 import type { EvaluationPayload } from "@/modules/real-estate/application/real-estate-evaluation";
 import {
+  productionBaseUrl,
   telegramChatId,
   telegramEgressFetch,
 } from "@/server/notifications/telegram";
 import { getAlertDeliveryStore } from "@/server/persistence/get-alert-delivery-store";
-
-/**
- * `https://<dominio de Production>`, el de las fichas en el mensaje. Vercel lo
- * expone como variable de sistema; fuera de Vercel no hay enlace.
- */
-function productionBaseUrl(environment: NodeJS.ProcessEnv): string | null {
-  const host = environment.VERCEL_PROJECT_PRODUCTION_URL?.trim().toLowerCase();
-  return host && /^[a-z0-9.-]{1,253}$/u.test(host) ? `https://${host}` : null;
-}
 
 /**
  * Las alertas de una corrida recién publicada (`F15-04`, ADR 0092). Sin token

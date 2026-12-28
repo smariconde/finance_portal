@@ -3,6 +3,7 @@ import type { EarningsReport } from "@/modules/market-calendar/domain/earnings-c
 import { syntheticCompanies } from "./synthetic-companies";
 import { syntheticJournal } from "./synthetic-journal";
 import { syntheticProperties } from "./synthetic-properties";
+import { syntheticWealth } from "./synthetic-wealth";
 
 /**
  * El portal sintético sobre el que corren los evals del MCP
@@ -109,6 +110,7 @@ export async function syntheticPortal() {
     earnings: SYNTHETIC_EARNINGS,
     argentina: SYNTHETIC_ARGENTINA,
     notes: SYNTHETIC_NOTES,
+    wealth: syntheticWealth(SYNTHETIC_NOW),
   };
 }
 

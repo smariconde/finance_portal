@@ -7,6 +7,7 @@ import { after } from "next/server";
 
 import {
   servesTradingData,
+  servesWealthAccounts,
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
@@ -83,6 +84,9 @@ import {
 } from "@/server/real-estate/load-real-estate";
 import { readTradeEntry } from "@/server/trading/trade-entry";
 import { loadJournalState, readJournal } from "@/server/trading/transactions";
+import { deliverWealthAlerts } from "@/server/wealth/alerts";
+import { assistantWealthReaders } from "@/server/wealth/assistant";
+import { refreshForAssistant } from "@/server/wealth/refresh";
 
 import {
   handleOwnerMcpRequest,
@@ -335,6 +339,7 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
       (await loadStoredSectorDivergenceMatrix(sector)).matrix,
     argentina: readArgentina,
     calendar: readCalendar,
+    wealth: servesWealthAccounts(health) ? assistantWealthReaders() : null,
     ideas: trading ? readIdeas : null,
     journal: trading
       ? async () => {
@@ -454,6 +459,15 @@ export function serveOwnerMcp(
         },
       };
     },
+    refreshAccounts: () =>
+      servesWealthAccounts(health)
+        ? async () => {
+            const result = await refreshForAssistant();
+            if (result.state !== "in_progress" && result.state !== "busy")
+              after(() => deliverWealthAlerts());
+            return result;
+          }
+        : null,
     registry: DEMO_SOURCE_REGISTRY,
     requestId: randomUUID(),
     now: () => performance.now(),

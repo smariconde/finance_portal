@@ -32,6 +32,8 @@ import { TRADING_STATS_VERSION } from "@/modules/trading/domain/trading-stats";
 import { SORTINO_FORMULA_VERSION } from "@/modules/metrics/domain/sortino";
 import { DIVERGENCE_VIEWS_VERSION } from "@/modules/divergences/domain/divergence-views";
 
+import { CONTRIBUTION_ROUTER_VERSION } from "@/modules/wealth/domain/contribution-router";
+
 import {
   DATA_KINDS,
   OWNER_MCP_DATASETS_VERSION,
@@ -486,6 +488,36 @@ const SIMULATE_PROPERTY: Guide = {
   ],
 };
 
+const SIMULATE_CONTRIBUTION: Guide = {
+  topic: "simulate:contribution",
+  title: "Repartir un aporte según el plan",
+  answers:
+    "A dónde iría una plata nueva, o una que ya está en la cuenta, con el plan que cargaron los titulares.",
+  howComputed: [
+    "simulate con model contribution, sin ref: hasta 8 escenarios, cada uno con contribution {amount, currency, source}. source new es plata que falta depositar; in_account, un saldo o un cobro que ya está.",
+    "Completa la reserva, después achica la distancia más grande al objetivo sin pasar un tope y sin vender. Es la misma cuenta que /patrimonio/plan.",
+  ],
+  versions: [CONTRIBUTION_ROUTER_VERSION],
+  howToRead: [
+    "lines dice cuánto va a cada clase y por qué; left es lo que no tiene lugar y limits, qué lo frenó.",
+    "notes lista las ON que entran en cada escalón por vencimiento, nunca por rendimiento: Torii no elige una.",
+    "accounts son las cuentas que operan en esa moneda.",
+  ],
+  crossWith: [
+    "dataset:wealth_positions",
+    "dataset:bonds",
+    "dataset:wealth_flows",
+  ],
+  traps: [
+    "blocked trae el motivo: no_policy (falta el plan), partial (falta leer una cuenta), no_rate, no_account o not_enough_cash.",
+    "holder_permission_off: un titular no dio permiso; el plan es de todos juntos y no se reparte sin su parte.",
+    "Mirá primero de cuándo es la lectura (wealth_positions, readAt): refresh_accounts la pone al día.",
+  ],
+  cannotSay: [
+    "Que convenga comprar algo: dice qué cumple el plan de los titulares, con los números que ellos pusieron.",
+  ],
+};
+
 const CHANGES: Guide = {
   topic: "change:property",
   title: "Cambiar los números de inmuebles o una tesis",
@@ -523,6 +555,7 @@ const STATIC_GUIDES = [
   SECTORS,
   SIMULATE_VALUATION,
   SIMULATE_PROPERTY,
+  SIMULATE_CONTRIBUTION,
   CHANGES,
 ] as const;
 
