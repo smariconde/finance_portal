@@ -2,11 +2,6 @@ import "server-only";
 
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 import {
-  readNoteLadder,
-  type NoteGuide,
-  type PlanBlock,
-} from "@/modules/wealth/domain/contribution-router";
-import {
   buildFixedIncomeFlows,
   FLOW_HISTORY_DAYS,
   type FixedIncomeFlows,
@@ -24,10 +19,8 @@ import type {
   WealthPortfolio,
 } from "@/modules/wealth/domain/wealth-portfolio";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
-import { getWealthPolicyStore } from "@/server/persistence/trading/get-wealth-policy-store";
 
 import { readBondIndexes } from "./bond-indexes";
-import { loadDollarNotes } from "./fixed-income";
 import { scopedHolders, type HolderScope } from "./holder-scope";
 import { loadWealthView } from "./wealth-portfolio";
 
@@ -48,8 +41,6 @@ export type FlowsView = {
   readonly rate: MepRate | null;
   readonly flows: FixedIncomeFlows;
   readonly maturities: readonly Maturity[];
-  /** `null` si el plan no tiene escalones. */
-  readonly ladder: NoteGuide | { readonly blocked: PlanBlock } | null;
 };
 
 async function readFlows(input: {
@@ -123,7 +114,7 @@ const flowsOf = (
     readIndexes: () => readBondIndexes(now),
   });
 
-/** Los pagos y cobros de las cuentas de un alcance, sin el plan (`F16-10`). */
+/** Los pagos y cobros de las cuentas de un alcance (`F16-10`). */
 export async function loadScopedFlows(
   now: string,
   scope: HolderScope,
@@ -135,20 +126,11 @@ export async function loadScopedFlows(
   return flowsOf(portfolio, now, scope);
 }
 
-/** Cobros, vencimientos y escalera (`F16-07`), de lo guardado. No habla con IOL. */
+/** Cobros y vencimientos (`F16-07`), de lo guardado. No habla con IOL. */
 export async function loadFlowsView(now: string): Promise<FlowsView> {
-  const [{ portfolio, holders }, [current]] = await Promise.all([
-    loadWealthView(null, now, { withCompanies: false }),
-    getWealthPolicyStore().listRevisions(),
-  ]);
-  const policy =
-    current === undefined || current.policy.ladderYears.length === 0
-      ? null
-      : current.policy;
-  const [flows, notes] = await Promise.all([
-    flowsOf(portfolio, now, null),
-    policy === null ? null : loadDollarNotes(now),
-  ]);
+  const { portfolio, holders } = await loadWealthView(null, now, {
+    withCompanies: false,
+  });
   return {
     hasHolders: holders.length > 0,
     capturedAt:
@@ -157,7 +139,7 @@ export async function loadFlowsView(now: string): Promise<FlowsView> {
         .sort()[0] ?? null,
     missing: portfolio.missing,
     rate: portfolio.rate,
-    flows,
+    flows: await flowsOf(portfolio, now, null),
     maturities: portfolio.holdings
       .filter(({ assetClass }) => isFixedIncome(assetClass))
       .map((row) => ({
@@ -169,10 +151,6 @@ export async function loadFlowsView(now: string): Promise<FlowsView> {
         valueUsd: row.valueUsd,
         holders: row.parts.map(({ name }) => name),
       })),
-    ladder:
-      policy === null
-        ? null
-        : readNoteLadder({ portfolio, policy, notes, on: flows.on }),
   };
 }
 

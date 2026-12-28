@@ -406,7 +406,7 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-2.2.0",
+      catalogVersion: "portal-mcp-tools-2.3.0",
       dataset: "companies",
       total: 0,
     });

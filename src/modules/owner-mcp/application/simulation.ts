@@ -62,14 +62,12 @@ const DRIVER_FIELDS = {
 } as const satisfies Record<ValuationDriver, keyof SimulationScenario>;
 
 const PROPERTY_FIELDS = ["parameters", "off"] as const;
-const CONTRIBUTION_FIELDS = ["contribution"] as const;
 const FIELDS_OF: Record<
   SimulationModel,
   readonly (keyof SimulationScenario)[]
 > = {
   valuation: Object.values(DRIVER_FIELDS),
   property: PROPERTY_FIELDS,
-  contribution: CONTRIBUTION_FIELDS,
 };
 /** Cuántas casas que entran o salen se nombran por lectura. */
 const LISTED_CHANGES = 20;

@@ -15,7 +15,6 @@ import { safeErrorSummary } from "@/server/trading/safe-error";
 
 import { loadScopedFlows } from "./flows";
 import { loadIdleCash } from "./idle-cash";
-import { loadPlanView } from "./plan";
 
 /**
  * Los avisos de las cuentas (`F16-10`), después de ponerlas al día. Sin bot no lee
@@ -26,19 +25,14 @@ export async function deliverWealthAlerts(): Promise<void> {
   if (chatId === null) return;
   const now = new Date().toISOString();
   try {
-    const [holders, flows, plan, idle] = await Promise.all([
+    const [holders, flows, idle] = await Promise.all([
       getWealthHolderStore().listHolders(),
       loadScopedFlows(now, null),
-      loadPlanView(now),
       loadIdleCash(null, now),
     ]);
     const outcome = await deliverNewWealthAlerts(
       wealthAlerts({
         payments: flows.payments,
-        limits:
-          plan.status === null || "blocked" in plan.status
-            ? []
-            : plan.status.limits,
         accounts: holders.map(({ holderId, connections: { mcp } }) => ({
           holderId,
           connection: iolConnectionStatus(mcp, now),

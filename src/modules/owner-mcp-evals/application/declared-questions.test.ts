@@ -39,11 +39,11 @@ const questionOf = (id: string): EvalQuestion =>
 const codeOf = (key: string) => key.replace("remax-ar.", "");
 const codes = (keys: readonly string[]) => keys.map(codeOf).sort();
 
-describe("owner-mcp-evals-1.2.0", () => {
-  it("son 32, seis apartadas, con las seis categorías y sin IDs repetidos", () => {
-    expect(DECLARED_QUESTIONS).toHaveLength(32);
+describe("owner-mcp-evals-1.3.0", () => {
+  it("son 30, seis apartadas, con las seis categorías y sin IDs repetidos", () => {
+    expect(DECLARED_QUESTIONS).toHaveLength(30);
     expect(DECLARED_QUESTIONS.filter((q) => q.heldOut)).toHaveLength(6);
-    expect(new Set(DECLARED_QUESTIONS.map((q) => q.id)).size).toBe(32);
+    expect(new Set(DECLARED_QUESTIONS.map((q) => q.id)).size).toBe(30);
     expect(new Set(DECLARED_QUESTIONS.map((q) => q.category))).toEqual(
       new Set(EVAL_CATEGORIES),
     );
@@ -238,19 +238,14 @@ const DERIVED: Readonly<
       .map(({ on }) => on)
       .sort()[0]!,
   "cross-corporate-bonds-share": async () => {
-    const { classes } = await planStatus();
-    return Number(classes.find(({ key }) => key === "corporate_bond")!.percent);
-  },
-  "understand-broken-limit": async () =>
-    Number((await planStatus()).limits.find(({ broken }) => broken)!.now),
-  "simulate-contribution": async () => {
-    const route = await wealth().route({
-      amount: "2000",
-      currency: "USD",
-      source: "new",
-    });
-    if ("blocked" in route) throw new Error(route.blocked);
-    return Number(route.lines[0]!.instrument!.units);
+    const { holdings, totalUsd } = await wealth().portfolio();
+    const notes = holdings.filter(
+      ({ assetClass }) => assetClass === "corporate_bond",
+    );
+    return (
+      (100 * notes.reduce((sum, row) => sum + Number(row.valueUsd), 0)) /
+      Number(totalUsd)
+    );
   },
   "find-holder-gain": async () => {
     const [{ result }] = await wealth().returns("USD");
@@ -277,12 +272,6 @@ const DERIVED: Readonly<
 };
 
 const wealth = () => syntheticWealth(SYNTHETIC_NOW);
-const planStatus = async () => {
-  const status = (await wealth().plan())?.status;
-  if (status === undefined || status === null || "blocked" in status)
-    throw new Error("the synthetic plan must be measurable");
-  return status;
-};
 const closed = () =>
   portal.journal.journal.trades.filter((trade) => trade.status === "closed");
 

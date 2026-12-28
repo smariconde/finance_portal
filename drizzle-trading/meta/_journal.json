@@ -134,6 +134,13 @@
       "when": 1798481852606,
       "tag": "0018_wealth_projections",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798488053203,
+      "tag": "0019_drop_wealth_plan",
+      "breakpoints": true
     }
   ]
 }

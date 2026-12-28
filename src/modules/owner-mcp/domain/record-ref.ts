@@ -20,8 +20,8 @@ const LISTING = /^[a-z0-9-]{2,30}\.[A-Za-z0-9_-]{1,80}$/u;
 /** El segmento de `/diario/[trade]` (`tradeRefSchema`). */
 const TRADE = /^[0-9]{1,32}-[0-9]{1,32}(?:-b)?$/u;
 export const STATS_TOPICS = ["trading"] as const;
-/** El plan de los titulares y la plata sin invertir (`F16-10`). */
-export const WEALTH_TOPICS = ["plan", "cash"] as const;
+/** La plata sin invertir (`F16-10`). */
+export const WEALTH_TOPICS = ["cash"] as const;
 
 export const recordRefSchema = z
   .string()
@@ -29,7 +29,7 @@ export const recordRefSchema = z
   .min(3)
   .max(120)
   .describe(
-    "Una referencia de search o query_data: company:AAPL, property:remax-ar.<id>, trade:<ref>, stats:trading, note:<número>, wealth:plan, wealth:cash.",
+    "Una referencia de search o query_data: company:AAPL, property:remax-ar.<id>, trade:<ref>, stats:trading, note:<número>, wealth:cash.",
   );
 
 export type RecordRef =

@@ -261,7 +261,6 @@ describe("salidas del MCP", () => {
       ["query_data", { dataset: "wealth_positions" }],
       ["query_data", { dataset: "wealth_flows" }],
       ["query_data", { dataset: "bonds" }],
-      ["get_record", { ref: "wealth:plan" }],
       ["get_record", { ref: "wealth:cash" }],
       ["search", { text: "SYN", kinds: ["trade"] }],
       [

@@ -52,11 +52,10 @@ Un campo cuya fuente no admite `ownerAssistant` sale en `withheld` y no se puede
 pedir. Las filas viajan como listas en el orden de `columns`.
 
 Desde `F16-10` está el patrimonio familiar: `wealth_positions`, `wealth_flows`,
-`wealth_returns` (con `currency eq`), `bonds`, `wealth:plan`, `wealth:cash` y
-`simulate` con `model: "contribution"`. Los titulares salen como «Titular A»,
+`wealth_returns` (con `currency eq`), `bonds` y `wealth:cash`. Los titulares salen como «Titular A»,
 «Titular B». El permiso se prende al conectar cada cuenta en Configuración →
-Patrimonio; apagado, esa cuenta sale en `withheldRows` y no entra en ningún total,
-y el plan responde `holder_permission_off`. Una tarea programada del agente llama a
+Patrimonio; apagado, esa cuenta sale en `withheldRows` y no entra en ningún total.
+Una tarea programada del agente llama a
 `refresh_accounts` hasta que responda `up_to_date` y después consulta. `busy`: otra
 lectura en curso, esperar un minuto. `no_connection`: hay que reconectar en
 Configuración → Patrimonio.

@@ -2246,16 +2246,12 @@ draws one local robust curve per family, only when it beats a flat line out of s
 dollar bonds get the Treasury's two, by law, and a BOPREAL (issued by the BCRA, though
 IOL says «República Argentina») or a province is never compared. `iol-panel-1.0.0` reads a zero as no price.
 
-Since `F16-05` (in progress, ADR 0093 amendment, trading migration `0013`)
-`/patrimonio/plan` holds the holders' policy (`wealth-policy-1.0.0`, append-only
-revisions with a reason in `wealth_policies`; Torii never suggests a number and an
-empty limit does not exist) and routes a contribution (`contribution-router-1.0.0`):
-the reserve first, then the largest distance to target, levelled, never selling. What a
-cap or the minimum keeps out goes to another class that lacks it, or is left
-«sin destino» with its reason. A collected coupon is `in_account`, so it is not counted
-twice. Issuer and sector caps look at ON only; Argentine risk is everything but CEDEARs
-and cash. ON are listed by maturity per ladder step, never chosen. The amount is never
-stored or logged. A cap per economic group is pending.
+`F16-05` (the holders' plan and the contribution router) and `F16-12` (the projection) were
+built and **withdrawn by the owner on 2026-12-28** (ADR 0093 amendment, trading migration
+`0019` drops their two tables): too much to fill in and read. Screens of this phase must work
+without forms; plans and analysis are done by the owner's own AI agents through the MCP, over
+the positions, payments, idle cash and bonds. Do not rebuild a policy, targets, a ladder or
+declared returns inside Torii.
 
 Since `F16-07` (in progress, ADR 0093 amendment, no migration) `/patrimonio/renta-fija`
 shows what is left to collect; the catalog stays beside it (`FixedIncomeNav`).
@@ -2304,8 +2300,7 @@ have different purchasing power—, annualizes a year-to-date EBITDA and says so
 copies the issuer's own «deuda / EBITDA». `fix-rating-1.0.0` is the national long-term issuer
 rating, expired after 365 days; IOL's can be stale. A missing figure says why; there is no
 score. `wealth-sync-2.5.0` reads one issuer per step, weekly (`cnv-emisoras` 260/day,
-`fix-scr` 40/day, both `owner_accepted`, in the trading database). A cap per group in the
-plan is pending.
+`fix-scr` 40/day, both `owner_accepted`, in the trading database).
 
 Since `F16-11` (in progress, ADR 0093 amendment, no migration) `/patrimonio/escenarios`
 reprices the stored portfolio under six declared, editable shocks
@@ -2320,12 +2315,12 @@ recovery on principal plus accrued. What cannot be repriced keeps its value and 
 Since `F16-10` (in progress, ADR 0091 and 0092 amendments, trading migration `0016`,
 `portal-mcp-tools-2.1.0`) the owner's assistant reads the family accounts:
 `wealth_positions`, `wealth_flows`, `wealth_returns` (`currency eq` required), `bonds`,
-`wealth:plan`, `wealth:cash` and `simulate` with `model: "contribution"`. Every wealth
+and `wealth:cash` (`portal-mcp-tools-2.3.0` dropped the plan). Every wealth
 loader takes a `HolderScope` (`holder-scope.ts`), the one point that filters and renames
 holders («Titular A»): one without the permission is never read nor summed, is named in
-`withheldRows`, and blocks plan status and contributions, whose result would reveal it.
+`withheldRows`.
 `refresh_accounts` opens the network: the page's own steps for up
-to 35 s, full token only. `wealth-alerts-1.0.0` runs after a finished refresh and sends one
+to 35 s, full token only. `wealth-alerts-1.1.0` runs after a finished refresh and sends one
 Telegram message without amounts, instruments or names; each fact once, stored as a hash in
 `wealth_alerts`. There is no cron: the schedule is the owner's agent's.
 
@@ -2340,17 +2335,6 @@ the call: the same `requestId` never goes out twice, nor does the same order whi
 may still be confirmed; a lost answer is not retried. The link is never stored or logged.
 `list_orders` reads IOL's operations of the last week. Full token only, and a holder with
 the assistant permission. The repo and fund replies are still unmeasured.
-
-Since `F16-12` (in progress, ADR 0093 amendment, trading migration `0018`)
-`/patrimonio/proyeccion` projects the stored portfolio plus a monthly contribution in
-today's dollars (`wealth-projection-1.0.0`, recomputed in the browser in `number`). The
-holders declare every number: Torii never prefills one, only shows references next to it
-(`projection-references-1.0.0`), and a missing reference is left out. Three cases that must
-be ordered and differ, so the page never shows a single line. Returns are typed nominal,
-before inflation and costs; the mix is the Plan's targets, or today's holdings without a
-Plan. Monthly income is what leaves the capital whole in real terms; a case that does not
-beat inflation says no contribution is enough. «Guardar» appends a revision to
-`wealth_projections`. A partial total never projects. The MCP does not read it yet.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

@@ -11,7 +11,6 @@ type Input = Parameters<typeof wealthAlerts>[0];
 const alertsOf = (overrides: Partial<Input> = {}) =>
   wealthAlerts({
     payments: [],
-    limits: [],
     accounts: [],
     idle: {
       term: { from: "2026-12-18", until: "2026-12-21", days: 3 },
@@ -34,17 +33,6 @@ const everything: Partial<Input> = {
       state: "expected",
     },
   ],
-  limits: [
-    {
-      kind: "issuer",
-      name: "Emisor Secreto",
-      now: "31.4",
-      limit: "25",
-      broken: true,
-    },
-    { kind: "argentina", name: null, now: "10.0", limit: "25", broken: false },
-    { kind: "reserve", name: null, now: "777", limit: "9999", broken: true },
-  ] as Input["limits"],
   accounts: [
     {
       holderId: "h-secreto",
@@ -64,13 +52,12 @@ const everything: Partial<Input> = {
 };
 
 describe("wealth-alerts-1.0.0", () => {
-  it("avisa el cobro demorado, el tope pasado, la cuenta a reconectar y la plata quieta", () => {
+  it("avisa el cobro demorado, la cuenta a reconectar y la plata quieta", () => {
     expect(alertsOf()).toEqual([]);
     expect(kinds(alertsOf(everything))).toEqual([
       "connection",
       "late_payment",
       "late_payment",
-      "limit",
       "idle_cash",
     ]);
   });
@@ -82,13 +69,6 @@ describe("wealth-alerts-1.0.0", () => {
     expect(idle("2026-12-18", "2026-12-21", 3)).toEqual(["idle_cash"]);
     expect(idle("2026-12-18", "2026-12-19", 1)).toEqual([]);
     expect(idle("2026-12-21", "2026-12-28", 7)).toEqual([]);
-  });
-
-  it("un tope que sigue pasado se avisa una vez por mes", () => {
-    const { limits } = everything;
-    const key = (now: string) => alertsOf({ limits, now })[0]!.key;
-    expect(key("2026-12-28T14:00:00.000Z")).toBe(key(NOW));
-    expect(key("2027-01-04T14:00:00.000Z")).not.toBe(key(NOW));
   });
 });
 
@@ -112,14 +92,13 @@ describe("el envío", () => {
       alertsOf(everything),
       dependencies,
     );
-    expect(outcome).toEqual({ status: "sent", count: 5, failure: null });
+    expect(outcome).toEqual({ status: "sent", count: 4, failure: null });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0]).toBe(
       [
         "<b>Patrimonio</b>",
         "• Hay que volver a conectar una cuenta de IOL.",
         "• Un cobro de renta fija está demorado. (2)",
-        "• Un emisor pasó el tope del plan.",
         "• Hay plata sin invertir y el próximo día hábil es el 21/12.",
         '<a href="https://torii.example/patrimonio">Ver en Torii</a>',
       ].join("\n"),
@@ -142,7 +121,7 @@ describe("el envío", () => {
     const { dependencies } = setup("http_500");
     expect(
       await deliverNewWealthAlerts(alertsOf(everything), dependencies),
-    ).toEqual({ status: "failed", count: 5, failure: "http_500" });
+    ).toEqual({ status: "failed", count: 4, failure: "http_500" });
     expect(
       (
         await deliverNewWealthAlerts(alertsOf(everything), {

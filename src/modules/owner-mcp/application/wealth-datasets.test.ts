@@ -9,7 +9,7 @@ import {
 import { syntheticEngineReaders } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
 import { syntheticWealth } from "@/modules/owner-mcp-evals/infrastructure/synthetic-wealth";
 
-import { EngineError, simulateInputSchema } from "../domain/engine-inputs";
+import { EngineError } from "../domain/engine-inputs";
 import { queryRequestSchema } from "../domain/query-data";
 import { createMcpEngine } from "./mcp-engine";
 
@@ -28,13 +28,6 @@ const engine = (allowed: readonly string[] | null = ["a", "b"]) =>
   });
 const query = (input: object, allowed?: readonly string[] | null) =>
   engine(allowed).query(queryRequestSchema.parse(input));
-const contribute = (contribution: object, allowed?: readonly string[]) =>
-  engine(allowed).simulate(
-    simulateInputSchema.parse({
-      model: "contribution",
-      scenarios: [{ contribution }],
-    }),
-  );
 const codeOf = async (promise: Promise<unknown>) => {
   try {
     await promise;
@@ -76,22 +69,12 @@ describe("el patrimonio para el asistente", () => {
     expect(await codeOf(query({ dataset: "wealth_returns" }))).not.toBeNull();
   });
 
-  it("el aporte simulado sale del plan y dice que no se guardó", async () => {
-    const text = JSON.stringify(
-      await contribute({ amount: 2000, currency: "USD", source: "new" }),
-    );
-    expect(text).toContain('"stored":false');
-    expect(text).toContain('"symbol":"SYNX","units":"200"');
-  });
-
   it("ninguna respuesta lleva el identificador interno de un titular", async () => {
     const answers = [
       await query({ dataset: "wealth_positions" }),
       await query({ dataset: "wealth_flows" }),
       await query({ dataset: "wealth_returns", filters: [usd] }),
-      await engine().record("wealth:plan", "summary"),
       await engine().record("wealth:cash", "summary"),
-      await contribute({ amount: 2000, currency: "USD", source: "new" }),
     ];
     expect(JSON.stringify(answers)).not.toContain("holderId");
   });
@@ -144,19 +127,6 @@ describe("un titular que apagó su permiso", () => {
       100,
       1,
     );
-  });
-
-  it("el plan no dice cómo va y no se reparte ningún aporte", async () => {
-    const plan = JSON.stringify(
-      await engine(only).record("wealth:plan", "summary"),
-    );
-    expect(plan).toContain('"blocked":"holder_permission_off"');
-    expect(plan).not.toMatch(/totalUsd|SYN2O|Emisor Sintético/u);
-    expect(
-      await codeOf(
-        contribute({ amount: 2000, currency: "USD", source: "new" }, only),
-      ),
-    ).toBe("holder_permission_off");
   });
 
   it("la plata quieta es sólo la visible", async () => {

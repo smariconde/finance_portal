@@ -142,8 +142,6 @@ import {
   hiddenHolders,
   HOLDER_PERMISSION_OFF,
   idleCashRecord,
-  planRecord,
-  simulateContributions,
   wealthUnavailable,
   type RefreshResult,
 } from "./wealth-records";
@@ -786,7 +784,7 @@ export function createMcpEngine(input: {
       return {
         status: "available" as const,
         datasets: WEALTH_DATASETS.map(({ name }) => name),
-        records: ["wealth:plan", "wealth:cash"],
+        records: ["wealth:cash"],
         holders: holders.map(({ label, allowed, connection }) =>
           allowed
             ? {
@@ -1165,7 +1163,6 @@ export function createMcpEngine(input: {
           "trade:<ref>",
           "stats:trading",
           "note:<número>",
-          "wealth:plan",
           "wealth:cash",
         ],
         fix: "Buscala con search o query_data, que devuelven ref.",
@@ -1244,10 +1241,7 @@ export function createMcpEngine(input: {
       case "wealth":
         return {
           ...envelope,
-          ...(await (parsed.topic === "plan" ? planRecord : idleCashRecord)(
-            requireWealth(),
-            registry,
-          )),
+          ...(await idleCashRecord(requireWealth(), registry)),
         };
       case "stats":
         return {
@@ -1287,15 +1281,6 @@ export function createMcpEngine(input: {
         message: "Sólo una simulación de valuación lleva ref.",
         fix: "Sacá ref y repetí el pedido.",
       });
-    if (request.model === "contribution")
-      return {
-        ...envelope,
-        ...(await simulateContributions(
-          requireWealth(),
-          request.scenarios,
-          registry,
-        )),
-      };
     return {
       ...envelope,
       ...simulateProperties(

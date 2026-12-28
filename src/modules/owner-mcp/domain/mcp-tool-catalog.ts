@@ -41,8 +41,12 @@
  *
  * `2.2.0` (`F16-13`): `request_order` valida una orden en IOL y devuelve el enlace
  * donde el titular la confirma; `list_orders` dice qué se pidió y qué tiene IOL.
+ *
+ * `2.3.0`: el plan de los titulares se retiró de Torii (owner, 2026-12-28) y con él
+ * `wealth:plan` y `simulate` sobre un aporte. El plan lo arma el agente con las
+ * tenencias, los cobros, la plata quieta y los bonos.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.2.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.3.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
@@ -91,13 +95,13 @@ export const MCP_TOOLS = [
     name: "get_record",
     title: "Abrir una referencia",
     description:
-      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes; de una casa, además dirección, enlaces, expensas e historial de precios) o evidence (versiones, hashes y fuentes; de una casa, el desglose de cada negocio para rehacer la cuenta); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió; wealth:plan, el plan de los titulares y cómo va; wealth:cash, la plata sin invertir y qué dejaría colocarla.",
+      "Abrir company:<ticker> o property:<portal>.<código> en la vista summary (decidir si seguir), full (lo que muestra la página: supuestos, costo de capital, negocios y descartes; de una casa, además dirección, enlaces, expensas e historial de precios) o evidence (versiones, hashes y fuentes; de una casa, el desglose de cada negocio para rehacer la cuenta); drivers, de company, dice cuánto mueve el valor cada supuesto y su rango simulable, y de property, el quiebre de cada variable de cada negocio —en qué valor deja de cerrar, con su holgura y el parámetro de simulate que lo mueve—; trade:<ref> trae ejecuciones, plan, adherencia y notas; stats:trading, las estadísticas del diario; note:<número>, una nota del cuaderno con su evidencia y si su predicción se cumplió; wealth:cash, la plata sin invertir y qué dejaría colocarla.",
   },
   {
     name: "simulate",
     title: "Simular con otros supuestos",
     description:
-      "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). model contribution, a dónde iría un aporte según el plan de los titulares. Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation, simulate:property y simulate:contribution.",
+      "Recalcular con el motor del portal, sin guardar nada, hasta 8 escenarios: model valuation con ref company:<ticker> y crecimiento, margen EBIT, ROIC terminal o tasa de descuento en por ciento (valor por acción y precio/valor de cada escenario); model property con los números de los negocios de Configuración (cuántas casas pasan o casi pasan en Negocios y Renta, y cuáles entran y salen). Usalo en lugar de aproximar un valor a mano. Guías: simulate:valuation y simulate:property.",
   },
   {
     name: "refresh_accounts",
