@@ -682,7 +682,8 @@ viaja ni se guarda.
    no se puede calcular lo que debe, va sobre el valor de hoy y la fila lo dice. El emisor
    en default no recibe además los otros cambios.
 7. **Lo que no se puede revaluar queda igual y se nombra.** Un fondo se mueve sólo con su
-   moneda, porque no se lee qué tiene adentro.
+   moneda, porque no se lee qué tiene adentro. Tampoco se revalúa una TIR fuera de −5 a
+   100 %: es algo que vence en días o una ficha que no va con el precio.
 
 Los seis de entrada (`scenario-presets-1.0.0`) son supuestos redondos y editables, no una
 medición: +1 punto de tasas; +5 de riesgo país con +2 en las ON; +30 % del dólar con la
