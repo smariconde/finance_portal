@@ -27,11 +27,18 @@ const item = (
   },
 });
 
+/** Además pasa como negocio. */
+const business = (key: string, rentYield: number | null) => {
+  const base = item(key, rentYield);
+  const best = { stress: { passes: true, requiredDrop: 0 } };
+  return { ...base, bestUse: { ...base.bestUse, best } };
+};
+
 describe("readSweepDirectives", () => {
   it("pide una casa de cada lectura por vez: negocios por margen y rentas que pasan", () => {
     const ranked = [
-      item("a", null),
-      item("b", 0.04),
+      business("a", null),
+      business("b", 0.04),
       item("c", 0.06),
       item("d", 0.09),
     ];
@@ -53,7 +60,7 @@ describe("readSweepDirectives", () => {
     const { visits } = readSweepDirectives({
       source: "remax-ar",
       market: market as unknown as ListingMarketReading,
-      opportunities: { ranked } as unknown as OpportunityReading,
+      opportunities: { ranked, unranked: [] } as unknown as OpportunityReading,
       portfolio: new Map(),
     });
     expect(visits.map(({ url }) => url)).toEqual(["a", "d", "b", "c"]);
@@ -96,9 +103,50 @@ describe("readSweepDirectives", () => {
     const { visits } = readSweepDirectives({
       source: "remax-ar",
       market: market as unknown as ListingMarketReading,
-      opportunities: { ranked } as unknown as OpportunityReading,
+      opportunities: { ranked, unranked: [] } as unknown as OpportunityReading,
       portfolio: new Map(),
     });
     expect(visits.map(({ url }) => url)).toEqual(["unseen", "ok"]);
+  });
+
+  it("lo que no se pudo valuar por falta de ficha va antes que lo que no pasa (`F15-22`)", () => {
+    const pending = (key: string, gap: number | null) => ({
+      ...item(key, null),
+      pendingDetail: { medianUsd: null, peers: 0, gap },
+    });
+    const ranked = [item("no", null), item("renta", 0.06)];
+    const unranked = [
+      pending("sin-pares", null),
+      pending("barata", -0.4),
+      item("sin-precio", null),
+    ];
+    const all = [...ranked, ...unranked];
+    const market = {
+      listings: new Map(
+        all.map(({ key }) => [
+          key,
+          {
+            source: "lavoz-clasificados",
+            canonicalUrl: key,
+            revisions: [{ status: "active", detailSeen: false }],
+          },
+        ]),
+      ),
+      units: {
+        members: new Map(all.map(({ key, unitKey }) => [unitKey, [key]])),
+      },
+    };
+    const { visits } = readSweepDirectives({
+      source: "lavoz-clasificados",
+      market: market as unknown as ListingMarketReading,
+      opportunities: { ranked, unranked } as unknown as OpportunityReading,
+      portfolio: new Map(),
+    });
+    expect(visits.map(({ url }) => url)).toEqual([
+      "renta",
+      "barata",
+      "sin-pares",
+      "no",
+    ]);
   });
 });

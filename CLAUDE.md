@@ -3155,6 +3155,16 @@ passing or almost home with a mark; it changes no verdict or order. The index ca
 owner-direct, bedrooms, area and several barrios (`barrio` repeats in the URL); a home
 that does not publish the datum is left out, never read as zero.
 
+Since `F15-22` (done 2026-12-28, ADR 0089 amendment, no migration) a missing area is not
+a contradiction: `listing-quality-1.1.0` splits `area_missing` from
+`surfaces_incoherent` (`surfaceState`). A home without area whose detail nobody read is
+`detail_pending` («Falta la ficha», its own list with a link to the portal), counted
+apart from «A revisar» although its stored verdict stays `review`. `pending-details-1.0.0`
+orders them by asking price against the median asked by the same type and bedrooms in the
+zone (five at least) —an order to read details in, never a value—, and the sweep
+directives take that order after what passes or almost passes, with the reason the loaded
+extension accepts.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

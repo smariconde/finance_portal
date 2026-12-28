@@ -1,4 +1,5 @@
 import type { AvmUnit } from "./avm-comparable";
+import type { SurfaceState } from "./listing-confidence";
 import {
   landValuePlausibility,
   lotAreaOf,
@@ -25,16 +26,21 @@ import {
  *   único que el barrido puede ir a buscar.
  * - `surfaces_incoherent`: las superficies se contradicen
  *   (`listing-confidence-1.0.0`).
+ * - `area_missing` (`1.1.0`, `F15-22`): no hay superficie que valuar. Antes
+ *   se leía como una contradicción, y ocho de cada diez «Revisar» eran avisos
+ *   de La Voz cuya ficha nadie había abierto. Con la ficha sin leer se cuentan
+ *   aparte (`pending-details-1.0.0`).
  * - `below_land_value`: en una parcela entera, pide menos de un tercio de lo
  *   que el mercado paga por su tierra (`land-value-plausibility-1.0.0`). No
  *   depende del modelo de comparables.
  */
-export const LISTING_QUALITY_VERSION = "listing-quality-1.0.0";
+export const LISTING_QUALITY_VERSION = "listing-quality-1.1.0";
 
 export const QUALITY_REASONS = [
   "far_below_band",
   "bottom_percentile_unseen",
   "surfaces_incoherent",
+  "area_missing",
   "below_land_value",
 ] as const;
 export type QualityReason = (typeof QUALITY_REASONS)[number];
@@ -60,7 +66,7 @@ export function listingQuality(input: {
   /** El percentil en su banda, o `null` sin banda. */
   readonly percentile: number | null;
   readonly detailSeen: boolean;
-  readonly surfacesCoherent: boolean;
+  readonly surfaces: SurfaceState;
   readonly belowLandValue: boolean;
 }): ListingQuality {
   const results: Record<QualityReason, boolean> = {
@@ -69,7 +75,8 @@ export function listingQuality(input: {
       input.percentile !== null &&
       input.percentile <= LISTING_QUALITY_PARAMETERS.bottomPercentile &&
       !input.detailSeen,
-    surfaces_incoherent: !input.surfacesCoherent,
+    surfaces_incoherent: input.surfaces === "contradictory",
+    area_missing: input.surfaces === "missing",
     below_land_value: input.belowLandValue,
   };
   return {
@@ -105,7 +112,7 @@ export function assessListing(input: {
   readonly farBelowBand: boolean;
   readonly percentile: number | null;
   readonly detailSeen: boolean;
-  readonly surfacesCoherent: boolean;
+  readonly surfaces: SurfaceState;
   readonly wholeParcel: boolean;
   /** El valor de comparables de la unidad, o `null` sin él. */
   readonly unit: Pick<
@@ -130,7 +137,7 @@ export function assessListing(input: {
       farBelowBand: input.farBelowBand,
       percentile: input.percentile,
       detailSeen: input.detailSeen,
-      surfacesCoherent: input.surfacesCoherent,
+      surfaces: input.surfaces,
       belowLandValue:
         landPlausibility.status === "measured" && landPlausibility.belowLand,
     }),

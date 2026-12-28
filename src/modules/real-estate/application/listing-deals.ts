@@ -45,7 +45,7 @@ import { dealFigures } from "../domain/deal-figures";
 import { dealLedgers } from "../domain/deal-ledger";
 import { bestUse, type BestUse } from "../domain/best-use";
 import { bestUseVerdict, type Verdict } from "../domain/best-use-verdict";
-import { surfacesCoherent } from "../domain/listing-confidence";
+import { surfaceState } from "../domain/listing-confidence";
 import {
   marketLandRatio,
   type LandValuePlausibility,
@@ -567,7 +567,7 @@ export function readListingDeals(input: {
     farBelowBand,
     percentile: reading?.percentile ?? null,
     detailSeen: listing.revisions.at(-1)!.detailSeen,
-    surfacesCoherent: surfacesCoherent(facts),
+    surfaces: surfaceState(facts),
     wholeParcel: ownsWholeParcel(context.purchasedObject),
     unit: unit ?? null,
     landRatio:
@@ -815,7 +815,7 @@ export function readUnitDeals(
     readings.set(unitKey, {
       bestUse: use,
       signals: {
-        surfacesCoherent: surfacesCoherent(facts),
+        surfaces: surfaceState(facts),
         wholeParcel: ownsWholeParcel(deals.context.purchasedObject),
         // Sólo importa cuando hoy pasa o casi: es lo que la tarjeta avisa.
         ifFullWorks:

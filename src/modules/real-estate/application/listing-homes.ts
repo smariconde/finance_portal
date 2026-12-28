@@ -8,10 +8,7 @@ import {
   type HomeSearch,
 } from "../domain/home-search";
 import { marketLandRatio } from "../domain/land-value-plausibility";
-import {
-  listingConfidence,
-  surfacesCoherent,
-} from "../domain/listing-confidence";
+import { listingConfidence, surfaceState } from "../domain/listing-confidence";
 import { assessListing } from "../domain/listing-quality";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import { ownsWholeParcel, purchasedObjectOf } from "../domain/purchased-object";
@@ -146,7 +143,7 @@ export function readHomeSearch(input: {
             reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
         percentile: reading?.percentile ?? null,
         detailSeen: latest.detailSeen,
-        surfacesCoherent: surfacesCoherent(facts),
+        surfaces: surfaceState(facts),
         wholeParcel: ownsWholeParcel(
           purchasedObjectOf({
             propertyType: facts.propertyType,

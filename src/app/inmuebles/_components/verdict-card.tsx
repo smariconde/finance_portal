@@ -129,6 +129,7 @@ export const REVIEW_REASON_LABELS: Readonly<Record<QualityReason, string>> = {
   far_below_band: "Lejos de los parecidos",
   bottom_percentile_unseen: "Muy barato, sin ficha",
   surfaces_incoherent: "Superficies que no cierran",
+  area_missing: "Sin superficie",
   below_land_value: "Debajo de su tierra",
 };
 

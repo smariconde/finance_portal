@@ -31,6 +31,7 @@ export const FOCUS_CODES = [
   "price_cut",
   "appeared",
   "stale",
+  "detail_pending",
 ] as const;
 
 export type FocusCode = (typeof FOCUS_CODES)[number];

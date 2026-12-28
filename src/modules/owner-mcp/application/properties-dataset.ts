@@ -308,7 +308,7 @@ export const PROPERTIES_DATASET: DatasetSpec = {
       name: "reviewReasons",
       type: "text",
       description:
-        "Por qué está en review, separados por coma: far_below_band, bottom_percentile_unseen, surfaces_incoherent, below_land_value. Null si se puede creer.",
+        "Por qué está en review, separados por coma: far_below_band, bottom_percentile_unseen, surfaces_incoherent, area_missing, below_land_value. Null si se puede creer.",
       unit: null,
       kind: "computed",
       sources: [...MODEL, "idecor-geoserver"],

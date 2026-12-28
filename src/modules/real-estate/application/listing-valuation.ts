@@ -8,6 +8,7 @@ import {
   type Comparable,
 } from "../domain/avm-comparable";
 import type { PropertyType } from "../domain/listing-capture";
+import type { ListingRevision } from "../domain/listing-revisions";
 import type { UnitHistory } from "../domain/listing-price-history";
 import { pointKey, type LocationReading } from "../domain/listing-location";
 import {
@@ -15,6 +16,7 @@ import {
   rentalKindOf,
   type RentalKind,
 } from "../domain/rental-terms";
+import type { UnsizedUnit } from "../domain/pending-details";
 import { zonePairsReader, type ZonePairs } from "../domain/zone-pairs";
 import type { ListingMarketReading } from "./listing-market";
 
@@ -66,6 +68,8 @@ export type ListingValuationReading = {
   readonly excluded: Readonly<Record<ExclusionReason, number>>;
   /** El motivo de cada unidad que no entró, por la clave de la unidad. */
   readonly excludedUnits: ReadonlyMap<string, ExclusionReason>;
+  /** Lo que se sabe de cada `no_area`, por unidad (`pending-details-1.0.0`). */
+  readonly unsized: ReadonlyMap<string, UnsizedUnit>;
   /** Los alquileres de vivienda: `usdPerM2` y `priceUsd` son por mes. */
   readonly rentals: {
     readonly units: readonly AvmUnit[];
@@ -132,6 +136,7 @@ export function readListingValuation(
   let rentalWindow: Window | undefined;
   const unitOfListing = new Map<string, AvmUnit>();
   const excludedUnits = new Map<string, ExclusionReason>();
+  const unsized = new Map<string, UnsizedUnit>();
   const exclude = (unitKey: string, reason: ExclusionReason) => {
     excluded[reason] += 1;
     excludedUnits.set(unitKey, reason);
@@ -175,6 +180,8 @@ export function readListingValuation(
     const unit = unitOf(members, history, input);
     if (typeof unit === "string") {
       exclude(unitKey, unit);
+      if (unit === "no_area")
+        unsized.set(unitKey, unsizedOf(members, history, input));
       continue;
     }
     for (const member of members) unitOfListing.set(member, unit);
@@ -205,6 +212,7 @@ export function readListingValuation(
     units: unitOfListing,
     excluded,
     excludedUnits,
+    unsized,
     rentals: {
       units: rentals,
       furnished,
@@ -238,6 +246,56 @@ function widen(window: Window | undefined, history: UnitHistory): Window {
   };
 }
 
+/** El aviso que pide el precio vigente: el activo más barato en su moneda. */
+function askingOf(
+  members: readonly string[],
+  price: { readonly amount: string; readonly currency: string },
+  market: ListingMarketReading,
+): { readonly key: string; readonly latest: ListingRevision } {
+  return members
+    .map((key) => ({
+      key,
+      latest: market.listings.get(key)!.revisions.at(-1)!,
+    }))
+    .find(
+      ({ latest }) =>
+        latest.status === "active" &&
+        latest.facts.priceAmount === price.amount &&
+        latest.facts.priceCurrency === price.currency,
+    )!;
+}
+
+/** El precio en dólares al cambio de su día, o `null` sin cambio cercano. */
+function usdOf(
+  price: { readonly amount: string; readonly currency: string },
+  observedAt: string,
+  rates: readonly UsdArsRate[],
+): number | null {
+  const amount = Number(price.amount);
+  if (price.currency !== "ARS") return amount;
+  const rate = rateOn(rates, observedAt.slice(0, 10));
+  return rate === null ? null : amount / rate.arsPerUsd;
+}
+
+/** Lo que se sabe de una casa con precio y sin superficie. */
+function unsizedOf(
+  members: readonly string[],
+  history: UnitHistory,
+  input: ValuationInput,
+): UnsizedUnit {
+  const price = history.currentPrice!;
+  const { key, latest } = askingOf(members, price, input.market);
+  const priceUsd = usdOf(price, latest.observedAt, input.rates);
+  return {
+    key,
+    propertyType: latest.facts.propertyType,
+    priceUsd: priceUsd === null ? null : Math.round(priceUsd),
+    bedrooms: latest.facts.bedrooms,
+    barrio: input.locations.get(key)?.barrio?.barrioKey ?? null,
+    detailSeen: latest.detailSeen,
+  };
+}
+
 /** La unidad que entra al modelo, o por qué no entra. */
 function unitOf(
   members: readonly string[],
@@ -245,21 +303,16 @@ function unitOf(
   input: ValuationInput,
 ): AvmUnit | Exclude<ExclusionReason, "not_for_sale"> {
   const { market } = input;
-  // El aviso que pide el precio vigente: el activo más barato en su moneda.
-  const active = members
-    .map((key) => ({ key, listing: market.listings.get(key)! }))
-    .filter(({ listing }) => listing.revisions.at(-1)!.status === "active");
-  if (active.length === 0) return "not_active";
+  if (
+    !members.some(
+      (key) => market.listings.get(key)!.revisions.at(-1)!.status === "active",
+    )
+  )
+    return "not_active";
   const price = history.currentPrice;
   if (price === null || PLACEHOLDER_PRICE.test(price.amount)) return "no_price";
-  const asking = active.find(({ listing }) => {
-    const facts = listing.revisions.at(-1)!.facts;
-    return (
-      facts.priceAmount === price.amount &&
-      facts.priceCurrency === price.currency
-    );
-  })!;
-  const latest = asking.listing.revisions.at(-1)!;
+  const asking = askingOf(members, price, market);
+  const { latest } = asking;
   const { facts } = latest;
   const basis = SURFACE_BASIS[facts.propertyType];
   const area = Number(
@@ -271,12 +324,8 @@ function unitOf(
   );
   if (!(area > 0)) return "no_area";
   const pricedOn = latest.observedAt.slice(0, 10);
-  let priceUsd = Number(price.amount);
-  if (price.currency === "ARS") {
-    const rate = rateOn(input.rates, pricedOn);
-    if (rate === null) return "fx_unavailable";
-    priceUsd /= rate.arsPerUsd;
-  }
+  const priceUsd = usdOf(price, latest.observedAt, input.rates);
+  if (priceUsd === null) return "fx_unavailable";
   const location = input.locations.get(asking.key);
   const point = location?.point ?? null;
   return {

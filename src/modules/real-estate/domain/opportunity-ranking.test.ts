@@ -73,7 +73,7 @@ function bestUseOf(
   };
 }
 
-describe("opportunity-ranking-1.9.0", () => {
+describe("opportunity-ranking-1.10.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
@@ -86,7 +86,7 @@ describe("opportunity-ranking-1.9.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.9.0");
+    expect(result.version).toBe("opportunity-ranking-1.10.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.
@@ -394,6 +394,71 @@ describe("opportunity-ranking-1.0.0", () => {
     });
   });
 
+  it("lo que sólo espera su ficha se cuenta aparte de «Revisar» (`F15-22`)", () => {
+    const unsized = (key: string, detailSeen: boolean) => ({
+      key,
+      unitKey: key,
+      history: history(),
+      staleness: UNDECIDED,
+      signals: {
+        surfaces: "missing" as const,
+        wholeParcel: false,
+        ifFullWorks: null,
+      },
+      valuation: {
+        status: "excluded" as const,
+        reason: "no_area" as const,
+        unsized: {
+          key,
+          propertyType: "apartment" as const,
+          priceUsd: 45_000,
+          bedrooms: 1,
+          barrio: "nueva-cordoba",
+          detailSeen,
+        },
+      },
+    });
+    const reading = rankOpportunities({
+      candidates: [
+        ...[1, 2, 3, 4, 5].map((n) => ranked(`remax-ar.${n}`, 50)),
+        unsized("lavoz-clasificados.a", false),
+        unsized("lavoz-clasificados.b", true),
+      ],
+      now: NOW,
+      baseline: null,
+    });
+    const pending = reading.unranked.find(
+      (item) => item.key === "lavoz-clasificados.a",
+    );
+    expect(pending).toMatchObject({
+      priceUsd: 45_000,
+      barrio: "nueva-cordoba",
+      pendingDetail: { medianUsd: 90_000, peers: 5, gap: -0.5 },
+    });
+
+    const all = filterOpportunities(reading, NO_FILTER);
+    // La que ya tiene la ficha y sigue sin superficie sí es para revisar.
+    expect(all.summary).toMatchObject({
+      verdicts: { review: 1 },
+      detailPending: 1,
+    });
+    expect(all.hiddenReview).toBe(1);
+    expect(all.unranked).toEqual([]);
+
+    const listed = filterOpportunities(reading, {
+      ...NO_FILTER,
+      maxUsd: 50_000,
+      focus: "detail_pending",
+    });
+    expect(listed.unranked.map((item) => item.key)).toEqual([
+      "lavoz-clasificados.a",
+    ]);
+    expect(
+      filterOpportunities(reading, { ...NO_FILTER, minUsd: 50_000 }).summary
+        .detailPending,
+    ).toBe(0);
+  });
+
   it("filtra por tipo, barrio, precio y foco; un precio activo deja afuera lo que no tiene", () => {
     const rows = rankOpportunities({
       candidates: [
@@ -431,12 +496,14 @@ describe("opportunity-ranking-1.0.0", () => {
         far_below_band: 0,
         bottom_percentile_unseen: 0,
         surfaces_incoherent: 0,
+        area_missing: 0,
         below_land_value: 0,
       },
       sinceVisit: 0,
       stale: 0,
       recent: { passing: 0, price_cut: 1, appeared: 0 },
       attention: 0,
+      detailPending: 0,
     });
 
     const priced = filterOpportunities(reading, {

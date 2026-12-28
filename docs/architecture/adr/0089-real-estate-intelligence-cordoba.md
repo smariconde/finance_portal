@@ -2128,3 +2128,23 @@ Decisiones:
    veredicto: no mueve el orden, las tesis ni las alertas.
 4. **Un filtro por un dato que el aviso no publica lo deja afuera**, nunca lo cuenta
    como cero.
+
+### Enmienda del 2026-12-28: lo que sólo espera su ficha (`F15-22`)
+
+La tarjeta de La Voz trae el terreno pero no la superficie cubierta. `surfacesCoherent`
+devolvía falso cuando faltaba, así que casi toda La Voz estaba en «Revisar» por una
+contradicción que nadie había publicado.
+
+Decisiones:
+
+1. **Faltar no es contradecirse.** `listing-quality-1.1.0` separa
+   `surfaces_incoherent` de `area_missing`. El veredicto guardado sigue siendo
+   `review` (sin migración): sin superficie no hay negocio que creer.
+2. **Con la ficha sin leer se cuenta aparte** (`detail_pending`, «Falta la ficha»), y
+   no en «A revisar». Con la ficha leída y sin superficie, sí se revisa.
+3. **El orden no es un valor.** `pending-details-1.0.0` compara lo que pide con la
+   mediana de lo que piden las del mismo tipo y dormitorios en su barrio y los que lo
+   tocan, con cinco como mínimo. Debajo del 30 % de la mediana va al final: suele ser un
+   anticipo. No entra en ninguna banda ni caso.
+4. **El barrido** las pide después de lo que pasa o se negocia, con el motivo que la
+   extensión cargada ya acepta.
