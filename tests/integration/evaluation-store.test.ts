@@ -8,7 +8,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
 import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
-import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
 import { assistantRowsOf } from "@/modules/owner-mcp/application/properties-dataset";
 import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
 import {
@@ -54,7 +53,6 @@ beforeAll(async () => {
       market: houses.market,
       theses: [],
       portfolio: readPortfolioView({ ...houses, portfolio: new Map() }),
-      recentCuts: readRecentPriceCuts(houses),
     }),
     previous: new Map(),
   });

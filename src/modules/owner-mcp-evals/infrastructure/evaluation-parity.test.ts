@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
 import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
-import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
 import {
   displaysByKey,
   evaluationIndexOf,
@@ -67,7 +66,6 @@ function payload() {
       market: houses.market,
       theses: [],
       portfolio: readPortfolioView({ ...houses, portfolio: new Map() }),
-      recentCuts: readRecentPriceCuts(houses),
     }),
     previous: new Map(),
   });
@@ -320,7 +318,6 @@ describe("evaluationTodayOf", () => {
       market: houses.market,
       theses,
       portfolio: readPortfolioView({ ...houses, portfolio: new Map() }),
-      recentCuts: readRecentPriceCuts(houses),
     });
     const [business, home] = today.theses;
     const rows = [
@@ -339,7 +336,6 @@ describe("evaluationTodayOf", () => {
     const named = new Set([
       ...rows.map((row) => row.key),
       ...home!.homes!.rows.map((row) => row.key),
-      ...today.recentCuts.map((row) => row.key),
     ]);
     expect(new Set(Object.keys(today.listings))).toEqual(named);
     expect(new Set(Object.keys(today.cuts))).toEqual(

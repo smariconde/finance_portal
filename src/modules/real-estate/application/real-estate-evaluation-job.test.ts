@@ -38,7 +38,6 @@ const EMPTY_PAYLOAD: EvaluationPayload = {
       rows: [],
       counts: {} as never,
     },
-    recentCuts: [],
     listings: {},
     cuts: {},
   },

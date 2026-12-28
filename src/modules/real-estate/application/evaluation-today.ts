@@ -16,7 +16,6 @@ import {
 } from "./listing-market";
 import type { ThesisReading } from "./listing-theses";
 import type { PortfolioView } from "./portfolio-view";
-import type { RecentPriceCut } from "./recent-price-cuts";
 
 /**
  * Lo que «Hoy» y la cartera muestran, publicado por la corrida de evaluación
@@ -55,7 +54,6 @@ export type TodayListing = {
 export type EvaluationToday = {
   readonly theses: readonly StoredThesisReading[];
   readonly portfolio: PortfolioView;
-  readonly recentCuts: readonly RecentPriceCut[];
   /** Por clave de aviso. */
   readonly listings: Readonly<Record<string, TodayListing>>;
   /** La última baja de cada casa nombrada, por clave de unidad. */
@@ -86,7 +84,6 @@ export function evaluationTodayOf(input: {
   readonly market: ListingMarketReading;
   readonly theses: readonly ThesisReading[];
   readonly portfolio: PortfolioView;
-  readonly recentCuts: readonly RecentPriceCut[];
 }): EvaluationToday {
   const { market } = input;
   const listingKeys = new Set<string>();
@@ -98,7 +95,6 @@ export function evaluationTodayOf(input: {
     }
     for (const home of homes?.rows ?? []) listingKeys.add(home.key);
   }
-  for (const row of input.recentCuts) listingKeys.add(row.key);
 
   const listings: Record<string, TodayListing> = {};
   for (const key of [...listingKeys].sort()) {
@@ -119,7 +115,6 @@ export function evaluationTodayOf(input: {
   return {
     theses: input.theses.map(storedReading),
     portfolio: input.portfolio,
-    recentCuts: input.recentCuts,
     listings,
     cuts,
   };
