@@ -27,6 +27,11 @@ import type { ReferencePublication, ReferenceRow } from "./reference-release";
  * T-bond a 10 años que Damodaran usa en USD (decisión del owner del
  * 2026-11-25). Se le descuenta el diferencial de default de Alemania, Aaa en
  * cero, como hace Damodaran con el euro.
+ *
+ * El DKK (`F6-58`) usa el rendimiento del bono danés a 10 años que el ECB publica
+ * **por mes** para la convergencia: no hay una curva diaria de la corona en su
+ * API. El dato es el promedio del mes y sale a mediados del siguiente, así que un
+ * `as_of` puede leer un mes que cerró hasta 62 días antes; nunca uno posterior.
  */
 export const ECB_SOURCE_ID = "ecb-data-portal";
 export const ECB_PARSER_VERSION = "ecb-sdmx-csv-1.0.0";
@@ -69,6 +74,18 @@ export const DECLARED_RISK_FREE_CURVES: readonly RiskFreeCurve[] =
         frequency: "daily",
         lastObservations: 10,
         maxAgeDays: 7,
+      },
+      {
+        datasetId: "ecb.dkk-government-10y",
+        currency: "DKK",
+        sovereignCountryKey: "denmark",
+        label:
+          "ECB — bono del gobierno de Dinamarca a 10 años, promedio mensual (convergencia)",
+        flowRef: "IRS",
+        seriesKey: "M.DK.L.L40.CI.0000.DKK.N.Z",
+        frequency: "monthly",
+        lastObservations: 6,
+        maxAgeDays: 62,
       },
     ].map((curve) => riskFreeCurveSchema.parse(curve)),
   );

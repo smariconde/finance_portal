@@ -32,56 +32,74 @@ export function createPostgresSymbolResolutionReader(
 ): SymbolResolutionReader {
   return {
     async readSymbolGraph() {
-      const [listingRows, symbolRows, securityRows] = await Promise.all([
-        database
-          .select({
-            listingId: schema.listingVersions.listingId,
-            securityId: schema.listingVersions.securityId,
-            status: schema.listingVersions.status,
-            quoteCurrency: schema.listingVersions.quoteCurrency,
-            validFrom: schema.listingVersions.validFrom,
-            validTo: schema.listingVersions.validTo,
-            availableAt: schema.listingVersions.availableAt,
-            supersededAt: schema.listingVersions.supersededAt,
-            recordedAt: schema.listingVersions.recordedAt,
-          })
-          .from(schema.listingVersions)
-          .where(
-            and(
-              eq(schema.listingVersions.status, "active"),
-              eq(schema.listingVersions.quoteCurrency, "USD"),
-            ),
-          )
-          .limit(ROW_LIMIT + 1),
-        database
-          .select({
-            listingId: schema.listingSymbols.listingId,
-            symbol: schema.listingSymbols.symbol,
-            validFrom: schema.listingSymbols.validFrom,
-            validTo: schema.listingSymbols.validTo,
-            availableAt: schema.listingSymbols.availableAt,
-            supersededAt: schema.listingSymbols.supersededAt,
-            recordedAt: schema.listingSymbols.recordedAt,
-          })
-          .from(schema.listingSymbols)
-          .limit(ROW_LIMIT + 1),
-        database
-          .select({
-            securityId: schema.securityVersions.securityId,
-            issuerLegalEntityId: schema.securityVersions.issuerLegalEntityId,
-            validFrom: schema.securityVersions.validFrom,
-            validTo: schema.securityVersions.validTo,
-            availableAt: schema.securityVersions.availableAt,
-            supersededAt: schema.securityVersions.supersededAt,
-            recordedAt: schema.securityVersions.recordedAt,
-          })
-          .from(schema.securityVersions)
-          .limit(ROW_LIMIT + 1),
-      ]);
+      const [listingRows, symbolRows, securityRows, programRows] =
+        await Promise.all([
+          database
+            .select({
+              listingId: schema.listingVersions.listingId,
+              securityId: schema.listingVersions.securityId,
+              status: schema.listingVersions.status,
+              quoteCurrency: schema.listingVersions.quoteCurrency,
+              validFrom: schema.listingVersions.validFrom,
+              validTo: schema.listingVersions.validTo,
+              availableAt: schema.listingVersions.availableAt,
+              supersededAt: schema.listingVersions.supersededAt,
+              recordedAt: schema.listingVersions.recordedAt,
+            })
+            .from(schema.listingVersions)
+            .where(
+              and(
+                eq(schema.listingVersions.status, "active"),
+                eq(schema.listingVersions.quoteCurrency, "USD"),
+              ),
+            )
+            .limit(ROW_LIMIT + 1),
+          database
+            .select({
+              listingId: schema.listingSymbols.listingId,
+              symbol: schema.listingSymbols.symbol,
+              validFrom: schema.listingSymbols.validFrom,
+              validTo: schema.listingSymbols.validTo,
+              availableAt: schema.listingSymbols.availableAt,
+              supersededAt: schema.listingSymbols.supersededAt,
+              recordedAt: schema.listingSymbols.recordedAt,
+            })
+            .from(schema.listingSymbols)
+            .limit(ROW_LIMIT + 1),
+          database
+            .select({
+              securityId: schema.securityVersions.securityId,
+              issuerLegalEntityId: schema.securityVersions.issuerLegalEntityId,
+              validFrom: schema.securityVersions.validFrom,
+              validTo: schema.securityVersions.validTo,
+              availableAt: schema.securityVersions.availableAt,
+              supersededAt: schema.securityVersions.supersededAt,
+              recordedAt: schema.securityVersions.recordedAt,
+            })
+            .from(schema.securityVersions)
+            .limit(ROW_LIMIT + 1),
+          database
+            .select({
+              programType: schema.depositaryProgramVersions.programType,
+              depositarySecurityId:
+                schema.depositaryProgramVersions.depositarySecurityId,
+              underlyingSecurityId:
+                schema.depositaryProgramVersions.underlyingSecurityId,
+              validFrom: schema.depositaryProgramVersions.validFrom,
+              validTo: schema.depositaryProgramVersions.validTo,
+              availableAt: schema.depositaryProgramVersions.availableAt,
+              supersededAt: schema.depositaryProgramVersions.supersededAt,
+              recordedAt: schema.depositaryProgramVersions.recordedAt,
+            })
+            .from(schema.depositaryProgramVersions)
+            .where(eq(schema.depositaryProgramVersions.programType, "adr"))
+            .limit(ROW_LIMIT + 1),
+        ]);
       for (const [table, rows] of [
         ["listing_versions", listingRows],
         ["listing_symbols", symbolRows],
         ["security_versions", securityRows],
+        ["depositary_program_versions", programRows],
       ] as const) {
         if (rows.length > ROW_LIMIT) {
           throw new Error(
@@ -118,6 +136,12 @@ export function createPostgresSymbolResolutionReader(
         securities: securityRows.map((row) => ({
           securityId: row.securityId,
           issuerLegalEntityId: row.issuerLegalEntityId,
+          ...times(row),
+        })),
+        depositaryPrograms: programRows.map((row) => ({
+          programType: row.programType,
+          depositarySecurityId: row.depositarySecurityId,
+          underlyingSecurityId: row.underlyingSecurityId,
           ...times(row),
         })),
       };

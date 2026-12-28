@@ -1582,21 +1582,22 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
         "https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html",
         "https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_area_yield_curves/html/index.en.html",
       ],
-      datasets: ["ecb.eur-aaa-par-10y"],
+      datasets: ["ecb.eur-aaa-par-10y", "ecb.dkk-government-10y"],
       endpoints: [
         "https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y",
+        "https://data-api.ecb.europa.eu/service/data/IRS/M.DK.L.L40.CI.0000.DKK.N.Z",
       ],
       authentication: "none",
       applicablePlan: null,
       rateLimit: "sin cuota publicada; el tope diario es interno",
       attribution: "European Central Bank (ECB)",
       expectedCadence:
-        "al valuar un emisor que reporta en EUR, una vez por día hábil",
+        "al valuar un emisor que reporta en EUR o DKK, una vez por día hábil",
       freshnessTarget:
         "el día hábil anterior (se publica al mediodía de Fráncfort)",
       timezone: "Europe/Berlin",
       units: ["Percent per annum"],
-      currencies: ["EUR"],
+      currencies: ["EUR", "DKK"],
       parserVersion: "ecb-sdmx-csv-1.0.0",
       fixturePolicy:
         "Fixture sintética: las tasas de los tests son inventadas, aunque los términos permiten reproducir los datos citando al ECB.",
@@ -1629,7 +1630,7 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       retentionClasses: ["R2", "R3"],
       quotaPolicyId: null,
       ownerNotes:
-        "ADR 0087: tasa libre de riesgo en EUR, el rendimiento par a 10 años de la curva AAA del área del euro (modelo Svensson), decisión del owner del 2026-11-25. Se guardan los últimos diez días hábiles por release.",
+        "ADR 0087: tasa libre de riesgo en EUR, el rendimiento par a 10 años de la curva AAA del área del euro (modelo Svensson), decisión del owner del 2026-11-25. Se guardan los últimos diez días hábiles por release. F6-58: en DKK, el bono danés a 10 años, promedio mensual (IRS), seis meses por release.",
       recordedAt: "2026-11-25T00:00:00.000Z",
     }),
     sourceRegistryEntrySchema.parse({

@@ -43,6 +43,10 @@ export function assembleFinancialSnapshot(
     assessment.selection.recommendedMethod !== "excess_return"
   )
     return { status: "not_assembled", gap: "method_not_derived" };
+  // La comparación de esta rama no lleva el precio de un ADS a la acción
+  // subyacente: sin esa conversión, valuarlo daría un múltiplo falso.
+  if (request.subject.depositaryRatio !== undefined)
+    return { status: "not_assembled", gap: "method_not_derived" };
   if (request.subject.securityId === null)
     return { status: "not_assembled", gap: "security_missing" };
   const equity = assessment.financialEquity;

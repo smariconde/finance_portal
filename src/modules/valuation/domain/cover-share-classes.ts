@@ -78,6 +78,8 @@ export const DECLARED_SHARE_CLASS_CONVERSIONS: Readonly<
 export const AS_CONVERTED_TOLERANCE = "0.01";
 
 const CLASS_AXIS = "StatementClassOfStockAxis";
+/** El eje de clases de la taxonomía IFRS, para la carátula de un 20-F. */
+const IFRS_CLASS_AXIS = "ClassesOfShareCapitalAxis";
 
 /**
  * Pesos declarados por CIK y miembro, en unidades de la clase valuada. Un
@@ -150,10 +152,15 @@ export function sumCoverShareClasses(
       (fact) =>
         fact.typed ||
         fact.members.length !== 1 ||
-        fact.members[0]!.axis !== CLASS_AXIS ||
+        (fact.members[0]!.axis !== CLASS_AXIS &&
+          fact.members[0]!.axis !== IFRS_CLASS_AXIS) ||
         fact.instant === null,
     )
   ) {
+    return { status: "unavailable", reason: "class_member_ambiguous" };
+  }
+
+  if (new Set(facts.map((fact) => fact.members[0]!.axis)).size !== 1) {
     return { status: "unavailable", reason: "class_member_ambiguous" };
   }
 

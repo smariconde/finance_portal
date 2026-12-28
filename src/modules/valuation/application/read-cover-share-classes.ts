@@ -7,6 +7,7 @@ import {
   readCoverShares,
   readXbrlShareFacts,
 } from "@/modules/fundamentals/domain/sec-xbrl-instance";
+import { declaredForeignFiler } from "@/modules/universe/domain/declared-foreign-filers";
 
 import {
   DECLARED_SHARE_CLASS_CONVERSIONS,
@@ -40,7 +41,12 @@ export async function readCoverShareClassesEvidence(
   } catch {
     return null;
   }
-  const located = locateLatestPeriodicReport(payload, input.cik, input.knownAt);
+  const located = locateLatestPeriodicReport(
+    payload,
+    input.cik,
+    input.knownAt,
+    declaredForeignFiler(input.cik)?.annualForm,
+  );
   if (located.status !== "found") return null;
   const document = instanceDocumentOf(located.report.primaryDocument);
   if (document === null) return null;

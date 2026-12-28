@@ -5,8 +5,10 @@ import {
   locateLatestPeriodicReport,
 } from "@/modules/fundamentals/domain/sec-annual-report";
 import { readXbrlShareFacts } from "@/modules/fundamentals/domain/sec-xbrl-instance";
+import { declaredForeignFiler } from "@/modules/universe/domain/declared-foreign-filers";
 
 import {
+  NONCONTROLLING_INTEREST_IFRS_CONCEPTS,
   NONCONTROLLING_INTEREST_US_GAAP_CONCEPTS,
   noncontrollingInterestEvidence,
   type NoncontrollingInterestEvidence,
@@ -49,9 +51,11 @@ export async function readNoncontrollingInterestFilingEvidence(
   } catch {
     return unavailable;
   }
+  const foreign = declaredForeignFiler(input.cik);
+  const form = foreign?.annualForm;
   const report = [
-    locateLatestPeriodicReport(payload, input.cik, input.knownAt),
-    locateLatestAnnualReport(payload, input.cik, input.knownAt),
+    locateLatestPeriodicReport(payload, input.cik, input.knownAt, form),
+    locateLatestAnnualReport(payload, input.cik, input.knownAt, form),
   ]
     .flatMap((located) => (located.status === "found" ? [located.report] : []))
     .find((candidate) => candidate.reportDate === input.asOf);
@@ -64,8 +68,14 @@ export async function readNoncontrollingInterestFilingEvidence(
   );
   if (xml === null) return unavailable;
   const read = readXbrlShareFacts(xml, {
-    usGaap: NONCONTROLLING_INTEREST_US_GAAP_CONCEPTS,
+    usGaap: foreign === null ? NONCONTROLLING_INTEREST_US_GAAP_CONCEPTS : [],
     extension: [],
+    ...(foreign === null
+      ? {}
+      : {
+          ifrsFull: NONCONTROLLING_INTEREST_IFRS_CONCEPTS,
+          currency: foreign.reportingCurrency,
+        }),
   });
   if (read.status !== "read") return unavailable;
   return noncontrollingInterestEvidence({
@@ -73,5 +83,6 @@ export async function readNoncontrollingInterestFilingEvidence(
     asOf: input.asOf,
     accessionNumber: report.accessionNumber,
     read: read.read,
+    ...(foreign === null ? {} : { taxonomy: foreign.taxonomy }),
   });
 }

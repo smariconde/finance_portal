@@ -27,22 +27,50 @@ import { engineDecimalSchema, parseDecimal, ZERO } from "./decimal-policy";
  */
 export const NONCONTROLLING_INTEREST_EVIDENCE_VERSION =
   "noncontrolling-interest-evidence-1.0.0";
+/**
+ * `1.1.0` (`F6-58`, ADR 0087): la misma prueba sobre un 20-F en IFRS y en la
+ * moneda de sus estados. `ifrs-full:Equity` incluye a los no controlantes, sus
+ * componentes van en `ComponentsOfEquityAxis` y el reclamo publicado es
+ * `NoncontrollingInterests`. Sobre `us-gaap` la regla sigue siendo `1.0.0`.
+ */
+export const NONCONTROLLING_INTEREST_EVIDENCE_IFRS_VERSION =
+  "noncontrolling-interest-evidence-1.1.0";
 
 export const NONCONTROLLING_INTEREST_US_GAAP_CONCEPTS = [
   "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
   "MinorityInterest",
 ] as const;
 
-const TOTAL =
-  "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest";
-const MINORITY = "us-gaap:MinorityInterest";
-const COMPONENTS_AXIS = "StatementEquityComponentsAxis";
+export const NONCONTROLLING_INTEREST_IFRS_CONCEPTS = [
+  "Equity",
+  "NoncontrollingInterests",
+] as const;
+
+const TAXONOMIES = {
+  "us-gaap": {
+    version: NONCONTROLLING_INTEREST_EVIDENCE_VERSION,
+    total:
+      "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    minority: "us-gaap:MinorityInterest",
+    componentsAxis: "StatementEquityComponentsAxis",
+    unit: "usd",
+  },
+  "ifrs-full": {
+    version: NONCONTROLLING_INTEREST_EVIDENCE_IFRS_VERSION,
+    total: "ifrs-full:Equity",
+    minority: "ifrs-full:NoncontrollingInterests",
+    componentsAxis: "ComponentsOfEquityAxis",
+    unit: "currency",
+  },
+} as const;
 const NONCONTROLLING_MEMBER = /Noncontrolling|MinorityInterest/u;
 
 export type NoncontrollingInterestEvidence =
   | {
       readonly status: "zero";
-      readonly version: typeof NONCONTROLLING_INTEREST_EVIDENCE_VERSION;
+      readonly version:
+        | typeof NONCONTROLLING_INTEREST_EVIDENCE_VERSION
+        | typeof NONCONTROLLING_INTEREST_EVIDENCE_IFRS_VERSION;
       readonly accessionNumber: string;
       readonly asOf: string;
       readonly total: string;
@@ -62,14 +90,16 @@ export function noncontrollingInterestEvidence(input: {
   readonly asOf: string;
   readonly accessionNumber: string;
   readonly read: XbrlShareFacts;
+  readonly taxonomy?: keyof typeof TAXONOMIES;
 }): NoncontrollingInterestEvidence {
+  const taxonomy = TAXONOMIES[input.taxonomy ?? "us-gaap"];
   const totals = new Set<string>();
   const components = new Map<string, Set<string>>();
   const decimals: (number | null)[] = [];
   let minority: string | null = null;
 
   for (const fact of input.read.facts) {
-    if (fact.unit !== "usd") continue;
+    if (fact.unit !== taxonomy.unit) continue;
     const context = input.read.contexts.get(fact.contextId);
     if (
       context === undefined ||
@@ -81,11 +111,11 @@ export function noncontrollingInterestEvidence(input: {
       continue;
     }
 
-    if (fact.concept === MINORITY && context.members.length === 0) {
+    if (fact.concept === taxonomy.minority && context.members.length === 0) {
       minority = fact.value;
       continue;
     }
-    if (fact.concept !== TOTAL) continue;
+    if (fact.concept !== taxonomy.total) continue;
 
     if (context.members.length === 0) {
       totals.add(fact.value);
@@ -94,7 +124,7 @@ export function noncontrollingInterestEvidence(input: {
     }
 
     const [only, ...rest] = context.members;
-    if (rest.length > 0 || only!.axis !== COMPONENTS_AXIS) continue;
+    if (rest.length > 0 || only!.axis !== taxonomy.componentsAxis) continue;
     const values = components.get(only!.member) ?? new Set<string>();
     values.add(fact.value);
     components.set(only!.member, values);
@@ -145,7 +175,7 @@ export function noncontrollingInterestEvidence(input: {
 
   return {
     status: "zero",
-    version: NONCONTROLLING_INTEREST_EVIDENCE_VERSION,
+    version: taxonomy.version,
     accessionNumber: input.accessionNumber,
     asOf: input.asOf,
     total,

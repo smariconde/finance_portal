@@ -39,6 +39,13 @@ export const DECLARED_FX_RATES: readonly DeclaredFxRate[] = Object.freeze(
       currency: "USD",
       label: "EUR/USD (Yahoo)",
     },
+    {
+      benchmarkId: "fx-dkk-usd",
+      sourceSymbol: "DKKUSD=X",
+      baseCurrency: "DKK",
+      currency: "USD",
+      label: "DKK/USD (Yahoo)",
+    },
   ].map((rate) => declaredFxRateSchema.parse(rate)),
 );
 

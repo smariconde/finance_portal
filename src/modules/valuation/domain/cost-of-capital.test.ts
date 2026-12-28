@@ -458,6 +458,38 @@ describe(`${COST_OF_CAPITAL_CURRENCY_VERSION}: a run in its statements' currency
     );
   });
 
+  it("prices a krone run off Denmark's monthly bond, known only once the month closed", () => {
+    const denmark = {
+      ...withGermany.countryRisk,
+      rows: withGermany.countryRisk.rows.map((row) =>
+        row.key === "germany"
+          ? { ...row, key: "denmark", label: "Denmark" }
+          : row,
+      ),
+    };
+    const result = eur({
+      currency: "DKK",
+      domicileCountry: "DK",
+      countryRisk: denmark,
+      currencyRiskFree: {
+        ...curve([
+          ["2026-10", "0.0323"],
+          // El promedio de noviembre todavía no existe el día 25.
+          ["2026-11", "0.05"],
+        ]),
+        frequency: "monthly",
+        maxAgeDays: 62,
+      },
+    });
+    if (result.status !== "computed") throw new Error(result.missing.join());
+
+    expect(result.costOfCapital).toMatchObject({
+      currency: "DKK",
+      countryKey: "denmark",
+      derived: { riskFree: "0.0323" },
+    });
+  });
+
   it("names a curve that is missing, empty before the as_of or older than declared", () => {
     expect(eur({ currencyRiskFree: null })).toMatchObject({
       status: "unsupported",

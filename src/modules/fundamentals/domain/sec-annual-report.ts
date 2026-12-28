@@ -122,8 +122,16 @@ export function locateLatestPeriodicReport(
   payload: unknown,
   cik: string,
   knownAt: string,
+  form: AnnualReportForm = ANNUAL_REPORT_FORM,
 ): LocateAnnualReportResult {
-  return locateLatestReport(payload, cik, knownAt, PERIODIC_REPORT_FORMS);
+  // Un emisor extranjero no presenta 10-Q y sus 6-K no traen XBRL: su carátula
+  // más reciente es la del informe anual (ADR 0087).
+  return locateLatestReport(
+    payload,
+    cik,
+    knownAt,
+    form === ANNUAL_REPORT_FORM ? PERIODIC_REPORT_FORMS : new Set([form]),
+  );
 }
 
 function locateLatestReport(

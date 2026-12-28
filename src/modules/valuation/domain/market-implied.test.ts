@@ -11,6 +11,8 @@ import { computeFcff } from "./fcff";
 import {
   compareWithMarketPrice,
   CONVERTED_PRICE_COMPARISON_VERSION,
+  DEPOSITARY_PRICE_COMPARISON_VERSION,
+  valuePerListedUnit,
   MARKET_PRICE_COMPARISON_VERSION,
   marketImpliedContext,
   marketImpliedExpectations,
@@ -414,5 +416,79 @@ describe(CONVERTED_PRICE_COMPARISON_VERSION, () => {
       version: MARKET_PRICE_COMPARISON_VERSION,
     });
     expect(compare("10")).not.toHaveProperty("conversion");
+  });
+});
+
+describe(DEPOSITARY_PRICE_COMPARISON_VERSION, () => {
+  // Un ADS representa cinco acciones; la corrida vale por acción.
+  const receiptRun = {
+    ...run,
+    input: {
+      ...run.input,
+      subject: {
+        ...run.input.subject,
+        depositaryProgramId: "00000000-0000-4000-8000-0000000000a1",
+        depositaryRatio: {
+          depositaryRatioId: "00000000-0000-4000-8000-0000000000a2",
+          depositaryUnits: "1",
+          underlyingUnits: "5",
+          sourceDocumentId: "0000000042-26-000001",
+        },
+      },
+    },
+  };
+  const listed = closeAt("200", { currency: "USD" });
+
+  it("divides the receipt's price by the shares it represents", () => {
+    const comparison = compareWithMarketPrice({
+      run: receiptRun,
+      closes: [listed],
+      events: [],
+    });
+
+    expect(comparison).toMatchObject({
+      status: "compared",
+      version: DEPOSITARY_PRICE_COMPARISON_VERSION,
+      price: { close: "40", currency: "USD" },
+      conversion: {
+        listed,
+        depositary: { depositaryUnits: "1", underlyingUnits: "5" },
+      },
+    });
+    if (comparison.status !== "compared") return;
+    expect(comparison.conversion).not.toHaveProperty("fx");
+    expect(valuePerListedUnit("40", comparison.conversion)).toBe("200");
+  });
+
+  it("applies the day's rate and the ratio together, and back", () => {
+    const comparison = compareWithMarketPrice({
+      run: { ...receiptRun, currency: "DKK" },
+      closes: [listed],
+      events: [],
+      fx: {
+        baseCurrency: "DKK",
+        closes: [{ marketDate: input.asOf, close: "0.16", currency: "USD" }],
+      },
+    });
+
+    // 200 USD ÷ 0,16 USD/DKK ÷ 5 acciones = 250 DKK por acción.
+    expect(comparison).toMatchObject({
+      status: "compared",
+      version: DEPOSITARY_PRICE_COMPARISON_VERSION,
+      price: { close: "250", currency: "DKK" },
+    });
+    if (comparison.status !== "compared") return;
+    expect(valuePerListedUnit("250", comparison.conversion)).toBe("200");
+  });
+
+  it("still refuses without the day's rate", () => {
+    expect(
+      compareWithMarketPrice({
+        run: { ...receiptRun, currency: "DKK" },
+        closes: [listed],
+        events: [],
+        fx: { baseCurrency: "DKK", closes: [] },
+      }),
+    ).toMatchObject({ status: "unavailable", reason: "no_fx_at_as_of" });
   });
 });

@@ -140,7 +140,7 @@ export function forwardPe(input: {
     readonly close: string;
     readonly currency: string;
   } | null;
-  /** Currency the consensus is in: the listing's. */
+  /** Currency the consensus is in: the filer's statements'. */
   readonly consensusCurrency: string;
 }): ForwardPeReading {
   const { close } = input;

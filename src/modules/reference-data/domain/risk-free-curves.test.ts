@@ -21,10 +21,14 @@ describe(ECB_PARSER_VERSION, () => {
   it("declares the euro's AAA par yield, netted with Germany", () => {
     expect(DECLARED_RISK_FREE_CURVES.map((item) => item.currency)).toEqual([
       "EUR",
+      "DKK",
     ]);
     expect(curve.sovereignCountryKey).toBe("germany");
     expect(ecbSeriesUrl(curve)).toBe(
       "https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y?lastNObservations=10&detail=dataonly&format=csvdata",
+    );
+    expect(ecbSeriesUrl(riskFreeCurveOf("DKK")!)).toBe(
+      "https://data-api.ecb.europa.eu/service/data/IRS/M.DK.L.L40.CI.0000.DKK.N.Z?lastNObservations=6&detail=dataonly&format=csvdata",
     );
     expect(riskFreeCurveOf("JPY")).toBeNull();
   });

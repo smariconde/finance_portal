@@ -41,6 +41,7 @@ export type UniverseConstitutionSummary = {
     readonly securities: number;
     readonly listings: number;
     readonly listingSymbols: number;
+    readonly depositaryPrograms: number;
     readonly identifierAssignments: number;
     readonly memberships: number;
     readonly closures: number;
@@ -105,6 +106,7 @@ export function summarizePlan(
       securities: plan.securities.length,
       listings: plan.listings.length,
       listingSymbols: plan.listingSymbols.length,
+      depositaryPrograms: plan.depositaryPrograms.length,
       identifierAssignments: plan.identifierAssignments.length,
       memberships: plan.memberships.length,
       closures: plan.closures.length,

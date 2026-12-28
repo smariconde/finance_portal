@@ -57,6 +57,7 @@ import {
   type BridgeItem,
   type MonetaryFact,
   type ValuationInput,
+  type ValuationSubject,
 } from "../domain/valuation-input";
 import type { ValuationSnapshotGap } from "../domain/valuation-job";
 import type { CompanyAssessment } from "./assess-company";
@@ -94,6 +95,9 @@ export type ValuationSnapshotRequest = {
     readonly legalEntityId: string;
     readonly securityId: string | null;
     readonly listingId: string | null;
+    /** El programa `adr` del ADS valuado y su razón al corte (`F6-58`). */
+    readonly depositaryProgramId?: string | null;
+    readonly depositaryRatio?: ValuationSubject["depositaryRatio"];
   };
   /** Corte de conocimiento del job: el `as_known` de todo lo leído. */
   readonly query: PointInTimeQuery;
@@ -497,7 +501,10 @@ export function assembleValuationSnapshot(
       legalEntityId: request.subject.legalEntityId,
       securityId: request.subject.securityId,
       listingId: request.subject.listingId,
-      depositaryProgramId: null,
+      depositaryProgramId: request.subject.depositaryProgramId ?? null,
+      ...(request.subject.depositaryRatio === undefined
+        ? {}
+        : { depositaryRatio: request.subject.depositaryRatio }),
     },
     asOf,
     currency: costOfCapital.currency,

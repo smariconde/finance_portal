@@ -1,3 +1,5 @@
+import type { IdentityGraph } from "@/modules/identity/domain/identity-graph";
+import type { ValuationSubject } from "@/modules/valuation/domain/valuation-input";
 import { declaredForeignFiler } from "@/modules/universe/domain/declared-foreign-filers";
 import { readRiskFreeCurves } from "@/modules/reference-data/application/read-reference-dataset";
 import { usMarketGraph } from "@/modules/identity/domain/us-market-graph";
@@ -9,7 +11,12 @@ import { SEC_SIC_TAXONOMY_ID } from "@/modules/classification/domain/sec-sic-cla
 import { COMPANY_FACTS_DATASET_ID } from "@/modules/fundamentals/application/ingest-company-facts";
 import { SEC_SOURCE_ID } from "@/modules/fundamentals/application/live-company-facts-source";
 import { SEC_CONCEPT_SELECTION_VERSION } from "@/modules/fundamentals/domain/sec-concept-selection";
-import { resolveIdentity } from "@/modules/identity/domain/resolve-identity";
+import {
+  resolveDepositaryRatio,
+  resolveIdentity,
+  resolveReportingIssuer,
+  type IdentityResolution,
+} from "@/modules/identity/domain/resolve-identity";
 import { readReferenceDataset } from "@/modules/reference-data/application/read-reference-dataset";
 import {
   DEFAULT_SOURCE_POLICY_VERSION,
@@ -380,6 +387,37 @@ export type PreparedValuationRun =
     };
 
 /**
+ * El programa `adr` del instrumento valuado y su razón al corte. El programa y
+ * la razón se constituyen en la misma transacción: que falte la segunda es un
+ * grafo roto, no un dato ausente que haya que nombrar.
+ */
+function depositarySubjectOf(
+  graph: IdentityGraph,
+  resolution: IdentityResolution,
+  query: PointInTimeQuery,
+): {
+  readonly depositaryProgramId: string | null;
+  readonly depositaryRatio?: ValuationSubject["depositaryRatio"];
+} {
+  const programId = resolution.depositaryProgramId;
+  if (programId === null) return { depositaryProgramId: null };
+  const ratio = resolveDepositaryRatio(graph, programId, query);
+  if (ratio === null) {
+    throw new Error(`depositary program ${programId} has no ratio at cutoff`);
+  }
+
+  return {
+    depositaryProgramId: programId,
+    depositaryRatio: {
+      depositaryRatioId: ratio.depositaryRatioId,
+      depositaryUnits: ratio.depositaryUnits,
+      underlyingUnits: ratio.underlyingUnits,
+      sourceDocumentId: ratio.sourceDocumentId,
+    },
+  };
+}
+
+/**
  * Resuelve, evalúa y arma el snapshot (`F6-07`). El worker corre el motor y
  * registra la corrida; un script de medición puede llamar a esto sin tocar
  * `valuation_runs`.
@@ -425,9 +463,11 @@ export async function prepareValuationRun(
     versions: "all",
     limit: 50_000,
   });
-  const resolution = resolveIdentity(
-    usMarketGraph(state.graph),
-    { symbol: job.ticker },
+  // Un ADS se valúa con los estados del emisor de la acción que representa y
+  // con el precio del recibo (`reporting-issuer-1.0.0`, `F6-58`).
+  const resolution = resolveReportingIssuer(
+    state.graph,
+    resolveIdentity(usMarketGraph(state.graph), { symbol: job.ticker }, query),
     query,
   );
 
@@ -1006,7 +1046,12 @@ export async function prepareValuationRun(
       : null;
 
   const snapshotRequest = {
-    subject: { legalEntityId, securityId, listingId: resolution.listingId },
+    subject: {
+      legalEntityId,
+      securityId,
+      listingId: resolution.listingId,
+      ...depositarySubjectOf(state.graph, resolution, query),
+    },
     noncontrollingInterest,
     query,
     assessment,

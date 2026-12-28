@@ -26,6 +26,9 @@ const INSTANCE_NAMESPACE = "http://www.xbrl.org/2003/instance";
 const DIMENSION_NAMESPACE = "http://xbrl.org/2006/xbrldi";
 const ISO4217_NAMESPACE = "http://www.xbrl.org/2003/iso4217";
 const US_GAAP_NAMESPACE_PREFIX = "http://fasb.org/us-gaap/";
+/** `https://xbrl.ifrs.org/taxonomy/<fecha>/ifrs-full`, `http` en las viejas. */
+const IFRS_NAMESPACE =
+  /^https?:\/\/xbrl\.ifrs\.org\/taxonomy\/\d{4}-\d{2}-\d{2}\/ifrs-full$/u;
 
 const CIK_SCHEME = "http://www.sec.gov/CIK";
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
@@ -523,6 +526,8 @@ export function readCoverShares(xml: string): ReadCoverSharesResult {
  * - `shares` y `pure`: una medida del namespace del instance (con o sin
  *   prefijo, porque Visa declara ese namespace por defecto).
  * - `usd_per_share`: un `divide` de `USD` sobre `shares`.
+ * - `currency`: la moneda que el pedido nombra, para un 20-F (`F6-58`). Sin
+ *   nombrarla, y sin pedir conceptos `ifrs-full`, la lectura no cambia.
  *
  * Otra unidad no se lee. Un concepto de extensión es uno de un namespace que no
  * es de un emisor de taxonomías estándar (XBRL International, FASB, la SEC o el
@@ -534,10 +539,11 @@ export function readCoverShares(xml: string): ReadCoverSharesResult {
  */
 export const SEC_XBRL_SHARE_FACTS_VERSION = "sec-xbrl-share-facts-1.0.0";
 
-export type XbrlUnitKind = "usd" | "shares" | "pure" | "usd_per_share";
+export type XbrlUnitKind =
+  "usd" | "currency" | "shares" | "pure" | "usd_per_share";
 
 export type XbrlShareFact = {
-  /** `us-gaap:<local>` o `extension:<local>`. */
+  /** `us-gaap:<local>`, `ifrs-full:<local>` o `extension:<local>`. */
   readonly concept: string;
   readonly contextId: string;
   readonly unit: XbrlUnitKind;
@@ -564,6 +570,10 @@ export type XbrlShareFactSelection = {
   readonly usGaap: readonly string[];
   /** Nombres locales en la extensión del filer. */
   readonly extension: readonly string[];
+  /** Nombres locales de `ifrs-full`. */
+  readonly ifrsFull?: readonly string[];
+  /** Moneda ISO que se lee como `currency`; nunca `USD`, que ya es `usd`. */
+  readonly currency?: string;
 };
 
 const STANDARD_NAMESPACE_PREFIXES = [
@@ -572,6 +582,8 @@ const STANDARD_NAMESPACE_PREFIXES = [
   "http://fasb.org/",
   "http://xbrl.sec.gov/",
   "http://www.w3.org/",
+  "https://xbrl.ifrs.org/",
+  "http://xbrl.ifrs.org/",
 ] as const;
 
 const DECIMALS = /^-?[0-9]{1,2}$/u;
@@ -580,6 +592,7 @@ function unitKinds(
   xml: string,
   instance: string,
   namespaces: ReadonlyMap<string, string>,
+  currency: string | null,
 ): Map<string, XbrlUnitKind> {
   const units = new Map<string, XbrlUnitKind>();
   const instancePrefixes = prefixesFor(
@@ -597,11 +610,20 @@ function unitKinds(
     ).exec(body);
     return match === null ? null : match[1]!;
   };
-  const kindOf = (qname: string): "usd" | "shares" | "pure" | null => {
+  const kindOf = (
+    qname: string,
+  ): "usd" | "currency" | "shares" | "pure" | null => {
     const colon = qname.indexOf(":");
     const prefix = colon === -1 ? "" : qname.slice(0, colon);
     const local = colon === -1 ? qname : qname.slice(colon + 1);
     if (local === "USD" && isoPrefixes.includes(prefix)) return "usd";
+    if (
+      currency !== null &&
+      local === currency &&
+      isoPrefixes.includes(prefix)
+    ) {
+      return "currency";
+    }
     if (local === "shares" && instancePrefixes.includes(prefix)) {
       return "shares";
     }
@@ -677,7 +699,12 @@ export function readXbrlShareFacts(
     return { status: "rejected", reason: "no_contexts" };
   }
 
-  const units = unitKinds(xml, instance, namespaces);
+  const units = unitKinds(
+    xml,
+    instance,
+    namespaces,
+    selection.currency ?? null,
+  );
   const groups: {
     readonly label: string;
     readonly prefixes: string[];
@@ -689,6 +716,13 @@ export function readXbrlShareFacts(
         namespace.startsWith(US_GAAP_NAMESPACE_PREFIX),
       ).filter((prefix) => prefix !== ""),
       locals: selection.usGaap,
+    },
+    {
+      label: "ifrs-full",
+      prefixes: prefixesFor(namespaces, (namespace) =>
+        IFRS_NAMESPACE.test(namespace),
+      ).filter((prefix) => prefix !== ""),
+      locals: selection.ifrsFull ?? [],
     },
     {
       label: "extension",

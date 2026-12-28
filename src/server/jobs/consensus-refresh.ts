@@ -100,6 +100,7 @@ export async function subjectOfValuedTicker(
 /** The forward P/E block and whether the page should ask for a capture. */
 export async function readForwardMultiplesForRender(
   subject: ValuedSubject,
+  consensus: { readonly currency: string; readonly oneToOne: boolean },
 ): Promise<{
   readonly view: ForwardMultiplesView;
   readonly readiness: {
@@ -109,7 +110,7 @@ export async function readForwardMultiplesForRender(
 }> {
   const [view, readiness] = await Promise.all([
     loadForwardMultiples(
-      { ...subject, now: now() },
+      { ...subject, now: now(), consensus },
       { consensus: getConsensusRepository(), prices: getPriceRepository() },
     ),
     readConsensusReadiness({ securityId: subject.securityId }, dependencies()),

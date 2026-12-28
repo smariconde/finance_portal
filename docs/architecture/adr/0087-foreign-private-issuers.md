@@ -159,3 +159,77 @@ van en un slice propio (`F6-57`): su precio de ejercicio está en USD contra una
 corrida en EUR, así que el snapshot tiene que congelar el tipo de cambio, y su
 corroboración necesita conceptos `ifrs-full`. Mientras tanto la corrida las
 declara no restadas, como cota superior.
+
+## Enmienda del 2026-12-28: el ADS como recibo de depósito (`F6-58`)
+
+«NVO» en NYSE no es la acción de Novo Nordisk: es un ADS emitido por JPMorgan
+Chase Bank, N.A. Se modela con el programa depositario del grafo, sin migración.
+
+- **Identidad.** `declared-foreign-filers-1.1.0` declara al depositario, la clase
+  subyacente, la razón exacta y su cita. La constitución abre la entidad
+  depositaria (ID fijo, una sola vez), la acción B del emisor —sin listing, porque
+  ninguna fuente del grafo observó el de Copenhague—, el ADS como
+  `depositary_receipt` con su listing y su ticker, y el programa `adr` con su razón.
+- **Quién es el sujeto.** `reporting-issuer-1.0.0` sigue **sólo** un programa `adr`
+  hasta el emisor de la acción subyacente; `identity-resolution-1.0.0` no cambia.
+  La corrida lleva la entidad de Novo, la security y el listing **del ADS** y
+  `depositaryProgramId`. Se eligió el ADS y no la acción B como security porque
+  precio, consenso y CEDEAR se guardan por la security que cotiza.
+- **Valor y precio.** El valor sigue siendo por acción, en coronas. La razón queda
+  congelada en el sujeto del snapshot (opcional: una corrida sin ella conserva sus
+  hashes) y `market-price-comparison-1.2.0` lleva el cierre del ADS a la acción con
+  el cambio del día y la razón. El CEDEAR hace el camino inverso, porque su
+  subyacente es el ADS. El P/E histórico y `excess_return` no se calculan para un
+  ADS: leen el cierre crudo y darían un múltiplo falso con una razón distinta de 1.
+- **Corona danesa.** `ecb.dkk-government-10y` (`IRS`, `M.DK.L.L40.CI.0000.DKK.N.Z`,
+  promedio mensual): el último mes **cerrado** antes del `as_of`, a lo sumo 62 días.
+  Cambio `DKKUSD=X`.
+- **20-F.** Las acciones por clase salen de la carátula del informe anual (eje
+  `us-gaap` o `ClassesOfShareCapitalAxis`, nunca mezclados), y los no controlantes
+  en cero se prueban con `ifrs-full:Equity` y sus componentes, en la moneda de los
+  estados (`noncontrolling-interest-evidence-1.1.0`).
+
+- **Moneda del consenso.** Alpha Vantage no declara moneda: publica en la de los
+  estados. Medido: NVO, EPS 2026 de 23,76 y ventas de 311.456 M (309.064 M DKK en
+  2025); SPOT, ventas 2026 de 19.510 M, que son euros. El Forward P/E dividía un
+  cierre en dólares por ese EPS: NVO daba 1,7× y SPOT tenía el error del EUR/USD. El
+  cierre pasa ahora a la moneda de la corrida con el cambio guardado del **mismo día**;
+  sin cambio, o con un recibo que no es 1:1, no hay múltiplo.
+- **Escudo de quebrantos.** `growth-tax-evidence-foreign-1.0.0`: un 20-F declarado no
+  tiene pool federal que leer; el escudo es cero y se nombra como cota inferior, igual
+  que un 10-K que no escribe un monto federal. En Novo los no reconocidos son del
+  orden de 1.000 M DKK, inmateriales contra un EBIT de 127.658 M.
+
+### Medición de NVO (2026-12-28, réplica local)
+
+La cita de la razón está en el 20-F `0000353278-26-000012`: «Each ADR represents one
+deposited Novo Nordisk B share». El worker constituyó el grafo, auditó 218 cadenas y
+registró la corrida (`requires_review`, sólo por `growth_model_experimental`):
+
+| Dato                                                         | Medido                   |
+| ------------------------------------------------------------ | ------------------------ |
+| Acciones (A 1.074.872.000 + B 3.390.128.000)                 | 4.465.000.000            |
+| Deuda (`noncurrent_plus_current_maturities`) y caja          | 139.530 M y 26.464 M DKK |
+| Tasa libre de riesgo (Dinamarca a 10 años, noviembre) y WACC | 3,09 % y 6,83 %          |
+| EBIT y margen 2025                                           | 127.658 M DKK, 41,3 %    |
+| Precio (USD 39,61 a 0,142776 el 2026-12-24)                  | 277,43 DKK               |
+| Valor por acción (`fcff_three_stage`)                        | 1.142,18 DKK (P/V 0,24)  |
+
+**Ese valor no se sostiene, y la causa no es el ADS.** `high_growth` se elige por el
+crecimiento compuesto de tres años (20,4 %) y el método lo repite tres años más. Las
+ventas crecieron 6,4 % en 2025 y el consenso espera 0,8 % en 2026 y 1,7 % en 2027. El
+mismo snapshot con otra trayectoria:
+
+| Crecimiento de los tres primeros años | Valor (DKK) | P/V  |
+| ------------------------------------- | ----------- | ---- |
+| 20,4 % (el método)                    | 1.142       | 0,24 |
+| 6,4 % (el último año)                 | 589         | 0,47 |
+| 3,1 % (el terminal)                   | 501         | 0,55 |
+
+Qué hacer con una empresa que desacelera es una regla de método que alcanza a todas las
+de crecimiento, no a NVO: queda en `F6-59`, a decidir por el owner con su tabla.
+
+Límites con nombre: las acciones de la carátula incluyen 21,4 M propias (0,5 %, valor
+apenas menor); las opciones no se restan (`F6-57`); no hay mix geográfico, porque la
+tabla está en el informe anual y no en el documento principal del 20-F, así que el
+riesgo país es el del domicilio. Las 16 corridas que ya estaban guardadas y la de NVO reproducen sus hashes.

@@ -37,7 +37,7 @@ const REASON_COPY: Record<ForwardPeReason | PegReason, string> = {
   stale_consensus: "Precio y consenso a más de 7 días",
   insufficient_horizons: "Faltan dos ejercicios por delante",
   no_close: "Sin cierre guardado",
-  currency_mismatch: "Monedas distintas",
+  currency_mismatch: "Sin cambio del día",
   non_positive_close: "Cierre no positivo",
   non_positive_eps: "EPS esperado cero o negativo",
   non_positive_base: "FY1 en pérdida",
@@ -67,11 +67,14 @@ function capturedLabel(instant: string): string {
 export function ForwardPe({
   ticker,
   view,
+  currency,
   readiness,
   trailingMedian,
 }: {
   readonly ticker: string;
   readonly view: ForwardMultiplesView;
+  /** The currency of the EPS: the filer's statements'. */
+  readonly currency: string;
   readonly readiness: {
     readonly needsRefresh: boolean;
     readonly failed: boolean;
@@ -124,6 +127,7 @@ export function ForwardPe({
               </time>
             </>
           )}
+          {currency === "USD" ? null : ` · en ${currency}`}
           {" · "}Alpha Vantage
         </CardDescription>
       </CardHeader>

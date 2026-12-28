@@ -40,6 +40,7 @@ import {
   MARKET_PRICE_COMPARISON_VERSION,
   marketImpliedContext,
   marketImpliedExpectations,
+  valuePerListedUnit,
   type MarketClose,
   type MarketImplied,
   type MarketImpliedContext,
@@ -58,12 +59,7 @@ import {
   excessReturnRunSchema,
   type ExcessReturnRun,
 } from "../domain/excess-return-run";
-import {
-  divide,
-  formatDecimal,
-  parseDecimal,
-  ZERO,
-} from "../domain/decimal-policy";
+import { divide, parseDecimal, ZERO } from "../domain/decimal-policy";
 import {
   readAnnualFundamentals,
   type CompanyAssessmentDependencies,
@@ -538,8 +534,8 @@ export async function cedearMarketAt(
   comparison: MarketPriceComparison,
   prices: ValuationResultDependencies["prices"],
 ): Promise<ValuationResultCedear> {
-  // Una corrida convertida (`F6-55`): el valor por CEDEAR se lee en la moneda
-  // del cierre listado, con el cambio del mismo día que la comparación usó.
+  // Una corrida convertida (`F6-55`, `F6-58`): el valor por CEDEAR se lee en la
+  // moneda y el instrumento del cierre listado, con lo que usó la comparación.
   const conversion =
     comparison.status === "compared" ? comparison.conversion : undefined;
   const cedear = cedearAccessAt(
@@ -550,12 +546,7 @@ export async function cedearMarketAt(
       : {
           ...run,
           currency: conversion.listed.currency,
-          valuePerShare: formatDecimal(
-            parseDecimal(run.valuePerShare, "valuePerShare").times(
-              parseDecimal(conversion.fx.close, "conversion.fx.close"),
-            ),
-            "valuePerShare.listed",
-          ),
+          valuePerShare: valuePerListedUnit(run.valuePerShare, conversion),
         },
   );
   const access = resolveCedearAccess(registry, run.securityId, run.knowledge);
@@ -842,7 +833,12 @@ export async function readValuationResult(
               )
               .map((security) => security.securityId),
           ).size;
-          if (commonShareClasses !== 1) {
+          // El cierre de un ADS no es por acción: sin llevarlo a la acción
+          // subyacente el múltiplo histórico no se puede probar.
+          if (
+            commonShareClasses !== 1 ||
+            run.subject.depositaryRatio !== undefined
+          ) {
             return historicalPeBand({
               series,
               closes: [],

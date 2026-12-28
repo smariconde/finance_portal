@@ -123,6 +123,8 @@ export function createInMemoryUniverseRepository(
       state.securities.push(...plan.securities);
       state.listings.push(...plan.listings);
       state.listingSymbols.push(...plan.listingSymbols);
+      state.depositaryPrograms.push(...plan.depositaryPrograms);
+      state.depositaryRatios.push(...plan.depositaryRatios);
       state.identifierAssignments.push(...plan.identifierAssignments);
       state.memberships.push(...plan.memberships);
 

@@ -13,7 +13,9 @@ import { calendarDateSchema } from "@/modules/temporal/domain/temporal-version";
 import {
   decimalPolicySchema,
   engineDecimalSchema,
+  parseDecimal,
   rateSchema,
+  ZERO,
 } from "./decimal-policy";
 import { assetProfileSchema, type AssetProfile } from "./asset-profile";
 import {
@@ -95,12 +97,46 @@ const rationaleSchema = z.string().trim().min(1).max(512);
  * separado. Un ticker no aparece jamás en el snapshot porque no es una foreign
  * key (`docs/data/identity-model.md`).
  */
-export const valuationSubjectSchema = z.object({
-  legalEntityId: z.uuid(),
-  securityId: z.uuid(),
-  listingId: z.uuid().nullable(),
-  depositaryProgramId: z.uuid().nullable(),
-});
+export const valuationSubjectSchema = z
+  .object({
+    legalEntityId: z.uuid(),
+    securityId: z.uuid(),
+    listingId: z.uuid().nullable(),
+    /**
+     * El programa `adr` cuando la security es un ADS (`F6-58`, ADR 0087): la
+     * entidad es el emisor de la acción subyacente, no el depositario.
+     */
+    depositaryProgramId: z.uuid().nullable(),
+    /**
+     * La razón del programa al corte, congelada: `depositaryUnits` recibos
+     * representan `underlyingUnits` acciones. Sólo con programa, así que una
+     * corrida sin él conserva su hash.
+     */
+    depositaryRatio: z
+      .strictObject({
+        depositaryRatioId: z.uuid(),
+        depositaryUnits: engineDecimalSchema,
+        underlyingUnits: engineDecimalSchema,
+        sourceDocumentId: z.string().min(1).max(256).nullable(),
+      })
+      .refine(
+        ({ depositaryUnits, underlyingUnits }) =>
+          [depositaryUnits, underlyingUnits].every((units) =>
+            parseDecimal(units, "depositaryRatio").greaterThan(ZERO),
+          ),
+        "A depositary ratio is strictly positive.",
+      )
+      .optional(),
+  })
+  .refine(
+    (subject) =>
+      subject.depositaryRatio === undefined ||
+      subject.depositaryProgramId !== null,
+    {
+      path: ["depositaryRatio"],
+      message: "A depositary ratio needs its program.",
+    },
+  );
 
 export type ValuationSubject = z.infer<typeof valuationSubjectSchema>;
 

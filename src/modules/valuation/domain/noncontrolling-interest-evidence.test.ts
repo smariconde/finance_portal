@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { readXbrlShareFacts } from "@/modules/fundamentals/domain/sec-xbrl-instance";
 
 import {
+  NONCONTROLLING_INTEREST_EVIDENCE_IFRS_VERSION,
   NONCONTROLLING_INTEREST_EVIDENCE_VERSION,
+  NONCONTROLLING_INTEREST_IFRS_CONCEPTS,
   NONCONTROLLING_INTEREST_US_GAAP_CONCEPTS,
   noncontrollingInterestEvidence,
 } from "./noncontrolling-interest-evidence";
@@ -116,6 +118,54 @@ describe(NONCONTROLLING_INTEREST_EVIDENCE_VERSION, () => {
       ),
     ).toEqual({ status: "unavailable", reason: "components_missing" });
     expect(evidence(equity("prior", "1"))).toEqual({
+      status: "unavailable",
+      reason: "total_missing",
+    });
+  });
+});
+
+describe(NONCONTROLLING_INTEREST_EVIDENCE_IFRS_VERSION, () => {
+  const member = (id: string, name: string | null) =>
+    `<context id="${id}"><entity><identifier scheme="http://www.sec.gov/CIK">${CIK}</identifier>${name === null ? "" : `<segment><xbrldi:explicitMember dimension="ifrs-full:ComponentsOfEquityAxis">ifrs-full:${name}</xbrldi:explicitMember></segment>`}</entity><period><instant>${CLOSE}</instant></period></context>`;
+  const fact = (id: string, value: string, unit = "dkk") =>
+    `<ifrs-full:Equity contextRef="${id}" unitRef="${unit}" decimals="-6">${value}</ifrs-full:Equity>`;
+  const read = (facts: string, currency = "DKK") => {
+    const parsed = readXbrlShareFacts(
+      `<xbrl xmlns="http://www.xbrl.org/2003/instance" xmlns:ifrs-full="https://xbrl.ifrs.org/taxonomy/2025-03-27/ifrs-full" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xbrldi="http://xbrl.org/2006/xbrldi">
+<unit id="dkk"><measure>iso4217:DKK</measure></unit><unit id="usd"><measure>iso4217:USD</measure></unit>
+${member("total", null)}${member("capital", "IssuedCapitalMember")}${member("retained", "RetainedEarningsMember")}
+${facts}</xbrl>`,
+      {
+        usGaap: [],
+        extension: [],
+        ifrsFull: NONCONTROLLING_INTEREST_IFRS_CONCEPTS,
+        currency,
+      },
+    );
+    if (parsed.status !== "read") throw new Error("instance rejected");
+    return noncontrollingInterestEvidence({
+      cik: CIK,
+      asOf: CLOSE,
+      accessionNumber: "0000000042-26-000001",
+      read: parsed.read,
+      taxonomy: "ifrs-full",
+    });
+  };
+  const statement =
+    fact("total", "500000000") +
+    fact("capital", "100000000") +
+    fact("retained", "400000000");
+
+  it("proves zero from the equity statement in the reporting currency", () => {
+    expect(read(statement)).toMatchObject({
+      status: "zero",
+      version: NONCONTROLLING_INTEREST_EVIDENCE_IFRS_VERSION,
+      components: 2,
+    });
+  });
+
+  it("never reads another currency's facts", () => {
+    expect(read(statement, "EUR")).toEqual({
       status: "unavailable",
       reason: "total_missing",
     });

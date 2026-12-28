@@ -1,10 +1,14 @@
 import {
+  depositaryProgramSchema,
+  depositaryRatioSchema,
   legalEntitySchema,
   listingSchema,
   listingSymbolSchema,
   identifierAssignmentSchema,
   normalizeSymbol,
   securitySchema,
+  type DepositaryProgram,
+  type DepositaryRatio,
   type IdentifierAssignment,
   type IdentityGraph,
   type LegalEntity,
@@ -15,6 +19,7 @@ import {
 import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
 import type { TemporalVersion } from "@/modules/temporal/domain/temporal-version";
 
+import type { ListedDepositaryReceipt } from "./declared-foreign-filers";
 import {
   indexMembershipSchema,
   isOpenMembership,
@@ -80,6 +85,13 @@ export type UniverseConstitutionInput = {
    * nueva nunca saca a las anteriores.
    */
   readonly membershipPolicy?: "replace" | "additive";
+  /**
+   * El recibo de depósito declarado de un CIK, si es lo que cotiza (`F6-58`,
+   * ADR 0087). Sin él, lo que cotiza es la acción del emisor.
+   */
+  readonly depositaryReceiptOf?: (
+    normalizedCik: string,
+  ) => ListedDepositaryReceipt | null;
 };
 
 export type ConstitutionRejectionCode =
@@ -115,6 +127,9 @@ export type UniverseConstitutionPlan = {
   readonly securities: readonly Security[];
   readonly listings: readonly Listing[];
   readonly listingSymbols: readonly ListingSymbol[];
+  /** Sólo con un recibo declarado: el programa `adr` y su razón. */
+  readonly depositaryPrograms: readonly DepositaryProgram[];
+  readonly depositaryRatios: readonly DepositaryRatio[];
   readonly identifierAssignments: readonly IdentifierAssignment[];
   readonly memberships: readonly IndexMembership[];
   readonly closures: readonly VersionClosure[];
@@ -257,6 +272,8 @@ export function planUniverseConstitution(
   const securities: Security[] = [];
   const listings: Listing[] = [];
   const listingSymbols: ListingSymbol[] = [];
+  const depositaryPrograms: DepositaryProgram[] = [];
+  const depositaryRatios: DepositaryRatio[] = [];
   const identifierAssignments: IdentifierAssignment[] = [];
   const memberships: IndexMembership[] = [];
   const closures: VersionClosure[] = [];
@@ -280,6 +297,113 @@ export function planUniverseConstitution(
     for (const securityId of openSecurityIdsByEntity.get(legalEntityId) ?? []) {
       heldSecurityIds.add(securityId);
     }
+  };
+
+  /**
+   * El emisor detrás de una security: el propio, o el del subyacente si es el
+   * recibo de un programa `adr` vigente. El emisor legal del ADS es su
+   * depositario, así que compararlo con el filer sería un conflicto falso.
+   */
+  const filerOfSecurity = (security: Security): string => {
+    const program = state.graph.depositaryPrograms.find(
+      (candidate) =>
+        isOpen(candidate) &&
+        candidate.programType === "adr" &&
+        candidate.depositarySecurityId === security.securityId,
+    );
+    const underlying =
+      program === undefined
+        ? undefined
+        : securityById.get(program.underlyingSecurityId);
+
+    return underlying?.issuerLegalEntityId ?? security.issuerLegalEntityId;
+  };
+
+  const openDepositaryReceipt = (
+    receipt: ListedDepositaryReceipt,
+    depositarySecurityId: string,
+    issuerLegalEntityId: string,
+  ): void => {
+    const { depositary } = receipt;
+
+    // El mismo depositario emite muchos ADS: se abre una sola vez.
+    if (
+      !openEntities.has(depositary.legalEntityId) &&
+      !legalEntities.some(
+        (entity) => entity.legalEntityId === depositary.legalEntityId,
+      )
+    ) {
+      legalEntities.push(
+        legalEntitySchema.parse(
+          withHash(
+            { ...provenance, ...opening, ...depositary, status: "active" },
+            recordedAt,
+          ),
+        ),
+      );
+    }
+
+    const underlyingSecurityId = newId();
+    const depositaryProgramId = newId();
+    const evidence = {
+      ...provenance,
+      sourceDocumentId: receipt.sourceDocumentId,
+      ...opening,
+    } as const;
+
+    // La acción subyacente: del emisor, con su clase y sin listing acá —su
+    // mercado local no es una fuente que el grafo tenga—.
+    securities.push(
+      securitySchema.parse(
+        withHash(
+          {
+            ...evidence,
+            securityId: underlyingSecurityId,
+            issuerLegalEntityId,
+            securityType: "common_equity",
+            shareClass: receipt.underlyingShareClass,
+            economicCurrency: null,
+            status: "active",
+          },
+          recordedAt,
+        ),
+      ),
+    );
+    depositaryPrograms.push(
+      depositaryProgramSchema.parse(
+        withHash(
+          {
+            ...evidence,
+            depositaryProgramId,
+            programType: "adr",
+            depositarySecurityId,
+            underlyingSecurityId,
+            depositaryLegalEntityId: depositary.legalEntityId,
+            sponsorLegalEntityId: issuerLegalEntityId,
+            investorScope: null,
+            status: "active",
+            reportedUnderlyingSymbol: null,
+            reportedUnderlyingIsin: null,
+          },
+          recordedAt,
+        ),
+      ),
+    );
+    depositaryRatios.push(
+      depositaryRatioSchema.parse(
+        withHash(
+          {
+            ...evidence,
+            depositaryRatioId: newId(),
+            depositaryProgramId,
+            depositaryUnits: receipt.depositaryUnits,
+            underlyingUnits: receipt.underlyingUnits,
+            announcedAt: null,
+          },
+          recordedAt,
+        ),
+      ),
+    );
   };
 
   const resolveEntity = (constituent: ResolvedConstituent): EntityDecision => {
@@ -405,7 +529,7 @@ export function planUniverseConstitution(
     if (existingListing) {
       const security = securityById.get(existingListing.securityId);
 
-      if (!security || security.issuerLegalEntityId !== legalEntityId) {
+      if (!security || filerOfSecurity(security) !== legalEntityId) {
         // El ticker ya pertenece a la security de otro emisor: eso es un
         // conflicto de identidad, no un dato a sobrescribir.
         rejections.push({
@@ -431,6 +555,12 @@ export function planUniverseConstitution(
     } else {
       securityId = newId();
       const listingId = newId();
+      const receipt =
+        input.depositaryReceiptOf?.(constituent.normalizedCik) ?? null;
+
+      if (receipt !== null) {
+        openDepositaryReceipt(receipt, securityId, legalEntityId);
+      }
 
       securities.push(
         securitySchema.parse(
@@ -439,8 +569,10 @@ export function planUniverseConstitution(
               ...provenance,
               ...opening,
               securityId,
-              issuerLegalEntityId: legalEntityId,
-              securityType: "common_equity",
+              issuerLegalEntityId:
+                receipt?.depositary.legalEntityId ?? legalEntityId,
+              securityType:
+                receipt === null ? "common_equity" : "depositary_receipt",
               // Ninguna de las dos fuentes nombra la clase. Queda `null`, que es
               // "no informada", y no se deduce del sufijo del ticker.
               shareClass: null,
@@ -556,6 +688,8 @@ export function planUniverseConstitution(
     securities,
     listings,
     listingSymbols,
+    depositaryPrograms,
+    depositaryRatios,
     identifierAssignments,
     memberships,
     closures,

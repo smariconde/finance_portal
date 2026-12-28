@@ -301,15 +301,19 @@ const ENTRIES: readonly EgressAllowlistEntry[] = Object.freeze([
     deadlineMs: 15_000,
     maxRedirects: 0,
   }),
-  // Tasa libre de riesgo en EUR (ADR 0087): una sola serie del ECB, el
-  // rendimiento par a 10 años de la curva AAA. El resto del portal de datos
+  // Tasa libre de riesgo en EUR (ADR 0087): el
+  // rendimiento par a 10 años de la curva AAA; y en DKK, el bono danés a 10 años
+  // (`F6-58`). El resto del portal de datos
   // queda cerrado.
   egressAllowlistEntrySchema.parse({
     sourceId: "ecb-data-portal",
     origins: [
       {
         host: "data-api.ecb.europa.eu",
-        pathPrefixes: ["/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y"],
+        pathPrefixes: [
+          "/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_10Y",
+          "/service/data/IRS/M.DK.L.L40.CI.0000.DKK.N.Z",
+        ],
       },
     ],
     identification: "project",

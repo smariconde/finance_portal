@@ -134,4 +134,26 @@ describe("cedear-peso-value-1.1.0", () => {
       underlyingPrice: { close: "200", currency: "USD" },
     });
   });
+
+  it("reads the value per receipt when what lists is an ADS", () => {
+    // Un ADS de 200 USD son cinco acciones: el valor por acción es 30 USD.
+    const receipt: MarketPriceComparison = {
+      status: "compared",
+      version: "market-price-comparison-1.2.0",
+      price: { marketDate: "2026-10-23", close: "40", currency: "USD" },
+      conversion: {
+        listed: { marketDate: "2026-10-23", close: "200", currency: "USD" },
+        depositary: { depositaryUnits: "1", underlyingUnits: "5" },
+      },
+      valuePerShare: "30",
+      valueToPrice: "-0.25",
+      priceToValue: "1.33333333333333",
+    };
+
+    expect(cedearPesoValue({ ...input, comparison: receipt })).toMatchObject({
+      status: "computed",
+      implicitCcl: "1500",
+      valueArs: "11250",
+    });
+  });
 });

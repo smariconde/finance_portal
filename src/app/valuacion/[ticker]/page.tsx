@@ -475,6 +475,28 @@ function WithoutRun({
 }
 
 /** Un monto grande en un tile: la cifra en palabras y la moneda aparte. */
+/**
+ * El consenso viene en la moneda de los estados, la de la corrida (`F6-58`), y
+ * sólo se compara con un recibo que representa una acción.
+ */
+function consensusBasisOf(run: {
+  readonly currency: string;
+  readonly input: {
+    readonly subject: {
+      readonly depositaryRatio?:
+        | { readonly depositaryUnits: string; readonly underlyingUnits: string }
+        | undefined;
+    };
+  };
+}) {
+  const ratio = run.input.subject.depositaryRatio;
+  return {
+    currency: run.currency,
+    oneToOne:
+      ratio === undefined || ratio.depositaryUnits === ratio.underlyingUnits,
+  };
+}
+
 function compactTile(value: string, currency: string) {
   const text = formatCompactAmount(value);
   const space = text.indexOf(" ");
@@ -653,6 +675,7 @@ function FinancialRunView({
           <ForwardPeSection
             ticker={reading.ticker}
             subject={run.subject}
+            consensus={consensusBasisOf(run)}
             trailingMedian={null}
           />
         </Suspense>
@@ -1071,6 +1094,7 @@ export default async function ValuationResultPage({ params }: PageProps) {
           <ForwardPeSection
             ticker={reading.ticker}
             subject={run.subject}
+            consensus={consensusBasisOf(run)}
             trailingMedian={reading.peBand?.median ?? null}
           />
         </Suspense>

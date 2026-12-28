@@ -98,12 +98,20 @@ export function createPostgresCedearRegistryRepository(
     storage: "personal-postgres",
     async loadRegistry(query) {
       const parsed = cedearRegistryQuerySchema.parse(query);
+      // La tabla también guarda los programas `adr` (`F6-58`): no son CEDEAR.
+      const isCedear = eq(
+        schema.depositaryProgramVersions.programType,
+        "cedear",
+      );
       const scope =
         parsed.depositaryLegalEntityId === null
-          ? undefined
-          : eq(
-              schema.depositaryProgramVersions.depositaryLegalEntityId,
-              parsed.depositaryLegalEntityId,
+          ? isCedear
+          : and(
+              isCedear,
+              eq(
+                schema.depositaryProgramVersions.depositaryLegalEntityId,
+                parsed.depositaryLegalEntityId,
+              ),
             );
 
       const programRows = await database
