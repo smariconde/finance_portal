@@ -840,6 +840,13 @@ P/E converts each close at its own day's rate, or is refused. Measured on a
 replica: 1,142 DKK against 277, because `fcff_three_stage` repeats a 20.4 % CAGR
 after a 6.4 % year.
 
+Since `F6-56` (done 2026-12-28, ADR 0087 amendment, no migration) ASML is valued in EUR
+from a `us-gaap` 20-F (`declared-foreign-filers-1.2.0`). Its HTML does not fit through
+the egress door, so the declaration's `annualReportText: "xbrl_text_blocks"` makes the AI
+tasks read the notes from the XBRL instance (`sec-xbrl-text-blocks-1.0.0`): only the
+financial statements, never Item 1 or the MD&A. Do not raise the door's limits for it.
+Measured on a replica: 1,522 EUR against about 1,313.
+
 Since `F6-59` (done 2026-12-28, ADR 0063 amendment, no migration) growth runs use
 `derived-growth-trajectory-2.0.0`: years 1 and 2 from the stored revenue consensus
 (`consensus-revenue-path-1.0.0`, its own module, shared with `fcff_base`),

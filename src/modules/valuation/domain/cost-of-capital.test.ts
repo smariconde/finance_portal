@@ -490,6 +490,28 @@ describe(`${COST_OF_CAPITAL_CURRENCY_VERSION}: a run in its statements' currency
     });
   });
 
+  it("prices a Dutch filer in euros with its own country and the German curve", () => {
+    const template = withGermany.countryRisk.rows.find(
+      (row) => row.key === "germany",
+    )!;
+    const result = eur({
+      domicileCountry: "NL",
+      countryRisk: {
+        ...withGermany.countryRisk,
+        rows: [
+          ...withGermany.countryRisk.rows,
+          { ...template, key: "netherlands", label: "Netherlands" },
+        ],
+      },
+    });
+    if (result.status !== "computed") throw new Error(result.missing.join());
+
+    expect(result.costOfCapital).toMatchObject({
+      currency: "EUR",
+      countryKey: "netherlands",
+    });
+  });
+
   it("names a curve that is missing, empty before the as_of or older than declared", () => {
     expect(eur({ currencyRiskFree: null })).toMatchObject({
       status: "unsupported",

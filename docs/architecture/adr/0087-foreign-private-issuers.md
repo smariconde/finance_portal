@@ -233,3 +233,46 @@ Límites con nombre: las acciones de la carátula incluyen 21,4 M propias (0,5 %
 apenas menor); las opciones no se restan (`F6-57`); no hay mix geográfico, porque la
 tabla está en el informe anual y no en el documento principal del 20-F, así que el
 riesgo país es el del domicilio. Las 16 corridas que ya estaban guardadas y la de NVO reproducen sus hashes.
+
+## Enmienda del 2026-12-28: ASML, un 20-F en US GAAP (`F6-56`)
+
+- **Declaración.** `declared-foreign-filers-1.2.0` admite `us-gaap` y agrega
+  `annualReportText`: de dónde se leen las notas. ASML declara EUR, Países Bajos
+  (`NL`), la acción ordinaria de Nasdaq uno a uno y consenso en EUR. Lo último está
+  medido: las ventas trimestrales de 2025 que publica Alpha Vantage calzan con las
+  de sus estados en euros, no en dólares.
+- **El HTML no se baja.** El filing pesa 104 MB y el documento principal agotó los 30
+  segundos de la puerta de salida (que además corta en 32 MB). No se subió ninguno de
+  los dos límites. Las notas salen del instance XBRL (7,2 MB), donde cada nota y cada
+  tabla viene con su HTML (`sec-xbrl-text-blocks-1.0.0`), y la evidencia cita esa URL.
+  Esto reemplaza al índice de referencias cruzadas que preveía la decisión original.
+- **Límite.** XBRL sólo etiqueta los estados financieros: no hay descripción del
+  negocio ni MD&A, así que las tareas que leen el Item 1 no lo tienen. La industria la
+  resolvió la IA con su último recurso, la búsqueda web (`semiconductor-equip`).
+- **Corrección a lo medido en `F6-54`.** ASML sí publica el resultado antes de
+  impuestos y los intereses (`InterestExpenseNonoperating`). Los arrendamientos del
+  ejercicio 2025 sólo están en una etiqueta propia.
+
+### Medición (2026-12-28, réplica local)
+
+Constituida desde cero, 311 cadenas auditadas, `fcff_three_stage`,
+`requires_review` sólo por `growth_model_experimental`, y la corrida se reproduce:
+
+| Dato                                                   | Medido                     |
+| ------------------------------------------------------ | -------------------------- |
+| Ventas, EBIT y margen ajustado 2025                    | 32.667 M, 11.301 M, 39,0 % |
+| Deuda (con papeles comerciales) y caja                 | 4.407 M y 13.322 M         |
+| Tasa libre de riesgo (EUR) y WACC inicial / terminal   | 3,27 %, 10,00 % / 7,94 %   |
+| Crecimiento de los años 1 y 2 (consenso)               | 36,1 % y 29,6 %            |
+| Mix geográfico (IA, primer peldaño)                    | 9 líneas, suman el total   |
+| Valor por acción                                       | 1.521,83 EUR               |
+| Precio (USD 1.402,11 del 28 a 1,067464 del 2026-12-24) | 1.313,50 EUR (P/V 0,86)    |
+
+La última fila es una cuenta a mano: el cierre del 28 todavía no tenía cambio del
+mismo día, y la página se niega a comparar (`no_fx_at_as_of`).
+
+Límites con nombre: ASML pasa por poco el umbral de crecimiento (1,543 contra 1,521),
+y el método lleva sus ventas a unos 191.000 M en diez años con el margen quieto en
+39 %; hasta 251 M de arrendamientos quedan sin restar (0,65 EUR por acción como mucho); las opciones y
+unidades no se restan (`F6-57`; son 10.122 opciones y 778.707 unidades, 0,2 % de las
+acciones); las participaciones (Zeiss y otras, 2.143 M) no se suman.

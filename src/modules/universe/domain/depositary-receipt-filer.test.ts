@@ -180,6 +180,6 @@ describe("un emisor que cotiza por un ADS (F6-58)", () => {
     expect(declaredDepositaryReceipt("0000000042")).toBeNull();
     expect(
       DECLARED_FOREIGN_FILERS.map((item) => item.reportingCurrency),
-    ).toEqual(["EUR", "DKK"]);
+    ).toEqual(["EUR", "DKK", "EUR"]);
   });
 });

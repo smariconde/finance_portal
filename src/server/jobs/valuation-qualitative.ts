@@ -9,6 +9,8 @@ import {
 } from "@/modules/ai/application/tavily-search";
 import { SEC_SIC_TAXONOMY_ID } from "@/modules/classification/domain/sec-sic-classification";
 import { buildCompanyConceptUrl } from "@/modules/corporate-actions/application/live-split-claim-source";
+import { loadAnnualReportText } from "@/modules/fundamentals/application/annual-report-text";
+import type { SecAnnualReport } from "@/modules/fundamentals/domain/sec-annual-report";
 import { buildSubmissionsUrl } from "@/modules/fundamentals/application/live-company-facts-source";
 import { parseSecCompanyConcept } from "@/modules/fundamentals/domain/parse-sec-company-concept";
 import type { IdentityGraph } from "@/modules/identity/domain/identity-graph";
@@ -165,8 +167,8 @@ export async function runQualitativeStep(
     JSON.parse(
       await fetchText(buildSubmissionsUrl(subjectCik), "application/json"),
     ) as unknown;
-  const loadAnnualReport = (report: { readonly url: string }) =>
-    fetchText(report.url, "text/html");
+  const loadAnnualReport = (report: SecAnnualReport) =>
+    loadAnnualReportText(report, fetchText);
 
   const { graph, legalEntityId, cik, annualReportCiks, query } = request;
   const companyName = legalNameAt(graph, legalEntityId) ?? cik;

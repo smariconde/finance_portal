@@ -1,3 +1,4 @@
+import { annualReportTextUrl } from "@/modules/fundamentals/application/annual-report-text";
 import { declaredForeignFiler } from "@/modules/universe/domain/declared-foreign-filers";
 import { assertAiTransferable } from "@/modules/ai/domain/ai-transfer";
 import type { LadderResult } from "@/modules/ai/application/run-model-ladder";
@@ -243,7 +244,7 @@ export async function proposeOperationsMix(
       evidenceId: "E1",
       sourceId: SEC_SOURCE_ID,
       section: extract.section.section,
-      documentUrl: annualReport.url,
+      documentUrl: annualReportTextUrl(annualReport),
       accessionNumber: annualReport.accessionNumber,
       documentAcceptedAt: annualReport.acceptedAt,
       sha256: dependencies.sha256(extract.section.text),

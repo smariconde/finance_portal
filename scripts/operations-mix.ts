@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { runModelLadder } from "@/modules/ai/application/run-model-ladder";
 import { formatNanoUsd } from "@/modules/ai/domain/ai-spend";
 import { DECLARED_SUCCESSIONS } from "@/modules/corporate-actions/application/declared-successions";
+import { loadAnnualReportText } from "@/modules/fundamentals/application/annual-report-text";
 import { buildSubmissionsUrl } from "@/modules/fundamentals/application/live-company-facts-source";
 import { createGraphIdentityResolver } from "@/modules/identity/application/identity-resolver";
 import {
@@ -250,7 +251,7 @@ for (const ticker of values.ticker) {
         JSON.parse(
           await fetchText(buildSubmissionsUrl(subjectCik), "application/json"),
         ),
-      loadAnnualReport: async (report) => fetchText(report.url, "text/html"),
+      loadAnnualReport: (report) => loadAnnualReportText(report, fetchText),
       registry: DEMO_SOURCE_REGISTRY,
       runLadder: (task, input) => runModelLadder(task, input, run),
       repository,

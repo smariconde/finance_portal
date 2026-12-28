@@ -15,8 +15,11 @@ import { utcTimestampSchema } from "@/modules/temporal/domain/temporal-version";
  * clase subyacente y la razón exacta con su cita; de ahí salen la security del
  * recibo, la de la acción y el programa `adr` que las une. TSMC entra cuando haya
  * tasa libre de riesgo en TWD.
+ *
+ * `1.2.0` (`F6-56`): un 20-F puede venir en `us-gaap` (ASML), y la declaración
+ * dice de dónde se leen sus notas (`annualReportText`).
  */
-export const DECLARED_FOREIGN_FILERS_VERSION = "declared-foreign-filers-1.1.0";
+export const DECLARED_FOREIGN_FILERS_VERSION = "declared-foreign-filers-1.2.0";
 
 /** Unidades de la razón: decimales canónicos positivos, nunca `number`. */
 const ratioUnitsSchema = z.string().regex(/^[1-9][0-9]*(?:\.[0-9]+)?$/u);
@@ -64,7 +67,13 @@ export const foreignFilerDeclarationSchema = z.strictObject({
   cik: z.string().regex(/^[0-9]{10}$/u),
   ticker: z.string().trim().min(1).max(12),
   annualForm: z.literal("20-F"),
-  taxonomy: z.literal("ifrs-full"),
+  taxonomy: z.enum(["ifrs-full", "us-gaap"]),
+  /**
+   * De dónde salen las notas del informe anual: el documento HTML, o los
+   * bloques de texto del instance XBRL cuando el HTML no se puede bajar por la
+   * puerta de salida (`sec-xbrl-text-blocks-1.0.0`).
+   */
+  annualReportText: z.enum(["html", "xbrl_text_blocks"]),
   reportingCurrency: z.string().regex(/^[A-Z]{3}$/u),
   /**
    * La moneda en que Alpha Vantage publica su consenso, medida contra las
@@ -98,6 +107,7 @@ export const DECLARED_FOREIGN_FILERS: readonly ForeignFilerDeclaration[] =
         ticker: "SPOT",
         annualForm: "20-F",
         taxonomy: "ifrs-full",
+        annualReportText: "html",
         reportingCurrency: "EUR",
         consensusCurrency: "EUR",
         domicileCountry: "LU",
@@ -112,6 +122,7 @@ export const DECLARED_FOREIGN_FILERS: readonly ForeignFilerDeclaration[] =
         ticker: "NVO",
         annualForm: "20-F",
         taxonomy: "ifrs-full",
+        annualReportText: "html",
         reportingCurrency: "DKK",
         consensusCurrency: "DKK",
         domicileCountry: "DK",
@@ -128,6 +139,21 @@ export const DECLARED_FOREIGN_FILERS: readonly ForeignFilerDeclaration[] =
         declaredAt: "2026-12-28T00:00:00.000Z",
         rationale:
           "Novo Nordisk A/S (Dinamarca) presenta 20-F en IFRS y DKK y cotiza en NYSE un ADS de su acción B emitido por JPMorgan; el owner decidió valuarla en DKK (ADR 0087).",
+      },
+      {
+        cik: "0000937966",
+        ticker: "ASML",
+        annualForm: "20-F",
+        taxonomy: "us-gaap",
+        annualReportText: "xbrl_text_blocks",
+        reportingCurrency: "EUR",
+        consensusCurrency: "EUR",
+        domicileCountry: "NL",
+        listedInstrument: "ordinary_shares",
+        decidedBy: "owner",
+        declaredAt: "2026-12-28T00:00:00.000Z",
+        rationale:
+          "ASML Holding N.V. (Países Bajos) presenta 20-F en US GAAP y EUR y cotiza en Nasdaq su acción ordinaria de registro neoyorquino, una a una con la de Ámsterdam; el owner decidió valuarla en EUR (ADR 0087).",
       },
     ].map((item) => foreignFilerDeclarationSchema.parse(item)),
   );
