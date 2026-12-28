@@ -115,6 +115,7 @@ const COUNTRY_KEYS: Readonly<Record<string, string>> = {
   US: "united-states",
   LU: "luxembourg",
   DK: "denmark",
+  NL: "netherlands",
 };
 
 export const costOfCapitalParameterNameSchema = z.enum([
