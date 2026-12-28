@@ -48,16 +48,29 @@ import type { MonetaryFact } from "./valuation-facts";
  */
 export const GROWTH_TAX_EVIDENCE_VERSION = "growth-tax-evidence-2.1.0";
 
+/**
+ * Un emisor 20-F declarado (`F6-58`): su pool no es el federal de EE.UU. y sus
+ * quebrantos se reparten entre jurisdicciones con reglas propias, así que no se
+ * estima. El escudo es cero, la cota inferior del valor, igual que un 10-K que
+ * no escribe un monto federal; el límite de compensación es cero porque no se
+ * compensa nada.
+ */
+export const FOREIGN_GROWTH_TAX_EVIDENCE_VERSION =
+  "growth-tax-evidence-foreign-1.0.0";
+
 /** TCJA, IRC §172(a)(2): 80 % de la base imponible para quebrantos post-2017. */
 export const FEDERAL_NOL_OFFSET_LIMIT = "0.8";
 
 export type GrowthTaxBasis =
   | "federal_amount_stated"
   | "no_federal_carryforward_stated"
-  | "federal_amount_not_stated";
+  | "federal_amount_not_stated"
+  | "foreign_pool_not_estimated";
 
 export type GrowthTaxEvidence = {
-  readonly version: typeof GROWTH_TAX_EVIDENCE_VERSION;
+  readonly version:
+    | typeof GROWTH_TAX_EVIDENCE_VERSION
+    | typeof FOREIGN_GROWTH_TAX_EVIDENCE_VERSION;
   readonly basis: GrowthTaxBasis;
   readonly lossCarryforward: MonetaryFact;
   readonly lossOffsetLimit: string;
@@ -261,6 +274,33 @@ export function deriveGrowthTaxEvidence(input: {
   };
 }
 
+export function foreignGrowthTaxEvidence(input: {
+  readonly report: SecAnnualReport;
+  readonly fiscalYearEnd: string;
+  readonly currency: string;
+}): GrowthTaxReading {
+  return {
+    status: "ready",
+    evidence: {
+      version: FOREIGN_GROWTH_TAX_EVIDENCE_VERSION,
+      basis: "foreign_pool_not_estimated",
+      lossCarryforward: {
+        value: "0",
+        currency: input.currency,
+        unit: "monetary",
+        asOf: input.fiscalYearEnd,
+        availableAt: input.report.acceptedAt,
+        sourceId: "sec-edgar",
+        sourceDocumentId: input.report.accessionNumber,
+        observationId: null,
+        qualityFlags: [],
+      },
+      lossOffsetLimit: "0",
+      lossPolicyRationale: `${FOREIGN_GROWTH_TAX_EVIDENCE_VERSION}: ${RATIONALE.foreign_pool_not_estimated}`,
+    },
+  };
+}
+
 const RATIONALE: Record<GrowthTaxBasis, string> = {
   federal_amount_stated:
     "the U.S. federal NOL amount stated in the cited 10-K, offset at the TCJA 80% annual cap; state and foreign pools are excluded.",
@@ -268,4 +308,6 @@ const RATIONALE: Record<GrowthTaxBasis, string> = {
     "the cited 10-K states no remaining U.S. federal NOL; the shield is zero.",
   federal_amount_not_stated:
     "the cited 10-K states no U.S. federal NOL amount; the shield is valued at zero, a lower bound, and state and foreign pools are excluded.",
+  foreign_pool_not_estimated:
+    "the filer reports on Form 20-F and its loss carryforwards are not estimated; the shield is valued at zero, a lower bound.",
 };

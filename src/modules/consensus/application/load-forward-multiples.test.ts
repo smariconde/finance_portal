@@ -178,6 +178,55 @@ describe("loadForwardMultiples", () => {
     ).toBeNull();
   });
 
+  describe("a filer that reports in another currency (F6-58)", () => {
+    const NOW = "2026-11-18T23:00:00.000Z";
+    async function foreign() {
+      const dependencies = await setup({
+        captures: ["2026-11-16T15:00:00.000Z"],
+        revisions: [
+          revision(estimate("2026-12-31", "20"), 0, "2026-11-16T15:00:00.000Z"),
+          revision(estimate("2027-12-31", "20"), 0, "2026-11-16T15:00:00.000Z"),
+        ],
+        closes: [
+          ["2026-11-17", "40"],
+          ["2026-11-18", "40"],
+        ],
+      });
+      await dependencies.prices.writeBenchmarkSeries([
+        {
+          benchmarkId: "fx-dkk-usd",
+          marketDate: "2026-11-18",
+          close: "0.16",
+          currency: "USD",
+        },
+      ]);
+      return dependencies;
+    }
+    const subject = { securityId: SECURITY, legalEntityId: ENTITY, now: NOW };
+
+    it("prices the EPS in its own currency at the same day's rate", async () => {
+      const view = await loadForwardMultiples(
+        { ...subject, consensus: { currency: "DKK", oneToOne: true } },
+        await foreign(),
+      );
+      // 40 USD / 0.16 = 250 DKK over 20 DKK; never 40 / 20.
+      expect(view.current.forwardPe).toBe("12.5");
+      expect(view.history[0]).toMatchObject({
+        marketDate: "2026-11-17",
+        forwardPe: null,
+        reason: "currency_mismatch",
+      });
+    });
+
+    it("refuses a receipt that is not one-to-one", async () => {
+      const view = await loadForwardMultiples(
+        { ...subject, consensus: { currency: "DKK", oneToOne: false } },
+        await foreign(),
+      );
+      expect(view.current.forwardPeReason).toBe("currency_mismatch");
+    });
+  });
+
   it("keeps showing today's consensus when the last close is weeks old", async () => {
     const dependencies = await setup({
       captures: ["2026-11-18T15:00:00.000Z"],

@@ -5,6 +5,7 @@ import type { IdentityGraph } from "../domain/identity-graph";
 import {
   IDENTITY_RESOLUTION_RULE_VERSION,
   resolveIdentity,
+  resolveReportingIssuer,
   type IdentityLookup,
   type IdentityResolution,
 } from "../domain/resolve-identity";
@@ -28,7 +29,14 @@ export function createGraphIdentityResolver(
   return {
     ruleVersion: IDENTITY_RESOLUTION_RULE_VERSION,
     async resolve(lookup, query) {
-      return resolveIdentity(await loadGraph(), lookup, query);
+      const graph = await loadGraph();
+      // Quien pregunta por un ticker quiere sus estados: el emisor de un ADS es
+      // el de la acción que representa (`reporting-issuer-1.0.0`).
+      return resolveReportingIssuer(
+        graph,
+        resolveIdentity(graph, lookup, query),
+        query,
+      );
     },
   };
 }

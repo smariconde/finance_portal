@@ -45,6 +45,28 @@ describe("growth tax filing source contract", () => {
     ]);
   });
 
+  it("values a declared 20-F filer's shield at zero in its currency, without its HTML", async () => {
+    const source = reader([
+      submissions
+        .replace('"10-K"', '"20-F"')
+        .replace("2026-09-03", "2025-12-31"),
+    ]);
+    const result = await readGrowthTaxFilingEvidence(
+      { ...input, cik: "0000353278", fiscalYearEnd: "2025-12-31" },
+      source.read,
+    );
+    expect(result).toMatchObject({
+      status: "ready",
+      evidence: {
+        version: "growth-tax-evidence-foreign-1.0.0",
+        basis: "foreign_pool_not_estimated",
+        lossCarryforward: { value: "0", currency: "DKK" },
+        lossOffsetLimit: "0",
+      },
+    });
+    expect(source.calls).toHaveLength(1);
+  });
+
   it("does not open the HTML before its SEC acceptance or for a wrong year", async () => {
     for (const request of [
       { ...input, knownAt: "2026-10-01T15:59:59.000Z" },

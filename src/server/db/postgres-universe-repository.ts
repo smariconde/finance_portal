@@ -5,6 +5,8 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import {
+  depositaryProgramSchema,
+  depositaryRatioSchema,
   identifierAssignmentSchema,
   identityGraphSchema,
   legalEntitySchema,
@@ -226,6 +228,12 @@ export function createPostgresUniverseRepository(
       const listingSymbols = plan.listingSymbols.map((version) =>
         listingSymbolSchema.parse(version),
       );
+      const programs = plan.depositaryPrograms.map((version) =>
+        depositaryProgramSchema.parse(version),
+      );
+      const ratios = plan.depositaryRatios.map((version) =>
+        depositaryRatioSchema.parse(version),
+      );
       const assignments = plan.identifierAssignments.map((version) =>
         identifierAssignmentSchema.parse(version),
       );
@@ -355,6 +363,48 @@ export function createPostgresUniverseRepository(
               // Clave de búsqueda derivada: el valor original queda intacto.
               normalizedSymbol: normalizeSymbol(version.symbol),
               symbolType: version.symbolType,
+            })),
+          );
+        }
+
+        if (programs.length > 0) {
+          await transaction
+            .insert(schema.depositaryPrograms)
+            .values(
+              programs.map(({ depositaryProgramId }) => ({
+                depositaryProgramId,
+              })),
+            )
+            .onConflictDoNothing();
+          await transaction.insert(schema.depositaryProgramVersions).values(
+            programs.map((version) => ({
+              ...toTemporalRow(version),
+              depositaryProgramId: version.depositaryProgramId,
+              programType: version.programType,
+              depositarySecurityId: version.depositarySecurityId,
+              underlyingSecurityId: version.underlyingSecurityId,
+              depositaryLegalEntityId: version.depositaryLegalEntityId,
+              sponsorLegalEntityId: version.sponsorLegalEntityId,
+              investorScope: version.investorScope,
+              status: version.status,
+              reportedUnderlyingSymbol: version.reportedUnderlyingSymbol,
+              reportedUnderlyingIsin: version.reportedUnderlyingIsin,
+            })),
+          );
+        }
+
+        if (ratios.length > 0) {
+          await transaction.insert(schema.depositaryRatios).values(
+            ratios.map((version) => ({
+              ...toTemporalRow(version),
+              depositaryRatioId: version.depositaryRatioId,
+              depositaryProgramId: version.depositaryProgramId,
+              depositaryUnits: version.depositaryUnits,
+              underlyingUnits: version.underlyingUnits,
+              announcedAt:
+                version.announcedAt === null
+                  ? null
+                  : new Date(version.announcedAt),
             })),
           );
         }

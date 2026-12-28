@@ -181,11 +181,22 @@ export function VerdictPanel({
               {attribution === null ? "la serie guardada" : attribution},
               descarga aceptada por el owner para uso personal.
             </p>
-            {conversion === undefined ? null : (
+            {conversion?.fx === undefined ? null : (
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <EvidenceKindMark kind="reference_data" />
                 Cambio {conversion.fx.baseCurrency}/{conversion.fx.currency}:
                 cierre de Yahoo del mismo día que el precio.
+              </p>
+            )}
+            {conversion?.depositary === undefined ? null : (
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <EvidenceKindMark kind="owner_declaration" />
+                Lo que cotiza es un ADS:{" "}
+                {formatAmount(conversion.depositary.depositaryUnits, {
+                  scale: 0,
+                })}{" "}
+                ADS = {formatAmount(conversion.depositary.underlyingUnits)}{" "}
+                acciones. El precio y el valor de esta página son por acción.
               </p>
             )}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -247,8 +258,13 @@ export function VerdictPanel({
                       {" · "}
                       <span className="numeric">
                         {conversion.listed.currency}{" "}
-                        {formatAmount(conversion.listed.close)} ÷{" "}
-                        {formatAmount(conversion.fx.close, { scale: 4 })}
+                        {formatAmount(conversion.listed.close)}
+                        {conversion.depositary === undefined
+                          ? null
+                          : " por ADS"}
+                        {conversion.fx === undefined
+                          ? null
+                          : ` ÷ ${formatAmount(conversion.fx.close, { scale: 4 })}`}
                       </span>
                     </>
                   )}

@@ -1,20 +1,20 @@
 import type { PriceEvent } from "@/modules/prices/domain/daily-close";
 import type { CedearRatio } from "@/modules/cedears/domain/cedear-claim";
+import { divide, formatDecimal, parseDecimal, ZERO } from "./decimal-policy";
 import {
-  divide,
-  formatDecimal,
-  ONE,
-  parseDecimal,
-  ZERO,
-} from "./decimal-policy";
-import type { MarketClose, MarketPriceComparison } from "./market-implied";
+  valuePerListedUnit,
+  type MarketClose,
+  type MarketPriceComparison,
+} from "./market-implied";
 
 export const CEDEAR_PESO_VALUE_VERSION = "cedear-peso-value-1.0.0";
 /**
  * `1.1.0` (`F6-55`, ADR 0087): una corrida en EUR comparada con su cierre en
  * USD (`market-price-comparison-1.1.0`). El CCL implícito sale del cierre
  * **listado** en dólares, y el valor por acción pasa a dólares con el mismo
- * cambio del día antes de multiplicarse por él. Sin conversión, `1.0.0`.
+ * cambio del día antes de multiplicarse por él. Con un ADS (`F6-58`) pasa también
+ * por la razón del programa: el subyacente del CEDEAR es el ADS. Sin conversión,
+ * `1.0.0`.
  */
 export const CONVERTED_CEDEAR_PESO_VALUE_VERSION = "cedear-peso-value-1.1.0";
 export type CedearPesoUnavailable =
@@ -100,12 +100,8 @@ export function cedearPesoValue(input: {
       return unavailable("non_positive_close");
     const ccl = divide(ars.times(depositary), usd.times(units), "implicitCcl");
     const valuePerShareUsd = parseDecimal(
-      input.comparison.valuePerShare,
+      valuePerListedUnit(input.comparison.valuePerShare, conversion),
       "valuePerShare",
-    ).times(
-      conversion === undefined
-        ? ONE
-        : parseDecimal(conversion.fx.close, "conversion.fx.close"),
     );
     const value = divide(
       valuePerShareUsd.times(units),

@@ -794,7 +794,7 @@ currency with that currency's risk-free and convert only the value per share at
 the same day's Yahoo FX pair; SPOT, NVO and TSM first (`F6-55`), ASML next, NU
 out. Measured: `companyfacts` lacked the April 2026 20-Fs of TSM and NU (the
 filing's instance has them), no 6-K carries XBRL since 2021 (annual base only),
-and the ADS ratio is not in the XBRL. Since `F6-55` (done 2026-11-26; NVO is `F6-58`) increment 1
+and the ADS ratio is not in the XBRL. Since `F6-55` (done 2026-11-26; NVO was `F6-58`) increment 1
 `followed-filer-eligibility-1.1.0` admits a 20-F only for a CIK in
 `DECLARED_FOREIGN_FILERS` (Spotify, EUR) and `sec-core-concepts-14.0.0` stores
 53 `ifrs-full` concepts with their original names. The risk-free rate is the
@@ -824,6 +824,21 @@ Increment 4: `locateLatestAnnualReport` takes the form the CIK files (a declared
 filer's original 20-F, never a 10-K), so the operations-mix task reads SPOT's
 «Revenue by country» against its EUR revenue with the same prompts (359.17 EUR,
 rigor `standard`); IFRS options with a USD strike are `F6-57`.
+
+Since `F6-58` (done 2026-12-28, ADR 0087 amendment, no migration) a declared
+filer may list an ADS. `declared-foreign-filers-1.1.0` carries its depositary,
+class, exact ratio and 20-F quote (Novo Nordisk, class B, 1:1, DKK); constituting
+opens the depositary, the underlying share without a listing, the ADS as
+`depositary_receipt` and an `adr` program. `reporting-issuer-1.0.0` follows only
+an `adr` to the issuer that reports. The run's subject is the ADS with
+`depositaryRatio` frozen; the value stays per share in DKK and
+`market-price-comparison-1.2.0` brings the ADS close to it by rate and ratio.
+The risk-free is the ECB's monthly Danish 10-year (last closed month). The CEDEAR
+registry reads only `cedear` programs. Alpha Vantage publishes consensus in the
+**statements' currency** without saying so (measured on NVO and SPOT): the Forward
+P/E converts each close at its own day's rate, or is refused. Measured on a
+replica: 1,142 DKK against 277, because `fcff_three_stage` repeats a 20.4 % CAGR
+after a 6.4 % year; that rule is `F6-59`, the owner's decision.
 
 Since `F12-01` (done 2026-12-22, [ADR 0088](docs/architecture/adr/0088-market-calendar-agenda.md))
 the portal knows when New York trades. `declared-market-sessions.ts` holds the

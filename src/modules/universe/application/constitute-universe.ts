@@ -107,6 +107,7 @@ export async function constituteUniverse(
           securities: 0,
           listings: 0,
           listingSymbols: 0,
+          depositaryPrograms: 0,
           identifierAssignments: 0,
           memberships: 0,
           closures: 0,

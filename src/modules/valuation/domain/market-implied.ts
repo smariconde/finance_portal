@@ -53,6 +53,20 @@ export const MARKET_PRICE_COMPARISON_VERSION = "market-price-comparison-1.0.0";
 export const CONVERTED_PRICE_COMPARISON_VERSION =
   "market-price-comparison-1.1.0";
 /**
+ * `1.2.0` (`F6-58`, ADR 0087): lo que cotiza es un ADS. El cierre se lleva a la
+ * acción subyacente con la razón congelada en el sujeto de la corrida
+ * (`cierre × unidades depositarias ÷ unidades subyacentes`), además del cambio
+ * cuando los estados están en otra moneda, y `price` queda por acción en la
+ * moneda de la corrida. Sin razón en el sujeto, el resultado es el de `1.0.0` o
+ * `1.1.0`.
+ */
+export const DEPOSITARY_PRICE_COMPARISON_VERSION =
+  "market-price-comparison-1.2.0";
+export type MarketPriceComparisonVersion =
+  | typeof MARKET_PRICE_COMPARISON_VERSION
+  | typeof CONVERTED_PRICE_COMPARISON_VERSION
+  | typeof DEPOSITARY_PRICE_COMPARISON_VERSION;
+/**
  * `1.1.0` (`F6-39`, ADR 0085): el crecimiento también se resuelve sobre una
  * corrida `derived-assumptions-3.0.0`, cuyos años 1 y 2 vienen del consenso.
  * Sobre una `2.0.0` el resultado es el de `1.0.0`.
@@ -87,19 +101,51 @@ export type MarketPriceComparisonUnavailableReason =
    */
   | "split_after_share_basis";
 
-/** El cierre listado y el cambio con que se convirtió (`1.1.0`). */
+/** El cierre listado y con qué se convirtió: cambio (`1.1.0`), razón (`1.2.0`). */
 export type MarketPriceConversion = {
   readonly listed: MarketClose;
   /** Unidades de la moneda listada por unidad de la moneda de la corrida. */
-  readonly fx: MarketClose & { readonly baseCurrency: string };
+  readonly fx?: MarketClose & { readonly baseCurrency: string };
+  /** Cuántos ADS representan cuántas acciones. */
+  readonly depositary?: {
+    readonly depositaryUnits: string;
+    readonly underlyingUnits: string;
+  };
 };
+
+/**
+ * El valor por acción llevado al instrumento que cotiza, en su moneda: por la
+ * acción subyacente de cada recibo y al cambio del mismo día. Es la inversa de
+ * la conversión del precio, y la usa el CEDEAR, cuyo subyacente es el listado.
+ */
+export function valuePerListedUnit(
+  valuePerShare: string,
+  conversion: MarketPriceConversion | undefined,
+): string {
+  if (conversion === undefined) return valuePerShare;
+  const { fx, depositary } = conversion;
+  const inListedCurrency = parseDecimal(valuePerShare, "valuePerShare").times(
+    fx === undefined ? ONE : parseDecimal(fx.close, "conversion.fx.close"),
+  );
+
+  return formatDecimal(
+    depositary === undefined
+      ? inListedCurrency
+      : divide(
+          inListedCurrency.times(
+            parseDecimal(depositary.underlyingUnits, "underlyingUnits"),
+          ),
+          parseDecimal(depositary.depositaryUnits, "depositaryUnits"),
+          "depositaryUnits",
+        ),
+    "valuePerShare.listed",
+  );
+}
 
 export type MarketPriceComparison =
   | {
       readonly status: "compared";
-      readonly version:
-        | typeof MARKET_PRICE_COMPARISON_VERSION
-        | typeof CONVERTED_PRICE_COMPARISON_VERSION;
+      readonly version: MarketPriceComparisonVersion;
       /** En la moneda de la corrida: convertido en `1.1.0`. */
       readonly price: MarketClose;
       readonly conversion?: MarketPriceConversion;
@@ -111,9 +157,7 @@ export type MarketPriceComparison =
     }
   | {
       readonly status: "unavailable";
-      readonly version:
-        | typeof MARKET_PRICE_COMPARISON_VERSION
-        | typeof CONVERTED_PRICE_COMPARISON_VERSION;
+      readonly version: MarketPriceComparisonVersion;
       readonly reason: MarketPriceComparisonUnavailableReason;
       readonly price: MarketClose | null;
     };
@@ -147,9 +191,13 @@ export function compareWithMarketPrice(input: {
   const listed =
     input.closes.find((close) => close.marketDate === run.asOf) ?? null;
   const converts = listed !== null && listed.currency !== run.currency;
-  const version = converts
-    ? CONVERTED_PRICE_COMPARISON_VERSION
-    : MARKET_PRICE_COMPARISON_VERSION;
+  const { depositaryRatio } = run.input.subject;
+  const version =
+    depositaryRatio !== undefined
+      ? DEPOSITARY_PRICE_COMPARISON_VERSION
+      : converts
+        ? CONVERTED_PRICE_COMPARISON_VERSION
+        : MARKET_PRICE_COMPARISON_VERSION;
   const unavailable = (
     reason: MarketPriceComparisonUnavailableReason,
   ): MarketPriceComparison => ({
@@ -207,6 +255,27 @@ export function compareWithMarketPrice(input: {
       listed,
       fx: { ...fx, baseCurrency: input.fx.baseCurrency },
     };
+  }
+
+  if (depositaryRatio !== undefined) {
+    const depositary = {
+      depositaryUnits: depositaryRatio.depositaryUnits,
+      underlyingUnits: depositaryRatio.underlyingUnits,
+    };
+    price = {
+      ...price,
+      close: formatDecimal(
+        divide(
+          parseDecimal(price.close, "price.close").times(
+            parseDecimal(depositary.depositaryUnits, "depositaryUnits"),
+          ),
+          parseDecimal(depositary.underlyingUnits, "underlyingUnits"),
+          "underlyingUnits",
+        ),
+        "price.converted",
+      ),
+    };
+    conversion = { ...conversion, listed, depositary };
   }
 
   const basis = shareBasisDate(run.input);

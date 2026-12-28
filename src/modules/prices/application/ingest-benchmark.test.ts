@@ -205,6 +205,7 @@ describe("a declared exchange rate (F6-55)", () => {
       ),
     ).toEqual(["USD", "USD"]);
     expect(fxRateFor("EUR", "USD")?.benchmarkId).toBe("fx-eur-usd");
-    expect(fxRateFor("DKK", "USD")).toBeNull();
+    expect(fxRateFor("DKK", "USD")?.sourceSymbol).toBe("DKKUSD=X");
+    expect(fxRateFor("TWD", "USD")).toBeNull();
   });
 });

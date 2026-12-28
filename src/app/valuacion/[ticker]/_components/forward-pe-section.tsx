@@ -12,6 +12,7 @@ import { ForwardPe } from "./forward-pe";
 export async function ForwardPeSection({
   ticker,
   subject,
+  consensus,
   trailingMedian,
 }: {
   readonly ticker: string;
@@ -19,11 +20,13 @@ export async function ForwardPeSection({
     readonly securityId: string;
     readonly legalEntityId: string;
   };
+  /** The currency of the statements, and whether one listing is one share. */
+  readonly consensus: { readonly currency: string; readonly oneToOne: boolean };
   readonly trailingMedian: string | null;
 }) {
   let read: Awaited<ReturnType<typeof readForwardMultiplesForRender>>;
   try {
-    read = await readForwardMultiplesForRender(subject);
+    read = await readForwardMultiplesForRender(subject, consensus);
   } catch (error) {
     // Only the type: a message can carry a host, a port or SQL (`TM-02`).
     console.error(
@@ -41,6 +44,7 @@ export async function ForwardPeSection({
     <ForwardPe
       ticker={ticker}
       view={read.view}
+      currency={consensus.currency}
       readiness={read.readiness}
       trailingMedian={trailingMedian}
     />

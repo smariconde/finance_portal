@@ -97,12 +97,14 @@ export const TERMINAL_BETA = "1";
 /** La moneda cuyo libre de riesgo publica la tabla de ERP implícita. */
 const SUPPORTED_CURRENCY = "USD";
 /** Las monedas con curva declarada (`1.3.0`). */
-const CURVE_CURRENCIES = ["EUR"] as const;
+const CURVE_CURRENCIES = ["EUR", "DKK"] as const;
 const RUN_CURRENCIES = [SUPPORTED_CURRENCY, ...CURVE_CURRENCIES] as const;
 const CURRENCY_SOVEREIGN: Readonly<Record<string, string>> = {
   USD: "united-states",
   // Damodaran toma el Bund como libre de riesgo del euro: Aaa, diferencial 0.
   EUR: "germany",
+  // Dinamarca es Aaa: el bono a 10 años entero es libre de riesgo (`F6-58`).
+  DKK: "denmark",
 };
 
 /**

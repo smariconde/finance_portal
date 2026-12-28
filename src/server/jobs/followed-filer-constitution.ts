@@ -16,6 +16,7 @@ import { SourceRequestRefusedError } from "@/modules/ingestion/domain/source-bud
 import { evaluateIngestionRights } from "@/modules/ingestion/domain/source-registry-entry";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import { ASSIGNMENTS_URL } from "@/modules/universe/application/live-universe-source";
+import { declaredDepositaryReceipt } from "@/modules/universe/domain/declared-foreign-filers";
 import {
   FOLLOWED_FILER_ELIGIBILITY_VERSION,
   judgeAnnualReports,
@@ -144,6 +145,7 @@ export async function constituteFollowedFiler(
       state,
       newId: () => randomUUID(),
       membershipPolicy: "additive",
+      depositaryReceiptOf: declaredDepositaryReceipt,
     });
     const [rejection] = plan.rejections;
 

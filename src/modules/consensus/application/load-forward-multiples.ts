@@ -4,6 +4,7 @@ import {
   ZERO,
 } from "@/modules/numeric/domain/decimal-policy";
 import type { PriceRepository } from "@/modules/prices/application/price-repository";
+import { fxRateFor } from "@/modules/prices/domain/declared-fx-rates";
 import { sessionSettledAt } from "@/modules/prices/domain/price-freshness";
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 
@@ -24,14 +25,17 @@ import type {
   OwnerThreshold,
 } from "./consensus-repository";
 
-/** The consensus is in the listing's currency; the index lists in dollars. */
-const CONSENSUS_CURRENCY = "USD";
+/** The currency every close of the graph is listed in. */
+const LISTING_CURRENCY = "USD";
 
 /** How far back today's reading looks for the last stored close. */
 const LAST_CLOSE_LOOKBACK_DAYS = 120;
 
 /** Five years of sessions at most; the history starts at the first capture. */
 const HISTORY_CLOSES_LIMIT = 1_300;
+
+/** Currency pairs also trade on days New York does not. */
+const FX_CLOSES_LIMIT = 2_000;
 
 export type ConsensusYearDetail = {
   readonly periodEnd: string;
@@ -94,6 +98,65 @@ function yearsAt(
   }));
 }
 
+type ListedClose = {
+  readonly marketDate: string;
+  readonly close: string;
+  readonly currency: string;
+};
+
+/**
+ * `F6-58`: the source publishes the consensus in the currency of the filer's
+ * statements (measured on NVO in DKK and SPOT in EUR), while the close is in
+ * dollars. Each close moves to that currency at its own day's stored rate; a
+ * day without one keeps its dollars and is refused by name. A receipt that is
+ * not one-to-one is never read: nothing says whether its EPS is per receipt or
+ * per share.
+ */
+async function closesInConsensusCurrency(
+  closes: readonly ListedClose[],
+  consensus: { readonly currency: string; readonly oneToOne: boolean },
+  prices: Pick<PriceRepository, "loadBenchmarkSeries">,
+): Promise<readonly ListedClose[]> {
+  const first = closes[0];
+  const last = closes.at(-1);
+  const rate = fxRateFor(consensus.currency, LISTING_CURRENCY);
+  if (
+    consensus.currency === LISTING_CURRENCY ||
+    first === undefined ||
+    last === undefined ||
+    rate === null ||
+    !consensus.oneToOne
+  ) {
+    return closes;
+  }
+  const rates = new Map(
+    (
+      await prices.loadBenchmarkSeries({
+        benchmarkId: rate.benchmarkId,
+        from: first.marketDate,
+        to: last.marketDate,
+        limit: FX_CLOSES_LIMIT,
+      })
+    ).map((row) => [row.marketDate, row.close]),
+  );
+  return closes.map((close) => {
+    const fx = rates.get(close.marketDate);
+    if (fx === undefined || close.currency !== LISTING_CURRENCY) return close;
+    return {
+      marketDate: close.marketDate,
+      close: decimal.formatDecimal(
+        decimal.divide(
+          decimal.parseDecimal(close.close, "close"),
+          decimal.parseDecimal(fx, "fx"),
+          "close_converted",
+        ),
+        "close_converted",
+      ),
+      currency: consensus.currency,
+    };
+  });
+}
+
 /**
  * The forward P/E block of a valuation (ADR 0083), read at request time and
  * never written into the run's snapshot: like the price comparison, it is a
@@ -105,13 +168,21 @@ export async function loadForwardMultiples(
     readonly securityId: string;
     readonly legalEntityId: string;
     readonly now: string;
+    /** The run's own currency and share basis; dollars when absent. */
+    readonly consensus?: {
+      readonly currency: string;
+      readonly oneToOne: boolean;
+    };
   },
   dependencies: {
     readonly consensus: Pick<
       ConsensusRepository,
       "loadRevisions" | "captures" | "loadThresholds"
     >;
-    readonly prices: Pick<PriceRepository, "loadSeries">;
+    readonly prices: Pick<
+      PriceRepository,
+      "loadSeries" | "loadBenchmarkSeries"
+    >;
   },
 ): Promise<ForwardMultiplesView> {
   const [revisions, captures, thresholds] = await Promise.all([
@@ -137,7 +208,7 @@ export async function loadForwardMultiples(
     input.now.slice(0, 10),
     LAST_CLOSE_LOOKBACK_DAYS,
   );
-  const closes =
+  const listed =
     firstDay === null
       ? []
       : await dependencies.prices.loadSeries({
@@ -146,6 +217,15 @@ export async function loadForwardMultiples(
           to: null,
           limit: HISTORY_CLOSES_LIMIT,
         });
+  const closes =
+    input.consensus === undefined
+      ? listed
+      : await closesInConsensusCurrency(
+          listed,
+          input.consensus,
+          dependencies.prices,
+        );
+  const consensusCurrency = input.consensus?.currency ?? LISTING_CURRENCY;
   const lastClose = closes.at(-1) ?? null;
 
   const yearsNow = yearsAt(revisions, input.now);
@@ -163,7 +243,7 @@ export async function loadForwardMultiples(
             close: lastClose.close,
             currency: lastClose.currency,
           },
-    consensusCurrency: CONSENSUS_CURRENCY,
+    consensusCurrency,
   });
 
   const history: ForwardPePoint[] = [];
@@ -182,7 +262,7 @@ export async function loadForwardMultiples(
         close: close.close,
         currency: close.currency,
       },
-      consensusCurrency: CONSENSUS_CURRENCY,
+      consensusCurrency,
     });
     history.push({
       marketDate: close.marketDate,

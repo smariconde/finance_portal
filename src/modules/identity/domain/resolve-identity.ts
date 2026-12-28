@@ -356,6 +356,51 @@ export function resolveDepositaryRatio(
   );
 }
 
+/**
+ * Quién presenta los estados del instrumento resuelto
+ * (`reporting-issuer-1.0.0`, `F6-58`, ADR 0087).
+ *
+ * El emisor legal de un ADS es su depositario, que no presenta los estados de la
+ * empresa. Para valuar se sigue el programa `adr` hasta la acción subyacente y se
+ * toma **su** emisor; la security y el listing siguen siendo los del recibo,
+ * porque su precio es el que cotiza, y `depositaryProgramId` nombra el paso. Un
+ * CEDEAR nunca se sigue: se llega a él desde su subyacente, no al revés.
+ */
+export const REPORTING_ISSUER_RULE_VERSION = "reporting-issuer-1.0.0";
+
+export function resolveReportingIssuer(
+  graph: IdentityGraph,
+  resolution: IdentityResolution,
+  query: PointInTimeQuery,
+): IdentityResolution {
+  if (
+    resolution.status !== "resolved" ||
+    resolution.depositaryProgramId === null
+  ) {
+    return resolution;
+  }
+
+  const program = currentVersions(graph.depositaryPrograms, query).find(
+    (candidate) =>
+      candidate.depositaryProgramId === resolution.depositaryProgramId,
+  );
+
+  if (program?.programType !== "adr") {
+    return resolution;
+  }
+
+  const underlying = currentVersions(graph.securities, query).find(
+    (security) => security.securityId === program.underlyingSecurityId,
+  );
+
+  return {
+    ...resolution,
+    // Sin subyacente al corte no hay emisor: nunca se cae al depositario.
+    legalEntityId: underlying?.issuerLegalEntityId ?? null,
+    resolutionRuleVersion: REPORTING_ISSUER_RULE_VERSION,
+  };
+}
+
 /** Ayuda de lectura: nunca colapsa la security depositaria con su subyacente. */
 export function requireResolvedSubject(
   resolution: IdentityResolution,

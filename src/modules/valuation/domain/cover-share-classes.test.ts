@@ -298,3 +298,19 @@ describe(SHARES_OUTSTANDING_CLASSES_CONVERTED_VERSION, () => {
     ).toEqual({ status: "unavailable", reason: "conversion_rate_missing" });
   });
 });
+
+describe("cover classes of a 20-F", () => {
+  const ifrs = (member: string, value: string) =>
+    fact(member, value, {
+      members: [{ axis: "ClassesOfShareCapitalAxis", member }],
+    });
+
+  it("reads the IFRS class axis, never mixed with the us-gaap one", () => {
+    expect(
+      sum([ifrs("ClassAMember", "100"), ifrs("ClassBMember", "300")]),
+    ).toMatchObject({ status: "summed", observation: { value: "400" } });
+    expect(
+      sum([ifrs("ClassAMember", "100"), fact("CommonClassBMember", "300")]),
+    ).toEqual({ status: "unavailable", reason: "class_member_ambiguous" });
+  });
+});

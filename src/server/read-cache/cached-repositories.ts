@@ -546,7 +546,12 @@ export function cachedSymbolResolutionReader(
     readSymbolGraph: () =>
       cache.read({
         dataset: "identity.readSymbolGraph",
-        tables: ["listing_versions", "listing_symbols", "security_versions"],
+        tables: [
+          "listing_versions",
+          "listing_symbols",
+          "security_versions",
+          "depositary_program_versions",
+        ],
         load: () => reader.readSymbolGraph(),
       }),
   };

@@ -5,7 +5,11 @@ import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { resolveIdentity } from "@/modules/identity/domain/resolve-identity";
+import {
+  resolveDepositaryRatio,
+  resolveIdentity,
+  resolveReportingIssuer,
+} from "@/modules/identity/domain/resolve-identity";
 import {
   DEFAULT_SOURCE_POLICY_VERSION,
   pointInTimeQuerySchema,
@@ -20,6 +24,10 @@ import {
   FIXTURE_UNIVERSE_SOURCE_ID,
 } from "@/modules/universe/infrastructure/fixture-universe-source";
 import { resolvePositionIdentity } from "@/modules/trading/domain/position-context";
+import { JPMORGAN_ADR_DEPOSITARY } from "@/modules/universe/domain/declared-foreign-filers";
+import { planUniverseConstitution } from "@/modules/universe/domain/plan-universe-constitution";
+import { resolveConstituents } from "@/modules/universe/domain/resolve-constituents";
+import { createPostgresCedearRegistryRepository } from "@/server/db/postgres-cedear-registry-repository";
 import { createPostgresSymbolResolutionReader } from "@/server/db/postgres-symbol-resolution-reader";
 import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
 import * as schema from "@/server/db/schema";
@@ -409,5 +417,68 @@ describe("universo S&P 500 sobre PostgreSQL", () => {
         }),
       "index_memberships_content_hash_check",
     );
+  });
+
+  it("escribe el ADS, su programa y su razón, y el registro CEDEAR no los lee", async () => {
+    const instant = "2026-05-01T00:00:00.000Z";
+    const plan = planUniverseConstitution({
+      indexId: "owner-followed",
+      effectiveAt: instant,
+      availableAt: instant,
+      recordedAt: instant,
+      sourceId: FIXTURE_UNIVERSE_SOURCE_ID,
+      sourceDocumentId: FIXTURE_UNIVERSE_DOCUMENT,
+      resolution: resolveConstituents(
+        [{ symbol: "NRDC", name: "Nordic Synthetic A/S", sector: null }],
+        [
+          {
+            cik: "9900042",
+            name: "Nordic Synthetic A/S",
+            ticker: "NRDC",
+            exchange: "NYSE",
+          },
+        ],
+      ),
+      state: await repository.loadState({ indexId: "owner-followed" }),
+      newId: () => randomUUID(),
+      membershipPolicy: "additive",
+      depositaryReceiptOf: () => ({
+        kind: "depositary_receipt",
+        depositary: JPMORGAN_ADR_DEPOSITARY,
+        underlyingShareClass: "B",
+        depositaryUnits: "1",
+        underlyingUnits: "5",
+        sourceDocumentId: "9900042-26-000001",
+        quote: "Each ADS represents five class B shares",
+      }),
+    });
+    await repository.applyConstitution(plan);
+
+    const { graph } = await repository.loadState({
+      indexId: "owner-followed",
+      versions: "all",
+    });
+    const cutoff = query({ effectiveAt: instant, knownAt: instant });
+    const issuer = plan.identifierAssignments[0]!.subjectId;
+    const resolution = resolveReportingIssuer(
+      graph,
+      resolveIdentity(graph, { symbol: "NRDC" }, cutoff),
+      cutoff,
+    );
+
+    expect(resolution.legalEntityId).toBe(issuer);
+    expect(
+      resolveDepositaryRatio(graph, resolution.depositaryProgramId!, cutoff),
+    ).toMatchObject({ depositaryUnits: "1", underlyingUnits: "5" });
+    expect(
+      resolvePositionIdentity(
+        await createPostgresSymbolResolutionReader(database).readSymbolGraph(),
+        "NRDC",
+        cutoff,
+      ),
+    ).toMatchObject({ status: "resolved", legalEntityId: issuer });
+    expect(
+      await createPostgresCedearRegistryRepository(database).loadRegistry({}),
+    ).toEqual({ programs: [], ratios: [] });
   });
 });

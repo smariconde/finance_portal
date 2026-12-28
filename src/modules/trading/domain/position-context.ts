@@ -1,5 +1,6 @@
 import {
   normalizeSymbol,
+  type DepositaryProgram,
   type Listing,
   type ListingSymbol,
   type Security,
@@ -47,7 +48,7 @@ type ResolutionTemporalFields = keyof PointInTimeFields;
 /**
  * Lo único del grafo que la resolución de un símbolo lee (`F10-15`, ADR 0090):
  * el grafo entero cumple este tipo, y una lectura liviana también, sin
- * entidades, identificadores, membresías ni programas de CEDEAR.
+ * entidades, identificadores ni membresías; de los programas, sólo los `adr`.
  */
 export type SymbolResolutionGraph = {
   readonly listings: readonly Pick<
@@ -65,6 +66,14 @@ export type SymbolResolutionGraph = {
   readonly securities: readonly Pick<
     Security,
     "securityId" | "issuerLegalEntityId" | ResolutionTemporalFields
+  >[];
+  /** Para llegar del ADS a quien presenta los estados (`F6-58`). */
+  readonly depositaryPrograms: readonly Pick<
+    DepositaryProgram,
+    | "programType"
+    | "depositarySecurityId"
+    | "underlyingSecurityId"
+    | ResolutionTemporalFields
   >[];
 };
 
@@ -102,8 +111,15 @@ export function resolvePositionIdentity(
   }
 
   const securityId = [...securityIds][0]!;
+  // El emisor legal de un ADS es su depositario: la valuación es del emisor de
+  // la acción que representa (`reporting-issuer-1.0.0`).
+  const program = current(graph.depositaryPrograms).find(
+    (row) =>
+      row.programType === "adr" && row.depositarySecurityId === securityId,
+  );
+  const issuedSecurityId = program?.underlyingSecurityId ?? securityId;
   const security = current(graph.securities).find(
-    (row) => row.securityId === securityId,
+    (row) => row.securityId === issuedSecurityId,
   );
   if (security === undefined) {
     return { status: "unresolved", reason: "not_in_universe" };
