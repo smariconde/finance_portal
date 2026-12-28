@@ -2307,6 +2307,16 @@ score. `wealth-sync-2.5.0` reads one issuer per step, weekly (`cnv-emisoras` 260
 `fix-scr` 40/day, both `owner_accepted`, in the trading database). A cap per group in the
 plan is pending.
 
+Since `F16-11` (in progress, ADR 0093 amendment, no migration) `/patrimonio/escenarios`
+reprices the stored portfolio under six declared, editable shocks
+(`wealth-scenarios-1.0.0`, computed in the browser, never stored or sent). A dollar bond is
+stored value × P(yield + shift) / P(yield) over its whole cash flow, with the yield implied
+by IOL's own valuation in MEP; the shift adds the US rate, one spread (country risk or
+notes) and oil once each. Oil follows a CUIT list (`oil-issuers-1.0.0`) because IOL labels
+oil companies «Energía». Pesos lose the devaluation, CER recovers the declared
+pass-through, equities fall by what is typed (never a beta), and a default pays the
+recovery on principal plus accrued. What cannot be repriced keeps its value and is named.
+
 Since `F16-10` (in progress, ADR 0091 and 0092 amendments, trading migration `0016`,
 `portal-mcp-tools-2.1.0`) the owner's assistant reads the family accounts:
 `wealth_positions`, `wealth_flows`, `wealth_returns` (`currency eq` required), `bonds`,
