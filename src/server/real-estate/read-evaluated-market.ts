@@ -6,6 +6,11 @@ import {
   type PublishedIndex,
   type UnitDisplay,
 } from "@/modules/real-estate/application/real-estate-evaluation";
+import {
+  REAL_ESTATE_PORTAL_IDS,
+  type RealEstatePortal,
+} from "@/modules/real-estate/domain/listing-capture";
+import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
 import type {
   IndexedRanked,
   IndexedReading,
@@ -46,7 +51,7 @@ export async function readEvaluatedMarket(
   return {
     evaluation,
     reading: {
-      ...indexReadingOf(evaluation.index, baseline),
+      ...indexReadingOf(evaluation.index, baseline, readAt),
       baseline,
       staleGap: evaluation.summary.staleGap,
     },
@@ -58,6 +63,18 @@ export async function readEvaluatedMarket(
       ]),
     ),
   };
+}
+
+/** Los portales que tienen alguna casa en la corrida, en su orden declarado. */
+export function publishedPortals(
+  reading: IndexedReading,
+): readonly RealEstatePortal[] {
+  const seen = new Set(
+    [...reading.ranked, ...reading.unranked].flatMap(
+      (item) => item.traits?.portals ?? shownPortals(item.key, undefined),
+    ),
+  );
+  return REAL_ESTATE_PORTAL_IDS.filter((portal) => seen.has(portal));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -12,16 +13,23 @@ import {
   VERDICTS,
   type Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
-import { PROPERTY_TYPES } from "@/modules/real-estate/domain/listing-capture";
+import {
+  PROPERTY_TYPES,
+  type RealEstatePortal,
+} from "@/modules/real-estate/domain/listing-capture";
 import { QUALITY_REASONS } from "@/modules/real-estate/domain/listing-quality";
-import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
+import {
+  PORTAL_LABELS,
+  PROPERTY_TYPE_LABELS,
+} from "@/modules/real-estate/domain/listing-view";
 import {
   clearedHref,
   effectiveSort,
   fixedParams,
-  hasFilter,
+  hasFormFilter,
   leadingSort,
   LOCATION_TIER_CODES,
+  MAX_BARRIOS,
   opportunityHref,
   sortCode,
   viewPath,
@@ -37,6 +45,7 @@ import {
   type OpportunitySummary,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
+import { PortalIcon } from "./portal-marks";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
 import { REVIEW_REASON_LABELS, VERDICT_STYLE } from "./verdict-card";
 
@@ -55,9 +64,12 @@ export function OpportunityToolbar({
   reading,
   hiddenReview,
   barrios,
+  portals,
 }: {
   readonly query: OpportunityQuery;
   readonly summary: OpportunitySummary;
+  /** Los portales que tienen avisos; con uno solo no hay qué elegir. */
+  readonly portals: readonly RealEstatePortal[];
   readonly reading: Pick<OpportunityReading, "baseline" | "staleGap">;
   readonly hiddenReview: number;
   readonly barrios: readonly { readonly key: string; readonly name: string }[];
@@ -103,11 +115,13 @@ export function OpportunityToolbar({
         query={query}
         hiddenReview={hiddenReview}
       />
+      <QuickFilters query={query} portals={portals} />
+      <ActiveFilters query={query} barrios={barrios} />
       <Fold
         key={opportunityHref(query)}
-        summary={query.view === "cards" ? "Filtrar y ordenar" : "Filtrar"}
+        summary={query.view === "cards" ? "Más filtros y orden" : "Más filtros"}
         divided={false}
-        defaultOpen={hasFilter(query)}
+        defaultOpen={hasFormFilter(query)}
       >
         <OpportunityFilters query={query} barrios={barrios} />
       </Fold>
@@ -185,6 +199,192 @@ function VerdictTiles({
   );
 }
 
+const chipClass = (active: boolean) =>
+  cn(
+    buttonVariants({ variant: "outline", size: "sm" }),
+    "rounded-full",
+    active &&
+      "border-ring bg-accent text-accent-foreground dark:border-ring dark:bg-accent",
+  );
+
+/** Tipo y portal, a un toque; se combinan con todo lo demás. */
+function QuickFilters({
+  query,
+  portals,
+}: {
+  readonly query: OpportunityQuery;
+  readonly portals: readonly RealEstatePortal[];
+}) {
+  const { propertyType, portal } = query.filter;
+  const types = [null, ...PROPERTY_TYPES];
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-3">
+      <nav aria-label="Tipo de inmueble">
+        <ul className="flex flex-wrap gap-1.5">
+          {types.map((type) => (
+            <li key={type ?? "all"}>
+              <Link
+                href={
+                  opportunityHref(query, {
+                    filter: { propertyType: type },
+                    showAll: false,
+                  }) as Route
+                }
+                aria-current={propertyType === type ? "true" : undefined}
+                scroll={false}
+                className={chipClass(propertyType === type)}
+              >
+                {type === null ? "Todo tipo" : PROPERTY_TYPE_LABELS[type]}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {portals.length < 2 && portal === null ? null : (
+        <nav aria-label="Portal">
+          <ul className="flex flex-wrap gap-1.5">
+            {[null, ...portals].map((option) => (
+              <li key={option ?? "all"}>
+                <Link
+                  href={
+                    opportunityHref(query, {
+                      filter: { portal: option },
+                      showAll: false,
+                    }) as Route
+                  }
+                  aria-current={portal === option ? "true" : undefined}
+                  scroll={false}
+                  className={chipClass(portal === option)}
+                >
+                  {option === null ? (
+                    "Todo portal"
+                  ) : (
+                    <>
+                      <PortalIcon portal={option} decorative />
+                      {PORTAL_LABELS[option]}
+                    </>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+const rangeLabel = (
+  min: number | null,
+  max: number | null,
+  format: (value: string) => string,
+): string =>
+  min !== null && max !== null
+    ? format(`${integer.format(min)}–${integer.format(max)}`)
+    : min !== null
+      ? `Desde ${format(integer.format(min))}`
+      : `Hasta ${format(integer.format(max ?? 0))}`;
+
+/** Lo elegido en el formulario, cada cosa con su cruz. */
+function ActiveFilters({
+  query,
+  barrios,
+}: {
+  readonly query: OpportunityQuery;
+  readonly barrios: readonly { readonly key: string; readonly name: string }[];
+}) {
+  const { filter } = query;
+  const nameOf = new Map(barrios.map(({ key, name }) => [key, name]));
+  type Change = NonNullable<
+    NonNullable<Parameters<typeof opportunityHref>[1]>["filter"]
+  >;
+  const tags: { readonly label: string; readonly without: Change }[] = [];
+  if (filter.ownerDirect)
+    tags.push({ label: "Dueño directo", without: { ownerDirect: false } });
+  if (filter.business !== null)
+    tags.push({
+      label: DEAL_KIND_LABELS[filter.business],
+      without: { business: null },
+    });
+  for (const barrio of filter.barrios)
+    tags.push({
+      label: nameOf.get(barrio) ?? barrio,
+      without: { barrios: filter.barrios.filter((key) => key !== barrio) },
+    });
+  if (filter.locationTier !== null)
+    tags.push({
+      label: `Ubicación ${TIER_OPTION_LABELS[filter.locationTier].toLowerCase()}`,
+      without: { locationTier: null },
+    });
+  if (filter.minBedrooms !== null)
+    tags.push({
+      label: `${filter.minBedrooms}+ dormitorios`,
+      without: { minBedrooms: null },
+    });
+  if (filter.minAreaM2 !== null || filter.maxAreaM2 !== null)
+    tags.push({
+      label: rangeLabel(
+        filter.minAreaM2,
+        filter.maxAreaM2,
+        (value) => `${value} m²`,
+      ),
+      without: { minAreaM2: null, maxAreaM2: null },
+    });
+  if (filter.minUsd !== null || filter.maxUsd !== null)
+    tags.push({
+      label: rangeLabel(
+        filter.minUsd,
+        filter.maxUsd,
+        (value) => `USD ${value}`,
+      ),
+      without: { minUsd: null, maxUsd: null },
+    });
+  if (tags.length === 0) return null;
+  return (
+    <nav aria-label="Filtros puestos">
+      <ul className="flex flex-wrap items-center gap-1.5">
+        {tags.map(({ label, without }) => (
+          <li key={label}>
+            <Link
+              href={
+                opportunityHref(query, {
+                  filter: without,
+                  showAll: false,
+                }) as Route
+              }
+              scroll={false}
+              className={cn(
+                buttonVariants({ variant: "secondary", size: "sm" }),
+                "numeric",
+              )}
+            >
+              <span className="sr-only">Quitar </span>
+              {label}
+              <X aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+        <li>
+          <Link
+            href={clearedHref(query) as Route}
+            scroll={false}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Limpiar todo
+          </Link>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+const RECENT_FOCI: ReadonlySet<FocusCode> = new Set([
+  "attention",
+  "passing",
+  "price_cut",
+  "appeared",
+]);
+
 /** Lo que se movió, como pastillas que filtran; lo que está en cero no se muestra. */
 function FocusChips({
   summary,
@@ -214,8 +414,26 @@ function FocusChips({
               0,
             ),
     },
-    { focus: "price_cut", label: "Bajaron", value: summary.alerts.price_cut },
-    { focus: "new", label: "Nuevos", value: summary.alerts.new },
+    {
+      focus: "attention",
+      label: "Para mirar",
+      value: summary.attention,
+    },
+    {
+      focus: "passing",
+      label: "Empezaron a pasar",
+      value: summary.recent.passing,
+    },
+    {
+      focus: "price_cut",
+      label: "Bajaron",
+      value: summary.recent.price_cut,
+    },
+    {
+      focus: "appeared",
+      label: "Aparecieron",
+      value: summary.recent.appeared,
+    },
     {
       focus: "since_visit",
       label: "Desde tu visita",
@@ -224,16 +442,9 @@ function FocusChips({
     {
       focus: "stale",
       label: "Estancados",
-      value: reading.staleGap === null ? summary.alerts.stale : 0,
+      value: reading.staleGap === null ? summary.stale : 0,
     },
   ];
-  const shape = (active: boolean) =>
-    cn(
-      buttonVariants({ variant: "outline", size: "sm" }),
-      "rounded-full",
-      active &&
-        "border-ring bg-accent text-accent-foreground dark:border-ring dark:bg-accent",
-    );
   return (
     <nav aria-label="Focos de la lista">
       <ul className="flex flex-wrap gap-1.5">
@@ -247,13 +458,13 @@ function FocusChips({
                   opportunityHref(query, {
                     focus: active ? null : focus,
                     showAll: false,
-                    // «Bajaron» abre por lo último que bajó.
-                    ...(focus === "price_cut" ? { sort: null } : {}),
+                    // Las novedades abren por lo último.
+                    ...(RECENT_FOCI.has(focus) ? { sort: null } : {}),
                   }) as Route
                 }
                 aria-current={active ? "true" : undefined}
                 scroll={false}
-                className={shape(active)}
+                className={chipClass(active)}
               >
                 {label}
                 <span className="numeric text-muted-foreground">
@@ -269,7 +480,7 @@ function FocusChips({
               href={opportunityHref(query, { review: !query.review }) as Route}
               aria-current={query.review ? "true" : undefined}
               scroll={false}
-              className={shape(query.review)}
+              className={chipClass(query.review)}
               title={reviewTitle(summary)}
             >
               <ReviewIcon aria-hidden="true" />A revisar
@@ -306,10 +517,12 @@ const SORT_LABELS: Readonly<Record<OpportunitySortKey, string>> = {
   fecha: "Última baja",
   dias: "Más días publicado",
   ubicacion: "Mejor ubicación",
+  novedad: "Lo más reciente",
 };
 
 /** Detrás de la cifra que manda en la lectura. */
 const CARD_SORTS: readonly OpportunitySortKey[] = [
+  "novedad",
   "precio",
   "m2",
   "parecidos",
@@ -356,19 +569,13 @@ function OpportunityFilters({
       className="grid grid-cols-2 items-end gap-2 md:grid-cols-4 lg:flex lg:flex-wrap"
     >
       {fixedParams(query).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
+        <input
+          key={`${name}-${value}`}
+          type="hidden"
+          name={name}
+          value={value}
+        />
       ))}
-      <label className={cn(FIELD, "lg:w-36")}>
-        Tipo
-        <NativeSelect name="tipo" defaultValue={filter.propertyType ?? ""}>
-          <option value="">Todos</option>
-          {PROPERTY_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {PROPERTY_TYPE_LABELS[type]}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
       {filter.reading === "rent" ? null : (
         <label className={cn(FIELD, "lg:w-36")}>
           Negocio
@@ -383,14 +590,22 @@ function OpportunityFilters({
         </label>
       )}
       <label className={cn(FIELD, "max-md:col-span-2 lg:w-48")}>
-        Barrio
-        <NativeSelect name="barrio" defaultValue={filter.barrio ?? ""}>
-          <option value="">Todos</option>
-          {barrios.map((barrio) => (
-            <option key={barrio.key} value={barrio.key}>
-              {barrio.name}
-            </option>
-          ))}
+        {filter.barrios.length === 0 ? "Barrio" : "Sumar un barrio"}
+        <NativeSelect
+          name="barrio"
+          defaultValue=""
+          disabled={filter.barrios.length >= MAX_BARRIOS}
+        >
+          <option value="">
+            {filter.barrios.length === 0 ? "Todos" : "Ninguno más"}
+          </option>
+          {barrios
+            .filter(({ key }) => !filter.barrios.includes(key))
+            .map((barrio) => (
+              <option key={barrio.key} value={barrio.key}>
+                {barrio.name}
+              </option>
+            ))}
         </NativeSelect>
       </label>
       <label className={cn(FIELD, "lg:w-32")}>
@@ -410,6 +625,55 @@ function OpportunityFilters({
             </option>
           ))}
         </NativeSelect>
+      </label>
+      <label className={cn(FIELD, "lg:w-32")}>
+        Dormitorios
+        <NativeSelect
+          name="dormitorios"
+          defaultValue={filter.minBedrooms ?? ""}
+        >
+          <option value="">Todos</option>
+          {[
+            ...new Set([
+              1,
+              2,
+              3,
+              4,
+              ...((filter.minBedrooms ?? 0) > 4 ? [filter.minBedrooms!] : []),
+            ]),
+          ].map((count) => (
+            <option key={count} value={count}>
+              {count} o más
+            </option>
+          ))}
+        </NativeSelect>
+      </label>
+      <label className={cn(FIELD, "lg:w-32")}>
+        Vende
+        <NativeSelect name="dueno" defaultValue={filter.ownerDirect ? "1" : ""}>
+          <option value="">Cualquiera</option>
+          <option value="1">Su dueño</option>
+        </NativeSelect>
+      </label>
+      <label className={cn(FIELD, "lg:w-24")}>
+        Desde (m²)
+        <Input
+          name="m2desde"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          defaultValue={filter.minAreaM2 ?? ""}
+          className="numeric"
+        />
+      </label>
+      <label className={cn(FIELD, "lg:w-24")}>
+        Hasta (m²)
+        <Input
+          name="m2hasta"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          defaultValue={filter.maxAreaM2 ?? ""}
+          className="numeric"
+        />
       </label>
       <label className={cn(FIELD, "lg:w-28")}>
         Desde (USD)
@@ -455,14 +719,6 @@ function OpportunityFilters({
         <button type="submit" className={buttonVariants({ size: "default" })}>
           Aplicar
         </button>
-        {hasFilter(query) ? (
-          <Link
-            href={clearedHref(query) as Route}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Limpiar
-          </Link>
-        ) : null}
       </div>
     </form>
   );

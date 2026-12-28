@@ -2110,3 +2110,21 @@ Decisiones:
 
 `no_parking_market` queda para alquilar una cochera suelta (`deal-rent-1.0.0`), que sigue
 pidiendo avisos parecidos cerca.
+
+### Enmienda del 2026-12-28: novedades y filtros (`F15-21`)
+
+«Nuevo» pide el alta acotada por el número del portal (`F13-16`) y La Voz no lo
+publica: sus 523 casas vistas por primera vez en la semana no eran novedad ni salían
+en «Desde tu visita».
+
+Decisiones:
+
+1. **«Apareció» no es «Nuevo».** Dice que el barrido la vio por primera vez, con su
+   fecha; no que se publicó ese día. Lo que un portal ya tenía el primer día de su
+   barrido no cuenta.
+2. **Una novedad dura siete días**: empezó a pasar (`passingSince`), bajó o apareció.
+   Las bajas anteriores se ven ordenando por «Mayor baja».
+3. **«Para mirar hoy»** es lo que pasa o se negocia y además cambió. No es otro
+   veredicto: no mueve el orden, las tesis ni las alertas.
+4. **Un filtro por un dato que el aviso no publica lo deja afuera**, nunca lo cuenta
+   como cero.

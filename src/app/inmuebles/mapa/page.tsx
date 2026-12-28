@@ -27,7 +27,10 @@ import { parseOpportunityQuery } from "@/modules/real-estate/domain/opportunity-
 import { filterOpportunities } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
-import { readEvaluatedMarket } from "@/server/real-estate/read-evaluated-market";
+import {
+  publishedPortals,
+  readEvaluatedMarket,
+} from "@/server/real-estate/read-evaluated-market";
 
 import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { barrioOptions, labelledBarrios } from "../_components/listing-format";
@@ -212,6 +215,7 @@ async function ListingMap({
         reading={reading}
         hiddenReview={view.hiddenReview}
         barrios={barrioOptions(names)}
+        portals={publishedPortals(evaluated.reading)}
       />
       <ListingMapView points={points} bounds={map.bounds} />
       <p className="numeric text-xs text-muted-foreground">

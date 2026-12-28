@@ -11,6 +11,7 @@ import type {
   LeanBestUse,
 } from "./best-use";
 import {
+  isCandidate,
   listingVerdict,
   LISTING_VERDICTS,
   type ListingVerdict,
@@ -20,7 +21,7 @@ import type {
   LandValuePlausibility,
   MarketLandRatio,
 } from "./land-value-plausibility";
-import type { PropertyType } from "./listing-capture";
+import type { PropertyType, RealEstatePortal } from "./listing-capture";
 import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
 import {
   assessListing,
@@ -111,16 +112,27 @@ import { zonePairsReader, type ZonePairs } from "./zone-pairs";
  * Desde `1.8.0` (`F15-17`) cada casa con banda lleva los **pares de su zona**
  * (`zone-pairs-1.0.0`) al lado del p50: no mueven el orden ni el veredicto.
  *
+ * Desde `1.9.0` (`F15-21`) la lista lleva los **rasgos** de cada casa por los
+ * que se filtra (`ListingTraits`: portales, dueño directo, dormitorios,
+ * superficie y desde cuándo pasa) y sus **novedades** de los últimos siete días
+ * (`recentMarks`): empezó a pasar, bajó o se la vio por primera vez. Antes
+ * «nuevo» pedía el alta acotada por el número del portal, que La Voz no
+ * publica, así que ninguna casa suya era novedad: «apareció» dice sólo que el
+ * barrido no la había visto, nunca que se publicó ese día. El foco de bajas
+ * cuenta las de la semana; las anteriores se ven ordenando.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.8.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.9.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
+  /** Días que una novedad sigue siéndolo. */
+  recentDays: 7,
   barrioMinUnits: 3,
   /** Fracción del p25 debajo de la cual el precio se marca lejos de la banda. */
   farBelowFraction: 0.5,
@@ -193,7 +205,25 @@ export type OpportunityAlert =
 
 export type AlertKind = OpportunityAlert["kind"];
 
-export type SinceVisitMark = "new" | "price_cut";
+export type SinceVisitMark = "new" | "appeared" | "price_cut" | "passing";
+
+/** Lo que cambió en una casa en los últimos `recentDays` días, con su fecha. */
+export type RecentMark = {
+  readonly kind: "passing" | "price_cut" | "appeared";
+  readonly at: string;
+};
+
+/** Por lo que se filtra una casa además de su lectura (`F15-21`). */
+export type ListingTraits = {
+  /** Dónde sigue publicada. */
+  readonly portals: readonly RealEstatePortal[];
+  readonly ownerDirect: boolean;
+  readonly bedrooms: number | null;
+  /** La superficie de su USD/m²; `null` sin valuar. */
+  readonly areaM2: number | null;
+  /** Desde qué corrida pasa, o `null`. */
+  readonly passingSince: string | null;
+};
 
 export type BarrioComparison =
   | {
@@ -281,6 +311,9 @@ type IndexedBase = Pick<
   readonly alerts: readonly Pick<OpportunityAlert, "kind">[];
   readonly bestUse: IndexBestUse | null;
   readonly quality: Pick<ListingQuality, "reasons">;
+  /** Ausentes en una lectura que no viene de una corrida. */
+  readonly traits?: ListingTraits;
+  readonly recent?: readonly RecentMark[];
 };
 
 export type IndexedRanked = IndexedBase & {
@@ -406,14 +439,55 @@ function sinceVisitOf(
 export function sinceVisitMarks(
   item: Pick<UnitHistory, "firstSeenAt" | "daysListedAtMost" | "lastPriceCut">,
   baseline: string | null,
+  passingSince: string | null = null,
 ): SinceVisitMark[] {
   if (baseline === null) return [];
   const at = Date.parse(baseline);
   const marks: SinceVisitMark[] = [];
-  if (Date.parse(item.firstSeenAt) > at && isNew(item)) marks.push("new");
+  if (Date.parse(item.firstSeenAt) > at)
+    marks.push(isNew(item) ? "new" : "appeared");
   if (item.lastPriceCut !== null && Date.parse(item.lastPriceCut.at) > at)
     marks.push("price_cut");
+  if (passingSince !== null && Date.parse(passingSince) > at)
+    marks.push("passing");
   return marks;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Las novedades de una casa en los últimos `recentDays` días, la más importante
+ * primero: empezó a pasar, bajó, apareció. `sweptFrom` es cuándo se empezó a
+ * barrer su portal: lo que vio ese primer día ya estaba.
+ */
+export function recentMarks(
+  item: Pick<UnitHistory, "firstSeenAt" | "lastPriceCut"> & {
+    readonly passingSince: string | null;
+  },
+  now: string,
+  sweptFrom: string | null,
+): RecentMark[] {
+  const since = Date.parse(now) - OPPORTUNITY_PARAMETERS.recentDays * DAY_MS;
+  const recent = (at: string) => Date.parse(at) >= since;
+  const marks: RecentMark[] = [];
+  if (item.passingSince !== null && recent(item.passingSince))
+    marks.push({ kind: "passing", at: item.passingSince });
+  if (item.lastPriceCut !== null && recent(item.lastPriceCut.at))
+    marks.push({ kind: "price_cut", at: item.lastPriceCut.at });
+  if (
+    recent(item.firstSeenAt) &&
+    (sweptFrom === null ||
+      Date.parse(item.firstSeenAt) >= Date.parse(sweptFrom) + DAY_MS)
+  )
+    marks.push({ kind: "appeared", at: item.firstSeenAt });
+  return marks;
+}
+
+/** El instante de la última novedad, o `null` sin ninguna. */
+export function latestRecent(item: Pick<IndexedBase, "recent">): number | null {
+  return item.recent === undefined || item.recent.length === 0
+    ? null
+    : Math.max(...item.recent.map((mark) => Date.parse(mark.at)));
 }
 
 type Measures = {
@@ -622,7 +696,16 @@ export type OpportunityReadingKind = (typeof OPPORTUNITY_READINGS)[number];
 export type OpportunityFilter = {
   readonly reading: OpportunityReadingKind;
   readonly propertyType: PropertyType | null;
-  readonly barrio: string | null;
+  /** Cualquiera de estos barrios; vacío, todos. */
+  readonly barrios: readonly string[];
+  readonly portal: RealEstatePortal | null;
+  /** Sólo lo que vende su dueño (`listing-features-1.1.0`). */
+  readonly ownerDirect: boolean;
+  /** Dormitorios como mínimo; lo que no los publica queda afuera. */
+  readonly minBedrooms: number | null;
+  /** Metros cuadrados: cubiertos, o de terreno en un terreno. */
+  readonly minAreaM2: number | null;
+  readonly maxAreaM2: number | null;
   /** Dólares; un filtro de precio activo deja afuera lo que no tiene precio. */
   readonly minUsd: number | null;
   readonly maxUsd: number | null;
@@ -632,7 +715,10 @@ export type OpportunityFilter = {
   readonly locationTier: LocationTier | null;
   /** `all` no filtra: la vista que abre con lo que decide la usa para todo. */
   readonly focus:
-    | Exclude<AlertKind, "relist">
+    | "stale"
+    | RecentMark["kind"]
+    /** Pasa o se negocia, y cambió en la semana. */
+    | "attention"
     | `best_use_${ListingVerdict}`
     | "since_visit"
     | "all"
@@ -642,7 +728,12 @@ export type OpportunityFilter = {
 export const NO_FILTER: OpportunityFilter = {
   reading: "business",
   propertyType: null,
-  barrio: null,
+  barrios: [],
+  portal: null,
+  ownerDirect: false,
+  minBedrooms: null,
+  minAreaM2: null,
+  maxAreaM2: null,
   minUsd: null,
   maxUsd: null,
   business: null,
@@ -661,21 +752,38 @@ function matchesListingScope(
     readonly barrio: string | null;
     readonly priceUsd: number | null;
     readonly locationTier?: LocationTier | null;
+    readonly traits?: ListingTraits;
   },
-  filter: Pick<
-    OpportunityFilter,
-    "propertyType" | "barrio" | "minUsd" | "maxUsd"
-  > &
-    Partial<Pick<OpportunityFilter, "locationTier">>,
+  filter: OpportunityFilter,
 ): boolean {
   if (filter.propertyType !== null && item.propertyType !== filter.propertyType)
     return false;
   if (
-    filter.locationTier != null &&
+    filter.locationTier !== null &&
     (item.locationTier ?? null) !== filter.locationTier
   )
     return false;
-  if (filter.barrio !== null && item.barrio !== filter.barrio) return false;
+  if (
+    filter.barrios.length > 0 &&
+    (item.barrio === null || !filter.barrios.includes(item.barrio))
+  )
+    return false;
+  const { traits } = item;
+  if (filter.portal !== null && !traits?.portals.includes(filter.portal))
+    return false;
+  if (filter.ownerDirect && !traits?.ownerDirect) return false;
+  // Lo que no publica el dato no lo cumple: nunca cuenta como cero.
+  if (
+    filter.minBedrooms !== null &&
+    (traits?.bedrooms ?? -1) < filter.minBedrooms
+  )
+    return false;
+  if (filter.minAreaM2 !== null || filter.maxAreaM2 !== null) {
+    const area = traits?.areaM2 ?? null;
+    if (area === null) return false;
+    if (filter.minAreaM2 !== null && area < filter.minAreaM2) return false;
+    if (filter.maxAreaM2 !== null && area > filter.maxAreaM2) return false;
+  }
   if (filter.minUsd !== null || filter.maxUsd !== null) {
     if (item.priceUsd === null) return false;
     if (filter.minUsd !== null && item.priceUsd < filter.minUsd) return false;
@@ -692,7 +800,17 @@ function matchesFocus(
   if (focus.startsWith("best_use_"))
     return focus === `best_use_${opportunityVerdict(item)}`;
   if (focus === "since_visit") return item.sinceVisit.length > 0;
-  return item.alerts.some((alert) => alert.kind === focus);
+  if (focus === "stale")
+    return item.alerts.some((alert) => alert.kind === "stale");
+  if (focus === "attention") return needsAttention(item);
+  return (item.recent ?? []).some((mark) => mark.kind === focus);
+}
+
+/** Lo que hay que mirar: pasa o se negocia, y algo cambió en la semana. */
+export function needsAttention(
+  item: Pick<IndexedBase, "bestUse" | "quality" | "recent">,
+): boolean {
+  return isCandidate(opportunityVerdict(item)) && latestRecent(item) !== null;
 }
 
 /**
@@ -732,7 +850,10 @@ export type OpportunitySummary = {
   /** Lo que está en «Revisar», por motivo; una casa cuenta en cada uno. */
   readonly review: Readonly<Record<QualityReason, number>>;
   readonly sinceVisit: number;
-  readonly alerts: Readonly<Record<AlertKind, number>>;
+  readonly stale: number;
+  /** Las novedades de la semana, por tipo. */
+  readonly recent: Readonly<Record<RecentMark["kind"], number>>;
+  readonly attention: number;
 };
 
 export function filterOpportunities<
@@ -764,9 +885,8 @@ export function filterOpportunities<
   const scopedRanked = shown(inScopeRanked);
   const scopedUnranked = shown(inScopeUnranked);
   const all: IndexedOpportunity[] = [...scopedRanked, ...scopedUnranked];
-  const count = (kind: AlertKind) =>
-    all.filter((item) => item.alerts.some((alert) => alert.kind === kind))
-      .length;
+  const count = (focus: OpportunityFilter["focus"]) =>
+    all.filter((item) => matchesFocus(item, focus)).length;
   const verdicts = Object.fromEntries(
     LISTING_VERDICTS.map((verdict) => [verdict, 0]),
   ) as Record<ListingVerdict, number>;
@@ -787,13 +907,14 @@ export function filterOpportunities<
     summary: {
       verdicts,
       review,
-      sinceVisit: all.filter((item) => item.sinceVisit.length > 0).length,
-      alerts: {
+      sinceVisit: count("since_visit"),
+      stale: count("stale"),
+      recent: {
+        passing: count("passing"),
         price_cut: count("price_cut"),
-        stale: count("stale"),
-        new: count("new"),
-        relist: count("relist"),
+        appeared: count("appeared"),
       },
+      attention: count("attention"),
     },
     hiddenReview: everything.length - all.length,
   };
@@ -813,6 +934,7 @@ export const OPPORTUNITY_SORT_KEYS = [
   "fecha",
   "dias",
   "ubicacion",
+  "novedad",
 ] as const;
 export type OpportunitySortKey = (typeof OPPORTUNITY_SORT_KEYS)[number];
 
@@ -835,6 +957,7 @@ export const SORT_FIRST_DIRECTION: Readonly<
   fecha: "desc",
   dias: "desc",
   ubicacion: "desc",
+  novedad: "desc",
 };
 
 /** Lo que pide contra el p50 de su banda: `−0,1` es 10 % abajo. */
@@ -880,6 +1003,8 @@ function sortValue(
       return item.daysListed;
     case "ubicacion":
       return locationTierRank(item.locationTier);
+    case "novedad":
+      return latestRecent(item);
   }
 }
 

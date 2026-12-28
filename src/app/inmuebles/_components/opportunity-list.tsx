@@ -34,6 +34,7 @@ import {
   type RankedOpportunity,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 
+import { AppearedBadge } from "./attention-list";
 import { ListingPhoto } from "./listing-photo";
 import { PortalMarks } from "./portal-marks";
 import { DEAL_KIND_LABELS } from "./portfolio-labels";
@@ -71,6 +72,8 @@ export type ListingLookup = {
   readonly tagsOf: (key: string) => readonly SellerTag[];
   /** Desde cuándo pasa, según las corridas de evaluación (`F15-03`). */
   readonly passingSinceOf?: (key: string) => string | null;
+  /** Cuándo la vio por primera vez el barrido, si fue en la semana. */
+  readonly appearedOf?: (key: string) => string | null;
 };
 
 function metaOf(
@@ -137,18 +140,26 @@ function Marks({
   item,
   proposal,
   passingSince = null,
+  appearedAt = null,
   rentYield,
   tags,
 }: {
   readonly item: RankedOpportunity;
   readonly proposal: ExclusionProposal | null;
   readonly passingSince?: string | null;
+  readonly appearedAt?: string | null;
   /** Lo que rinde alquilada, si además pasa así; `null`, no se marca. */
   readonly rentYield: number | null;
   readonly tags: readonly SellerTag[];
 }) {
+  // «Nuevo» ya lo dice, y mejor: su alta está acotada.
+  const appeared =
+    appearedAt !== null && !item.alerts.some((alert) => alert.kind === "new")
+      ? appearedAt
+      : null;
   if (
     item.alerts.length === 0 &&
+    appeared === null &&
     passingSince === null &&
     proposal === null &&
     rentYield === null &&
@@ -160,6 +171,11 @@ function Marks({
       {passingSince === null ? null : (
         <li>
           <PassingSinceBadge at={passingSince} />
+        </li>
+      )}
+      {appeared === null ? null : (
+        <li>
+          <AppearedBadge at={appeared} />
         </li>
       )}
       {proposal === null ? null : (
@@ -215,6 +231,7 @@ export function OpportunityCards({
               item={item}
               proposal={lookup.proposalOf(item.key)}
               passingSince={lookup.passingSinceOf?.(item.key) ?? null}
+              appearedAt={lookup.appearedOf?.(item.key) ?? null}
               tags={lookup.tagsOf(item.key)}
               rentYield={
                 query.filter.reading === "business" &&
