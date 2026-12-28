@@ -82,9 +82,12 @@ function dollarBond(
     settlesOn,
     price: (Number(holding.valueUsd) / quantity) * 100,
   });
-  const tir = reading.ok ? Number(reading.value.tir) : Number.NaN;
-  if (!reading.ok || !(tir >= YIELD_RANGE[0] && tir <= YIELD_RANGE[1])) {
-    return still("no_yield");
+  if (!reading.ok) return still("no_yield");
+  const tir = Number(reading.value.tir);
+  // Lo que debe no depende del precio: vale también para un bono castigado.
+  const claimUsd = (quantity * Number(reading.value.technicalValue)) / 100;
+  if (tir < YIELD_RANGE[0] || tir > YIELD_RANGE[1]) {
+    return { ...still("no_yield"), claimUsd };
   }
   return {
     reaction: {
@@ -98,7 +101,7 @@ function dollarBond(
         amount: flow.interest + flow.amortization,
       })),
     },
-    claimUsd: (quantity * Number(reading.value.technicalValue)) / 100,
+    claimUsd,
   };
 }
 
