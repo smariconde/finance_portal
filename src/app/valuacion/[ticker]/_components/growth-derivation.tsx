@@ -19,7 +19,13 @@ import {
   formatPercent,
   formatUtcTimestamp,
 } from "@/modules/valuation/domain/display-format";
+import {
+  CONSENSUS_GROWTH_TRAJECTORY_VERSION,
+  nearTermGrowthOf,
+} from "@/modules/valuation/domain/derived-growth-trajectory";
 import type { ValuationRun } from "@/modules/valuation/domain/valuation-run";
+
+import { ConsensusBlock } from "./derivation-summary";
 
 /** The frozen rule and source evidence of an app-derived growth screening. */
 export function GrowthDerivation({ run }: { run: ValuationRun }) {
@@ -27,6 +33,8 @@ export function GrowthDerivation({ run }: { run: ValuationRun }) {
   const derived = plan?.derivedFrom;
   if (plan === undefined || derived === undefined) return null;
   const { trajectory, margin } = derived;
+  const nearTerm = nearTermGrowthOf(trajectory);
+  const ownMargin = plan.targetMargin !== margin.value;
   const diagnostics = run.result?.growthDiagnostics;
   return (
     <Card>
@@ -43,11 +51,33 @@ export function GrowthDerivation({ run }: { run: ValuationRun }) {
             <strong className="numeric">
               {formatPercent(trajectory.threeYearCagr)}
             </strong>
-            . Tasa inicial:{" "}
-            <strong className="numeric">
-              {formatPercent(trajectory.initialRevenueGrowth)}
-            </strong>
-            , limitada al 30 %. Se mantiene tres años y cae linealmente hasta{" "}
+            .{" "}
+            {nearTerm === null ? (
+              <>
+                Tasa inicial:{" "}
+                <strong className="numeric">
+                  {formatPercent(trajectory.initialRevenueGrowth)}
+                </strong>
+                , limitada al 30 %. Se mantiene tres años y converge en línea
+                recta a{" "}
+              </>
+            ) : (
+              <>
+                El modelo no la repite: usa el consenso,{" "}
+                <strong className="numeric">
+                  {formatPercent(nearTerm[0])}
+                </strong>{" "}
+                el año 1 y{" "}
+                <strong className="numeric">
+                  {formatPercent(nearTerm[1])}
+                </strong>{" "}
+                el 2. El año 3 sigue en{" "}
+                <span className="numeric">
+                  {formatPercent(trajectory.initialRevenueGrowth)}
+                </span>{" "}
+                y desde ahí converge a{" "}
+              </>
+            )}
             <span className="numeric">
               {formatPercent(run.input.terminal.growth)}
             </span>{" "}
@@ -55,7 +85,15 @@ export function GrowthDerivation({ run }: { run: ValuationRun }) {
           </p>
           <p>
             El margen EBIT ajustado converge en cinco años a{" "}
-            <strong className="numeric">{formatPercent(margin.value)}</strong>{" "}
+            <strong className="numeric">
+              {formatPercent(plan.targetMargin)}
+            </strong>
+            {ownMargin ? (
+              <>
+                , el propio, mayor que el{" "}
+                <span className="numeric">{formatPercent(margin.value)}</span>
+              </>
+            ) : null}{" "}
             de <span className="font-medium">{margin.rowKey}</span> (Damodaran,{" "}
             {margin.publishedLabel ?? "release sin etiqueta"}), disponible desde{" "}
             <time dateTime={margin.availableAt}>
@@ -73,7 +111,7 @@ export function GrowthDerivation({ run }: { run: ValuationRun }) {
                 <strong className="numeric">
                   {formatAmount(plan.lossCarryforward.value)}
                 </strong>{" "}
-                del 10-K{" "}
+                del informe{" "}
                 <span className="font-mono text-xs">
                   {plan.lossCarryforward.sourceDocumentId}
                 </span>
@@ -85,6 +123,13 @@ export function GrowthDerivation({ run }: { run: ValuationRun }) {
             </span>
             .
           </p>
+          {trajectory.version === CONSENSUS_GROWTH_TRAJECTORY_VERSION ? (
+            <ConsensusBlock
+              consensus={trajectory.consensus}
+              currency={run.currency}
+              path="growth"
+            />
+          ) : null}
           <p className="text-muted-foreground">{plan.financingRationale}</p>
           {diagnostics === undefined ? null : (
             <dl className="grid grid-cols-2 gap-3 border-t pt-3">

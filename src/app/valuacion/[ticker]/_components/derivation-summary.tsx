@@ -17,11 +17,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  type ConsensusRevenue,
+  type ConsensusRevenueReason,
+} from "@/modules/valuation/domain/consensus-revenue-path";
+import {
   DERIVED_EXPLICIT_YEARS,
   DERIVED_HOLD_YEARS,
   explainDerivation,
-  type ConsensusRevenue,
-  type ConsensusRevenueReason,
   type DerivationExplanation,
   type TerminalReturnBasis,
 } from "@/modules/valuation/domain/derived-assumptions";
@@ -68,7 +70,7 @@ const CONSENSUS_REASON_COPY: Record<ConsensusRevenueReason, string> = {
   fiscal_year_gap: "no empieza en el ejercicio siguiente al último 10-K",
   revenue_incomplete: "falta el promedio, el mínimo o el máximo de ventas",
   non_positive_revenue: "ventas no positivas",
-  currency_mismatch: "la corrida no está en dólares",
+  currency_mismatch: "el consenso está en otra moneda que la corrida",
 };
 
 function percent(value: string): string {
@@ -471,12 +473,15 @@ function BaseYearBasis({ run }: { run: ValuationRun }) {
  * los dos ejercicios con su rango y la captura que los fecha, o el motivo por
  * el que la corrida siguió con la historia.
  */
-function ConsensusBlock({
+export function ConsensusBlock({
   consensus,
   currency,
+  path = "base",
 }: {
   consensus: ConsensusRevenue;
   currency: string;
+  /** El camino que lo usa: en crecimiento no hay TTM ni bear y bull. */
+  path?: "base" | "growth";
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -488,15 +493,15 @@ function ConsensusBlock({
         <InfoTip title="Cómo entra el consenso">
           <p>
             El promedio de ventas de los analistas para los dos ejercicios
-            siguientes al último 10-K fija los años 1 y 2. Con un año base TTM,
-            el crecimiento sale del nivel del consenso al cierre de cada
-            período, no de aplicar la tasa del ejercicio. El mínimo y el máximo
-            son bear y bull.
+            siguientes al último informe anual fija los años 1 y 2.{" "}
+            {path === "growth"
+              ? "El año 3 sostiene la tasa del 2, con techo de 30 %, y desde ahí converge al terminal."
+              : "Con un año base TTM, el crecimiento sale del nivel del consenso al cierre de cada período, no de aplicar la tasa del ejercicio. El mínimo y el máximo son bear y bull."}
           </p>
           <p>
             Sin una captura de los 7 días previos al cierre, o si el consenso no
-            empieza en el ejercicio siguiente al último 10-K, la corrida sigue
-            con la historia y dice por qué.
+            empieza en el ejercicio siguiente al último informe, la corrida
+            sigue con la historia y dice por qué.
           </p>
         </InfoTip>
       </div>

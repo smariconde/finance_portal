@@ -3,16 +3,18 @@ import { describe, expect, it } from "vitest";
 import { DEMO_VALUATION_INPUT } from "../infrastructure/demo-valuation-fixtures";
 import { runValuation } from "../application/run-valuation";
 import {
-  consecutiveRevenueHistory,
   consensusRevenueGrowth,
   CONSENSUS_REVENUE_PATH_VERSION,
+  selectConsensusRevenue,
+} from "./consensus-revenue-path";
+import {
+  consecutiveRevenueHistory,
   deriveAssumptions,
   derivedAssumptionsMismatches,
   DERIVED_ASSUMPTIONS_V2_VERSION,
   DERIVED_ASSUMPTIONS_V3_VERSION,
   DERIVED_ASSUMPTIONS_VERSION,
   explainDerivation,
-  selectConsensusRevenue,
   INDUSTRY_CAPITAL_DATASET,
   INDUSTRY_RETURNS_DATASET,
   INDUSTRY_SALES_TO_CAPITAL_FIELD,

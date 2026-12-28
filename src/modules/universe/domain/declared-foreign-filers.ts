@@ -67,6 +67,11 @@ export const foreignFilerDeclarationSchema = z.strictObject({
   taxonomy: z.literal("ifrs-full"),
   reportingCurrency: z.string().regex(/^[A-Z]{3}$/u),
   /**
+   * La moneda en que Alpha Vantage publica su consenso, medida contra las
+   * ventas de sus estados (`F6-58`): la fuente no la dice.
+   */
+  consensusCurrency: z.string().regex(/^[A-Z]{3}$/u),
+  /**
    * País ISO de incorporación, de la carátula del 20-F: el de la tasa marginal
    * y del riesgo país del domicilio (decisión del owner del 2026-11-25).
    */
@@ -94,6 +99,7 @@ export const DECLARED_FOREIGN_FILERS: readonly ForeignFilerDeclaration[] =
         annualForm: "20-F",
         taxonomy: "ifrs-full",
         reportingCurrency: "EUR",
+        consensusCurrency: "EUR",
         domicileCountry: "LU",
         listedInstrument: "ordinary_shares",
         decidedBy: "owner",
@@ -107,6 +113,7 @@ export const DECLARED_FOREIGN_FILERS: readonly ForeignFilerDeclaration[] =
         annualForm: "20-F",
         taxonomy: "ifrs-full",
         reportingCurrency: "DKK",
+        consensusCurrency: "DKK",
         domicileCountry: "DK",
         listedInstrument: {
           kind: "depositary_receipt",

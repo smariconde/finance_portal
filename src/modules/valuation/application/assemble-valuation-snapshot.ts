@@ -11,12 +11,12 @@ import {
 import type { ReferenceDatasetReading } from "@/modules/reference-data/application/read-reference-dataset";
 
 import { ZERO_DEBT_FISCAL_YEARS } from "../domain/zero-debt-evidence";
+import { selectConsensusRevenue } from "../domain/consensus-revenue-path";
 import {
   consecutiveRevenueHistory,
   deriveAssumptions,
   DERIVED_ASSUMPTIONS_V2_VERSION,
   DERIVED_ASSUMPTIONS_V3_VERSION,
-  selectConsensusRevenue,
   INDUSTRY_CAPITAL_DATASET,
   INDUSTRY_RETURN_FIELD,
   INDUSTRY_RETURNS_DATASET,
@@ -145,6 +145,8 @@ export type ValuationSnapshotRequest = {
    * la derivación es `2.0.0`.
    */
   readonly consensus?: {
+    /** La declarada para un 20-F; ausente, dólares. */
+    readonly currency?: string | undefined;
     readonly years: readonly {
       readonly periodEnd: string;
       readonly revenueAverage: string | null;
@@ -198,7 +200,7 @@ const reported = (amount: MonetaryFact): BridgeItem => ({
  * serie, el día del corte; con opciones vivas eso no alcanza y el mercado lo
  * nombra.
  */
-function valuationDate(
+export function valuationDate(
   closes: readonly ReturnClose[],
   knownAt: string,
 ): string {
@@ -368,6 +370,7 @@ export function assembleValuationSnapshot(
             baseAsOf: baseRevenue.asOf,
             asOf,
             currency: costOfCapital.currency,
+            consensusCurrency: request.consensus.currency,
           }),
         }
       : { version: DERIVED_ASSUMPTIONS_V2_VERSION, ...measured };
