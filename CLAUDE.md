@@ -3186,6 +3186,12 @@ area is estimated apart (17.2 %), only for the works and USD/m². Such a unit ca
 teaches the model nor compares with another. «Falta la ficha» keeps what publishes no area
 at all.
 
+Since `F15-25` (done 2026-12-28, ADR 0089 amendment, no migration) each real-estate tab
+answers one question: «Hoy» what changed (what the owner follows, «Novedades», theses) and
+Oportunidades what there is. «Novedades» reads Oportunidades' own index and `attention`
+filter, so both counts match; never add a second list of changes to Oportunidades.
+Opening either one records the visit. `recent-price-cuts` was removed.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

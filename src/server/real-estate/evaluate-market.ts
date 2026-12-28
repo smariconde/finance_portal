@@ -5,7 +5,6 @@ import { readBarrioPrices } from "@/modules/real-estate/application/barrio-map";
 import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
-import { readRecentPriceCuts } from "@/modules/real-estate/application/recent-price-cuts";
 import type { EvaluationInputs } from "@/modules/real-estate/application/real-estate-evaluation-job";
 import {
   evaluationPayloadOf,
@@ -65,7 +64,6 @@ export const evaluateMarket: EvaluationInputs = async ({
       market: data.market,
       theses: thesesToday,
       portfolio: readPortfolioView(data),
-      recentCuts: readRecentPriceCuts(data),
     }),
     previous,
   });

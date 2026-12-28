@@ -21,10 +21,6 @@ import {
   type StoredThesisReading,
 } from "@/modules/real-estate/application/evaluation-today";
 import {
-  RECENT_CUT_DAYS,
-  type RecentPriceCut,
-} from "@/modules/real-estate/application/recent-price-cuts";
-import {
   HOME_ALERT_DAYS,
   HOME_SEARCH_VERSION,
   type HomeSearch,
@@ -43,6 +39,12 @@ import type { PriceCut } from "@/modules/real-estate/domain/listing-price-histor
 import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
 import {
+  filterOpportunities,
+  NO_FILTER,
+  OPPORTUNITY_PARAMETERS,
+  sortOpportunities,
+} from "@/modules/real-estate/domain/opportunity-ranking";
+import {
   FIRST_THESIS_PROPOSAL,
   REAL_ESTATE_THESIS_VERSION,
 } from "@/modules/real-estate/domain/real-estate-thesis";
@@ -55,11 +57,16 @@ import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getThesisStore } from "@/server/persistence/get-thesis-store";
 
+import {
+  readEvaluatedMarket,
+  type EvaluatedMarket,
+} from "@/server/real-estate/read-evaluated-market";
+
+import { AttentionList } from "../_components/attention-list";
 import { figuresOf } from "../_components/deal-figures";
 import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { HomeCard } from "../_components/home-card";
-import { barrioLabel, formatListingPrice } from "../_components/listing-format";
-import { ListingPhoto } from "../_components/listing-photo";
+import { barrioLabel } from "../_components/listing-format";
 import { LocationRefresh } from "../_components/location-refresh";
 import { ListingsUnavailable } from "../_components/listings-unavailable";
 import { SaleObjectMark } from "../_components/sale-object-mark";
@@ -73,6 +80,7 @@ import { PriceCutBadge } from "../_components/price-cut-badge";
 import { RealEstateNav } from "../_components/real-estate-nav";
 import { ThesisEditor } from "../_components/thesis-editor";
 import { ThesisRowActions } from "../_components/thesis-row-actions";
+import { VisitRecorder } from "../_components/visit-recorder";
 import {
   VERDICT_STYLE,
   VerdictCard,
@@ -103,8 +111,8 @@ const CHECK_LABELS: Readonly<Record<ConfidenceCheck, string>> = {
 };
 
 /**
- * «Hoy» (`F13-17`): las tesis del owner contra el mercado de hoy. Primero lo
- * que cambió en lo que sigue; después, por tesis, lo que pasa el caso con un
+ * «Hoy» (`F13-17`): qué cambió y cómo van las tesis del owner. Primero lo que
+ * cambió en lo que sigue; después las novedades del mercado (`F15-25`); y por tesis, lo que pasa el caso con un
  * mercado peor y lo que casi pasa, con la baja que necesita. Lee lo que
  * publicó la última corrida de evaluación (`F15-03`, tramo 2), unos KB; seguir,
  * descartar y las tesis se escriben con sus acciones y encolan otra corrida.
@@ -127,6 +135,12 @@ export default async function TodayPage() {
                 <strong>Pasa</strong>: deja lo que le pedís a lo que piden, aun
                 con la obra más cara. <strong>A negociar</strong>: lo deja
                 bajando hasta el umbral de la tesis.
+              </p>
+              <p>
+                <strong>Novedades</strong>: lo que pasa o se negocia y cambió en
+                los últimos {OPPORTUNITY_PARAMETERS.recentDays} días: empezó a
+                pasar, bajó o el barrido la vio por primera vez. Para buscar en
+                todo el mercado, Oportunidades.
               </p>
               <p>
                 Lo descartado no vuelve salvo que baje. Lo que pasa o se negocia
@@ -176,16 +190,19 @@ function todayLookup(today: EvaluationToday): TodayLookup {
 async function Today() {
   const renderedAt = new Date().toISOString();
   let published;
+  let evaluated: EvaluatedMarket | null;
   let catalog: readonly BarrioCatalogEntry[];
   let archived: number;
   let active: number;
   try {
-    const [stored, theses, barrios] = await Promise.all([
+    const [stored, index, theses, barrios] = await Promise.all([
       getEvaluationStore().readToday(),
+      readEvaluatedMarket(renderedAt),
       getThesisStore().listLatest(),
       loadBarrioCatalog(getLocationStore()),
     ]);
     published = stored;
+    evaluated = index;
     catalog = barrios;
     archived = theses.filter((thesis) => thesis.archived).length;
     active = theses.length - archived;
@@ -211,7 +228,7 @@ async function Today() {
   );
   // Lo que ya sigue se cuenta arriba, con su etapa.
   const followed = new Set(changes.map((row) => row.key));
-  const cuts = today.recentCuts.filter((row) => !followed.has(row.key));
+  const market = evaluated === null ? null : noveltiesOf(evaluated, followed);
   const nameOf = new Map(
     catalog.map((entry) => [entry.barrioKey, barrioLabel(entry.name)]),
   );
@@ -219,12 +236,24 @@ async function Today() {
   const firstThesis = readings.length === 0 && active === 0;
   return (
     <div className="flex flex-col gap-8">
+      <VisitRecorder readAt={renderedAt} />
       <EvaluationRefresh
         evaluatedAt={published.evaluatedAt}
         renderedAt={renderedAt}
       />
       {changes.length === 0 ? null : <FollowedChanges rows={changes} />}
-      {cuts.length === 0 ? null : <RecentCuts rows={cuts} lookup={lookup} />}
+      {market === null ? null : (
+        <AttentionList
+          {...market}
+          addressOf={(key) => evaluated!.entryOf(key)?.address ?? null}
+          barrioNameOf={(key) =>
+            key === null ? null : (nameOf.get(key) ?? null)
+          }
+          portalsOf={(key) =>
+            shownPortals(key, evaluated!.entryOf(key)?.portals)
+          }
+        />
+      )}
 
       {firstThesis ? (
         <section
@@ -286,6 +315,29 @@ async function Today() {
   );
 }
 
+/** Las novedades a la vista antes de «Ver todas». */
+const FIRST_NOVELTIES = 6;
+
+/** Las novedades del mercado, con las cuentas de Oportunidades sin filtrar. */
+function noveltiesOf(
+  { reading }: EvaluatedMarket,
+  followed: ReadonlySet<string>,
+) {
+  const { ranked, summary } = filterOpportunities(reading, {
+    ...NO_FILTER,
+    focus: "attention",
+  });
+  return {
+    items: sortOpportunities(
+      ranked.filter((item) => !followed.has(item.key)),
+      { key: "novedad", direction: "desc" },
+    ).slice(0, FIRST_NOVELTIES),
+    total: summary.attention,
+    cuts: summary.recent.price_cut,
+    sinceVisit: summary.sinceVisit,
+  };
+}
+
 function FollowedChanges({ rows }: { readonly rows: readonly PortfolioRow[] }) {
   return (
     <section aria-labelledby="sigo-title" className="flex flex-col gap-2">
@@ -320,85 +372,6 @@ function FollowedChanges({ rows }: { readonly rows: readonly PortfolioRow[] }) {
             </span>
           </li>
         ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Bajas a la vista antes de «Ver las…». */
-const FIRST_CUTS = 6;
-
-/** Lo que bajó en la semana, en todo el mercado: antes, ahora y cuánto. */
-function RecentCuts({
-  rows,
-  lookup,
-}: {
-  readonly rows: readonly RecentPriceCut[];
-  readonly lookup: TodayLookup;
-}) {
-  const shown = rows.slice(0, FIRST_CUTS);
-  const photos = shown.some((row) => lookup.listing(row.key).photoUrl !== null);
-  return (
-    <section aria-labelledby="bajaron-title" className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="bajaron-title" className="text-base font-semibold">
-          Bajaron{" "}
-          <span className="numeric text-sm font-normal text-muted-foreground">
-            {rows.length} en {RECENT_CUT_DAYS} días
-          </span>
-        </h2>
-        <Link
-          href="/inmuebles?foco=price_cut"
-          className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-        >
-          Ver todas
-        </Link>
-      </div>
-      <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-        {shown.map((row, index) => {
-          const listing = lookup.listing(row.key);
-          return (
-            <li
-              key={row.unitKey}
-              className={cn(
-                "relative flex min-w-0 items-center gap-3 rounded-lg bg-card p-3 text-sm ring-1 ring-foreground/10 focus-within:ring-ring hover:ring-foreground/30",
-                // En el teléfono, las tres primeras: lo demás no queda lejos.
-                index >= 3 && "max-md:hidden",
-              )}
-            >
-              {photos ? (
-                <ListingPhoto
-                  url={listing.photoUrl}
-                  className="h-14 w-20 rounded-md"
-                />
-              ) : null}
-              <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-                <Link
-                  href={`/inmuebles/${row.key}` as Route}
-                  className="max-w-full truncate font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
-                >
-                  {listing.address ?? PROPERTY_TYPE_LABELS[row.propertyType]}
-                </Link>
-                <p className="numeric flex flex-wrap items-baseline gap-x-1.5">
-                  <del className="text-muted-foreground">
-                    <span className="sr-only">antes </span>
-                    {integer.format(Number(row.cut.from.amount))}
-                  </del>
-                  <span className="font-semibold">
-                    {formatListingPrice(row.cut.to.amount, row.cut.to.currency)}
-                  </span>
-                </p>
-                <div className="flex w-full items-center gap-2">
-                  <PriceCutBadge fraction={row.cut.fraction} at={row.cut.at} />
-                  <PortalMarks
-                    portals={shownPortals(row.key, listing.portals)}
-                    className="ml-auto"
-                  />
-                </div>
-              </div>
-            </li>
-          );
-        })}
       </ul>
     </section>
   );

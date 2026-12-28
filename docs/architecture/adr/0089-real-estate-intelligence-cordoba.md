@@ -2194,3 +2194,15 @@ Decisiones:
    estimados.
 5. **Sólo casas.** En un departamento, un local o una cochera, La Voz publica la
    superficie de la unidad o ninguna: sin ella siguen en «Falta la ficha».
+
+### Enmienda del 2026-12-28: una pregunta por pantalla (`F15-25`)
+
+`F15-21` puso «Para mirar hoy» en Oportunidades, al lado de una pestaña que se llama
+«Hoy» y que ya listaba las bajas de la semana. Decisiones:
+
+1. **«Hoy» responde qué cambió**: lo que se sigue, las novedades que pasan o se
+   negocian y las tesis. Oportunidades responde qué hay: abre en la lista.
+2. **Una sola cuenta.** «Novedades» de «Hoy» usa el índice y el filtro de
+   Oportunidades (`needsAttention`), así que los números coinciden siempre.
+3. **«Desde tu visita» se lee en «Hoy»** y abre la lista filtrada. Abrir cualquiera de
+   las dos pantallas cuenta como visita.

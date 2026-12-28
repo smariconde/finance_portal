@@ -6,10 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 import { PROPERTY_TYPE_LABELS } from "@/modules/real-estate/domain/listing-view";
-import {
-  opportunityHref,
-  type OpportunityQuery,
-} from "@/modules/real-estate/domain/opportunity-query";
+import type { FocusCode } from "@/modules/real-estate/domain/opportunity-query";
 import {
   OPPORTUNITY_PARAMETERS,
   opportunityVerdict,
@@ -39,58 +36,85 @@ export function AppearedBadge({ at }: { readonly at: string }) {
 }
 
 /**
- * «Para mirar hoy» (`F15-21`): lo que pasa o se negocia **y** cambió en la
- * semana, lo último primero, con el motivo escrito. Sale del índice de la
- * corrida, sin otra lectura.
+ * «Novedades» de «Hoy» (`F15-25`): lo que pasa o se negocia **y** cambió en la
+ * semana, lo último primero, con el motivo escrito. Es el mismo filtro y la
+ * misma cuenta que «Novedades» en Oportunidades, que es donde se ven todas; lo
+ * que ya sigue el owner está arriba y no se repite.
  */
 export function AttentionList({
   items,
   total,
-  query,
+  cuts,
+  sinceVisit,
   addressOf,
   barrioNameOf,
   portalsOf,
 }: {
   readonly items: readonly IndexedRanked[];
   readonly total: number;
-  readonly query: OpportunityQuery;
+  /** Todo lo que bajó en la semana, pase o no. */
+  readonly cuts: number;
+  /** Lo que cambió desde la visita anterior; cero no se dice. */
+  readonly sinceVisit: number;
   readonly addressOf: (key: string) => string | null;
   readonly barrioNameOf: (key: string | null) => string | null;
   readonly portalsOf: (key: string) => readonly RealEstatePortal[];
 }) {
-  if (items.length === 0) return null;
+  const links: readonly { focus: FocusCode; label: string }[] = [
+    ...(sinceVisit > 0
+      ? [
+          {
+            focus: "since_visit" as const,
+            label: `${integer.format(sinceVisit)} desde tu visita`,
+          },
+        ]
+      : []),
+    ...(cuts > 0
+      ? [
+          {
+            focus: "price_cut" as const,
+            label: cuts === 1 ? "1 baja" : `${integer.format(cuts)} bajas`,
+          },
+        ]
+      : []),
+    ...(total > 0 ? [{ focus: "attention" as const, label: "Ver todas" }] : []),
+  ];
   return (
-    <section aria-labelledby="mirar-title" className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="mirar-title" className="text-base font-semibold">
-          Para mirar hoy{" "}
+    <section aria-labelledby="novedades-title" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id="novedades-title" className="text-base font-semibold">
+          Novedades{" "}
           <span className="numeric text-sm font-normal text-muted-foreground">
             {integer.format(total)} en {OPPORTUNITY_PARAMETERS.recentDays} días
           </span>
         </h2>
-        {total > items.length ? (
-          <Link
-            href={
-              opportunityHref(query, {
-                focus: "attention",
-                sort: null,
-                showAll: false,
-              }) as Route
-            }
-            scroll={false}
-            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Ver todas
-          </Link>
-        ) : null}
+        <ul className="numeric flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
+          {links.map(({ focus, label }) => (
+            <li key={focus}>
+              <Link
+                href={`/inmuebles?foco=${focus}` as Route}
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </div>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {total === 0
+            ? "Nada que pase o se negocie cambió en la semana."
+            : "Todas son casas que ya seguís."}
+        </p>
+      ) : null}
       <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {items.map((item, index) => (
           <li
             key={item.unitKey}
             className={cn(
               "relative flex min-w-0 flex-col gap-1.5 rounded-lg bg-card p-3 text-sm ring-1 ring-foreground/10 focus-within:ring-ring hover:ring-foreground/30",
-              // En el teléfono, las cuatro primeras: la lista no queda lejos.
+              // En el teléfono, las cuatro primeras: las tesis no quedan lejos.
               index >= 4 && "max-md:hidden",
             )}
           >

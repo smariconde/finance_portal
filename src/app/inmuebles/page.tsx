@@ -32,7 +32,6 @@ import {
   OPPORTUNITY_RANKING_VERSION,
   filterOpportunities,
   isDetailPending,
-  needsAttention,
   opportunityVerdict,
   sortOpportunities,
 } from "@/modules/real-estate/domain/opportunity-ranking";
@@ -45,7 +44,6 @@ import {
   type EvaluatedMarket,
 } from "@/server/real-estate/read-evaluated-market";
 
-import { AttentionList } from "./_components/attention-list";
 import { ListingsUnavailable } from "./_components/listings-unavailable";
 import { EvaluationRefresh } from "./_components/evaluation-refresh";
 import { barrioOptions, labelledBarrios } from "./_components/listing-format";
@@ -73,8 +71,6 @@ export const instant = false;
 const FIRST_ITEMS = 30;
 /** Si nada pasa, las más cercanas. */
 const NEAREST_ITEMS = 6;
-/** Las novedades a la vista antes de «Ver todas». */
-const ATTENTION_ITEMS = 6;
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -227,13 +223,6 @@ async function Opportunities({
       : decided,
     effectiveSort(query),
   );
-  // Con un foco elegido la lista ya es lo que se pidió mirar.
-  const attention = deciding
-    ? sortOpportunities(view.ranked.filter(needsAttention), {
-        key: "novedad",
-        direction: "desc",
-      })
-    : [];
   // Sólo lo que se muestra trae su fila entera (`F15-03`).
   let shownRows;
   try {
@@ -278,29 +267,12 @@ async function Opportunities({
         barrios={barrioOptions(names)}
         portals={portals}
       />
-      <AttentionList
-        items={attention.slice(0, ATTENTION_ITEMS)}
-        total={attention.length}
-        query={query}
-        addressOf={(key) => evaluated.entryOf(key)?.address ?? null}
-        barrioNameOf={lookup.barrioNameOf}
-        portalsOf={(key) => shownPortals(key, evaluated.entryOf(key)?.portals)}
-      />
-
       <section aria-labelledby="ranked-title" className="flex flex-col gap-3">
         <h2
           id="ranked-title"
-          className={
-            nearest || attention.length > 0
-              ? "text-base font-semibold"
-              : "sr-only"
-          }
+          className={nearest ? "text-base font-semibold" : "sr-only"}
         >
-          {nearest
-            ? "Nada pasa: lo más cerca"
-            : attention.length > 0
-              ? "Todo lo que pasa o se negocia"
-              : "Lista"}
+          {nearest ? "Nada pasa: lo más cerca" : "Lista"}
         </h2>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">

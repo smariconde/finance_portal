@@ -416,7 +416,7 @@ function FocusChips({
     },
     {
       focus: "attention",
-      label: "Para mirar",
+      label: "Novedades",
       value: summary.attention,
     },
     {
@@ -437,7 +437,8 @@ function FocusChips({
     {
       focus: "since_visit",
       label: "Desde tu visita",
-      value: reading.baseline === null ? 0 : summary.sinceVisit,
+      // Se entra desde «Hoy»: acá sólo se muestra elegido.
+      value: 0,
     },
     {
       focus: "stale",
