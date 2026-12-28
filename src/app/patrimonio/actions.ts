@@ -2,19 +2,15 @@
 
 import { randomUUID } from "node:crypto";
 
+import { after } from "next/server";
 import { z } from "zod";
 
 import { servesWealthAccounts } from "@/modules/configuration/domain/config-health";
-import { stepWealthSync } from "@/modules/wealth/application/wealth-sync-service";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
-import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch";
-import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
-import {
-  iolRightsBlockedBy,
-  rightsBlockedBy,
-} from "@/server/wealth/iol-connection";
-import { readableHolders } from "@/server/wealth/wealth-portfolio";
+import { deliverWealthAlerts } from "@/server/wealth/alerts";
+import { iolRightsBlockedBy } from "@/server/wealth/iol-connection";
+import { stepStoredWealth } from "@/server/wealth/refresh";
 
 /**
  * Un paso de la puesta al día (`F16-03`, `TM-03`). El navegador no nombra ni un
@@ -42,19 +38,12 @@ export async function syncWealth(input: unknown): Promise<SyncWealthResult> {
   const request = inputSchema.safeParse(input);
   if (!request.success) return { state: "invalid" };
   try {
-    const now = () => new Date().toISOString();
-    const step = await stepWealthSync(
-      { egress: getTradingEgressFetch(), store: getWealthAccountStore(), now },
-      {
-        ...(await readableHolders(now())),
-        readsFunds: rightsBlockedBy("cafci-planilla").length === 0,
-        readsIssuers: (["cnv-emisoras", "fix-scr"] as const).every(
-          (sourceId) => rightsBlockedBy(sourceId).length === 0,
-        ),
-        retryBefore: request.data.retryBefore,
-      },
-    );
-    return { state: step.state, at: now() };
+    const step = await stepStoredWealth({
+      retryBefore: request.data.retryBefore,
+      issuers: true,
+    });
+    if (step.state === "fresh") after(() => deliverWealthAlerts());
+    return { state: step.state, at: new Date().toISOString() };
   } catch (error) {
     const reference = randomUUID();
     console.error("wealth sync failed", reference, safeErrorSummary(error));

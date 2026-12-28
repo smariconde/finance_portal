@@ -25,6 +25,7 @@ import {
 } from "../infrastructure/synthetic-portal";
 import { SYNTHETIC_TRADES } from "../infrastructure/synthetic-journal";
 import { HORIZONTAL_PROPERTY_HOUSE } from "../infrastructure/synthetic-properties";
+import { syntheticWealth } from "../infrastructure/synthetic-wealth";
 import { DECLARED_QUESTIONS } from "./declared-questions";
 
 let portal: SyntheticPortal;
@@ -37,11 +38,11 @@ const questionOf = (id: string): EvalQuestion =>
 const codeOf = (key: string) => key.replace("remax-ar.", "");
 const codes = (keys: readonly string[]) => keys.map(codeOf).sort();
 
-describe("owner-mcp-evals-1.0.0", () => {
-  it("son 25, cinco apartadas, con las seis categorías y sin IDs repetidos", () => {
-    expect(DECLARED_QUESTIONS).toHaveLength(25);
-    expect(DECLARED_QUESTIONS.filter((q) => q.heldOut)).toHaveLength(5);
-    expect(new Set(DECLARED_QUESTIONS.map((q) => q.id)).size).toBe(25);
+describe("owner-mcp-evals-1.1.0", () => {
+  it("son 31, seis apartadas, con las seis categorías y sin IDs repetidos", () => {
+    expect(DECLARED_QUESTIONS).toHaveLength(31);
+    expect(DECLARED_QUESTIONS.filter((q) => q.heldOut)).toHaveLength(6);
+    expect(new Set(DECLARED_QUESTIONS.map((q) => q.id)).size).toBe(31);
     expect(new Set(DECLARED_QUESTIONS.map((q) => q.category))).toEqual(
       new Set(EVAL_CATEGORIES),
     );
@@ -230,8 +231,40 @@ const DERIVED: Readonly<
       ? "confirmed"
       : "refuted";
   },
+  "find-next-bond-payment": async () =>
+    (await wealth().flows()).payments
+      .filter(({ state }) => state === "expected")
+      .map(({ on }) => on)
+      .sort()[0]!,
+  "cross-corporate-bonds-share": async () => {
+    const { classes } = await planStatus();
+    return Number(classes.find(({ key }) => key === "corporate_bond")!.percent);
+  },
+  "understand-broken-limit": async () =>
+    Number((await planStatus()).limits.find(({ broken }) => broken)!.now),
+  "simulate-contribution": async () => {
+    const route = await wealth().route({
+      amount: "2000",
+      currency: "USD",
+      source: "new",
+    });
+    if ("blocked" in route) throw new Error(route.blocked);
+    return Number(route.lines[0]!.instrument!.units);
+  },
+  "find-holder-gain": async () => {
+    const [{ result }] = await wealth().returns("USD");
+    if (!result.ok) throw new Error(result.gap);
+    return Number(result.returns.gain);
+  },
 };
 
+const wealth = () => syntheticWealth(SYNTHETIC_NOW);
+const planStatus = async () => {
+  const status = (await wealth().plan())?.status;
+  if (status === undefined || status === null || "blocked" in status)
+    throw new Error("the synthetic plan must be measurable");
+  return status;
+};
 const closed = () =>
   portal.journal.journal.trades.filter((trade) => trade.status === "closed");
 

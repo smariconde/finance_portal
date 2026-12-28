@@ -28,6 +28,8 @@ import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-ho
 import { safeErrorSummary } from "@/server/trading/safe-error";
 import { iolRightsBlockedBy } from "@/server/wealth/iol-connection";
 
+import { scopedHolders, type HolderScope } from "./holder-scope";
+
 /** La base de análisis es otra: si tarda, la cartera sale sin ese cruce. */
 const COMPANIES_DEADLINE_MS = 4_000;
 
@@ -105,10 +107,13 @@ export async function loadWealthView(
   requested: string | null,
   now: string,
   /** El plan no mira el sector de un CEDEAR: ahorra la base de análisis. */
-  { withCompanies = true }: { readonly withCompanies?: boolean } = {},
+  {
+    withCompanies = true,
+    scope = null,
+  }: { readonly withCompanies?: boolean; readonly scope?: HolderScope } = {},
 ): Promise<WealthView> {
   const store = getWealthAccountStore();
-  const holders = await getWealthHolderStore().listHolders();
+  const holders = await scopedHolders(scope);
   const selected =
     holders.find((holder) => holder.holderId === requested)?.holderId ?? null;
   const states = await Promise.all(

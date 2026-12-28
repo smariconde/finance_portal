@@ -18,6 +18,7 @@ import {
   SYNTHETIC_EARNINGS,
   SYNTHETIC_NOW,
 } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
+import { syntheticWealth } from "@/modules/owner-mcp-evals/infrastructure/synthetic-wealth";
 import { syntheticProperties } from "@/modules/owner-mcp-evals/infrastructure/synthetic-properties";
 import { syntheticChangeStores } from "@/modules/owner-mcp-evals/infrastructure/synthetic-readers";
 
@@ -136,6 +137,7 @@ describe("salidas del MCP", () => {
     const changes = syntheticChangeStores();
     const readers: OwnerMcpReaders = {
       now: () => SYNTHETIC_NOW,
+      wealth: syntheticWealth(SYNTHETIC_NOW),
       notebook: notebook.list,
       companies: async () => ({
         version: "valued-companies-1.0.0" as never,
@@ -256,6 +258,11 @@ describe("salidas del MCP", () => {
       ["query_data", { dataset: "trade_ideas" }],
       ["get_record", { ref: `trade:${ref}` }],
       ["get_record", { ref: "stats:trading" }],
+      ["query_data", { dataset: "wealth_positions" }],
+      ["query_data", { dataset: "wealth_flows" }],
+      ["query_data", { dataset: "bonds" }],
+      ["get_record", { ref: "wealth:plan" }],
+      ["get_record", { ref: "wealth:cash" }],
       ["search", { text: "SYN", kinds: ["trade"] }],
       [
         "query_data",

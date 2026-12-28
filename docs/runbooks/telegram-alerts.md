@@ -49,3 +49,12 @@ próxima corrida manda lo de las dos.
 
 `/revoke` en BotFather, el token nuevo en Vercel y un deploy. Un token filtrado
 sólo deja mandar mensajes a ese chat.
+
+## Los avisos del patrimonio (`F16-10`)
+
+Usan el mismo bot. Salen después de leer las cuentas de IOL, al abrir Patrimonio o cuando
+el agente llama a `refresh_accounts`: cobro demorado, tope del plan pasado, cuenta a
+reconectar y plata sin invertir antes de tres días o más sin liquidación. Nunca llevan
+montos, instrumentos ni nombres. Cada hecho se avisa una vez (un tope, una vez por mes);
+lo avisado queda como hash en `wealth_alerts`, en la base de trading. El log dice
+`wealth alerts status=… count=…`.

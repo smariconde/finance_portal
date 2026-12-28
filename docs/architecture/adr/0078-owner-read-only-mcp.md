@@ -7,6 +7,8 @@
   `F14-02` a `F14-06`. Hasta entonces rige este texto.
 - Enmendada el 2026-12-10 (`F14-09`): un segundo token, de sólo lectura, que
   también entra por la URL. Ver «Enmienda del 2026-12-10».
+- Desde `F16-10` (2026-12-27) una herramienta abre la red, `refresh_accounts`, sólo con
+  el token completo: enmienda de la ADR 0091.
 - Alcance: enmienda la sección 1 de la
   [ADR 0076](0076-schwab-read-only-account-trading-journal.md), que dejaba
   afuera «transferir datos de la cuenta a una IA, incluido un MCP de solo

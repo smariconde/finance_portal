@@ -8,7 +8,8 @@ import {
 } from "@/modules/wealth/domain/idle-cash";
 import { buenosAiresDay } from "@/modules/wealth/domain/wealth-freshness";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
-import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
+
+import { scopedHolders, type HolderScope } from "./holder-scope";
 
 /** Alcanza para una ventana de un mes y medio entre dos cuotapartes. */
 const FUND_DAYS = 60;
@@ -17,10 +18,11 @@ const FUND_DAYS = 60;
 export async function loadIdleCash(
   selected: string | null,
   now: string,
+  scope: HolderScope = null,
 ): Promise<IdleCash> {
   const store = getWealthAccountStore();
   const today = buenosAiresDay(now);
-  const holders = (await getWealthHolderStore().listHolders()).filter(
+  const holders = (await scopedHolders(scope)).filter(
     ({ holderId }) => selected === null || holderId === selected,
   );
   const [accounts, funds, rates] = await Promise.all([

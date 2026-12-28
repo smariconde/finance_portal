@@ -2307,6 +2307,18 @@ score. `wealth-sync-2.5.0` reads one issuer per step, weekly (`cnv-emisoras` 260
 `fix-scr` 40/day, both `owner_accepted`, in the trading database). A cap per group in the
 plan is pending.
 
+Since `F16-10` (in progress, ADR 0091 and 0092 amendments, trading migration `0016`,
+`portal-mcp-tools-2.1.0`) the owner's assistant reads the family accounts:
+`wealth_positions`, `wealth_flows`, `wealth_returns` (`currency eq` required), `bonds`,
+`wealth:plan`, `wealth:cash` and `simulate` with `model: "contribution"`. Every wealth
+loader takes a `HolderScope` (`holder-scope.ts`), the one point that filters and renames
+holders («Titular A»): one without the permission is never read nor summed, is named in
+`withheldRows`, and blocks plan status and contributions, whose result would reveal it.
+`refresh_accounts` is the only MCP tool that opens the network: the page's own steps for up
+to 35 s, full token only. `wealth-alerts-1.0.0` runs after a finished refresh and sends one
+Telegram message without amounts, instruments or names; each fact once, stored as a hash in
+`wealth_alerts`. There is no cron: the schedule is the owner's agent's.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

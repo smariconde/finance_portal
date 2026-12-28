@@ -103,6 +103,7 @@ import {
 } from "./notes-dataset";
 import {
   companyDrivers,
+  decimalText,
   simulateProperties,
   simulateValuation,
 } from "./simulation";
@@ -117,6 +118,29 @@ import {
   tradeRows,
   tradingStatsRecord,
 } from "./trades-dataset";
+
+import {
+  ACCOUNT_SOURCES,
+  bondRows,
+  BONDS_DATASET,
+  WEALTH_DATASETS,
+  WEALTH_FLOWS_DATASET,
+  WEALTH_POSITIONS_DATASET,
+  WEALTH_RETURNS_DATASET,
+  wealthFlowRows,
+  wealthPositionRows,
+  wealthReturnRows,
+  type WealthReaders,
+} from "./wealth-datasets";
+import {
+  hiddenHolders,
+  HOLDER_PERMISSION_OFF,
+  idleCashRecord,
+  planRecord,
+  simulateContributions,
+  wealthUnavailable,
+  type RefreshResult,
+} from "./wealth-records";
 
 /**
  * El motor del MCP del owner (`portal-mcp-tools-2.0.0`, ADR 0091): lee con
@@ -153,6 +177,8 @@ export type EngineReaders = {
   readonly calendar: () => Promise<CalendarEventsReading>;
   /** El cuaderno (`F14-05`); `null` si el runtime no lo tiene. */
   readonly notebook: (() => Promise<readonly Note[]>) | null;
+  /** El patrimonio familiar (`F16-10`); `null` donde el runtime no lo sirve. */
+  readonly wealth: WealthReaders | null;
   /** El instante del pedido: decide qué predicción venció. */
   readonly now: () => string;
   /**
@@ -203,6 +229,7 @@ export const DATASETS: readonly DatasetSpec[] = [
   ARGENTINA_SERIES_DATASET,
   CALENDAR_EVENTS_DATASET,
   NOTES_DATASET,
+  ...WEALTH_DATASETS,
 ];
 
 const envelope = {
@@ -214,15 +241,6 @@ const envelope = {
 function once<T>(read: () => Promise<T>): () => Promise<T> {
   let value: Promise<T> | null = null;
   return () => (value ??= read());
-}
-
-/** Un número del asistente como decimal canónico, sin exponente. */
-function decimalText(value: number): string {
-  const text = value
-    .toFixed(10)
-    .replace(/(\.\d*?)0+$/u, "$1")
-    .replace(/\.$/u, "");
-  return text === "-0" ? "0" : text;
 }
 
 function memo<T>(
@@ -306,6 +324,8 @@ export function createMcpEngine(input: {
   readonly registry: readonly SourceRegistryEntry[];
   /** Sin él, el MCP sólo lee. */
   readonly writer?: EngineWriter | null;
+  /** Pide a IOL lo que falta (`F16-10`); sólo con el token completo. */
+  readonly refreshAccounts?: (() => Promise<RefreshResult>) | null;
 }) {
   const { registry, readers } = input;
   const writer = input.writer ?? null;
@@ -329,6 +349,20 @@ export function createMcpEngine(input: {
     if (journal === null) throw tradingUnavailable();
     return journal();
   };
+
+  const wealth = readers.wealth;
+  const requireWealth = () => {
+    if (wealth === null) throw wealthUnavailable();
+    return wealth;
+  };
+  const accountHolders = once(async () => requireWealth().holders());
+  const portfolio = once(async () => requireWealth().portfolio());
+  /** Los titulares sin permiso, como filas que existen y no salen. */
+  const withheldHolders = async () =>
+    hiddenHolders(await accountHolders()).map((holder) => ({
+      holder,
+      reason: HOLDER_PERMISSION_OFF,
+    }));
 
   const providers: readonly Provider[] = [
     {
@@ -447,6 +481,89 @@ export function createMcpEngine(input: {
         rows: noteRows(await resolvedNotes()),
         asOf: readers.now(),
       }),
+    },
+    {
+      spec: WEALTH_POSITIONS_DATASET,
+      read: async () => {
+        const [reading, withheldRows] = await Promise.all([
+          portfolio(),
+          withheldHolders(),
+        ]);
+        return {
+          rows: wealthPositionRows(reading),
+          withheldRows,
+          context: {
+            mep: reading.rate,
+            unread: reading.missing,
+            accounts: reading.accounts.map(({ name, capturedAt }) => ({
+              holder: name,
+              readAt: capturedAt,
+            })),
+          },
+        };
+      },
+    },
+    {
+      spec: WEALTH_FLOWS_DATASET,
+      read: async () => {
+        const [reading, withheldRows] = await Promise.all([
+          requireWealth().flows(),
+          withheldHolders(),
+        ]);
+        return {
+          rows: wealthFlowRows(reading),
+          asOf: reading.on,
+          withheldRows,
+          context: { withoutPayments: reading.withoutPayments },
+        };
+      },
+    },
+    {
+      spec: WEALTH_RETURNS_DATASET,
+      read: async (filters) => {
+        const currency = filters.find(
+          ({ field, op }) => field === "currency" && op === "eq",
+        )?.value;
+        if (currency !== "USD" && currency !== "ARS")
+          throw new EngineError({
+            code: "missing_required_filter",
+            message: "El rendimiento se lee de a una moneda.",
+            valid: ["USD", "ARS"],
+            fix: 'Agregá {"field":"currency","op":"eq","value":"USD"}.',
+          });
+        const [readings, withheldRows] = await Promise.all([
+          requireWealth().returns(currency),
+          withheldHolders(),
+        ]);
+        return {
+          // Con alguien afuera, «Juntos» no sería la familia: no sale.
+          rows: wealthReturnRows(
+            currency,
+            readings.filter(
+              ({ holder }) => holder !== null || withheldRows.length === 0,
+            ),
+          ),
+          withheldRows,
+        };
+      },
+    },
+    {
+      spec: BONDS_DATASET,
+      read: async () => {
+        const catalog = await requireWealth().bonds();
+        return {
+          rows: bondRows(catalog),
+          asOf: catalog?.session ?? null,
+          context: {
+            settlesOn: catalog?.settlesOn ?? null,
+            indexMissing: catalog?.indexMissing ?? false,
+            note:
+              catalog === null
+                ? "Todavía no se leyó un panel de precios: se carga al conectar la renta fija en Configuración → Patrimonio."
+                : "Son precios de esa rueda, no de ahora.",
+          },
+        };
+      },
     },
   ];
 
@@ -655,6 +772,28 @@ export function createMcpEngine(input: {
       };
     });
 
+    const wealthArea = await area(async () => {
+      const holders = await accountHolders();
+      const reading = await portfolio();
+      return {
+        status: "available" as const,
+        datasets: WEALTH_DATASETS.map(({ name }) => name),
+        records: ["wealth:plan", "wealth:cash"],
+        holders: holders.map(({ label, allowed, connection }) =>
+          allowed
+            ? {
+                holder: label,
+                connection,
+                readAt:
+                  reading.accounts.find(({ name }) => name === label)
+                    ?.capturedAt ?? null,
+              }
+            : { holder: label, withheld: HOLDER_PERMISSION_OFF },
+        ),
+        note: "Los titulares salen como Titular A, B…; nunca pidas ni supongas un nombre.",
+      };
+    });
+
     return {
       ...envelope,
       areas: {
@@ -663,6 +802,7 @@ export function createMcpEngine(input: {
         trading: tradingArea,
         calendar: calendarArea,
         notebook: notebookArea,
+        wealth: wealthArea,
         sectors: {
           status: "on_request" as const,
           datasets: ["sector_risk", "sector_divergence"],
@@ -999,7 +1139,7 @@ export function createMcpEngine(input: {
         ? {
             withheldRows: read.withheldRows,
             withheldNote:
-              "Esas filas existen en el portal pero su fuente no deja que lleguen al asistente: decilo así, sin estimarlas.",
+              "Esas filas existen en el portal pero no pueden llegar al asistente, por su fuente o porque el titular no dio permiso (reason): decilo así, sin estimarlas ni completar un total.",
           }
         : {}),
     };
@@ -1017,6 +1157,8 @@ export function createMcpEngine(input: {
           "trade:<ref>",
           "stats:trading",
           "note:<número>",
+          "wealth:plan",
+          "wealth:cash",
         ],
         fix: "Buscala con search o query_data, que devuelven ref.",
       });
@@ -1091,6 +1233,14 @@ export function createMcpEngine(input: {
           });
         return { ...envelope, ...noteRecord(note) };
       }
+      case "wealth":
+        return {
+          ...envelope,
+          ...(await (parsed.topic === "plan" ? planRecord : idleCashRecord)(
+            requireWealth(),
+            registry,
+          )),
+        };
       case "stats":
         return {
           ...envelope,
@@ -1126,10 +1276,18 @@ export function createMcpEngine(input: {
     if (request.ref !== undefined)
       throw new EngineError({
         code: "invalid_ref",
-        message:
-          "La simulación de inmuebles mueve los números de toda la lista: no lleva ref.",
-        fix: "Sacá ref; las casas que entran o salen vienen con la suya.",
+        message: "Sólo una simulación de valuación lleva ref.",
+        fix: "Sacá ref y repetí el pedido.",
       });
+    if (request.model === "contribution")
+      return {
+        ...envelope,
+        ...(await simulateContributions(
+          requireWealth(),
+          request.scenarios,
+          registry,
+        )),
+      };
     return {
       ...envelope,
       ...simulateProperties(
@@ -1137,6 +1295,30 @@ export function createMcpEngine(input: {
         request.scenarios,
         registry,
       ),
+    };
+  }
+
+  /**
+   * `refresh_accounts` (`F16-10`): pide a IOL lo que la página pediría al abrirse.
+   * Sólo lee las cuentas; cada cuánto lo decide la frescura del portal.
+   */
+  async function refreshAccounts() {
+    const refresh = input.refreshAccounts ?? null;
+    if (refresh === null) throw wealthUnavailable();
+    const withheld = withheldSources(ACCOUNT_SOURCES, registry);
+    if (withheld.length > 0) return { ...envelope, withheld };
+    const result = await refresh();
+    return {
+      ...envelope,
+      ...result,
+      nextStep: {
+        up_to_date:
+          "Listo: consultá los datasets. Lo que figura en failures quedó con la lectura anterior.",
+        in_progress: "Quedan partes por leer: volvé a llamar refresh_accounts.",
+        busy: "Otra lectura está en curso: esperá un minuto y volvé a llamar.",
+        no_connection:
+          "Ninguna cuenta está conectada: decile al owner que la conecte en Configuración → Patrimonio.",
+      }[result.state],
     };
   }
 
@@ -1362,6 +1544,7 @@ export function createMcpEngine(input: {
     query,
     record,
     simulate,
+    refreshAccounts,
     writeNote,
     prepareChange,
     applyChange,

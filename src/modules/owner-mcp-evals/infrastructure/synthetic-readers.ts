@@ -54,6 +54,7 @@ export function syntheticEngineReaders(
       barrios: new Set(SYNTHETIC_BARRIO_KEYS),
     }),
     now: () => portal.now,
+    wealth: portal.wealth,
     notebook: notebook.list,
     companies: portal.companies.list,
     valuation: portal.companies.get,

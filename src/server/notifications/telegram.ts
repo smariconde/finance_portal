@@ -30,3 +30,14 @@ export function telegramChatId(
 export function telegramEgressFetch() {
   return getSourceEgressFetch(TELEGRAM_PACING);
 }
+
+/**
+ * `https://<dominio de Production>`, el de los enlaces de un mensaje. Vercel lo
+ * expone como variable de sistema; fuera de Vercel no hay enlace.
+ */
+export function productionBaseUrl(
+  environment: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const host = environment.VERCEL_PROJECT_PRODUCTION_URL?.trim().toLowerCase();
+  return host && /^[a-z0-9.-]{1,253}$/u.test(host) ? `https://${host}` : null;
+}

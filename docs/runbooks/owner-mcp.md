@@ -12,21 +12,22 @@ Si el asistente le saca provecho se mide con los [evals del MCP](owner-mcp-evals
 
 ## Qué expone
 
-Catálogo `portal-mcp-tools-2.0.0` (`F14-02`). El motor:
+Catálogo `portal-mcp-tools-2.1.0` (`F14-02`, `F16-10`). El motor:
 
-| Herramienta      | Para qué                                                                                    | Entrada                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `get_overview`   | Áreas, filas, fecha, qué quedó por revisar, datasets y guías                                | nada                                                                                 |
-| `get_guide`      | Cómo se calcula y se lee algo, sus trampas y qué no puede decir; los campos de cada dataset | `topic` (sin él, la lista)                                                           |
-| `search`         | De un ticker, nombre, dirección, enlace o código de aviso, barrio o tema a su referencia    | `text`, `kinds`, `limit` ≤ 20                                                        |
-| `query_data`     | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
-| `get_record`     | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
-| `simulate`       | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
-| `write_note`     | Agregar una nota al cuaderno (`F14-05`)                                                     | `kind`, `subject`, `text` ≤ 2.000, ≤ 10 `evidence`, `prediction` (sólo hipótesis)    |
-| `prepare_change` | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
-| `apply_change`   | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
+| Herramienta        | Para qué                                                                                    | Entrada                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `get_overview`     | Áreas, filas, fecha, qué quedó por revisar, datasets y guías                                | nada                                                                                 |
+| `get_guide`        | Cómo se calcula y se lee algo, sus trampas y qué no puede decir; los campos de cada dataset | `topic` (sin él, la lista)                                                           |
+| `search`           | De un ticker, nombre, dirección, enlace o código de aviso, barrio o tema a su referencia    | `text`, `kinds`, `limit` ≤ 20                                                        |
+| `query_data`       | Filtrar, ordenar, agrupar y resumir un dataset en el servidor (`owner-mcp-query-1.0.0`)     | `dataset`, ≤ 20 `fields`, ≤ 8 `filters`, ≤ 2 `groupBy`, ≤ 6 `summaries`, ≤ 200 filas |
+| `get_record`       | Abrir `company:<ticker>` o `property:<portal>.<código>` en `summary`, `full` o `evidence`   | `ref`, `view`                                                                        |
+| `simulate`         | Recalcular una valuación o la lista de casas con otros supuestos, sin guardar nada          | `model`, `ref` (sólo `valuation`), 1–8 `scenarios`                                   |
+| `refresh_accounts` | Pedir a IOL lo que falta de las cuentas y guardarlo (`F16-10`); no opera                    | nada                                                                                 |
+| `write_note`       | Agregar una nota al cuaderno (`F14-05`)                                                     | `kind`, `subject`, `text` ≤ 2.000, ≤ 10 `evidence`, `prediction` (sólo hipótesis)    |
+| `prepare_change`   | Ver, sin guardar, un cambio a los números de inmuebles o a una tesis (`F14-06`)             | `change` (`property_settings` con `basis`, o `property_thesis`)                      |
+| `apply_change`     | Guardar ese cambio con el permiso del owner en cada llamada (`F14-06`)                      | `change` entero, `reason` ≤ 500, `revision`, `previewHash`                           |
 
-Los datasets (`owner-mcp-datasets-1.4.0`) son `companies` —la última valuación
+Los datasets (`owner-mcp-datasets-1.5.0`) son `companies` —la última valuación
 de cada empresa, lo de `/valuacion`—, `properties` —cada casa en venta con su
 banda, mejor negocio y renta, lo de `/inmuebles` sin visita previa— y, desde
 `F14-03`, `trades` (`/diario`), `trade_ideas` (`/plan`), `sector_risk` y
@@ -47,6 +48,16 @@ declara tipo, unidad, decimales, clase (`reported`, `computed`, `estimate`,
 operador, valor o resumen fuera del catálogo se rechaza con `valid` y `fix`.
 Un campo cuya fuente no admite `ownerAssistant` sale en `withheld` y no se puede
 pedir. Las filas viajan como listas en el orden de `columns`.
+
+Desde `F16-10` está el patrimonio familiar: `wealth_positions`, `wealth_flows`,
+`wealth_returns` (con `currency eq`), `bonds`, `wealth:plan`, `wealth:cash` y
+`simulate` con `model: "contribution"`. Los titulares salen como «Titular A»,
+«Titular B». El permiso se prende al conectar cada cuenta en Configuración →
+Patrimonio; apagado, esa cuenta sale en `withheldRows` y no entra en ningún total,
+y el plan responde `holder_permission_off`. Una tarea programada del agente llama a
+`refresh_accounts` hasta que responda `up_to_date` y después consulta. `busy`: otra
+lectura en curso, esperar un minuto. `no_connection`: hay que reconectar en
+Configuración → Patrimonio.
 
 Desde `F15-15`, una casa se audita: `get_record` en `full` trae dirección, enlaces,
 expensas e historial de precios, y en `evidence` el desglose de cada negocio;

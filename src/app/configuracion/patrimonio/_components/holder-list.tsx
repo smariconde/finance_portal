@@ -293,8 +293,10 @@ function ConnectForm({
         <label htmlFor={assistantId}>El asistente puede leer mi cartera</label>
         <InfoTip title="Permiso para el asistente">
           <p>
-            Deja que el asistente de IA conectado a Torii lea las tenencias y
-            los movimientos de este titular. Lo decide cada uno para su cuenta.
+            Deja que cualquier asistente de IA conectado a Torii lea las
+            tenencias y los cobros de este titular, sin su nombre. Esos datos
+            llegan a la empresa de ese asistente. Lo decide cada uno para su
+            cuenta.
           </p>
           <p>
             Se apaga cuando quieras; para prenderlo hay que conectar de nuevo.

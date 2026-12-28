@@ -50,6 +50,12 @@ export function createSyntheticOwnerMcp(
       readers: () => syntheticEngineReaders(portal, notebook, changes),
       notebook: () => notebook,
       propertyChanges: () => changes,
+      // Las cuentas inventadas siempre están al día.
+      refreshAccounts: () => async () => ({
+        state: "up_to_date",
+        read: 0,
+        failures: [],
+      }),
       registry: DEMO_SOURCE_REGISTRY,
       requestId: randomUUID(),
       now: () => performance.now(),

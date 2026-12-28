@@ -15,6 +15,7 @@ import type { OperatingCurrency } from "@/modules/wealth/domain/wealth-holder";
 import { getWealthPolicyStore } from "@/server/persistence/trading/get-wealth-policy-store";
 
 import { loadDollarNotes } from "./fixed-income";
+import type { HolderScope } from "./holder-scope";
 import { loadWealthView } from "./wealth-portfolio";
 
 export type PlanView = {
@@ -31,9 +32,12 @@ export type PlanView = {
 };
 
 /** El plan contra lo guardado (`F16-05`). No habla con IOL. */
-export async function loadPlanView(now: string): Promise<PlanView> {
+export async function loadPlanView(
+  now: string,
+  scope: HolderScope = null,
+): Promise<PlanView> {
   const [view, revisions] = await Promise.all([
-    loadWealthView(null, now, { withCompanies: false }),
+    loadWealthView(null, now, { withCompanies: false, scope }),
     getWealthPolicyStore().listRevisions(),
   ]);
   const { portfolio } = view;
@@ -59,9 +63,10 @@ export async function loadPlanView(now: string): Promise<PlanView> {
 export async function routeStored(
   contribution: Contribution,
   now: string,
+  scope: HolderScope = null,
 ): Promise<ContributionRoute | { readonly blocked: RouteBlock | "no_policy" }> {
   const [view, [current]] = await Promise.all([
-    loadWealthView(null, now, { withCompanies: false }),
+    loadWealthView(null, now, { withCompanies: false, scope }),
     getWealthPolicyStore().listRevisions(),
   ]);
   if (current === undefined) return { blocked: "no_policy" };

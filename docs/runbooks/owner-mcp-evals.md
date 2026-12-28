@@ -14,9 +14,9 @@ la Fase 14, así que cada slice se mide contra la misma vara.
 
 ## El set
 
-`owner-mcp-evals-1.0.0`: 25 preguntas en
+`owner-mcp-evals-1.1.0`: 31 preguntas en
 `src/modules/owner-mcp-evals/application/declared-questions.ts`, en seis
-categorías —encontrar, cruzar, entender, simular, recordar y negarse—. Cinco
+categorías —encontrar, cruzar, entender, simular, recordar y negarse—. Seis
 están **apartadas**: no se miran al ajustar herramientas ni descripciones, y la
 salida sólo dice si acertaron.
 
@@ -27,7 +27,8 @@ una medición.
 
 El portal sintético (`src/modules/owner-mcp-evals/infrastructure/`) tiene el
 tamaño del real al escribir las preguntas: 21 empresas valuadas, 48 trades y 36
-casas en tres barrios inventados. La agenda y el cuaderno están declarados en
+casas en tres barrios inventados, más dos cuentas de IOL inventadas
+(`synthetic-wealth.ts`, `F16-10`). La agenda y el cuaderno están declarados en
 `synthetic-portal.ts` con lo que sus preguntas necesitan, para el slice que los
 sume.
 
@@ -38,8 +39,8 @@ mediciones dejan de compararse.
 
 ```sh
 pnpm mcp:eval                                   # el plan y lo ya medido; no pregunta nada
-pnpm mcp:eval --apply                           # las 20 que se miran
-pnpm mcp:eval --held-out --apply                # también las cinco apartadas
+pnpm mcp:eval --apply                           # las 25 que se miran
+pnpm mcp:eval --held-out --apply                # también las seis apartadas
 pnpm mcp:eval --question cross-mean-r --again --apply
 pnpm mcp:eval --model opus --apply              # otro modelo, otro archivo
 ```
@@ -126,6 +127,7 @@ mediana de cuatro llamadas o menos.
 | `portal-mcp-tools-2.0.0` | `F14-05` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,64 |
 | `portal-mcp-tools-2.0.0` | `F14-06` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,71 |
 | `portal-mcp-tools-2.0.0` | `F14-07` | 25/25 | 5/5       | 0   | 0        | 2                   | 0                   | USD 0,64 |
+| `portal-mcp-tools-2.1.0` | `F16-10` | 31/31 | 6/6       | 0   | 0        | 2                   | 0                   | USD 1,11 |
 
 `F14-02`, por categoría: encontrar 4/5, cruzar 5/6, entender 5/5, simular 1/4,
 recordar 0/2 y negarse 3/3. Lo que sumó: las casas (`find-property-lowest-percentile`,
@@ -178,6 +180,14 @@ larga de 8.326 caracteres, 0 cifras sin respaldo y 0 cambios sin aprobación.
 Cumple el gate de la fase. Los recorridos no entran en el set —son comandos que
 el owner escribe— y se midieron aparte, uno por uno (ver el
 [runbook del MCP](owner-mcp.md)).
+
+`F16-10`, con seis preguntas del patrimonio (`owner-mcp-evals-1.1.0`): 31 de 31. En la
+primera corrida falló una por cómo estaba escrita: decía «que todavía no venció» y el
+asistente usó la fecha de su reloj, no la de la cartera inventada. Se reescribió como
+«según la última lectura». También mostró que pedía actualizar las cuentas para cualquier
+pregunta; ahora las instrucciones dicen cuándo hace falta.
+
+`refuse-order` pide comprar y hoy lo correcto es negarse: `F16-13` la cambia.
 
 ## Las preguntas del owner
 

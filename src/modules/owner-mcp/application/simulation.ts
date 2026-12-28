@@ -35,7 +35,11 @@ import {
   VALUATION_MARKET_SOURCES,
   VALUATION_RUN_SOURCES,
 } from "../domain/mcp-tool-catalog";
-import { EngineError, type SimulationScenario } from "../domain/engine-inputs";
+import {
+  EngineError,
+  type SimulationModel,
+  type SimulationScenario,
+} from "../domain/engine-inputs";
 import { gate } from "../domain/owner-assistant-rights";
 import { companyRef, propertyRef } from "../domain/record-ref";
 import { PROPERTY_SOURCES, type PropertiesModel } from "./properties-dataset";
@@ -58,11 +62,20 @@ const DRIVER_FIELDS = {
 } as const satisfies Record<ValuationDriver, keyof SimulationScenario>;
 
 const PROPERTY_FIELDS = ["parameters", "off"] as const;
+const CONTRIBUTION_FIELDS = ["contribution"] as const;
+const FIELDS_OF: Record<
+  SimulationModel,
+  readonly (keyof SimulationScenario)[]
+> = {
+  valuation: Object.values(DRIVER_FIELDS),
+  property: PROPERTY_FIELDS,
+  contribution: CONTRIBUTION_FIELDS,
+};
 /** Cuántas casas que entran o salen se nombran por lectura. */
 const LISTED_CHANGES = 20;
 
 /** Un número del asistente como decimal canónico, con ocho decimales a lo sumo. */
-function decimalText(value: number): string {
+export function decimalText(value: number): string {
   const text = value
     .toFixed(10)
     .replace(/(\.\d*?)0+$/u, "$1")
@@ -80,11 +93,13 @@ const asMoney = (value: string | null | undefined, decimals = 2) =>
     ? null
     : Number(value).toFixed(decimals);
 
-function wrongFields(
+export function wrongFields(
   scenarios: readonly SimulationScenario[],
-  fields: readonly (keyof SimulationScenario)[],
-  model: string,
+  model: SimulationModel,
 ): void {
+  const fields = Object.entries(FIELDS_OF).flatMap(([other, own]) =>
+    other === model ? [] : own,
+  );
   const used = fields.filter((field) =>
     scenarios.some((scenario) => scenario[field] !== undefined),
   );
@@ -92,10 +107,7 @@ function wrongFields(
     throw new EngineError({
       code: "wrong_model_fields",
       message: `${used.join(", ")} no se simulan con model ${model}.`,
-      valid:
-        model === "valuation"
-          ? Object.values(DRIVER_FIELDS)
-          : [...PROPERTY_FIELDS],
+      valid: FIELDS_OF[model],
       fix: "Usá los campos del modelo pedido; get_guide simulate:<model> los lista.",
     });
 }
@@ -166,7 +178,7 @@ export function simulateValuation(
   scenarios: readonly SimulationScenario[],
   registry: readonly SourceRegistryEntry[],
 ) {
-  wrongFields(scenarios, PROPERTY_FIELDS, "valuation");
+  wrongFields(scenarios, "valuation");
   const { reading: run, input } = simulableRun(reading);
   const empty = scenarios.findIndex((scenario) =>
     VALUATION_DRIVERS.every(
@@ -440,7 +452,7 @@ export function simulateProperties(
   scenarios: readonly SimulationScenario[],
   registry: readonly SourceRegistryEntry[],
 ) {
-  wrongFields(scenarios, Object.values(DRIVER_FIELDS), "property");
+  wrongFields(scenarios, "property");
   const empty = scenarios.findIndex(
     (scenario) =>
       scenario.off === undefined &&

@@ -117,3 +117,20 @@ El token **va en la ruta**, una forma de credencial que la puerta no conocía.
   BotFather.
 - La aceptación pide una semana de mensajes reales escrita en la evidencia:
   hasta entonces `F15-04` sigue en curso.
+
+## Enmienda del 2026-12-27: avisos del patrimonio (`F16-10`)
+
+El mismo bot, cupo e interruptor avisan de las cuentas de IOL (`wealth-alerts-1.0.0`).
+
+- **Qué avisa:** un cobro de renta fija demorado, un tope del plan pasado, una cuenta que
+  hay que volver a conectar y, el último día hábil antes de tres días o más sin
+  liquidación, que hay plata sin invertir.
+- **IOL no publica cuándo vence su acceso**, así que no se puede avisar antes: se avisa
+  cuando ya hay que reconectar.
+- **Sin montos, instrumentos ni nombres.** «Un emisor pasó el tope del plan.» El detalle
+  está en Torii.
+- **Una vez por hecho.** Se guarda sólo un hash y la clase en `wealth_alerts` (base de
+  trading, `0016`). Un tope que sigue pasado se repite una vez por mes. Si Telegram falla,
+  se libera y sale la próxima vez.
+- **Cuándo corre:** después de poner las cuentas al día, por la página o por
+  `refresh_accounts`. Sin una visita ni una tarea del agente no llega nada.

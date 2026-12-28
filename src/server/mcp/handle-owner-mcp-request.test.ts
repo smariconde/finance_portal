@@ -51,6 +51,7 @@ const READERS: OwnerMcpReaders = {
   argentina: notRead,
   calendar: notRead,
   notebook: null,
+  wealth: null,
   now: () => "2026-12-09T12:00:00.000Z",
 };
 
@@ -305,16 +306,20 @@ describe("handleOwnerMcpRequest", () => {
       "get_record",
       "prepare_change",
       "query_data",
+      "refresh_accounts",
       "search",
       "simulate",
       "write_note",
     ]);
     for (const tool of body.result.tools) {
-      const writes = tool.name === "write_note" || tool.name === "apply_change";
+      const refreshes = tool.name === "refresh_accounts";
+      const writes =
+        refreshes || tool.name === "write_note" || tool.name === "apply_change";
       expect(tool.annotations).toMatchObject({
         readOnlyHint: !writes,
         destructiveHint: false,
-        openWorldHint: false,
+        // La única que sale a la red: pide a IOL lo que falta.
+        openWorldHint: refreshes,
       });
       // Claude Code pregunta en cada llamada, también en modo automático.
       expect(tool._meta?.["anthropic/requiresUserInteraction"] === true).toBe(
@@ -392,7 +397,7 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-2.0.0",
+      catalogVersion: "portal-mcp-tools-2.1.0",
       dataset: "companies",
       total: 0,
     });
@@ -654,13 +659,15 @@ describe("handleOwnerMcpRequest", () => {
       expect(append).not.toHaveBeenCalled();
     });
 
-    it("las dos instrucciones tienen nueve renglones enteros", () => {
-      for (const text of [
-        OWNER_MCP_INSTRUCTIONS,
-        OWNER_MCP_READ_ONLY_INSTRUCTIONS,
-      ]) {
+    it("las dos instrucciones tienen sus renglones enteros y entran en Claude Code", () => {
+      for (const [text, count] of [
+        [OWNER_MCP_INSTRUCTIONS, 11],
+        [OWNER_MCP_READ_ONLY_INSTRUCTIONS, 10],
+      ] as const) {
         const lines = text.split("\n");
-        expect(lines).toHaveLength(9);
+        expect(lines).toHaveLength(count);
+        // Claude Code corta las instrucciones ahí.
+        expect(text.length).toBeLessThan(4_096);
         expect(lines.every((line) => line.length > 40)).toBe(true);
       }
       expect(OWNER_MCP_INSTRUCTIONS).toContain("write_note agrega una nota");
@@ -692,8 +699,13 @@ describe("handleOwnerMcpRequest", () => {
         /^Torii Financiero, el portal del owner: /u,
       );
       expect(instructions).toContain("Empezá por get_overview.");
-      expect(instructions.split("\n")).toHaveLength(9);
-      for (const name of ["write_note", "prepare_change", "apply_change"]) {
+      expect(instructions.split("\n")).toHaveLength(10);
+      for (const name of [
+        "refresh_accounts",
+        "write_note",
+        "prepare_change",
+        "apply_change",
+      ]) {
         expect(instructions).not.toContain(name);
       }
 

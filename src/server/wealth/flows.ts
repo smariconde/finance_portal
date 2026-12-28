@@ -19,13 +19,16 @@ import {
   issueSymbolOf,
   type AssetClass,
 } from "@/modules/wealth/domain/wealth-instrument";
-import type { MepRate } from "@/modules/wealth/domain/wealth-portfolio";
+import type {
+  MepRate,
+  WealthPortfolio,
+} from "@/modules/wealth/domain/wealth-portfolio";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
-import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 import { getWealthPolicyStore } from "@/server/persistence/trading/get-wealth-policy-store";
 
 import { readBondIndexes } from "./bond-indexes";
 import { loadDollarNotes } from "./fixed-income";
+import { scopedHolders, type HolderScope } from "./holder-scope";
 import { loadWealthView } from "./wealth-portfolio";
 
 export type Maturity = {
@@ -51,6 +54,7 @@ export type FlowsView = {
 
 async function readFlows(input: {
   readonly now: string;
+  readonly scope: HolderScope;
   readonly cash: ReadonlyMap<string, { ars: string; usd: string }>;
   readonly rate: MepRate | null;
   readonly readIndexes: () => Promise<IndexBook | null>;
@@ -58,7 +62,7 @@ async function readFlows(input: {
   const store = getWealthAccountStore();
   const on = buenosAiresDay(input.now);
   const since = subtractDays(on, FLOW_HISTORY_DAYS);
-  const holders = await getWealthHolderStore().listHolders();
+  const holders = await scopedHolders(input.scope);
   const accounts = await Promise.all(
     holders.map(async ({ holderId, name }) => {
       const [state, history, movements, window] = await Promise.all([
@@ -101,6 +105,36 @@ async function readFlows(input: {
   });
 }
 
+const flowsOf = (
+  portfolio: WealthPortfolio,
+  now: string,
+  scope: HolderScope,
+): Promise<FixedIncomeFlows> =>
+  readFlows({
+    now,
+    scope,
+    cash: new Map(
+      portfolio.accounts.map(({ holderId, cashArs, cashUsd }) => [
+        holderId,
+        { ars: cashArs ?? "0", usd: cashUsd ?? "0" },
+      ]),
+    ),
+    rate: portfolio.rate,
+    readIndexes: () => readBondIndexes(now),
+  });
+
+/** Los pagos y cobros de las cuentas de un alcance, sin el plan (`F16-10`). */
+export async function loadScopedFlows(
+  now: string,
+  scope: HolderScope,
+): Promise<FixedIncomeFlows> {
+  const { portfolio } = await loadWealthView(null, now, {
+    withCompanies: false,
+    scope,
+  });
+  return flowsOf(portfolio, now, scope);
+}
+
 /** Cobros, vencimientos y escalera (`F16-07`), de lo guardado. No habla con IOL. */
 export async function loadFlowsView(now: string): Promise<FlowsView> {
   const [{ portfolio, holders }, [current]] = await Promise.all([
@@ -112,17 +146,7 @@ export async function loadFlowsView(now: string): Promise<FlowsView> {
       ? null
       : current.policy;
   const [flows, notes] = await Promise.all([
-    readFlows({
-      now,
-      cash: new Map(
-        portfolio.accounts.map(({ holderId, cashArs, cashUsd }) => [
-          holderId,
-          { ars: cashArs ?? "0", usd: cashUsd ?? "0" },
-        ]),
-      ),
-      rate: portfolio.rate,
-      readIndexes: () => readBondIndexes(now),
-    }),
+    flowsOf(portfolio, now, null),
     policy === null ? null : loadDollarNotes(now),
   ]);
   return {
@@ -163,6 +187,7 @@ export async function loadPaymentDates(
 ): Promise<readonly PaymentDate[]> {
   const { payments } = await readFlows({
     now,
+    scope: null,
     cash: new Map(),
     rate: null,
     readIndexes: async () => null,

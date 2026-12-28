@@ -7,6 +7,8 @@
   herramienta por lectura» y el tope de 256 KB) y 8 de la
   [ADR 0078](0078-owner-read-only-mcp.md). Lo demás de esa ADR sigue igual:
   transporte, los dos secretos, lo sensible que nunca sale y los derechos.
+- Enmendada el 2026-12-27 (`F16-10`): el patrimonio familiar, permiso por titular y la
+  primera herramienta que abre la red. Ver el final.
 - Relacionadas: [ADR 0005](0005-request-time-runtime-boundary.md),
   [ADR 0020](0020-source-daily-budget-kill-switch.md),
   [ADR 0035](0035-ai-layer-evals.md),
@@ -325,3 +327,26 @@ Consultadas el 2026-12-09:
 - [MCP 2026-07-28: herramientas](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
   y [cambios](https://modelcontextprotocol.io/specification/2026-07-28/changelog)
 - [Simon Willison: The lethal trifecta](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/)
+
+## Enmienda del 2026-12-27: el patrimonio familiar (`F16-10`)
+
+`portal-mcp-tools-2.1.0` y `owner-mcp-datasets-1.5.0` suman las cuentas de IOL. El
+owner aceptó que las lea cualquier IA suya que se conecte con su permiso.
+
+- **Qué se lee.** `wealth_positions`, `wealth_flows`, `wealth_returns` (una moneda por
+  consulta) y `bonds`, más `wealth:plan` y `wealth:cash`. Son las lecturas de las páginas
+  de Patrimonio, con sus mismos cálculos.
+- **Sin nombres.** Los titulares salen como «Titular A», «Titular B»; tampoco sale el
+  identificador interno.
+- **Permiso por titular.** Con el permiso apagado, esa cuenta no se lee: no está en ninguna
+  fila, suma ni porcentaje, y `withheldRows` la nombra. Tampoco hay fila «Juntos». El plan
+  se mide con las cuentas de todos, así que se muestran sus números pero no cómo va, y no
+  se reparte ningún aporte: el resultado dejaría deducir lo que falta por resta.
+- **`simulate` con `model: "contribution"`** reparte un aporte con la regla de
+  `/patrimonio/plan` y no guarda nada.
+- **`refresh_accounts` abre la red**, y es la única. Da los mismos pasos que la página
+  abierta, hasta 35 segundos por llamada; si falta algo responde `in_progress` y se vuelve
+  a llamar. No reintenta una falla ni lee emisores (unos diez minutos por semana). Gasta
+  los cupos de IOL que ya existían. El token de lectura no la tiene.
+- **El horario es del agente.** Con esto una tarea programada suya puede poner las cuentas
+  al día; Torii no suma Vercel Cron.
