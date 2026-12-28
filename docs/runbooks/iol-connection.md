@@ -1,7 +1,8 @@
 # Conexión con IOL
 
 Runbook de `F16-02` ([ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md)).
-Todo se hace desde `/configuracion/patrimonio`. Torii sólo lee.
+Todo se hace desde `/configuracion/patrimonio`. Torii lee, y desde `F16-13` prepara las
+órdenes que pide el agente del owner; las confirma el titular en la página de IOL.
 
 El repositorio es público. No pegues acá, en un issue ni en una captura el
 nombre de un titular, su usuario, un número de cuenta ni un monto.
@@ -15,7 +16,7 @@ nombre de un titular, su usuario, un número de cuenta ni un monto.
 | Cómo se entra  | En la página de IOL                                | Usuario y contraseña en Torii                   |
 | Quién          | Cada titular, una vez                              | Cualquiera, cuando quieran actualizar           |
 | Cuánto dura    | Se renovó tras 12 horas sin uso; sin tope conocido | 20 minutos desde el último uso                  |
-| ¿Puede operar? | No: IOL lo guarda como sólo lectura                | El acceso podría; la puerta de Torii no lo deja |
+| ¿Puede operar? | Según el modo que eligió el titular en IOL         | El acceso podría; la puerta de Torii no lo deja |
 
 ## Qué hace falta
 
@@ -42,7 +43,8 @@ pnpm db:trading:migrate:neon
 2. **Cerrá la sesión de IOL de otra persona en ese navegador**, o usá una ventana
    privada. Si quedó abierta, IOL autoriza esa cuenta sin preguntar.
 3. «Conectar», elegir si el asistente puede leer lo suyo, y «Ir a IOL».
-4. El titular ingresa en la página de IOL y autoriza **sólo lectura**.
+4. El titular ingresa en la página de IOL y autoriza. El modo es de su cuenta: ver
+   [Operar desde el agente](#operar-desde-el-agente).
 5. IOL vuelve a Torii, que comprueba el modo y de quién es la cuenta antes de guardar
    nada. La fila queda en «Conectada».
 
@@ -76,8 +78,8 @@ completando sola.
 
 - **«Falta una parte»**: el ⓘ dice de quién, qué y el código. «Reintentar» vuelve a
   pedir sólo lo que falló.
-- **`not_read_only`**: IOL ya no dice que el acceso sea de sólo lectura. No se leyó
-  nada; volvé a conectar.
+- **`access_mode_refused`** (antes `not_read_only`): la cuenta está en «Automático» o en
+  un modo desconocido. No se leyó nada; cambialo en IOL. No hace falta reconectar.
 - **`schema_changed:…`**: IOL cambió una respuesta. Lo que sigue al código es el
   camino de claves; con eso se corrige el parser, sin mirar valores.
 - **`error_tool`**: IOL rechazó la consulta. Su mensaje no se guarda.
@@ -88,10 +90,31 @@ completando sola.
 
 Los movimientos leídos por el MCP no traen comisión ni IVA: quedan sin informar.
 
+## Operar desde el agente
+
+Torii no tiene pantalla para esto. El agente, con el token completo del MCP, llama a
+`request_order` y recibe un enlace de IOL.
+
+1. El titular pone su cuenta en **«Confirmar operaciones»** en la página de IOL. Con «Sólo
+   lectura», Torii lee y no prepara nada; con «Automático», tampoco lee.
+2. Tiene prendido el permiso del asistente en `/configuracion/patrimonio`.
+3. El agente consulta, y **recién cuando el titular está listo** pide la orden: el enlace
+   vence a los tres minutos y sirve una vez.
+4. El titular lo abre, revisa y confirma en IOL. Sin eso no hay orden.
+5. `list_orders` dice si IOL la tiene.
+
+- **`link_open`**: ya hay un enlace vigente para esa misma orden. Esperá a que venza.
+- **`already_requested`**: ese `requestId` ya se usó. No se volvió a pedir.
+- **`failed`**: IOL no dio una respuesta que sirva. No se reintenta sola y no hay orden.
+- **Frenar todo:** `pnpm trading:sources --source iol-mcp-orders --disable --reason "…" --apply`.
+  Las lecturas siguen.
+
+Cancelar, poner un stop o aceptar una declaración jurada se hace en IOL.
+
 ## Kill switch y cuota
 
-Topes por día, sumando las cuentas: `iol-mcp` 450, `iol-mcp-oauth` 100, `iol-api` 220
-e `iol-oauth` 30. Se administran en la base de trading:
+Topes por día, sumando las cuentas: `iol-mcp` 420, `iol-mcp-orders` 30,
+`iol-mcp-oauth` 100, `iol-api` 220 e `iol-oauth` 30. Se administran en la base de trading:
 
 ```bash
 pnpm trading:sources
@@ -109,7 +132,7 @@ balances de los emisores salen de `cnv-emisoras` (260) y sus calificaciones de
 | Qué dice la página                    | Qué hacer                                                                                      |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | La autorización venció o ya se usó    | Empezá de nuevo, en el mismo navegador de principio a fin                                      |
-| No confirmó que sea de sólo lectura   | Elegí sólo lectura en IOL y volvé a conectar                                                   |
+| El acceso quedó en «Automático»       | En IOL elegí «Sólo lectura» o «Confirmar operaciones» y volvé a conectar                       |
 | Se autorizó otra cuenta               | Cerrá la sesión de IOL en ese navegador y repetí                                               |
 | No se pudo comprobar de quién es      | IOL no devolvió la historia, o le falta el último día guardado. Probá más tarde                |
 | IOL no aceptó el ingreso (renta fija) | Revisá usuario y contraseña. Una cuenta con segundo factor puede responder lo mismo: sin medir |
@@ -118,6 +141,7 @@ balances de los emisores salen de `cnv-emisoras` (260) y sus calificaciones de
 
 ## Qué falta medir
 
+- La respuesta de IOL a una caución y a un fondo.
 - Cuánto aguanta una conexión sin uso más allá de 12 horas.
 - Si los saldos por plazo son tramos o acumulados: si son acumulados, «No coincide
   con IOL» lo va a decir.

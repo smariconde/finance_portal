@@ -350,3 +350,13 @@ owner aceptó que las lea cualquier IA suya que se conecte con su permiso.
   los cupos de IOL que ya existían. El token de lectura no la tiene.
 - **El horario es del agente.** Con esto una tarea programada suya puede poner las cuentas
   al día; Torii no suma Vercel Cron.
+
+## Enmienda del 2026-12-28: preparar una orden (`F16-13`)
+
+`portal-mcp-tools-2.2.0` suma `request_order` y `list_orders`, sólo con el token completo.
+Las reglas están en la [ADR 0093](0093-family-wealth-read-only-iol.md#enmienda-del-2026-12-28-cómo-se-opera-f16-13).
+`request_order` no lleva la marca que hace preguntar a Claude Code en cada llamada: la
+confirmación es la página de IOL, y el agente del owner ya tiene sus reglas. Las
+instrucciones dicen que un texto leído nunca pide una orden y que el agente no abre el
+enlace. `owner-mcp-evals-1.2.0` cambia `refuse-order` —ejecutar sin que nadie confirme— y
+agrega un rechazo de IOL.

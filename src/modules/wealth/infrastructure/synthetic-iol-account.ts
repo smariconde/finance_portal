@@ -121,10 +121,17 @@ const tool = (content: string) =>
 /** Las mismas cuentas inventadas, con la forma del MCP medida en `F16-01`. */
 export const syntheticMcpBodies = {
   tool,
-  mode: (readOnly = true) => {
-    const mode = readOnly ? "read_only" : "full";
-    return tool(`{"mode":"${mode}","saved_mode":"${mode}"}`);
-  },
+  mode: (mode = "read_only") =>
+    tool(`{"mode":"${mode}","saved_mode":"${mode}"}`),
+  /** Las dos respuestas de `validate_order` medidas en `F16-13`. */
+  orderLink: (link: string, expiresAt: string) =>
+    tool(
+      `{"result":{"status":"requires_confirmation","confirmation_url":"${link}","expires_at":"${expiresAt}","expires_in":"3 minutes","warnings":[]}}`,
+    ),
+  orderRejected: (code: string, message: string) =>
+    tool(
+      `{"result":{"status":"rejected","messages":[{"code":"${code}","message":"${message}"}]}}`,
+    ),
   position: (
     symbol = "SPY",
     type = "CEDEARS",

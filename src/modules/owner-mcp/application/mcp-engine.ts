@@ -8,6 +8,11 @@ import type { ThesisStore } from "@/modules/real-estate/application/thesis-store
 import type { ValuationResultReading } from "@/modules/valuation/application/read-valuation-result";
 import type { ValuedCompaniesReading } from "@/modules/valuation/application/read-valued-companies";
 
+import {
+  listOrdersFor,
+  requestOrderFor,
+  type AssistantOrders,
+} from "./wealth-orders";
 import type { DatasetSpec, FieldSpec, Row } from "../domain/dataset-catalog";
 import { OWNER_MCP_DATASETS_VERSION } from "../domain/dataset-catalog";
 import {
@@ -16,6 +21,7 @@ import {
   type ApplyChangeInput,
   type ChangeInput,
   type RecordView,
+  type RequestOrderInput,
   type SimulateInput,
   type WriteNoteInput,
   type SearchKind,
@@ -326,6 +332,8 @@ export function createMcpEngine(input: {
   readonly writer?: EngineWriter | null;
   /** Pide a IOL lo que falta (`F16-10`); sólo con el token completo. */
   readonly refreshAccounts?: (() => Promise<RefreshResult>) | null;
+  /** Valida órdenes en IOL (`F16-13`); sólo con el token completo. */
+  readonly orders?: AssistantOrders | null;
 }) {
   const { registry, readers } = input;
   const writer = input.writer ?? null;
@@ -1322,6 +1330,28 @@ export function createMcpEngine(input: {
     };
   }
 
+  const orderSources = () =>
+    withheldSources([...ACCOUNT_SOURCES, "iol-mcp-orders"], registry);
+
+  /** `request_order` (`F16-13`): valida en IOL y devuelve el enlace; no manda nada. */
+  async function requestOrder(request: RequestOrderInput) {
+    const withheld = orderSources();
+    return withheld.length > 0
+      ? { ...envelope, withheld }
+      : {
+          ...envelope,
+          ...(await requestOrderFor(input.orders ?? null, request)),
+        };
+  }
+
+  /** `list_orders` (`F16-13`): lo pedido y lo que IOL tiene cargado. */
+  async function listOrders(holder: string) {
+    const withheld = orderSources();
+    return withheld.length > 0
+      ? { ...envelope, withheld }
+      : { ...envelope, ...(await listOrdersFor(input.orders ?? null, holder)) };
+  }
+
   /**
    * `write_note` (`F14-05`): agrega una nota del asistente. Valida antes de
    * gastar la cuota; nunca edita ni borra.
@@ -1545,6 +1575,8 @@ export function createMcpEngine(input: {
     record,
     simulate,
     refreshAccounts,
+    requestOrder,
+    listOrders,
     writeNote,
     prepareChange,
     applyChange,

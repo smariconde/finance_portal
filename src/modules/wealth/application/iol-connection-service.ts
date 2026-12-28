@@ -25,8 +25,8 @@ import {
 import type { IolDoor } from "@/modules/wealth/domain/iol-door";
 import {
   mcpCallBody,
+  parseMcpAccessMode,
   parseMcpHistory,
-  parseMcpReadOnly,
   type IolMcpTool,
 } from "@/modules/wealth/domain/iol-mcp";
 import {
@@ -314,8 +314,8 @@ export const IOL_AUTHORIZATION_OUTCOMES = [
   "code_invalid",
   "rights_blocked",
   "exchange_failed",
-  /** IOL no confirma que el acceso sea de sólo lectura. */
-  "not_read_only",
+  /** El acceso no es de sólo lectura ni de «Confirmar operaciones». */
+  "access_mode_refused",
   /** No se pudo saber de quién es la cuenta. */
   "identity_unavailable",
   "account_mismatch",
@@ -338,7 +338,7 @@ function sameEquity(a: string, b: string): boolean {
 
 /**
  * Cierra la autorización. El token no se guarda hasta que IOL confirma con él
- * que es de sólo lectura y que la cuenta es la de ese titular: en un navegador
+ * en qué modo está y que la cuenta es la de ese titular: en un navegador
  * con la sesión de otro, IOL autoriza la cuenta equivocada sin preguntar.
  */
 export async function completeIolAuthorization(
@@ -416,12 +416,12 @@ export async function completeIolAuthorization(
 
   try {
     const body = await call("get_access_mode");
-    const mode = body === null ? null : parseMcpReadOnly(body);
-    if (mode === null || !mode.ok || !mode.value) {
-      return await failed("not_read_only");
+    const mode = body === null ? null : parseMcpAccessMode(body);
+    if (mode === null || !mode.ok || mode.value === "refused") {
+      return await failed("access_mode_refused");
     }
   } catch (error) {
-    return failed("not_read_only", failureCode(error));
+    return failed("access_mode_refused", failureCode(error));
   }
 
   const holder = (await store.listHolders()).find(

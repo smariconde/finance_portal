@@ -37,9 +37,12 @@
  *
  * `2.1.0` (`F16-10`): el patrimonio familiar —`wealth_positions`,
  * `wealth_flows`, `wealth_returns`, `bonds`, `wealth:plan` y `wealth:cash`—,
- * `simulate` sobre un aporte y `refresh_accounts`, la única que abre la red.
+ * `simulate` sobre un aporte y `refresh_accounts`, que abre la red.
+ *
+ * `2.2.0` (`F16-13`): `request_order` valida una orden en IOL y devuelve el enlace
+ * donde el titular la confirma; `list_orders` dice qué se pidió y qué tiene IOL.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.1.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.2.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
@@ -100,7 +103,19 @@ export const MCP_TOOLS = [
     name: "refresh_accounts",
     title: "Actualizar las cuentas",
     description:
-      "Pedir a IOL lo que falte de las cuentas de la familia —saldos, tenencias, movimientos, precios de renta fija, fondos y caución— y guardarlo. Sólo lee: no opera. Usalo si piden el dato de ahora o antes de proponer qué hacer con la plata; para una pregunta común alcanza lo guardado. Si responde in_progress, volvé a llamarlo; lo leído hace minutos no se pide de nuevo.",
+      "Pedir a IOL lo que falte de las cuentas de la familia —saldos, tenencias, movimientos, precios de renta fija, fondos y caución— y guardarlo. Sólo lee. Usalo si piden el dato de ahora o antes de proponer qué hacer con la plata; para una pregunta común alcanza lo guardado. Si responde in_progress, volvé a llamarlo; lo leído hace minutos no se pide de nuevo.",
+  },
+  {
+    name: "request_order",
+    title: "Preparar una orden",
+    description:
+      "Preparar en IOL una compra o venta (order), una caución colocadora (repo) o una suscripción o rescate de un fondo (fund_subscription, fund_redemption) en la cuenta de un titular. No la manda: IOL la valida y devuelve un enlace de un solo uso que vence en unos tres minutos, donde el titular la confirma. Usala sólo cuando el owner ya dijo qué quiere y está listo para abrir el enlace. Un requestId nuevo por orden. Guía: wealth:orders.",
+  },
+  {
+    name: "list_orders",
+    title: "Ver las órdenes",
+    description:
+      "Qué órdenes se pidieron por Torii en la cuenta de un titular y las operaciones que IOL tiene cargadas en los últimos siete días, con su estado. Usala después de que el titular confirme, y antes de volver a pedir una orden que no contestó.",
   },
   {
     name: "write_note",

@@ -29,7 +29,7 @@ import { returnMessage } from "./_components/holder-messages";
 export const metadata: Metadata = {
   title: "Patrimonio | Configuración | Torii Financiero",
   description:
-    "Los titulares del patrimonio y la conexión de sólo lectura de cada uno con IOL.",
+    "Los titulares del patrimonio y la conexión de cada uno con IOL.",
 };
 
 /** Ver [ADR 0005](../../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */

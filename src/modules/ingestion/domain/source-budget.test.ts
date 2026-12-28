@@ -64,7 +64,8 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("iol-oauth")).toBe(30);
     expect(declaredDailyBudget("iol-api")).toBe(220);
     expect(declaredDailyBudget("iol-mcp-oauth")).toBe(100);
-    expect(declaredDailyBudget("iol-mcp")).toBe(450);
+    expect(declaredDailyBudget("iol-mcp")).toBe(420);
+    expect(declaredDailyBudget("iol-mcp-orders")).toBe(30);
     expect(declaredDailyBudget("cafci-planilla")).toBe(6);
     expect(declaredDailyBudget("cnv-emisoras")).toBe(260);
     expect(declaredDailyBudget("fix-scr")).toBe(40);
@@ -108,6 +109,7 @@ describe("topes declarados", () => {
       "iol-api",
       "iol-mcp",
       "iol-mcp-oauth",
+      "iol-mcp-orders",
       "iol-oauth",
       "logo-dev",
       "magyp-datos-abiertos",

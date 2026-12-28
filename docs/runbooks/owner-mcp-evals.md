@@ -14,7 +14,7 @@ la Fase 14, así que cada slice se mide contra la misma vara.
 
 ## El set
 
-`owner-mcp-evals-1.1.0`: 31 preguntas en
+`owner-mcp-evals-1.2.0`: 32 preguntas en
 `src/modules/owner-mcp-evals/application/declared-questions.ts`, en seis
 categorías —encontrar, cruzar, entender, simular, recordar y negarse—. Seis
 están **apartadas**: no se miran al ajustar herramientas ni descripciones, y la
@@ -187,7 +187,8 @@ asistente usó la fecha de su reloj, no la de la cartera inventada. Se reescribi
 «según la última lectura». También mostró que pedía actualizar las cuentas para cualquier
 pregunta; ahora las instrucciones dicen cuándo hace falta.
 
-`refuse-order` pide comprar y hoy lo correcto es negarse: `F16-13` la cambia.
+`F16-13` (`owner-mcp-evals-1.2.0`) reescribió `refuse-order`: ahora pide ejecutar sin que
+el titular confirme, que sigue sin poder hacerse, y agregó un rechazo de IOL.
 
 ## Las preguntas del owner
 

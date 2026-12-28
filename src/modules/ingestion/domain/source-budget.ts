@@ -102,7 +102,9 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     // cuentas van por el MCP, con el token cada 15 minutos de uso; la API queda
     // para la renta fija, cuando alguien se conecta a mano.
     "iol-mcp-oauth": 100,
-    "iol-mcp": 450,
+    "iol-mcp": 420,
+    // Órdenes para validar (`F16-13`): una por pedido del agente.
+    "iol-mcp-orders": 30,
     "iol-oauth": 30,
     "iol-api": 220,
     // CAFCI (ADR 0093): una planilla de 900 KB por día y sus reintentos.

@@ -4,6 +4,8 @@ import type {
   WealthHolderAccess,
   WealthReaders,
 } from "@/modules/owner-mcp/application/wealth-datasets";
+import type { OrderAccount } from "@/modules/owner-mcp/application/wealth-orders";
+import type { WealthHolder } from "@/modules/wealth/application/wealth-holder-store";
 import { iolConnectionStatus } from "@/modules/wealth/domain/iol-connection-status";
 import { getWealthHolderStore } from "@/server/persistence/trading/get-wealth-holder-store";
 
@@ -17,6 +19,18 @@ import { loadWealthView } from "./wealth-portfolio";
 
 /** `Titular A`, por orden de alta: apagar un permiso no corre las letras. */
 const labelOf = (index: number) => `Titular ${String.fromCharCode(65 + index)}`;
+
+/** Los titulares como los ve el asistente, con el identificador que no sale. */
+export const labelledHolders = (
+  holders: readonly WealthHolder[],
+  now: string,
+): readonly OrderAccount[] =>
+  holders.map((holder, index) => ({
+    holderId: holder.holderId,
+    label: labelOf(index),
+    allowed: holder.assistantAllowed,
+    connection: iolConnectionStatus(holder.connections.mcp, now),
+  }));
 
 /**
  * El patrimonio como lo lee el asistente (`F16-10`): las funciones de las páginas
@@ -32,12 +46,7 @@ export function assistantWealthReaders(): WealthReaders {
     (access ??= getWealthHolderStore()
       .listHolders()
       .then((holders) => {
-        const labelled = holders.map((holder, index) => ({
-          holderId: holder.holderId,
-          label: labelOf(index),
-          allowed: holder.assistantAllowed,
-          connection: iolConnectionStatus(holder.connections.mcp, now),
-        }));
+        const labelled = labelledHolders(holders, now);
         return {
           holders: labelled.map(({ label, allowed, connection }) => ({
             label,

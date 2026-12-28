@@ -7,7 +7,12 @@ import {
 import { DECLARED_ISSUERS } from "@/modules/wealth/domain/declared-issuers";
 import { fixIssuerUrl } from "@/modules/wealth/domain/fix-rating";
 import { filingId } from "@/modules/wealth/infrastructure/synthetic-issuer-pages";
-import { IOL_MCP_TOOLS, mcpCallBody } from "@/modules/wealth/domain/iol-mcp";
+import {
+  IOL_MCP_TOOLS,
+  mcpBody,
+  mcpCallBody,
+} from "@/modules/wealth/domain/iol-mcp";
+import { IOL_ORDER_TOOLS } from "@/modules/wealth/domain/iol-orders";
 
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import { DAMODARAN_COUNTRY_RISK_WORKBOOK } from "@/modules/reference-data/domain/damodaran-datasets";
@@ -62,6 +67,7 @@ describe("egress allowlist", () => {
         "iol-api",
         "iol-mcp-oauth",
         "iol-mcp",
+        "iol-mcp-orders",
         "cafci-planilla",
         "cnv-emisoras",
         "fix-scr",
@@ -169,6 +175,32 @@ describe("egress allowlist", () => {
       }
     });
 
+    it("lets the orders source validate, and never execute, cancel or accept", () => {
+      const orders = findEgressAllowlistEntry("iol-mcp-orders")!;
+      expect(orders.mcp!.tools).toEqual([...IOL_ORDER_TOOLS]);
+      for (const tool of IOL_ORDER_TOOLS) {
+        expect(isAllowedMcpCall(mcpBody(tool, {}), orders.mcp!)).toBe(true);
+        // Las lecturas no pueden pedir órdenes ni al revés.
+        expect(isAllowedMcpCall(mcpBody(tool, {}), mcp.mcp!)).toBe(false);
+      }
+      for (const tool of [
+        ...IOL_MCP_TOOLS,
+        "place_order",
+        "place_caucion",
+        "subscribe_fci",
+        "redeem_fci",
+        "cancel_order",
+        "create_stop_loss_or_take_profit",
+        "accept_ddjj",
+        "update_access_mode",
+      ])
+        expect(isAllowedMcpCall(mcpBody(tool, {}), orders.mcp!), tool).toBe(
+          false,
+        );
+      expect(orders.origins).toEqual(mcp.origins);
+      expect(orders.credential).toEqual(mcp.credential);
+    });
+
     it("reaches three exact resources, each holder with their own token", () => {
       const oauth = findEgressAllowlistEntry("iol-mcp-oauth")!;
       const allowed = (entry: typeof mcp, path: string) =>
@@ -274,6 +306,7 @@ describe("egress allowlist", () => {
         "iol-api",
         "iol-mcp-oauth",
         "iol-mcp",
+        "iol-mcp-orders",
       ]) {
         const entry = DEMO_SOURCE_REGISTRY.find(
           (candidate) => candidate.sourceId === sourceId,
@@ -514,6 +547,7 @@ describe("egress allowlist", () => {
         entry.sourceId === "telegram-bot" ||
         entry.sourceId === "iol-api" ||
         entry.sourceId === "iol-mcp" ||
+        entry.sourceId === "iol-mcp-orders" ||
         entry.sourceId.startsWith("schwab-")
       ) {
         continue;
@@ -801,7 +835,9 @@ describe("egress allowlist", () => {
         "maxRedirects",
         "maxRequestBytes",
         "maxResponseBytes",
-        ...(entry.sourceId === "iol-mcp" ? ["mcp"] : []),
+        ...(["iol-mcp", "iol-mcp-orders"].includes(entry.sourceId)
+          ? ["mcp"]
+          : []),
         "method",
         "origins",
         ...(entry.sourceId === "logo-dev" ? ["refererOriginVariable"] : []),

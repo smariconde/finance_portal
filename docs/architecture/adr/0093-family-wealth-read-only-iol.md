@@ -2,7 +2,9 @@
 
 - Estado: **aceptada** (owner, 2026-12-23), con lo medido en `F16-01` a la vista. Desde
   la [enmienda del 2026-12-25](#enmienda-del-2026-12-25-las-cuentas-se-leen-por-el-mcp)
-  las cuentas van por el MCP y la API REST queda para la renta fija.
+  las cuentas van por el MCP y la API REST queda para la renta fija. Desde la
+  [enmienda del 2026-12-28](#enmienda-del-2026-12-28-cómo-se-opera-f16-13) el agente del
+  owner prepara órdenes que el titular confirma en IOL: el título ya no es el límite.
 - Fecha: 2026-12-22
 - Alcance: abre la Fase 16. Enmienda
   [`01_PRODUCT_AND_SCOPE.md`](../../finance-portal-masterplan/01_PRODUCT_AND_SCOPE.md):
@@ -690,3 +692,45 @@ medición: +1 punto de tasas; +5 de riesgo país con +2 en las ON; +30 % del dó
 mitad a precios; −30 % en acciones y CEDEAR; +3 puntos a las petroleras; y el mayor emisor
 privado sin pagar, con 35 % de recupero. Quedan afuera las tasas en pesos, el arrastre
 automático de un escenario a otro (se combinan a mano) y el default de todo un grupo.
+
+## Enmienda del 2026-12-28: cómo se opera (`F16-13`)
+
+Medido con el owner presente y sin mandar ninguna orden. El MCP de IOL (v3.4.4) tiene tres
+modos que cada titular elige en su página:
+
+| Modo                    | Qué ofrece IOL                                                                   | Torii                      |
+| ----------------------- | -------------------------------------------------------------------------------- | -------------------------- |
+| «Sólo lectura»          | Leer                                                                             | Lee; no prepara órdenes    |
+| «Confirmar operaciones» | Validar devuelve un enlace; las herramientas que mandan una orden **no existen** | Lee y prepara              |
+| «Automático»            | Mandar sin confirmar                                                             | No lee ni prepara: rechaza |
+
+1. **Torii prepara y el titular confirma en la página de IOL.** `validate_order` responde un
+   enlace de un solo uso que vence a los **tres minutos**, un rechazo con sus mensajes o el
+   pedido de una declaración jurada. Torii pasa eso al agente. No hay pantalla ni botón en
+   Torii, como pidió el owner. «Automático» queda afuera por nombre: los términos de IOL
+   (9.5) prohíben mandar una orden sin una confirmación explícita previa.
+2. **Sólo herramientas que validan.** La fuente `iol-mcp-orders` admite `validate_order`,
+   `validate_caucion`, `validate_fci_subscription` y `validate_fci_redemption`, con 30
+   pedidos por día e interruptor propio; salen de los 450 de `iol-mcp`, que baja a 420, y el
+   total sigue en 800. Cancelar, poner un stop, aceptar una declaración o cambiar el modo
+   quedan afuera: IOL los ejecuta en el momento, sin enlace.
+3. **Una orden por pedido** (`iol-orders-1.0.0`). El agente manda un `requestId`; el pedido
+   se anota en `wealth_order_requests` **antes** de llamar (migración `0017` de la base de
+   trading). El mismo identificador no vuelve a salir. La misma orden con otro identificador
+   tampoco, mientras su enlace se pueda confirmar: confirmar dos la duplicaría.
+4. **Una respuesta perdida no se reintenta.** Validar no manda nada: si quedó un enlace,
+   nadie lo vio y vence solo. `list_orders` muestra lo pedido y las operaciones que IOL tiene
+   de la última semana, que es donde se ve si una orden entró.
+5. **El enlace no se guarda ni se loguea.** Quien lo tiene confirma. Sólo se acepta uno de
+   `/confirm/` en el host de IOL: el de `/settings/` cambia el modo de la cuenta.
+6. **Quién puede pedir.** El token completo y un titular con el permiso prendido, que se
+   vuelve a mirar al anotar. El token de lectura no ve estas herramientas.
+7. **Qué se puede pedir.** Compra o venta a mercado o con límite, colocar una caución y
+   suscribir o rescatar un fondo. Sin stops ni caución tomadora. `rationale`, que IOL pide
+   para su analítica, no se manda.
+
+**Sin medir:** la respuesta de la caución y de los fondos. IOL describe la misma que la de
+una orden; otra forma da `schema_changed` y no entrega nada.
+
+Leer acepta los modos «Sólo lectura» y «Confirmar operaciones»; el código `not_read_only`
+pasa a ser `access_mode_refused`.

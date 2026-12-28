@@ -86,6 +86,7 @@ import { readTradeEntry } from "@/server/trading/trade-entry";
 import { loadJournalState, readJournal } from "@/server/trading/transactions";
 import { deliverWealthAlerts } from "@/server/wealth/alerts";
 import { assistantWealthReaders } from "@/server/wealth/assistant";
+import { assistantOrders } from "@/server/wealth/orders";
 import { refreshForAssistant } from "@/server/wealth/refresh";
 
 import {
@@ -468,6 +469,7 @@ export function serveOwnerMcp(
             return result;
           }
         : null,
+    orders: () => (servesWealthAccounts(health) ? assistantOrders() : null),
     registry: DEMO_SOURCE_REGISTRY,
     requestId: randomUUID(),
     now: () => performance.now(),

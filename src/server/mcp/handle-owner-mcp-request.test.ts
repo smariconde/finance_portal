@@ -304,22 +304,31 @@ describe("handleOwnerMcpRequest", () => {
       "get_guide",
       "get_overview",
       "get_record",
+      "list_orders",
       "prepare_change",
       "query_data",
       "refresh_accounts",
+      "request_order",
       "search",
       "simulate",
       "write_note",
     ]);
     for (const tool of body.result.tools) {
-      const refreshes = tool.name === "refresh_accounts";
+      const reachesIol = [
+        "refresh_accounts",
+        "request_order",
+        "list_orders",
+      ].includes(tool.name);
       const writes =
-        refreshes || tool.name === "write_note" || tool.name === "apply_change";
+        tool.name === "refresh_accounts" ||
+        tool.name === "request_order" ||
+        tool.name === "write_note" ||
+        tool.name === "apply_change";
       expect(tool.annotations).toMatchObject({
         readOnlyHint: !writes,
         destructiveHint: false,
-        // La única que sale a la red: pide a IOL lo que falta.
-        openWorldHint: refreshes,
+        // Las que hablan con IOL. Ninguna manda una orden: la confirma el titular.
+        openWorldHint: reachesIol,
       });
       // Claude Code pregunta en cada llamada, también en modo automático.
       expect(tool._meta?.["anthropic/requiresUserInteraction"] === true).toBe(
@@ -397,7 +406,7 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-2.1.0",
+      catalogVersion: "portal-mcp-tools-2.2.0",
       dataset: "companies",
       total: 0,
     });
@@ -661,7 +670,7 @@ describe("handleOwnerMcpRequest", () => {
 
     it("las dos instrucciones tienen sus renglones enteros y entran en Claude Code", () => {
       for (const [text, count] of [
-        [OWNER_MCP_INSTRUCTIONS, 11],
+        [OWNER_MCP_INSTRUCTIONS, 12],
         [OWNER_MCP_READ_ONLY_INSTRUCTIONS, 10],
       ] as const) {
         const lines = text.split("\n");
@@ -702,6 +711,8 @@ describe("handleOwnerMcpRequest", () => {
       expect(instructions.split("\n")).toHaveLength(10);
       for (const name of [
         "refresh_accounts",
+        "request_order",
+        "list_orders",
         "write_note",
         "prepare_change",
         "apply_change",

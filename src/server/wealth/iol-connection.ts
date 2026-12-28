@@ -45,7 +45,7 @@ const DOOR_SOURCES: Record<IolDoor, readonly string[]> = {
   api: ["iol-oauth", "iol-api"],
 };
 
-/** Las dos fuentes de esa puerta tienen que poder salir (`TM-15`). */
+/** Las fuentes de esa puerta tienen que poder salir (`TM-15`). */
 export function iolRightsBlockedBy(door: IolDoor): readonly string[] {
   return DOOR_SOURCES[door].flatMap(rightsBlockedBy);
 }

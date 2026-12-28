@@ -19,10 +19,10 @@ import {
   adoptStoredMovements,
   IOL_MCP_TOOLS,
   mcpCallBody,
+  parseMcpAccessMode,
   parseMcpActivities,
   parseMcpHistory,
   parseMcpPortfolio,
-  parseMcpReadOnly,
 } from "./iol-mcp";
 import { partDue, sheetDue, inLocalSession } from "./wealth-freshness";
 import {
@@ -108,18 +108,26 @@ describe("IOL account through the MCP", () => {
     const stream = new TextEncoder().encode(
       `event: message\r\ndata: {"jsonrpc":"2.0","method":"notifications/message"}\r\n\r\nevent: message\ndata: ${json}\n\n`,
     );
-    expect(value(parseMcpReadOnly(stream))).toBe(true);
+    expect(value(parseMcpAccessMode(stream))).toBe("read");
   });
 
-  it("calls it read-only only when both modes say so", () => {
-    expect(value(parseMcpReadOnly(bodies.mode(false)))).toBe(false);
-    for (const modes of [
-      `{"mode":"read_only","saved_mode":"full"}`,
-      `{"mode":"full","saved_mode":"read_only"}`,
-    ]) {
-      expect(value(parseMcpReadOnly(bodies.tool(modes)))).toBe(false);
+  it("accepts reading or confirming, and refuses automatic or unknown", () => {
+    const mode = (current: string, saved: string) =>
+      value(
+        parseMcpAccessMode(
+          bodies.tool(`{"mode":"${current}","saved_mode":"${saved}"}`),
+        ),
+      );
+    expect(mode("read_only", "read_only")).toBe("read");
+    expect(mode("manual", "manual")).toBe("confirm");
+    // Los dos tienen que decir que se confirma.
+    expect(mode("manual", "read_only")).toBe("read");
+    expect(mode("read_only", "manual")).toBe("read");
+    for (const other of ["automatic", "full", ""]) {
+      expect(mode(other, "read_only")).toBe("refused");
+      expect(mode("manual", other)).toBe("refused");
     }
-    expect(parseMcpReadOnly(bodies.tool("{}")).ok).toBe(false);
+    expect(parseMcpAccessMode(bodies.tool("{}")).ok).toBe(false);
   });
 
   it("names where the shape changed and never quotes a value", () => {
@@ -132,16 +140,16 @@ describe("IOL account through the MCP", () => {
   it("refuses an error, a repeated day, two clients and another sheet", () => {
     const text = (body: string) => new TextEncoder().encode(body);
     expect(
-      parseMcpReadOnly(text(`{"jsonrpc":"2.0","id":1,"error":{"code":-1}}`)),
+      parseMcpAccessMode(text(`{"jsonrpc":"2.0","id":1,"error":{"code":-1}}`)),
     ).toMatchObject({ ok: false, code: "error_rpc" });
     expect(
-      parseMcpReadOnly(
+      parseMcpAccessMode(
         text(
           `{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"SECRETO"}]}}`,
         ),
       ),
     ).toMatchObject({ ok: false, code: "error_tool" });
-    expect(parseMcpReadOnly(text("<html>"))).toMatchObject({
+    expect(parseMcpAccessMode(text("<html>"))).toMatchObject({
       ok: false,
       code: "not_json",
     });

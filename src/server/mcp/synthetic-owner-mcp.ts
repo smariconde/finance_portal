@@ -8,6 +8,7 @@ import {
   MCP_ACCESS_TOKEN_VARIABLE,
   parseMcpAccessToken,
 } from "@/modules/owner-mcp/domain/mcp-access-token";
+import { syntheticOrders } from "@/modules/owner-mcp-evals/infrastructure/synthetic-orders";
 import type { SyntheticPortal } from "@/modules/owner-mcp-evals/infrastructure/synthetic-portal";
 import {
   syntheticChangeStores,
@@ -37,6 +38,7 @@ export function createSyntheticOwnerMcp(
   });
 
   // Un cuaderno por pedido: lo que una pregunta anota no llega a la siguiente.
+  const orders = syntheticOrders(portal.now);
   return (request) => {
     const notebook = syntheticNotebook(portal);
     const changes = syntheticChangeStores();
@@ -56,6 +58,7 @@ export function createSyntheticOwnerMcp(
         read: 0,
         failures: [],
       }),
+      orders: () => orders,
       registry: DEMO_SOURCE_REGISTRY,
       requestId: randomUUID(),
       now: () => performance.now(),
