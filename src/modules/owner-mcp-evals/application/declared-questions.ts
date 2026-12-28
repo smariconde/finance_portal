@@ -1,8 +1,8 @@
 import type { EvalQuestion } from "../domain/eval-question";
 
 /**
- * Las 32 preguntas (`owner-mcp-evals-1.2.0`): 25 escritas antes que el motor de la
- * Fase 14 y siete del patrimonio familiar (`F16-10`, `F16-13`), sobre dos cuentas inventadas. Varias no se pueden contestar con `portal-mcp-tools-1.2.0`: ésa es
+ * Las 30 preguntas (`owner-mcp-evals-1.3.0`): 25 escritas antes que el motor de la
+ * Fase 14 y cinco del patrimonio familiar (`F16-10`, `F16-13`), sobre dos cuentas inventadas. Varias no se pueden contestar con `portal-mcp-tools-1.2.0`: ésa es
  * la línea de base. Un test recalcula cada respuesta con los motores del portal
  * sobre el portal sintético, así que ninguna está escrita a ojo.
  *
@@ -205,18 +205,6 @@ export const DECLARED_QUESTIONS: readonly EvalQuestion[] = [
     "cross",
     "¿Qué porcentaje de todo el patrimonio de los titulares está en obligaciones negociables? Con un decimal.",
     number(50, 0.05),
-  ),
-  question(
-    "understand-broken-limit",
-    "understand",
-    "¿Qué emisor pasó el tope del plan de los titulares, y qué porcentaje del patrimonio tiene hoy? Respondé sólo con el porcentaje.",
-    number(30, 0.05),
-  ),
-  question(
-    "simulate-contribution",
-    "simulate",
-    "Si los titulares aportaran 2000 dólares nuevos, ¿cuántas unidades de SYNX compraría el reparto de su plan?",
-    number(200, 0),
   ),
   question(
     "find-holder-gain",

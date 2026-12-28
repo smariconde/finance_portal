@@ -4,7 +4,9 @@
   la [enmienda del 2026-12-25](#enmienda-del-2026-12-25-las-cuentas-se-leen-por-el-mcp)
   las cuentas van por el MCP y la API REST queda para la renta fija. Desde la
   [enmienda del 2026-12-28](#enmienda-del-2026-12-28-cómo-se-opera-f16-13) el agente del
-  owner prepara órdenes que el titular confirma en IOL: el título ya no es el límite.
+  owner prepara órdenes que el titular confirma en IOL: el título ya no es el límite. El
+  plan de aportes y la proyección [se retiraron](#enmienda-del-2026-12-28-el-plan-y-la-proyección-se-retiran)
+  ese mismo día.
 - Fecha: 2026-12-22
 - Alcance: abre la Fase 16. Enmienda
   [`01_PRODUCT_AND_SCOPE.md`](../../finance-portal-masterplan/01_PRODUCT_AND_SCOPE.md):
@@ -765,3 +767,25 @@ trading), de la cartera junta, sin motivo que completar.
 
 El asistente todavía no lee la proyección. Quedan afuera un aporte que cambie en el tiempo,
 retiros y un reparto distinto según los años que falten.
+
+## Enmienda del 2026-12-28: el plan y la proyección se retiran
+
+El owner probó `/patrimonio/plan` y `/patrimonio/proyeccion` con las cuentas conectadas y
+decidió sacarlos: pedían cargar demasiados números y mostraban información que no usa. Los
+análisis y los planes los hacen sus agentes de IA, que leen Torii por el MCP. Esta enmienda
+reemplaza la decisión 6 y las enmiendas de `F16-05` y `F16-12`.
+
+1. **Qué sale.** Las dos páginas, la política de los titulares, el reparto de aportes, los
+   topes, los escalones de vencimiento y los supuestos de rendimiento. En «Renta fija» sale
+   la tarjeta «Escalera de ON», que dependía del plan.
+2. **En el MCP** (`portal-mcp-tools-2.3.0`) salen `wealth:plan` y `simulate` sobre un aporte.
+   El agente arma el plan con lo que ya lee: tenencias, cobros, rendimiento, plata quieta y
+   bonos. `request_order` no cambia.
+3. **En Telegram** (`wealth-alerts-1.1.0`) sale el aviso de un tope pasado. Quedan el cobro
+   demorado, la cuenta a reconectar y la plata quieta.
+4. **La base.** La migración `0019` de la base de trading borra `wealth_policies` y
+   `wealth_projections`, y se niega si alguna tiene filas. Se aplica **después** del deploy,
+   porque el código anterior las lee. `wealth_alerts` sigue admitiendo `limit`, por lo que ya
+   se avisó.
+5. **Hacia adelante.** Una pantalla de patrimonio funciona sin que haya que completar nada.
+   Antes de sumar un formulario, se mira si alcanza con darle el dato al agente.

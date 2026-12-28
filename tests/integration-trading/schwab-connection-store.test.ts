@@ -28,10 +28,6 @@ import { describeWealthAlertStoreContract } from "@/modules/wealth/application/w
 import { describeWealthHolderStoreContract } from "@/modules/wealth/application/wealth-holder-store.contract";
 import { describeOrderRequestStoreContract } from "@/modules/wealth/application/order-request-store.contract";
 import { createPostgresOrderRequestStore } from "@/server/db/trading/postgres-order-request-store";
-import { describeWealthPolicyStoreContract } from "@/modules/wealth/application/wealth-policy-store.contract";
-import { describeWealthProjectionStoreContract } from "@/modules/wealth/application/wealth-projection-store.contract";
-import { createPostgresWealthPolicyStore } from "@/server/db/trading/postgres-wealth-policy-store";
-import { createPostgresWealthProjectionStore } from "@/server/db/trading/postgres-wealth-projection-store";
 import { createPostgresWealthAccountStore } from "@/server/db/trading/postgres-wealth-account-store";
 import { createPostgresWealthAlertStore } from "@/server/db/trading/postgres-wealth-alert-store";
 import { createPostgresWealthHolderStore } from "@/server/db/trading/postgres-wealth-holder-store";
@@ -66,8 +62,6 @@ beforeEach(async () => {
   await client`delete from wealth_issuer_checks`;
   await client`delete from wealth_issuer_statements`;
   await client`delete from wealth_issuer_ratings`;
-  await client`delete from wealth_policies`;
-  await client`delete from wealth_projections`;
   await client`delete from wealth_alerts`;
   await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;
@@ -122,14 +116,6 @@ describeTradingRoutineStoreContract("trading postgres", () =>
 
 describeTradingRiskSettingsStoreContract("trading postgres", () =>
   createPostgresTradingRiskSettingsStore(database),
-);
-
-describeWealthPolicyStoreContract("trading postgres", () =>
-  createPostgresWealthPolicyStore(database),
-);
-
-describeWealthProjectionStoreContract("trading postgres", () =>
-  createPostgresWealthProjectionStore(database),
 );
 
 describeWealthAlertStoreContract("trading postgres", () =>

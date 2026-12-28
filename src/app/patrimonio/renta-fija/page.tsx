@@ -27,14 +27,12 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { safeErrorSummary } from "@/server/trading/safe-error";
 import { loadFlowsView, type FlowsView } from "@/server/wealth/flows";
 
-import { NoteGuideSection } from "../_components/note-guide";
 import {
   DatabaseNotice,
   FixedIncomeNav,
   Notice,
   WealthNav,
 } from "../_components/wealth-frame";
-import { BLOCK_TEXT } from "../plan/_components/plan-labels";
 import { FlowChart } from "./_components/flow-chart";
 import {
   monthLabel,
@@ -138,32 +136,6 @@ function MonthsCard({ months }: { readonly months: readonly FlowBucket[] }) {
   );
 }
 
-function Ladder({ ladder }: { readonly ladder: FlowsView["ladder"] }) {
-  return (
-    <Card>
-      <CardHeader className="border-b">
-        <CardTitle as="h2">Escalera de ON</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {ladder === null ? (
-          <p className="text-sm text-muted-foreground">
-            El plan no tiene escalones de vencimiento.{" "}
-            <Link href="/patrimonio/plan" className={linkClass}>
-              Abrir el plan
-            </Link>
-          </p>
-        ) : "blocked" in ladder ? (
-          <p className="text-sm text-muted-foreground">
-            {BLOCK_TEXT[ladder.blocked]}
-          </p>
-        ) : (
-          <NoteGuideSection guide={ladder} />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 function Flows({ view }: { readonly view: FlowsView }) {
   const { flows, maturities, rate } = view;
   const nothing =
@@ -237,17 +209,14 @@ function Flows({ view }: { readonly view: FlowsView }) {
       {flows.payments.length === 0 && flows.loose.length === 0 ? null : (
         <PaymentsCard flows={flows} />
       )}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        {maturities.length === 0 ? null : <MaturitiesCard rows={maturities} />}
-        <Ladder ladder={view.ladder} />
-      </div>
+      {maturities.length === 0 ? null : <MaturitiesCard rows={maturities} />}
     </>
   );
 }
 
 /**
- * Los cobros de renta fija (`F16-07`, ADR 0093): qué falta cobrar, qué llegó y qué
- * escalón está vacío. Lee sólo lo guardado.
+ * Los cobros de renta fija (`F16-07`, ADR 0093): qué falta cobrar, qué llegó y
+ * cuándo vence cada emisión. Lee sólo lo guardado.
  */
 export default async function FixedIncomeFlowsPage() {
   const health = await getRequestConfigHealth();

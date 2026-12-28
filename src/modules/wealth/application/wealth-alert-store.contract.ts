@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { WealthAlertStore } from "./wealth-alert-delivery";
 
 const NOW = "2026-12-28T15:00:00.000Z";
-const first = { keyHash: "a".repeat(64), kind: "limit" } as const;
+const first = { keyHash: "a".repeat(64), kind: "connection" } as const;
 const second = { keyHash: "b".repeat(64), kind: "late_payment" } as const;
 
 /** Contrato de lo ya avisado, contra el doble en memoria y contra PostgreSQL. */

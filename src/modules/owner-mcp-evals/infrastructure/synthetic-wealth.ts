@@ -4,10 +4,6 @@ import {
   subtractDays,
 } from "@/modules/temporal/domain/calendar-date";
 import {
-  readPlanStatus,
-  routeContribution,
-} from "@/modules/wealth/domain/contribution-router";
-import {
   buildFixedIncomeCatalog,
   type StoredQuote,
 } from "@/modules/wealth/domain/fixed-income-catalog";
@@ -20,7 +16,6 @@ import type {
 } from "@/modules/wealth/domain/iol-account";
 import type { IolInstrumentSheet } from "@/modules/wealth/domain/iol-instrument-sheet";
 import { buenosAiresDay } from "@/modules/wealth/domain/wealth-freshness";
-import type { WealthPolicy } from "@/modules/wealth/domain/wealth-policy";
 import { buildWealthPortfolio } from "@/modules/wealth/domain/wealth-portfolio";
 import { buildWealthReturns } from "@/modules/wealth/domain/wealth-returns";
 import {
@@ -32,7 +27,7 @@ import {
 /**
  * Dos cuentas inventadas para los evals y los tests del MCP (`F16-10`), pasadas por
  * los mismos cálculos que las páginas. Nada sale de una cuenta real: ni los
- * instrumentos, ni los montos, ni el plan.
+ * instrumentos ni los montos.
  */
 const MEP = "1000";
 
@@ -177,35 +172,6 @@ function yearOf({ year }: Account): readonly IolAccountDay[] {
   });
 }
 
-const POLICY: WealthPolicy = {
-  classes: [
-    {
-      key: "global_equity",
-      targetPercent: "50",
-      bandPoints: "5",
-      instrument: "SYNX",
-    },
-    {
-      key: "corporate_bond",
-      targetPercent: "40",
-      bandPoints: "5",
-      instrument: null,
-    },
-    {
-      key: "liquidity",
-      targetPercent: "10",
-      bandPoints: null,
-      instrument: null,
-    },
-  ],
-  reserveUsd: null,
-  minimumUsd: null,
-  issuerCapPercent: "25",
-  sectorCapPercent: null,
-  argentinaCapPercent: null,
-  ladderYears: [2, 4],
-};
-
 const quote = (symbol: string, price: string, session: string) =>
   ({
     symbol,
@@ -330,27 +296,6 @@ export function syntheticWealth(
         funds: [],
         rates: [],
         now,
-      }),
-    plan: async () => ({
-      revision: 1,
-      recordedAt: "2026-11-02T12:00:00.000Z",
-      policy: POLICY,
-      status: readPlanStatus({ portfolio, policy: POLICY, on }),
-    }),
-    route: async (contribution) =>
-      routeContribution({
-        portfolio,
-        policy: POLICY,
-        holders: shown.map(({ holderId, name, currency }) => ({
-          holderId,
-          name,
-          currency,
-        })),
-        notes:
-          catalog?.families.find(({ family }) => family === "notes_usd")
-            ?.rows ?? null,
-        contribution,
-        on,
       }),
   };
 }

@@ -14,7 +14,7 @@ la Fase 14, así que cada slice se mide contra la misma vara.
 
 ## El set
 
-`owner-mcp-evals-1.2.0`: 32 preguntas en
+`owner-mcp-evals-1.3.0`: 30 preguntas en
 `src/modules/owner-mcp-evals/application/declared-questions.ts`, en seis
 categorías —encontrar, cruzar, entender, simular, recordar y negarse—. Seis
 están **apartadas**: no se miran al ajustar herramientas ni descripciones, y la
@@ -210,3 +210,7 @@ pnpm mcp:eval --owner --mcp-config ~/ruta/mcp-portal.json --apply
 Hasta el 2027-01-01 eso es un `pnpm dev` local, nunca Production: la
 transferencia de Neon está agotada
 ([ADR 0090](../architecture/adr/0090-database-transfer-budget.md)).
+
+`owner-mcp-evals-1.3.0` saca `understand-broken-limit` y `simulate-contribution`, porque el
+plan de los titulares se retiró (ADR 0093, 2026-12-28). `portal-mcp-tools-2.3.0` sólo quita
+esas lecturas y todavía no se midió.

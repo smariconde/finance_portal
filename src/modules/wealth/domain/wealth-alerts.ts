@@ -1,24 +1,24 @@
-import type { PlanLimit } from "./contribution-router";
 import type { FlowPayment } from "./fixed-income-flows";
 import type { IdleCash } from "./idle-cash";
 import type { IolConnectionStatus } from "./iol-connection-status";
 import { buenosAiresDay } from "./wealth-freshness";
 
 /**
- * Qué avisar por Telegram de las cuentas (`wealth-alerts-1.0.0`, `F16-10`): un cobro
- * demorado, un tope pasado, una cuenta que hay que volver a conectar y, antes de días
- * sin rueda, que hay plata quieta. El mensaje no lleva montos, instrumentos ni
- * nombres. Cada hecho tiene una clave y se avisa una vez; un tope que sigue pasado,
- * una vez por mes.
+ * Qué avisar por Telegram de las cuentas (`wealth-alerts-1.1.0`, `F16-10`): un cobro
+ * demorado, una cuenta que hay que volver a conectar y, antes de días sin rueda, que
+ * hay plata quieta. El mensaje no lleva montos, instrumentos ni nombres. Cada hecho
+ * tiene una clave y se avisa una vez.
+ *
+ * `1.1.0` saca los topes del plan, que se retiró de Torii (owner, 2026-12-28); la base
+ * sigue admitiendo `limit` por lo que ya se avisó.
  */
-export const WEALTH_ALERTS_VERSION = "wealth-alerts-1.0.0";
+export const WEALTH_ALERTS_VERSION = "wealth-alerts-1.1.0";
 
 /** Un viernes con lunes hábil ya son tres días sin rueda. */
 const LONG_WAIT_DAYS = 3;
 
 export const WEALTH_ALERT_KINDS = [
   "late_payment",
-  "limit",
   "connection",
   "idle_cash",
 ] as const;
@@ -30,12 +30,6 @@ export type WealthAlert = {
   readonly line: string;
 };
 
-const LIMIT_LINE: Record<Exclude<PlanLimit["kind"], "reserve">, string> = {
-  argentina: "El riesgo argentino pasó el tope del plan.",
-  issuer: "Un emisor pasó el tope del plan.",
-  sector: "Un sector pasó el tope del plan.",
-};
-
 const LATE = "late";
 const dayAndMonth = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}`;
 
@@ -44,7 +38,6 @@ export function wealthAlerts(input: {
     FlowPayment,
     "holderId" | "symbol" | "on" | "state"
   >[];
-  readonly limits: readonly PlanLimit[];
   readonly accounts: readonly {
     readonly holderId: string;
     readonly connection: IolConnectionStatus;
@@ -80,17 +73,6 @@ export function wealthAlerts(input: {
               },
             ]
           : [],
-    ),
-    ...input.limits.flatMap(({ kind, name, broken }): WealthAlert[] =>
-      kind !== "reserve" && broken
-        ? [
-            {
-              kind: "limit",
-              key: `limit:${kind}:${name}:${today.slice(0, 7)}`,
-              line: LIMIT_LINE[kind],
-            },
-          ]
-        : [],
     ),
     ...(rows.length > 0 && term.from === today && term.days >= LONG_WAIT_DAYS
       ? [

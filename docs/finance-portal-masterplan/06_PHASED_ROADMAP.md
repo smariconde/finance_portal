@@ -446,12 +446,12 @@ de los titulares en documentos, fixtures, capturas o commits.
 - [x] Titulares y cuentas conectadas en sólo lectura (`F16-02`).
 - [ ] Una sola cartera con las dos cuentas (`F16-03`).
 - [ ] Catálogo de ON, bonos y letras con TIR propia (`F16-04`).
-- [ ] El plan y el próximo aporte (`F16-05`).
+- El plan y el próximo aporte (`F16-05`): hecho y retirado por el owner el 2026-12-28.
 
 **Sostenerla**
 
 - [ ] El emisor como deudor (`F16-06`).
-- [ ] Escalera, flujos y reinversión (`F16-07`).
+- [ ] Flujos y reinversión (`F16-07`).
 - [ ] La plata sin invertir: cauciones y fondos (`F16-08`).
 - [ ] Cuánto pusimos y cuánto rindió (`F16-09`).
 
@@ -459,14 +459,14 @@ de los titulares en documentos, fixtures, capturas o commits.
 
 - [ ] El asistente y las alertas (`F16-10`).
 - [ ] Escenarios sobre toda la cartera (`F16-11`).
-- [ ] Proyección y objetivos (`F16-12`).
+- Proyección y objetivos (`F16-12`): hecha y retirada por el owner el 2026-12-28.
 
 **Gate:** ninguna llamada a IOL puede operar, y un test lo fija; el total por
 cuenta coincide con el que muestra IOL el mismo día, con la diferencia
 nombrada, y la suma de las dos es el total de la cartera; una transferencia
 entre cuentas del grupo no mueve ni los aportes ni el rendimiento; cada precio
 dice de qué fuente y hora es; cada TIR propia está dentro de la tolerancia de la
-de IOL o marcada; todo reparto de un aporte dice qué regla lo decidió; cada
+de IOL o marcada; cada
 titular puede retirar su permiso y borrar lo suyo; y una búsqueda en el
 repositorio no encuentra datos de ningún titular.
 
@@ -897,3 +897,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-28 | Fase 16 / `F16-11` | PR #320 publicado con la `0016` en Neon. «Al día» deja de esperar a los emisores. Escenarios: seis golpes declarados y editables sobre toda la cartera, con los bonos en dólares descontados pago por pago y el default con recupero sobre lo que se debe. Sin migración. | `in_progress` | Backlog, `F16-11`; ADR 0093, enmiendas del 2026-12-28 | Publicarlo y mirarlo con las cuentas reales; seguir con `F16-13` |
 | 2026-12-28 | Fase 16 / `F16-13` | PR #321 publicado (`F16-11`). El agente del owner prepara una orden, una caución o un fondo por el MCP; IOL devuelve un enlace que vence a los tres minutos y el titular confirma ahí. Sin pantallas nuevas en Torii. Un pedido repetido no abre otro enlace. Migración `0017` de la base de trading. Medido sin mandar ninguna orden. | `in_progress` | Backlog, `F16-13`; ADR 0093, enmienda del 2026-12-28 | Aplicar `0017` a Neon y publicar; la primera orden real la elige el owner; seguir con `F16-12` |
 | 2026-12-28 | Fase 16 / `F16-12` | PR #322 publicado con la `0017` en Neon (`F16-13`). Proyección en dólares de hoy con tres casos declarados por los titulares, referencias al lado, objetivos con lo que falta aportar, y reinvertir contra gastar los cobros. Migración `0018` de la base de trading. Probado con cuentas inventadas. | `in_progress` | Backlog, `F16-12`; ADR 0093, enmienda del 2026-12-28 | Aplicar `0018` a Neon y publicar; verificar la fase con las cuentas reales |
+| 2026-12-28 | Fase 16 / retiro de `F16-05` y `F16-12` | PR #323 publicado con la `0018` en Neon (`F16-12`). El owner probó Plan y Proyección y los retiró: pedían cargar demasiado. Los planes los hacen sus agentes por el MCP, que ya está conectado. Salen las páginas, `wealth:plan`, `simulate` sobre un aporte, el aviso de topes y la escalera de ON (`portal-mcp-tools-2.3.0`, `owner-mcp-evals-1.3.0`, `wealth-alerts-1.1.0`). Migración `0019` de la base de trading: borra las dos tablas, vacías. | `deferred` | Backlog, `F16-05` y `F16-12`; ADR 0093, enmienda del 2026-12-28 | Publicar y después aplicar `0019` a Neon; terminar de mirar la fase con las cuentas reales |

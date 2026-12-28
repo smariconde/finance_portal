@@ -343,7 +343,8 @@ owner aceptó que las lea cualquier IA suya que se conecte con su permiso.
   se mide con las cuentas de todos, así que se muestran sus números pero no cómo va, y no
   se reparte ningún aporte: el resultado dejaría deducir lo que falta por resta.
 - **`simulate` con `model: "contribution"`** reparte un aporte con la regla de
-  `/patrimonio/plan` y no guarda nada.
+  `/patrimonio/plan` y no guarda nada. Se retiró el 2026-12-28 junto con `wealth:plan`
+  (`portal-mcp-tools-2.3.0`; ADR 0093, enmienda de esa fecha).
 - **`refresh_accounts` abre la red**, y es la única. Da los mismos pasos que la página
   abierta, hasta 35 segundos por llamada; si falta algo responde `in_progress` y se vuelve
   a llamar. No reintenta una falla ni lee emisores (unos diez minutos por semana). Gasta

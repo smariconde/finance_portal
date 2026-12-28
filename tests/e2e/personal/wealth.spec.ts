@@ -57,23 +57,6 @@ test("el catálogo de renta fija dice que la base no respondió", async ({
   ).toHaveAttribute("href", ROUTES.wealth);
 });
 
-test("el plan dice que la base no respondió y no pide números", async ({
-  page,
-}) => {
-  await page.goto(ROUTES.wealthPlan);
-  const main = withinMain(page);
-  await expect(
-    main.getByRole("heading", { level: 1, name: "Plan" }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole("heading", {
-      level: 2,
-      name: "Base de trading no disponible",
-    }),
-  ).toBeVisible();
-  await expect(main.getByRole("textbox")).toHaveCount(0);
-});
-
 test("los escenarios dicen que la base no respondió y no calculan nada", async ({
   page,
 }) => {
@@ -90,24 +73,6 @@ test("los escenarios dicen que la base no respondió y no calculan nada", async 
   ).toBeVisible();
   await expect(main.getByRole("spinbutton")).toHaveCount(0);
   await expect(main.getByRole("table")).toHaveCount(0);
-});
-
-test("la proyección dice que la base no respondió y no proyecta nada", async ({
-  page,
-}) => {
-  await page.goto(ROUTES.wealthProjection);
-  const main = withinMain(page);
-  await expect(
-    main.getByRole("heading", { level: 1, name: "Proyección" }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole("heading", {
-      level: 2,
-      name: "Base de trading no disponible",
-    }),
-  ).toBeVisible();
-  await expect(main.getByRole("textbox")).toHaveCount(0);
-  await expect(main.getByText("US$")).toHaveCount(0);
 });
 
 test("los cobros dicen que la base no respondió y no prometen nada", async ({

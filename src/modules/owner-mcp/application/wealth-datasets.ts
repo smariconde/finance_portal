@@ -1,10 +1,3 @@
-import type {
-  Contribution,
-  ContributionRoute,
-  PlanBlock,
-  PlanStatus,
-  RouteBlock,
-} from "@/modules/wealth/domain/contribution-router";
 import {
   competes,
   FIXED_INCOME_FAMILIES,
@@ -14,7 +7,6 @@ import type { FixedIncomeFlows } from "@/modules/wealth/domain/fixed-income-flow
 import type { IdleCash } from "@/modules/wealth/domain/idle-cash";
 import type { IolConnectionStatus } from "@/modules/wealth/domain/iol-connection-status";
 import { ASSET_CLASSES } from "@/modules/wealth/domain/wealth-instrument";
-import type { WealthPolicy } from "@/modules/wealth/domain/wealth-policy";
 import type { WealthPortfolio } from "@/modules/wealth/domain/wealth-portfolio";
 import type {
   ReturnCurrency,
@@ -56,25 +48,12 @@ export type WealthReaders = {
   /** `null` si nunca se leyó un panel. */
   readonly bonds: () => Promise<FixedIncomeCatalog | null>;
   readonly idleCash: () => Promise<IdleCash>;
-  /** `null` si los titulares no cargaron un plan. */
-  readonly plan: () => Promise<{
-    readonly revision: number;
-    readonly recordedAt: string;
-    readonly policy: WealthPolicy;
-    readonly status: PlanStatus | { readonly blocked: PlanBlock };
-  } | null>;
-  readonly route: (
-    contribution: Contribution,
-  ) => Promise<
-    ContributionRoute | { readonly blocked: RouteBlock | "no_policy" }
-  >;
 };
 
 export const ACCOUNT_SOURCES = ["iol-mcp"] as const;
 export const BOND_SOURCES = ["iol-api", "bcra-monetarias-v4"] as const;
 export const FLOW_SOURCES = [...ACCOUNT_SOURCES, ...BOND_SOURCES] as const;
 export const IDLE_SOURCES = ["iol-mcp", "cafci-planilla"] as const;
-export const PLAN_SOURCES = ["iol-mcp", "iol-api"] as const;
 
 type Extra = Partial<
   Pick<

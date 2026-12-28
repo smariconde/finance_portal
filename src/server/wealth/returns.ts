@@ -59,7 +59,7 @@ async function orEmpty(
   }
 }
 
-export const readSp500 = (from: string, to: string) =>
+const readSp500 = (from: string, to: string) =>
   orEmpty("benchmark", async () =>
     (
       await getPriceRepository().loadBenchmarkSeries({

@@ -122,7 +122,8 @@ El token **va en la ruta**, una forma de credencial que la puerta no conocía.
 
 El mismo bot, cupo e interruptor avisan de las cuentas de IOL (`wealth-alerts-1.0.0`).
 
-- **Qué avisa:** un cobro de renta fija demorado, un tope del plan pasado, una cuenta que
+- **Qué avisa** (el tope del plan se retiró el 2026-12-28, con el plan): un cobro de renta
+  fija demorado, un tope del plan pasado, una cuenta que
   hay que volver a conectar y, el último día hábil antes de tres días o más sin
   liquidación, que hay plata sin invertir.
 - **IOL no publica cuándo vence su acceso**, así que no se puede avisar antes: se avisa

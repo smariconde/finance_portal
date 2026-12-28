@@ -13,7 +13,6 @@ import { loadFixedIncomeView } from "./fixed-income";
 import { loadScopedFlows } from "./flows";
 import type { HolderScope } from "./holder-scope";
 import { loadIdleCash } from "./idle-cash";
-import { loadPlanView, routeStored } from "./plan";
 import { loadScopedReturns } from "./returns";
 import { loadWealthView } from "./wealth-portfolio";
 
@@ -75,20 +74,5 @@ export function assistantWealthReaders(): WealthReaders {
     bonds: () =>
       scoped(async (scope) => (await loadFixedIncomeView(now, scope)).catalog),
     idleCash: () => scoped((scope) => loadIdleCash(null, now, scope)),
-    plan: () =>
-      scoped(async (scope) => {
-        const { revisions, status } = await loadPlanView(now, scope);
-        const [current] = revisions;
-        return current === undefined || status === null
-          ? null
-          : {
-              revision: current.revision,
-              recordedAt: current.recordedAt,
-              policy: current.policy,
-              status,
-            };
-      }),
-    route: (contribution) =>
-      scoped((scope) => routeStored(contribution, now, scope)),
   };
 }
