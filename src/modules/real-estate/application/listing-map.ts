@@ -17,7 +17,7 @@ import {
 import type { ListingMarketReading } from "./listing-market";
 
 /**
- * Los avisos de la lista como puntos (`listing-map-1.1.0`, `F13-10`).
+ * Los avisos de la lista como puntos (`listing-map-1.2.0`, `F13-10`).
  *
  * Una casa es un punto: de los avisos de su unidad (`listing-units-1.0.0`)
  * se toma la lectura de ubicación más precisa que tenga punto, en el orden
@@ -29,8 +29,11 @@ import type { ListingMarketReading } from "./listing-market";
  *
  * Desde `1.1.0` (`F13-31`) un punto lleva el veredicto de su mejor uso, como
  * en las tarjetas y la tabla, en vez de su lugar en la banda.
+ *
+ * Desde `1.2.0` (`F15-23`) el encuadre deja afuera el 2 % más lejano de cada
+ * lado: unos pocos pines mal puestos abrían el mapa sobre el campo.
  */
-export const LISTING_MAP_VERSION = "listing-map-1.1.0";
+export const LISTING_MAP_VERSION = "listing-map-1.2.0";
 
 export type MapPointPrecision = "exact" | "block";
 
@@ -172,10 +175,6 @@ export function listingMapOf(input: {
     unlocated: 0,
     not_read: 0,
   };
-  let west = Infinity;
-  let south = Infinity;
-  let east = -Infinity;
-  let north = -Infinity;
 
   for (const item of input.opportunities) {
     const placement = input.placementOf(item.key);
@@ -202,16 +201,31 @@ export function listingMapOf(input: {
       bestUse: item.bestUse,
       stage,
     });
-    west = Math.min(west, placement.longitude);
-    east = Math.max(east, placement.longitude);
-    south = Math.min(south, placement.latitude);
-    north = Math.max(north, placement.latitude);
   }
 
   return {
     version: LISTING_MAP_VERSION,
     points,
     omitted,
-    bounds: points.length === 0 ? null : [west, south, east, north],
+    bounds: boundsOf(points),
   };
+}
+
+/** Con menos puntos cada uno cuenta y el encuadre los incluye a todos. */
+const TRIM_FROM_POINTS = 50;
+const TRIM_FRACTION = 0.02;
+
+function boundsOf(points: readonly MapPoint[]): ListingMap["bounds"] {
+  if (points.length === 0) return null;
+  const drop =
+    points.length < TRIM_FROM_POINTS
+      ? 0
+      : Math.floor(points.length * TRIM_FRACTION);
+  const rangeOf = (read: (point: MapPoint) => number) => {
+    const sorted = points.map(read).sort((a, b) => a - b);
+    return [sorted[drop], sorted[sorted.length - 1 - drop]] as const;
+  };
+  const [west, east] = rangeOf((point) => point.longitude);
+  const [south, north] = rangeOf((point) => point.latitude);
+  return [west, south, east, north];
 }

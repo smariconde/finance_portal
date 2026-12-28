@@ -6,6 +6,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { Segmented } from "@/app/_components/segmented";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CORDOBA_BASEMAP } from "@/modules/real-estate/domain/cordoba-basemap";
@@ -15,6 +16,17 @@ import type {
 } from "@/modules/real-estate/domain/best-use-verdict";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 
+import {
+  BARRIO_LAYERS,
+  BARRIO_STEP_WEIGHTS,
+  BarrioPanel,
+  BarrioRamp,
+  BarrioTable,
+  barrioStanding,
+  rankedCount,
+  type BarrioLayerKind,
+  type MapBarrio,
+} from "./barrio-layer";
 import { PortalMarks } from "./portal-marks";
 
 /** Un punto ya formateado por el servidor: el cliente no conoce reglas. */
@@ -29,6 +41,7 @@ export type MapViewPoint = {
   readonly title: string;
   readonly lines: readonly string[];
   readonly portals: readonly RealEstatePortal[];
+  readonly barrio: string | null;
 };
 
 type Theme = "light" | "dark";
@@ -39,6 +52,8 @@ type Palette = {
   readonly verdicts: Readonly<Record<Verdict, string>>;
   readonly ring: string;
   readonly halo: string;
+  /** Del barrio más barato al más caro. */
+  readonly steps: readonly string[];
 };
 
 /** Un color CSS cualquiera (`oklch`, `var(--…)`) a `rgb()` leyendo un píxel. */
@@ -90,6 +105,7 @@ function paletteOf(element: HTMLElement): Palette {
     },
     ring: token("foreground"),
     halo: mix(ground, ground, 1),
+    steps: BARRIO_STEP_WEIGHTS.map((weight) => token("chart-1", weight)),
   };
 }
 
@@ -120,9 +136,50 @@ function prepareMapLibre(
   return protocolReady;
 }
 
+const HATCH_IMAGE = "barrio-hatch";
+
+/** Rayas del fondo para lo que se estima por los barrios de al lado. */
+function hatchImage(color: string): ImageData {
+  const size = 16;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d")!;
+  context.strokeStyle = color;
+  context.lineWidth = 3;
+  for (const offset of [-size, 0, size]) {
+    context.beginPath();
+    context.moveTo(offset, size);
+    context.lineTo(offset + size, 0);
+    context.stroke();
+  }
+  return context.getImageData(0, 0, size, size);
+}
+
+/** Los barrios como polígonos, con el tono de cada capa en sus propiedades. */
+function barrioFeatures(barrios: readonly MapBarrio[]) {
+  return {
+    type: "FeatureCollection",
+    features: barrios.map((barrio) => ({
+      type: "Feature",
+      properties: {
+        key: barrio.key,
+        ...Object.fromEntries(
+          Object.entries(barrio.values).flatMap(([kind, value]) => [
+            [kind, value.step],
+            [`${kind}_borrowed`, value.borrowed],
+          ]),
+        ),
+      },
+      geometry: { type: "MultiPolygon", coordinates: barrio.geometry },
+    })),
+  };
+}
+
 async function styleFor(
   theme: Theme,
   points: readonly MapViewPoint[],
+  barrios: readonly MapBarrio[],
   palette: Palette,
 ): Promise<import("maplibre-gl").StyleSpecification> {
   const { layers, namedFlavor } = await import("@protomaps/basemaps");
@@ -138,6 +195,34 @@ async function styleFor(
     (layer) =>
       !("layout" in layer && layer.layout && "icon-image" in layer.layout),
   );
+  // Los barrios van debajo de las calles: el nombre y la traza se siguen leyendo.
+  const streets = basemap.findIndex((layer) =>
+    layer.id.startsWith("roads_tunnels"),
+  );
+  const under = streets < 0 ? basemap.length : streets;
+  const hidden = { visibility: "none" } as const;
+  const barrioLayers = [
+    {
+      id: "barrios",
+      type: "fill",
+      source: "barrios",
+      paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.75 },
+    },
+    {
+      id: "barrios-borrowed",
+      type: "fill",
+      source: "barrios",
+      layout: hidden,
+      paint: { "fill-pattern": HATCH_IMAGE, "fill-opacity": 0.55 },
+    },
+    {
+      id: "barrios-border",
+      type: "line",
+      source: "barrios",
+      layout: hidden,
+      paint: { "line-color": palette.halo, "line-width": 1 },
+    },
+  ];
   const verdictColor = [
     "match",
     ["get", "verdict"],
@@ -168,6 +253,7 @@ async function styleFor(
         url: `pmtiles://${new URL(CORDOBA_BASEMAP.path, window.location.origin).href}`,
         attribution: `<a href="${attribution.href}">${attribution.label}</a> · <a href="${attribution.viaHref}">${attribution.via}</a>`,
       },
+      barrios: { type: "geojson", data: barrioFeatures(barrios) },
       listings: {
         type: "geojson",
         data: {
@@ -191,7 +277,16 @@ async function styleFor(
       },
     },
     layers: [
-      ...basemap,
+      ...basemap.slice(0, under),
+      ...barrioLayers,
+      ...basemap.slice(under),
+      {
+        id: "barrios-selected",
+        type: "line",
+        source: "barrios",
+        filter: ["==", ["get", "key"], ""],
+        paint: { "line-color": palette.ring, "line-width": 2.5 },
+      },
       {
         id: "listings-followed",
         type: "circle",
@@ -216,7 +311,7 @@ async function styleFor(
             ["linear"],
             ["zoom"],
             11,
-            radius(5, 3),
+            radius(5, 2),
             16,
             radius(9, 6),
           ],
@@ -227,6 +322,13 @@ async function styleFor(
             palette.halo,
             verdictColor,
           ],
+          // De lejos, lo que no decide deja ver el barrio.
+          ...Object.fromEntries(
+            ["circle-opacity", "circle-stroke-opacity"].map((property) => [
+              property,
+              ["interpolate", ["linear"], ["zoom"], 11, radius(1, 0.55), 14, 1],
+            ]),
+          ),
           "circle-stroke-color": [
             "case",
             ["==", ["get", "drawn"], "block"],
@@ -283,16 +385,30 @@ type MapState = "loading" | "ready" | "failed";
  */
 export function ListingMapView({
   points,
+  barrios,
+  initialLayer,
   bounds,
 }: {
   readonly points: readonly MapViewPoint[];
+  readonly barrios: readonly MapBarrio[];
+  readonly initialLayer: BarrioLayerKind;
   readonly bounds: readonly [number, number, number, number] | null;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
   const [state, setState] = useState<MapState>("loading");
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedBarrio, setSelectedBarrio] = useState<string | null>(null);
+  const [layer, setLayer] = useState<BarrioLayerKind>(initialLayer);
   const [theme, setTheme] = useState<Theme | null>(null);
+  const select = (key: string | null) => {
+    setSelected(key);
+    setSelectedBarrio(null);
+  };
+  const selectBarrio = (key: string | null) => {
+    setSelectedBarrio(key);
+    setSelected(null);
+  };
 
   // El tema del sitio: atributo declarado o preferencia del sistema.
   useEffect(() => {
@@ -320,7 +436,8 @@ export function ListingMapView({
       try {
         const maplibre = await import("maplibre-gl");
         await prepareMapLibre(maplibre);
-        const style = await styleFor(theme, points, paletteOf(element));
+        const palette = paletteOf(element);
+        const style = await styleFor(theme, points, barrios, palette);
         if (cancelled) return;
         const [west, south, east, north] = bounds ?? CORDOBA_BASEMAP.bounds;
         map = new maplibre.Map({
@@ -363,6 +480,12 @@ export function ListingMapView({
           new maplibre.NavigationControl({ showCompass: false }),
           "top-right",
         );
+        map.on("style.load", () => {
+          if (!map!.hasImage(HATCH_IMAGE))
+            map!.addImage(HATCH_IMAGE, hatchImage(palette.halo), {
+              pixelRatio: 2,
+            });
+        });
         map.on("load", () => {
           if (!cancelled) setState("ready");
         });
@@ -376,9 +499,19 @@ export function ListingMapView({
             setState("failed");
           }
         });
-        map.on("click", "listings", (event) => {
-          const key = event.features?.[0]?.properties?.key;
-          if (typeof key === "string") setSelected(key);
+        // Una casa gana sobre el barrio en el que está.
+        map.on("click", (event) => {
+          const [hit] = map!.queryRenderedFeatures(event.point, {
+            layers: ["listings"],
+          });
+          const [ground] =
+            hit === undefined
+              ? map!.queryRenderedFeatures(event.point, { layers: ["barrios"] })
+              : [];
+          setSelected((hit?.properties.key as string | undefined) ?? null);
+          setSelectedBarrio(
+            (ground?.properties.key as string | undefined) ?? null,
+          );
         });
         map.on("mouseenter", "listings", () => {
           map!.getCanvas().style.cursor = "pointer";
@@ -401,7 +534,48 @@ export function ListingMapView({
       mapRef.current = null;
       setState("loading");
     };
-  }, [theme, points, bounds]);
+  }, [theme, points, barrios, bounds]);
+
+  // La capa de barrios se cambia sin rehacer el mapa.
+  useEffect(() => {
+    const map = mapRef.current;
+    const element = container.current;
+    if (map === null || element === null || state !== "ready") return;
+    const { steps } = paletteOf(element);
+    map.setPaintProperty(
+      "barrios",
+      "fill-color",
+      layer === "none"
+        ? "rgba(0,0,0,0)"
+        : ([
+            "match",
+            ["coalesce", ["get", layer], -1],
+            ...steps.flatMap((color, step) => [step, color]),
+            "rgba(0,0,0,0)",
+          ] as unknown as import("maplibre-gl").ExpressionSpecification),
+    );
+    for (const id of ["barrios-borrowed", "barrios-border"])
+      map.setLayoutProperty(
+        id,
+        "visibility",
+        layer === "none" ? "none" : "visible",
+      );
+    map.setFilter("barrios-borrowed", [
+      "==",
+      ["get", `${layer}_borrowed`],
+      true,
+    ]);
+  }, [layer, state]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map === null || state !== "ready") return;
+    map.setFilter("barrios-selected", [
+      "==",
+      ["get", "key"],
+      selectedBarrio ?? "",
+    ]);
+  }, [selectedBarrio, state]);
 
   // El aviso elegido: anillo en el mapa y la cámara hasta él.
   useEffect(() => {
@@ -419,9 +593,33 @@ export function ListingMapView({
   }, [selected, state, points]);
 
   const chosen = points.find((point) => point.key === selected) ?? null;
+  const barrioOf = (key: string | null) =>
+    key === null ? null : (barrios.find((one) => one.key === key) ?? null);
+  const chosenBarrio = barrioOf(selectedBarrio);
+  const ground = barrioOf(chosen?.barrio ?? null);
+  const standing =
+    ground === null || layer === "none"
+      ? null
+      : barrioStanding(ground, layer, rankedCount(barrios, layer));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      {barrios.length === 0 ? null : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:col-span-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Barrios</span>
+            <Segmented
+              label="Qué colorea los barrios"
+              options={BARRIO_LAYERS}
+              value={layer}
+              onChange={setLayer}
+            />
+          </div>
+          {layer === "none" ? null : (
+            <BarrioRamp barrios={barrios} kind={layer} />
+          )}
+        </div>
+      )}
       <div className="relative">
         <div
           ref={container}
@@ -441,11 +639,17 @@ export function ListingMapView({
         ) : null}
       </div>
       <aside
-        aria-label="Aviso elegido"
+        aria-label="Lo elegido en el mapa"
         aria-live="polite"
         className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm"
       >
-        {chosen === null ? (
+        {chosenBarrio !== null ? (
+          <BarrioPanel
+            barrio={chosenBarrio}
+            barrios={barrios}
+            onClose={() => selectBarrio(null)}
+          />
+        ) : chosen === null ? (
           <MapLegend />
         ) : (
           <>
@@ -457,6 +661,15 @@ export function ListingMapView({
               {chosen.lines.map((line) => (
                 <li key={line}>{line}</li>
               ))}
+              {ground === null || standing === null ? null : (
+                <li className="numeric">
+                  Barrio (
+                  {BARRIO_LAYERS.find(
+                    (option) => option.value === layer,
+                  )!.label.toLowerCase()}
+                  ): {standing}
+                </li>
+              )}
             </ul>
             <div className="flex gap-2">
               <Link
@@ -467,7 +680,7 @@ export function ListingMapView({
               </Link>
               <button
                 type="button"
-                onClick={() => setSelected(null)}
+                onClick={() => select(null)}
                 className={buttonVariants({ size: "sm", variant: "outline" })}
               >
                 Soltar
@@ -476,6 +689,14 @@ export function ListingMapView({
           </>
         )}
       </aside>
+      {layer === "none" || barrios.length === 0 ? null : (
+        <BarrioTable
+          barrios={barrios}
+          kind={layer}
+          selected={selectedBarrio}
+          onSelect={selectBarrio}
+        />
+      )}
       <details className="group rounded-lg border lg:col-span-2">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
           Tabla equivalente ({integer.format(points.length)} avisos)
@@ -527,7 +748,7 @@ export function ListingMapView({
                       type="button"
                       aria-pressed={point.key === selected}
                       onClick={() => {
-                        setSelected(point.key);
+                        select(point.key);
                         container.current?.scrollIntoView({
                           behavior: prefersReducedMotion() ? "auto" : "smooth",
                           block: "center",

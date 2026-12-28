@@ -2148,3 +2148,26 @@ Decisiones:
    anticipo. No entra en ninguna banda ni caso.
 4. **El barrido** las pide después de lo que pasa o se negocia, con el motivo que la
    extensión cargada ya acepta.
+
+### Enmienda del 2026-12-28: barrios coloreados (`F15-23`)
+
+El owner quiere ver si un punto está en un buen sector. «Bueno» se lee como **caro por
+la misma propiedad**; no mide seguridad ni servicios, y la página lo dice.
+
+Decisiones:
+
+1. **La misma propiedad en todos los barrios.** `barrio-prices-1.0.0` toma el modelo del
+   segmento sin su barrio ni el valor de su tierra: lo que un aviso pide de más o de
+   menos es del lugar. La referencia es una casa de 120 m² en un lote de 300, o dos
+   ambientes de 50 m². El barrio vale la mediana de esas diferencias.
+2. **Prestar sólo donde acierta.** Con menos de tres avisos propios, casas y tierra se
+   leen por los barrios que lo tocan (cinco avisos entre todos) y se dibujan rayados. Los
+   departamentos no: leídos por sus vecinos no aciertan (0,05).
+3. **Los terrenos usan la valuación provincial**, en pesos por m² de la valuación, nunca
+   pasada a dólares.
+4. **Es contexto.** No entra en ningún caso, veredicto, orden ni alerta.
+5. **La corrida publica los valores**, comprimidos con el índice, y la página simplifica
+   la capa municipal en memoria: dónde cae un punto se sigue decidiendo con el polígono
+   entero.
+6. **El encuadre** deja afuera el 2 % más lejano de cada lado: unos pocos pines mal
+   puestos abrían el mapa sobre el campo.

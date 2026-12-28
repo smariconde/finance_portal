@@ -72,7 +72,10 @@ export function createInMemoryEvaluationStore(
             runId: run.runId,
             evaluatedAt: run.evaluatedAt,
             summary: run.payload.summary,
-            index: evaluationIndexOf(run.payload.units),
+            index: evaluationIndexOf(
+              run.payload.units,
+              run.payload.barrioPrices,
+            ),
           };
     },
     async readAssistantRows() {

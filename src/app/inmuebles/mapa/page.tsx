@@ -11,6 +11,10 @@ import {
   LISTING_MAP_VERSION,
   listingMapOf,
 } from "@/modules/real-estate/application/listing-map";
+import {
+  loadBarrioShapes,
+  type BarrioShape,
+} from "@/modules/real-estate/application/barrio-map";
 import { CORDOBA_BASEMAP } from "@/modules/real-estate/domain/cordoba-basemap";
 import {
   foldPortfolio,
@@ -22,16 +26,28 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "@/modules/real-estate/domain/listing-view";
 import { LOCATION_PRECISION_VERSION } from "@/modules/real-estate/domain/location-precision";
+import {
+  BARRIO_PRICE_TYPES,
+  BARRIO_PRICES_VERSION,
+  isBorrowed,
+  rankBarrioPrices,
+  type BarrioPrices,
+} from "@/modules/real-estate/domain/barrio-prices";
 import { PRECISION_LABELS } from "@/modules/real-estate/domain/location-view";
-import { parseOpportunityQuery } from "@/modules/real-estate/domain/opportunity-query";
+import {
+  opportunityHref,
+  parseOpportunityQuery,
+} from "@/modules/real-estate/domain/opportunity-query";
 import { filterOpportunities } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
+import { getLocationStore } from "@/server/persistence/get-location-store";
 import { getPortfolioStore } from "@/server/persistence/get-portfolio-store";
 import {
   publishedPortals,
   readEvaluatedMarket,
 } from "@/server/real-estate/read-evaluated-market";
 
+import type { MapBarrio, MapBarrioValue } from "../_components/barrio-layer";
 import { EvaluationRefresh } from "../_components/evaluation-refresh";
 import { barrioOptions, labelledBarrios } from "../_components/listing-format";
 import {
@@ -94,9 +110,16 @@ export default async function RealEstateMapPage({
                 El color es el veredicto de su mejor negocio o, en Renta, de
                 alquilarla; no recomienda.
               </p>
+              <p>
+                El fondo compara barrios: cuánto se pide en cada uno por la{" "}
+                <strong>misma</strong> propiedad, así no pesa que en uno haya
+                casas más grandes. Más intenso es más caro. No mide seguridad ni
+                servicios. Rayado, el valor sale de los barrios de al lado; sin
+                color, faltan avisos.
+              </p>
               <p className="numeric text-xs text-muted-foreground">
-                {LISTING_MAP_VERSION} · {LOCATION_PRECISION_VERSION} ·{" "}
-                {CORDOBA_BASEMAP.version}
+                {LISTING_MAP_VERSION} · {BARRIO_PRICES_VERSION} ·{" "}
+                {LOCATION_PRECISION_VERSION} · {CORDOBA_BASEMAP.version}
               </p>
             </InfoTip>
           </div>
@@ -111,6 +134,51 @@ export default async function RealEstateMapPage({
   );
 }
 
+/** Sin la capa el mapa se dibuja igual, sin color de fondo. */
+async function readShapes(): Promise<readonly BarrioShape[]> {
+  try {
+    return await loadBarrioShapes(getLocationStore());
+  } catch (error) {
+    console.error(
+      "barrio shapes read failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return [];
+  }
+}
+
+/** Cada polígono con el lugar de su barrio en cada capa. */
+function mapBarriosOf(
+  shapes: readonly BarrioShape[],
+  prices: BarrioPrices | undefined,
+  nameOf: (key: string) => string | null,
+  hrefOf: (key: string) => string,
+): readonly MapBarrio[] {
+  if (prices === undefined) return [];
+  const values = new Map<string, MapBarrio["values"]>();
+  for (const type of BARRIO_PRICE_TYPES)
+    for (const ranked of rankBarrioPrices(prices.byType[type] ?? {})) {
+      const value: MapBarrioValue = {
+        value: ranked.value,
+        rank: ranked.rank,
+        step: ranked.step,
+        own: ranked.own,
+        borrowed: isBorrowed(ranked),
+      };
+      values.set(ranked.barrio, {
+        ...values.get(ranked.barrio),
+        [type]: value,
+      });
+    }
+  return shapes.map(({ barrioKey, name, geometry }) => ({
+    key: barrioKey,
+    name: nameOf(barrioKey) ?? name,
+    href: nameOf(barrioKey) === null ? null : hrefOf(barrioKey),
+    geometry,
+    values: values.get(barrioKey) ?? {},
+  }));
+}
+
 async function ListingMap({
   searchParams,
 }: {
@@ -119,11 +187,12 @@ async function ListingMap({
   const readAt = new Date().toISOString();
   let loaded;
   try {
-    const [evaluated, portfolio] = await Promise.all([
+    const [evaluated, portfolio, shapes] = await Promise.all([
       readEvaluatedMarket(readAt),
       getPortfolioStore().listAll(),
+      readShapes(),
     ]);
-    loaded = { evaluated, portfolio };
+    loaded = { evaluated, portfolio, shapes };
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer host, puerto o SQL (`TM-02`).
     console.error(
@@ -132,7 +201,7 @@ async function ListingMap({
     );
     return <ListingsUnavailable />;
   }
-  const { evaluated, portfolio } = loaded;
+  const { evaluated, portfolio, shapes } = loaded;
   if (evaluated === null)
     return <EvaluationRefresh evaluatedAt={null} renderedAt={readAt} />;
   const { evaluation, reading, entryOf } = evaluated;
@@ -172,6 +241,7 @@ async function ListingMap({
       drawn: point.drawn,
       verdict: point.verdict,
       followed: point.stage !== null,
+      barrio: point.barrio,
       portals: shownPortals(point.key, entryOf(point.key)?.portals),
       title: point.address ?? PROPERTY_TYPE_LABELS[point.propertyType],
       lines: [
@@ -195,6 +265,13 @@ async function ListingMap({
       ],
     };
   });
+  const barrios = mapBarriosOf(
+    shapes,
+    evaluation.index.barrioPrices,
+    (key) => names.get(key) ?? null,
+    (key) => opportunityHref(query, { filter: { barrios: [key] } }),
+  );
+  const { propertyType } = query.filter;
   const sources = [...new Set(points.flatMap((point) => point.portals))]
     .map((portal) => PORTAL_LABELS[portal])
     .sort();
@@ -217,7 +294,16 @@ async function ListingMap({
         barrios={barrioOptions(names)}
         portals={publishedPortals(evaluated.reading)}
       />
-      <ListingMapView points={points} bounds={map.bounds} />
+      <ListingMapView
+        points={points}
+        barrios={barrios}
+        initialLayer={
+          propertyType === "apartment" || propertyType === "land"
+            ? propertyType
+            : "house"
+        }
+        bounds={map.bounds}
+      />
       <p className="numeric text-xs text-muted-foreground">
         {integer.format(points.length)} en el mapa
         {omitted === 0
