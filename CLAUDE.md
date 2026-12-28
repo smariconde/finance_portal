@@ -2161,6 +2161,9 @@ value.
 Phase 16 ([ADR 0093](docs/architecture/adr/0093-family-wealth-read-only-iol.md))
 is family wealth: two holders' IOL accounts, read-only, as one portfolio. Never
 write a holder's name, amount, holding or account number in this repository.
+The owner decided on 2026-12-27 (ADR 0093 amendment) that Torii **may place orders** when
+the owner's own AI agent asks through the MCP, with no approval screen in Torii; that is
+`F16-13`, not built yet, so every door below is still read-only.
 Since `F16-02` (done 2026-12-26; trading
 migrations `0009` and `0011`, [runbook](docs/runbooks/iol-connection.md))
 `/configuracion/patrimonio` connects each holder. `src/modules/wealth/` never

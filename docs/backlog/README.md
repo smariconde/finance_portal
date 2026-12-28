@@ -257,6 +257,7 @@ decide qué fase está activa y este archivo decide qué issue de esa fase sigue
 |      214 | `F16-10`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | El asistente y las alertas: patrimonio en el MCP del owner con permiso por titular, y avisos por Telegram sin montos.                                                                                                                          | `F16-05`, `F16-07` |
 |      215 | `F16-11`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Qué pasa si: tasas, riesgo país, tipo de cambio, acciones, petróleo y default de un emisor, sobre toda la cartera.                                                                                                                             | `F16-06`, `F16-07` |
 |      216 | `F16-12`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | A dónde llegamos: proyección en dólares de hoy, separando aportes e interés compuesto, con objetivos.                                                                                                                                          | `F16-05`           |
+|      217 | `F16-13`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Operar desde el agente: valida y manda una orden por el MCP de Torii, en la cuenta que el titular habilitó en IOL, sin pantallas nuevas.                                                                                                       | `F16-10`           |
 
 `F1-02` cerró con PostgreSQL 17.11 local dedicado, migración aplicada, composición
 aislada y repository integration test. `F1-UI-01` cerró el 2026-08-23 con la
@@ -10252,6 +10253,10 @@ Falta: verla con las cuentas reales y sumar la inflación de Estados Unidos.
   cartera sintética, con cero cifras sin respaldo.
 - **Controles:** `TM-09`, `TM-15`.
 
+**`F16-10`, alcance del 2026-12-27** (ADR 0093, enmienda de esa fecha): el owner conecta
+su propio agente de IA, así que el MCP suma pedir una actualización de las cuentas y la
+tarea programada es la del agente, no Vercel Cron.
+
 #### `F16-11` — qué pasa si
 
 - **Depende de:** `F16-06` y `F16-07`.
@@ -10281,6 +10286,20 @@ Falta: verla con las cuentas reales y sumar la inflación de Estados Unidos.
 - Correlación, volatilidad y drawdown: con 250 ruedas guardadas.
 - Banco, efectivo y plazo fijo: si el owner quiere ver más que IOL.
 - Otro broker: cuando exista la cuenta.
+
+#### `F16-13` — operar desde el agente
+
+- **Depende de:** `F16-10`. Va antes que `F16-11` y `F16-12`.
+- **Resultado:** un agente de IA del owner valida y manda una orden, una caución o la
+  suscripción a un fondo por el MCP de Torii, en la cuenta de un titular que lo habilitó
+  en IOL. Sin pantallas nuevas.
+- **Medir antes,** con el owner presente y sin enviar ninguna orden: qué modos ofrece IOL
+  además de sólo lectura, qué herramientas aparecen en cada uno, sus parámetros y cuál
+  devuelve el enlace de confirmación.
+- **Aceptación:** una cuenta en sólo lectura no opera; el token de lectura no ve estas
+  herramientas; el mismo pedido dos veces manda una sola orden; un envío sin respuesta no
+  se reintenta; cada orden queda registrada; la primera real la elige el owner.
+- **Controles:** `TM-09`, `TM-17`.
 
 ## Cobertura de deuda transversal
 
