@@ -3165,6 +3165,17 @@ zone (five at least) —an order to read details in, never a value—, and the s
 directives take that order after what passes or almost passes, with the reason the loaded
 extension accepts.
 
+Since `F15-23` (done 2026-12-28, ADR 0089 amendment, no migration) the map colours the
+barrios by what is asked for **the same property** (`barrio-prices-1.0.0`): the segment's
+model without barrio or land value, and the median of what is left per barrio, in five
+steps of one hue. Houses and land borrow from the touching barrios below three own
+listings (hatched); apartments never borrow, because measured that way they rank at
+random (0.05). Land reads IDECOR's appraisal in pesos per m², never dollars. The
+evaluation run publishes it inside the compressed index (`barrioPrices`), and
+`loadBarrioShapes` simplifies the municipal layer for drawing only
+(`geo-simplify-1.0.0`). It is context: it enters no case, verdict, order or alert, and
+«more expensive» is never written as safer or better.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

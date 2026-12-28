@@ -1,5 +1,6 @@
 import { computeContentHash } from "@/modules/ingestion/domain/content-hash";
 
+import type { BarrioPrices } from "../domain/barrio-prices";
 import { indexBestUse, leanBestUse } from "../domain/best-use";
 import { isCandidate, type ListingVerdict } from "../domain/best-use-verdict";
 import type { Condition, RealEstatePortal } from "../domain/listing-capture";
@@ -76,8 +77,11 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  *
  * Desde `1.13.0` (`F15-22`) una casa sin superficie dice su precio, su barrio y
  * cuánto pide contra las parecidas, y el link para abrir su ficha.
+ *
+ * Desde `1.14.0` (`F15-23`) publica cuánto se pide por la misma propiedad en
+ * cada barrio (`barrio-prices-1.0.0`), lo que colorea el mapa.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.13.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.14.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -154,6 +158,8 @@ export type EvaluationPayload = {
   readonly summary: EvaluationSummary;
   readonly units: readonly UnitEvaluation[];
   readonly today: EvaluationToday;
+  /** Lo que se pide por la misma propiedad en cada barrio (`F15-23`). */
+  readonly barrioPrices?: BarrioPrices;
   readonly assistantRows?: AssistantRows;
   /**
    * La evidencia de cada casa por la clave de su aviso (`F15-15`). Se deriva de
@@ -166,7 +172,7 @@ export type EvaluationPayload = {
 /** La lista de una corrida, sin lo de «Hoy», que se lee aparte. */
 export type PublishedEvaluation = Omit<
   EvaluationPayload,
-  "today" | "assistantRows" | "evidence"
+  "today" | "assistantRows" | "evidence" | "barrioPrices"
 > & {
   readonly runId: string;
   /** El corte: el «ahora» con el que se leyó el mercado. */
@@ -243,6 +249,7 @@ export function evaluationPayloadOf(input: {
   readonly locations: ReadonlyMap<string, LocationReading>;
   /** La lectura del ranking sin visita previa. */
   readonly opportunities: OpportunityReading;
+  readonly barrioPrices?: BarrioPrices;
   readonly directives: EvaluationSummary["directives"];
   readonly today: EvaluationToday;
   /** Veredicto y `passingSince` de la corrida anterior, por casa. */
@@ -290,6 +297,9 @@ export function evaluationPayloadOf(input: {
     },
     units,
     today: input.today,
+    ...(input.barrioPrices === undefined
+      ? {}
+      : { barrioPrices: input.barrioPrices }),
   };
 }
 
@@ -350,6 +360,9 @@ export function evaluationContentHash(payload: EvaluationPayload): string {
       verdict: unit.verdict,
     })),
     today: payload.today,
+    ...(payload.barrioPrices === undefined
+      ? {}
+      : { barrioPrices: payload.barrioPrices }),
   });
 }
 
@@ -378,6 +391,8 @@ export type IndexEntry = {
 
 export type EvaluationIndex = {
   readonly entries: readonly IndexEntry[];
+  /** Ausente en una corrida anterior a `1.14.0`. */
+  readonly barrioPrices?: BarrioPrices;
 };
 
 /** Las filas del asistente de una corrida, con lo que arma la lectura de una casa. */
@@ -434,8 +449,10 @@ export function evaluationIndexOf(
     UnitEvaluation,
     "opportunity" | "display" | "passingSince"
   >[],
+  barrioPrices?: BarrioPrices,
 ): EvaluationIndex {
   return {
+    ...(barrioPrices === undefined ? {} : { barrioPrices }),
     entries: units.map(({ opportunity, display, passingSince }) => ({
       opportunity: indexedOf(opportunity),
       placement: display.placement,

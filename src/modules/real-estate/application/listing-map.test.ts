@@ -67,7 +67,7 @@ const unranked = (key: string): UnrankedOpportunity =>
     quality: TRUSTED,
   }) as unknown as UnrankedOpportunity;
 
-describe("listing-map-1.1.0", () => {
+describe("listing-map-1.2.0", () => {
   it("dibuja una casa con la ubicación más precisa de sus avisos", () => {
     const map = readListingMap({
       opportunities: [ranked("remax.a", PASSES)],
@@ -130,6 +130,26 @@ describe("listing-map-1.1.0", () => {
     ]);
     expect(map.points[0].address).toBeNull();
     expect(map.bounds).toEqual([-64.2, -31.4, -64.1, -31.3]);
+  });
+
+  it("con muchos puntos, uno lejano no abre el mapa sobre el campo (`1.2.0`)", () => {
+    const keys = Array.from({ length: 60 }, (_, index) => `remax.${index}`);
+    const map = readListingMap({
+      opportunities: keys.map((key) => ranked(key)),
+      market: market({}, {}),
+      locations: new Map(
+        keys.map((key, index) => [
+          key,
+          reading("portal_pin", {
+            latitude: index === 0 ? -32 : -31.4,
+            longitude: -64.2,
+          }),
+        ]),
+      ),
+      stages: new Map(),
+    });
+    expect(map.points).toHaveLength(60);
+    expect(map.bounds).toEqual([-64.2, -31.4, -64.2, -31.4]);
   });
 
   it("no inventa puntos: cuenta lo que sólo tiene barrio, nada o no se leyó", () => {

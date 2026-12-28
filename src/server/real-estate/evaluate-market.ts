@@ -1,6 +1,7 @@
 import "server-only";
 
 import { assistantRowsOf } from "@/modules/owner-mcp/application/properties-dataset";
+import { readBarrioPrices } from "@/modules/real-estate/application/barrio-map";
 import { evaluationTodayOf } from "@/modules/real-estate/application/evaluation-today";
 import { readThesesToday } from "@/modules/real-estate/application/listing-theses";
 import { readPortfolioView } from "@/modules/real-estate/application/portfolio-view";
@@ -58,6 +59,7 @@ export const evaluateMarket: EvaluationInputs = async ({
     market: data.market,
     locations: data.locations,
     opportunities,
+    barrioPrices: readBarrioPrices(data),
     directives,
     today: evaluationTodayOf({
       market: data.market,

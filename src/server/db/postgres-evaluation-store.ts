@@ -83,6 +83,7 @@ function unpacked(value: unknown): StoredReading {
  */
 export function compressIndex(index: EvaluationIndex): string {
   const packedIndex = {
+    ...index,
     entries: index.entries.map((entry) => {
       const { bestUse } = entry.opportunity;
       return {
@@ -104,6 +105,7 @@ export function decompressIndex(stored: string): EvaluationIndex {
     })[];
   };
   return {
+    ...packedIndex,
     entries: packedIndex.entries.map((entry) => {
       const { bestUse } = entry.opportunity;
       return {
@@ -419,7 +421,9 @@ export function createPostgresEvaluationStore(
           summary: payload.summary,
           unitCount: payload.units.length,
           today: payload.today,
-          indexBrotli: compressIndex(evaluationIndexOf(payload.units)),
+          indexBrotli: compressIndex(
+            evaluationIndexOf(payload.units, payload.barrioPrices),
+          ),
           assistantBrotli:
             payload.assistantRows === undefined
               ? null
