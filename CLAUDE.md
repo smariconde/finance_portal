@@ -3146,6 +3146,15 @@ Since `F15-18` (done 2026-12-23, no migration) the margin reads «Hasta +12 %» 
 —or net rent— from `deal-ledger-1.0.0` in the **strict** scenario, the one that
 decides the verdict, and each best-use option carries them. Holding costs stay out.
 
+Since `F15-21` (done 2026-12-28, ADR 0089 amendment, no migration) the list shows what
+changed. `opportunity-ranking-1.9.0` reads three marks over seven days (`recentMarks`):
+started passing, price cut, and **appeared** (first seen by the sweep; never «nuevo»,
+because La Voz publishes no creation order). «Para mirar hoy» (`AttentionList`) is a
+passing or almost home with a mark; it changes no verdict or order. The index carries
+`ListingTraits` (`real-estate-evaluation-1.12.0`), so all three views filter by portal,
+owner-direct, bedrooms, area and several barrios (`barrio` repeats in the URL); a home
+that does not publish the datum is left out, never read as zero.
+
 `F13-25` (subdividing) was measured and `deferred` by the owner (ADR 0089
 amendment of 2026-12-07): Ord. 8060's minimum frontage leaves 4 of 767 listings
 and 1 passes. No code.

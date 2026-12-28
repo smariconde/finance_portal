@@ -138,9 +138,12 @@ describe("real-estate-evaluation-1.2.0: el índice de la lista y el mapa", () =>
     { ...NO_FILTER, business: "flip" },
     { ...NO_FILTER, business: "develop" },
     { ...NO_FILTER, propertyType: "house" },
-    { ...NO_FILTER, barrio: SYNTHETIC_BARRIO_KEYS[0]! },
+    { ...NO_FILTER, barrios: [SYNTHETIC_BARRIO_KEYS[0]!] },
     { ...NO_FILTER, minUsd: 50_000, maxUsd: 150_000 },
     { ...NO_FILTER, locationTier: "high" },
+    { ...NO_FILTER, portal: "remax-ar" },
+    { ...NO_FILTER, minBedrooms: 2, minAreaM2: 50 },
+    { ...NO_FILTER, focus: "attention" },
   ];
 
   it("filtra, cuenta, ordena y da el veredicto igual que las filas enteras", () => {
@@ -148,8 +151,25 @@ describe("real-estate-evaluation-1.2.0: el índice de la lista y el mapa", () =>
     const stored = JSON.parse(JSON.stringify(payload()));
     const index = JSON.parse(JSON.stringify(evaluationIndexOf(stored.units)));
     for (const baseline of [null, BASELINE]) {
-      const full = opportunityReadingOf(stored, baseline);
-      const lean = indexReadingOf(index, baseline);
+      const lean = indexReadingOf(index, baseline, NOW);
+      // Las novedades y los rasgos salen sólo del índice.
+      const marks = new Map(
+        [...lean.ranked, ...lean.unranked].map((item) => [
+          item.key,
+          { recent: item.recent, traits: item.traits },
+        ]),
+      );
+      const rows = opportunityReadingOf(stored, baseline);
+      const full = {
+        ranked: rows.ranked.map((item) => ({
+          ...item,
+          ...marks.get(item.key),
+        })),
+        unranked: rows.unranked.map((item) => ({
+          ...item,
+          ...marks.get(item.key),
+        })),
+      };
       for (const filter of filters)
         for (const includeReview of [false, true]) {
           const a = filterOpportunities(full, filter, { includeReview });
@@ -185,7 +205,7 @@ describe("real-estate-evaluation-1.2.0: el índice de la lista y el mapa", () =>
       index.entries.map((entry) => [entry.opportunity.key, entry]),
     );
     const full = opportunityReadingOf(stored, null);
-    const lean = indexReadingOf(index, null);
+    const lean = indexReadingOf(index, null, NOW);
     const fromFull = listingMapOf({
       opportunities: [...full.ranked, ...full.unranked],
       placementOf: (key) => displays.get(key)!.placement,

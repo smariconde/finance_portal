@@ -31,7 +31,12 @@ describe("parseOpportunityQuery", () => {
         reading: "business",
         propertyType: "house",
         business: "flip",
-        barrio: "general-paz",
+        barrios: ["general-paz"],
+        portal: null,
+        ownerDirect: false,
+        minBedrooms: null,
+        minAreaM2: null,
+        maxAreaM2: null,
         minUsd: 50_000,
         maxUsd: 150_000,
         locationTier: null,
@@ -49,7 +54,9 @@ describe("parseOpportunityQuery", () => {
     ).toBe(
       "/inmuebles?tipo=house&negocio=flip&barrio=general-paz&desde=50000&hasta=150000",
     );
-    expect(clearedHref(query)).toBe("/inmuebles?foco=price_cut");
+    expect(clearedHref(query)).toBe(
+      "/inmuebles?foco=price_cut&orden=precio-asc",
+    );
   });
 
   it("las tres vistas conservan la misma búsqueda", () => {
@@ -113,7 +120,10 @@ describe("parseOpportunityQuery", () => {
       "/inmuebles/mapa?lectura=renta&tipo=apartment&hasta=90000",
     );
     // El formulario y «Limpiar» se quedan en Renta.
-    expect(fixedParams(rent)).toEqual([["lectura", "renta"]]);
+    expect(fixedParams(rent)).toEqual([
+      ["lectura", "renta"],
+      ["tipo", "apartment"],
+    ]);
     expect(clearedHref(rent)).toBe("/inmuebles?lectura=renta");
     expect(opportunityHref(rent, { reading: "business" })).toBe(
       "/inmuebles?tipo=apartment&hasta=90000",
@@ -125,14 +135,51 @@ describe("parseOpportunityQuery", () => {
     expect(parseOpportunityQuery({ revisar: "si" }, BARRIOS).review).toBe(
       false,
     );
-    const query = parseOpportunityQuery({ revisar: "1", foco: "new" }, BARRIOS);
+    const query = parseOpportunityQuery(
+      { revisar: "1", foco: "appeared" },
+      BARRIOS,
+    );
     expect(query.review).toBe(true);
     expect(opportunityHref(query, { focus: null })).toBe(
       "/inmuebles?revisar=1",
     );
     expect(opportunityHref(query, { review: false })).toBe(
-      "/inmuebles?foco=new",
+      "/inmuebles?foco=appeared",
     );
+  });
+
+  it("suma barrios, portal, dueño, dormitorios y superficie, y saca uno sin tocar el resto", () => {
+    const query = parseOpportunityQuery(
+      {
+        barrio: ["general-paz", "nueva-cordoba", "general-paz", ""],
+        portal: "lavoz-clasificados",
+        dueno: "1",
+        dormitorios: "2",
+        m2desde: "80",
+        m2hasta: "40",
+      },
+      BARRIOS,
+    );
+    expect(query.filter).toMatchObject({
+      barrios: ["general-paz", "nueva-cordoba"],
+      portal: "lavoz-clasificados",
+      ownerDirect: true,
+      minBedrooms: 2,
+      minAreaM2: 80,
+      maxAreaM2: null,
+    });
+    expect(
+      opportunityHref(query, { filter: { barrios: ["nueva-cordoba"] } }),
+    ).toBe(
+      "/inmuebles?portal=lavoz-clasificados&barrio=nueva-cordoba&dueno=1&dormitorios=2&m2desde=80",
+    );
+    // El formulario lleva escondidos los barrios elegidos: el select suma otro.
+    expect(fixedParams(query)).toEqual([
+      ["portal", "lavoz-clasificados"],
+      ["barrio", "general-paz"],
+      ["barrio", "nueva-cordoba"],
+    ]);
+    expect(clearedHref(query)).toBe("/inmuebles");
   });
 
   it("ignora lo que no valida, un barrio desconocido y un techo bajo el piso", () => {
@@ -156,7 +203,12 @@ describe("parseOpportunityQuery", () => {
       reading: "business",
       propertyType: null,
       business: null,
-      barrio: null,
+      barrios: [],
+      portal: null,
+      ownerDirect: false,
+      minBedrooms: null,
+      minAreaM2: null,
+      maxAreaM2: null,
       minUsd: 100_000,
       maxUsd: null,
       locationTier: null,

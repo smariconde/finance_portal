@@ -6,12 +6,15 @@ import type { Condition, RealEstatePortal } from "../domain/listing-capture";
 import type { ExclusionProposal } from "../domain/listing-exclusion";
 import type { SellerTag } from "../domain/listing-capture";
 import type { LocationReading } from "../domain/listing-location";
+import { portalOfKey, shownPortals } from "../domain/listing-portals";
 import {
   opportunityVerdict,
+  recentMarks,
   sinceVisitMarks,
   type IndexedRanked,
   type IndexedReading,
   type IndexedUnranked,
+  type ListingTraits,
   type Opportunity,
   type OpportunityReading,
   type RankedOpportunity,
@@ -66,8 +69,12 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  *
  * Desde `1.10.0` (`F15-18`) cada negocio lleva su capital, plazo y ganancia
  * (`deal-figures.ts`): una corrida anterior no los tiene y se rehace.
+ *
+ * Desde `1.12.0` (`F15-21`) el índice lleva los rasgos por los que se filtra
+ * (`ListingTraits`): sin ellos no había filtro por portal, dueño, dormitorios
+ * ni superficie, ni forma de ver qué empezó a pasar.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.11.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.12.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -289,8 +296,8 @@ export function opportunityReadingOf(
 ): OpportunityReading {
   const ranked: RankedOpportunity[] = [];
   const unranked: UnrankedOpportunity[] = [];
-  for (const { opportunity } of evaluation.units) {
-    const sinceVisit = sinceVisitMarks(opportunity, baseline);
+  for (const { opportunity, passingSince } of evaluation.units) {
+    const sinceVisit = sinceVisitMarks(opportunity, baseline, passingSince);
     if (opportunity.status === "ranked")
       ranked.push({ ...opportunity, sinceVisit });
     else unranked.push({ ...opportunity, sinceVisit });
@@ -355,6 +362,8 @@ export type IndexEntry = {
   readonly members?: readonly string[];
   /** Dónde está publicada, como en `UnitDisplay`. */
   readonly portals?: readonly RealEstatePortal[];
+  /** Los rasgos sin los portales; ausente antes de `1.12.0`. */
+  readonly traits?: Omit<ListingTraits, "portals">;
 };
 
 export type EvaluationIndex = {
@@ -404,31 +413,89 @@ function indexedOf(item: StoredOpportunity): StoredIndexed {
 }
 
 export function evaluationIndexOf(
-  units: readonly Pick<UnitEvaluation, "opportunity" | "display">[],
+  units: readonly Pick<
+    UnitEvaluation,
+    "opportunity" | "display" | "passingSince"
+  >[],
 ): EvaluationIndex {
   return {
-    entries: units.map(({ opportunity, display }) => ({
+    entries: units.map(({ opportunity, display, passingSince }) => ({
       opportunity: indexedOf(opportunity),
       placement: display.placement,
       address: display.address,
       ...(display.members.length > 1 ? { members: display.members } : {}),
       ...(display.portals === undefined ? {} : { portals: display.portals }),
+      traits: {
+        ownerDirect: display.sellerTags.includes("owner_direct"),
+        bedrooms: display.bedrooms,
+        areaM2: opportunity.status === "ranked" ? opportunity.areaM2 : null,
+        passingSince,
+      },
     })),
   };
 }
 
-/** El índice con «desde tu visita» calculado para quien mira. */
+/** Cuándo se vio el primer aviso de cada portal: el arranque de su barrido. */
+function sweepStarts(
+  index: EvaluationIndex,
+): ReadonlyMap<RealEstatePortal | null, string> {
+  const starts = new Map<RealEstatePortal | null, string>();
+  for (const { opportunity } of index.entries) {
+    const portal = portalOfKey(opportunity.key);
+    const start = starts.get(portal);
+    if (
+      start === undefined ||
+      Date.parse(opportunity.firstSeenAt) < Date.parse(start)
+    )
+      starts.set(portal, opportunity.firstSeenAt);
+  }
+  return starts;
+}
+
+/** Lo que depende de quién mira y cuándo: visita, novedades y rasgos. */
+function entryMarks(
+  index: EvaluationIndex,
+  baseline: string | null,
+  now: string,
+): (
+  entry: IndexEntry,
+) => Pick<IndexedRanked, "sinceVisit" | "recent" | "traits"> {
+  const starts = sweepStarts(index);
+  return ({ opportunity, portals, traits }) => {
+    const passingSince = traits?.passingSince ?? null;
+    return {
+      sinceVisit: sinceVisitMarks(opportunity, baseline, passingSince),
+      recent: recentMarks(
+        { ...opportunity, passingSince },
+        now,
+        starts.get(portalOfKey(opportunity.key)) ?? null,
+      ),
+      ...(traits === undefined
+        ? {}
+        : {
+            traits: {
+              ...traits,
+              portals: shownPortals(opportunity.key, portals),
+            },
+          }),
+    };
+  };
+}
+
+/** El índice con «desde tu visita» y las novedades calculadas para quien mira. */
 export function indexReadingOf(
   index: EvaluationIndex,
   baseline: string | null,
+  now: string,
 ): IndexedReading {
   const ranked: IndexedRanked[] = [];
   const unranked: IndexedUnranked[] = [];
-  for (const { opportunity } of index.entries) {
-    const sinceVisit = sinceVisitMarks(opportunity, baseline);
+  const marksOf = entryMarks(index, baseline, now);
+  for (const entry of index.entries) {
+    const { opportunity } = entry;
     if (opportunity.status === "ranked")
-      ranked.push({ ...opportunity, sinceVisit });
-    else unranked.push({ ...opportunity, sinceVisit });
+      ranked.push({ ...opportunity, ...marksOf(entry) });
+    else unranked.push({ ...opportunity, ...marksOf(entry) });
   }
   return { ranked, unranked };
 }

@@ -9,6 +9,9 @@ import {
   NO_FILTER,
   rankOpportunities,
   sortOpportunities,
+  recentMarks,
+  type ListingTraits,
+  type OpportunityFilter,
 } from "./opportunity-ranking";
 import {
   avmUnit,
@@ -70,7 +73,7 @@ function bestUseOf(
   };
 }
 
-describe("opportunity-ranking-1.8.0", () => {
+describe("opportunity-ranking-1.9.0", () => {
   it("ordena por el margen del mejor uso y deja lo que no tiene negocio al final, por percentil", () => {
     const result = rankOpportunities({
       candidates: [
@@ -83,7 +86,7 @@ describe("opportunity-ranking-1.8.0", () => {
       now: NOW,
       baseline: null,
     });
-    expect(result.version).toBe("opportunity-ranking-1.8.0");
+    expect(result.version).toBe("opportunity-ranking-1.9.0");
     expect(result.ranked.map((item) => item.key)).toEqual([
       "remax-ar.c",
       // Mismo margen: el percentil desempata.
@@ -325,7 +328,7 @@ describe("opportunity-ranking-1.0.0", () => {
       ),
     ).toEqual({
       "remax-ar.cut": ["price_cut"],
-      "remax-ar.deep": [],
+      "remax-ar.deep": ["appeared"],
       "remax-ar.new": ["new"],
       "remax-ar.old": [],
     });
@@ -392,7 +395,7 @@ describe("opportunity-ranking-1.0.0", () => {
   });
 
   it("filtra por tipo, barrio, precio y foco; un precio activo deja afuera lo que no tiene", () => {
-    const reading = rankOpportunities({
+    const rows = rankOpportunities({
       candidates: [
         ranked("remax-ar.a", 5, {
           unit: { priceUsd: 80_000 },
@@ -412,6 +415,13 @@ describe("opportunity-ranking-1.0.0", () => {
       now: NOW,
       baseline: null,
     });
+    const reading = {
+      ranked: rows.ranked.map((item) => ({
+        ...item,
+        recent: recentMarks({ ...item, passingSince: null }, NOW, null),
+      })),
+      unranked: rows.unranked,
+    };
     const all = filterOpportunities(reading, NO_FILTER);
     expect(all.ranked).toHaveLength(2);
     expect(all.unranked).toHaveLength(1);
@@ -424,7 +434,9 @@ describe("opportunity-ranking-1.0.0", () => {
         below_land_value: 0,
       },
       sinceVisit: 0,
-      alerts: { price_cut: 1, stale: 0, new: 0, relist: 0 },
+      stale: 0,
+      recent: { passing: 0, price_cut: 1, appeared: 0 },
+      attention: 0,
     });
 
     const priced = filterOpportunities(reading, {
@@ -436,7 +448,7 @@ describe("opportunity-ranking-1.0.0", () => {
 
     const barrio = filterOpportunities(reading, {
       ...NO_FILTER,
-      barrio: "nueva-cordoba",
+      barrios: ["nueva-cordoba"],
     });
     expect(barrio.ranked.map((item) => item.key)).toEqual(["remax-ar.a"]);
 
@@ -455,6 +467,89 @@ describe("opportunity-ranking-1.0.0", () => {
       filterOpportunities(reading, { ...NO_FILTER, propertyType: "house" })
         .ranked,
     ).toEqual([]);
+  });
+});
+
+describe("novedades y rasgos (`F15-21`)", () => {
+  const SWEPT = "2026-11-01T00:00:00.000Z";
+  const quiet = {
+    firstSeenAt: "2026-11-02T00:00:00.000Z",
+    lastPriceCut: null,
+    passingSince: null,
+  };
+
+  it("una novedad dura siete días, con el borde adentro", () => {
+    expect(recentMarks(quiet, NOW, SWEPT)).toEqual([]);
+    expect(
+      recentMarks(
+        { ...quiet, passingSince: "2026-11-23T12:00:00.000Z" },
+        NOW,
+        SWEPT,
+      ),
+    ).toEqual([{ kind: "passing", at: "2026-11-23T12:00:00.000Z" }]);
+    expect(
+      recentMarks(
+        { ...quiet, passingSince: "2026-11-23T11:59:59.000Z" },
+        NOW,
+        SWEPT,
+      ),
+    ).toEqual([]);
+  });
+
+  it("lo que el portal ya tenía el primer día de barrido no apareció", () => {
+    const seen = { ...quiet, firstSeenAt: "2026-11-28T10:00:00.000Z" };
+    expect(recentMarks(seen, NOW, SWEPT)).toHaveLength(1);
+    expect(recentMarks(seen, NOW, "2026-11-28T09:00:00.000Z")).toEqual([]);
+  });
+
+  it("filtra por portal, dueño, dormitorios, superficie y varios barrios; sin el dato, afuera", () => {
+    const base = rankOpportunities({
+      candidates: [
+        ranked("remax-ar.a", 5),
+        ranked("lavoz-clasificados.b", 60, { unit: { barrio: "centro" } }),
+        ranked("remax-ar.c", 60, { unit: { barrio: "alberdi" } }),
+      ],
+      now: NOW,
+      baseline: null,
+    });
+    const traits: Record<string, ListingTraits> = {
+      "remax-ar.a": {
+        portals: ["remax-ar", "lavoz-clasificados"],
+        ownerDirect: false,
+        bedrooms: null,
+        areaM2: 60,
+        passingSince: null,
+      },
+      "lavoz-clasificados.b": {
+        portals: ["lavoz-clasificados"],
+        ownerDirect: true,
+        bedrooms: 3,
+        areaM2: 120,
+        passingSince: null,
+      },
+    };
+    const reading = {
+      ranked: base.ranked.map((item) => ({
+        ...item,
+        traits: traits[item.key],
+      })),
+      unranked: [],
+    };
+    const keys = (filter: Partial<OpportunityFilter>) =>
+      filterOpportunities(reading, { ...NO_FILTER, ...filter })
+        .ranked.map((item) => item.key)
+        .sort();
+    expect(keys({ portal: "lavoz-clasificados" })).toEqual([
+      "lavoz-clasificados.b",
+      "remax-ar.a",
+    ]);
+    expect(keys({ ownerDirect: true })).toEqual(["lavoz-clasificados.b"]);
+    expect(keys({ minBedrooms: 1 })).toEqual(["lavoz-clasificados.b"]);
+    expect(keys({ maxAreaM2: 100 })).toEqual(["remax-ar.a"]);
+    expect(keys({ barrios: ["centro", "alberdi"] })).toEqual([
+      "lavoz-clasificados.b",
+      "remax-ar.c",
+    ]);
   });
 });
 

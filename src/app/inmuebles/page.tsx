@@ -11,6 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { servesRealData } from "@/modules/configuration/domain/config-health";
 import { shownPortals } from "@/modules/real-estate/domain/listing-portals";
+import { PORTAL_LABELS } from "@/modules/real-estate/domain/listing-view";
 import { AVM_COMPARABLE_VERSION } from "@/modules/real-estate/domain/avm-comparable";
 import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
 import { isCandidate } from "@/modules/real-estate/domain/best-use-verdict";
@@ -25,15 +26,18 @@ import {
   OPPORTUNITY_PARAMETERS,
   OPPORTUNITY_RANKING_VERSION,
   filterOpportunities,
+  needsAttention,
   opportunityVerdict,
   sortOpportunities,
 } from "@/modules/real-estate/domain/opportunity-ranking";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import {
+  publishedPortals,
   readEvaluatedMarket,
   readShownOpportunities,
 } from "@/server/real-estate/read-evaluated-market";
 
+import { AttentionList } from "./_components/attention-list";
 import { ListingsUnavailable } from "./_components/listings-unavailable";
 import { EvaluationRefresh } from "./_components/evaluation-refresh";
 import { barrioOptions, labelledBarrios } from "./_components/listing-format";
@@ -60,6 +64,8 @@ export const instant = false;
 const FIRST_ITEMS = 30;
 /** Si nada pasa, las más cercanas. */
 const NEAREST_ITEMS = 6;
+/** Las novedades a la vista antes de «Ver todas». */
+const ATTENTION_ITEMS = 6;
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -107,10 +113,11 @@ export default async function RealEstatePage({
                 que hay que bajar.
               </p>
               <p>
-                Cada casa entra una vez, al precio más bajo que se pide por
-                ella. «Nuevo» es un alta de los últimos{" "}
-                {OPPORTUNITY_PARAMETERS.newWithinDays} días. Ordena; no
-                recomienda.
+                Las novedades son de los últimos{" "}
+                {OPPORTUNITY_PARAMETERS.recentDays} días. «Apareció» es la
+                primera vez que la vio el barrido; «Nuevo», que además se
+                publicó hace poco. Cada casa entra una vez, al precio más bajo
+                que se pide por ella. Ordena; no recomienda.
               </p>
               <p className="text-xs">
                 {OPPORTUNITY_RANKING_VERSION} · {BEST_USE_VERSION} ·{" "}
@@ -190,6 +197,13 @@ async function Opportunities({
       : decided,
     effectiveSort(query),
   );
+  // Con un foco elegido la lista ya es lo que se pidió mirar.
+  const attention = deciding
+    ? sortOpportunities(view.ranked.filter(needsAttention), {
+        key: "novedad",
+        direction: "desc",
+      })
+    : [];
   // Sólo lo que se muestra trae su fila entera (`F15-03`).
   let shownRows;
   try {
@@ -205,6 +219,7 @@ async function Opportunities({
     return <ListingsUnavailable />;
   }
   const { items: shown, displayOf, passingSinceOf } = shownRows;
+  const recentOf = new Map(items.map((item) => [item.key, item.recent]));
   const lookup: ListingLookup = {
     addressOf: (key) => displayOf(key)?.address ?? null,
     barrioNameOf: (key) => (key === null ? null : (names.get(key) ?? null)),
@@ -213,7 +228,10 @@ async function Opportunities({
     proposalOf: (key) => displayOf(key)?.proposal ?? null,
     tagsOf: (key) => displayOf(key)?.sellerTags ?? [],
     passingSinceOf,
+    appearedOf: (key) =>
+      recentOf.get(key)?.find((mark) => mark.kind === "appeared")?.at ?? null,
   };
+  const portals = publishedPortals(reading);
 
   return (
     <div className="flex flex-col gap-5">
@@ -228,14 +246,31 @@ async function Opportunities({
         reading={reading}
         hiddenReview={view.hiddenReview}
         barrios={barrioOptions(names)}
+        portals={portals}
+      />
+      <AttentionList
+        items={attention.slice(0, ATTENTION_ITEMS)}
+        total={attention.length}
+        query={query}
+        addressOf={(key) => evaluated.entryOf(key)?.address ?? null}
+        barrioNameOf={lookup.barrioNameOf}
+        portalsOf={(key) => shownPortals(key, evaluated.entryOf(key)?.portals)}
       />
 
       <section aria-labelledby="ranked-title" className="flex flex-col gap-3">
         <h2
           id="ranked-title"
-          className={nearest ? "text-base font-semibold" : "sr-only"}
+          className={
+            nearest || attention.length > 0
+              ? "text-base font-semibold"
+              : "sr-only"
+          }
         >
-          {nearest ? "Nada pasa: lo más cerca" : "Lista"}
+          {nearest
+            ? "Nada pasa: lo más cerca"
+            : attention.length > 0
+              ? "Todo lo que pasa o se negocia"
+              : "Lista"}
         </h2>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -258,7 +293,8 @@ async function Opportunities({
       </section>
 
       <p className="numeric text-xs text-muted-foreground">
-        Remax · barrido desde{" "}
+        {portals.map((portal) => PORTAL_LABELS[portal]).join(", ")} · barrido
+        desde{" "}
         {summary.coverageStart === null ? (
           "—"
         ) : (
