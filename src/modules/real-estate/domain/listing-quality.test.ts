@@ -11,11 +11,11 @@ const CLEAN = {
   farBelowBand: false,
   percentile: 40,
   detailSeen: false,
-  surfacesCoherent: true,
+  surfaces: "coherent",
   belowLandValue: false,
-};
+} as const;
 
-describe("listing-quality-1.0.0", () => {
+describe("listing-quality-1.1.0", () => {
   it("sin motivos se puede creer", () => {
     const quality = listingQuality(CLEAN);
     expect(quality.reasons).toEqual([]);
@@ -38,7 +38,7 @@ describe("listing-quality-1.0.0", () => {
       farBelowBand: true,
       percentile: 0,
       detailSeen: false,
-      surfacesCoherent: false,
+      surfaces: "contradictory",
       belowLandValue: true,
     });
     expect(all.reasons).toEqual([
@@ -54,6 +54,12 @@ describe("listing-quality-1.0.0", () => {
     expect(resolvableBySweep(listingQuality(CLEAN))).toBe(false);
   });
 
+  it("sin superficie falta un dato; no es una contradicción", () => {
+    expect(listingQuality({ ...CLEAN, surfaces: "missing" }).reasons).toEqual([
+      "area_missing",
+    ]);
+  });
+
   it("assessListing lleva el control de tierra hasta la calidad", () => {
     const unit = {
       propertyType: "house" as const,
@@ -66,7 +72,7 @@ describe("listing-quality-1.0.0", () => {
       farBelowBand: false,
       percentile: 50,
       detailSeen: true,
-      surfacesCoherent: true,
+      surfaces: "coherent",
       wholeParcel: true,
       unit,
       landRatio: { status: "measured", usdPerVutArs: 0.001, n: 40 },
@@ -82,7 +88,7 @@ describe("listing-quality-1.0.0", () => {
         farBelowBand: false,
         percentile: 50,
         detailSeen: true,
-        surfacesCoherent: true,
+        surfaces: "coherent",
         wholeParcel: false,
         unit,
         landRatio: { status: "measured", usdPerVutArs: 0.001, n: 40 },

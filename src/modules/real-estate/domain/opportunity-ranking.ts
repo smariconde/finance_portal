@@ -22,6 +22,7 @@ import type {
   MarketLandRatio,
 } from "./land-value-plausibility";
 import type { PropertyType, RealEstatePortal } from "./listing-capture";
+import type { SurfaceState } from "./listing-confidence";
 import type { PriceCut, Staleness, UnitHistory } from "./listing-price-history";
 import {
   assessListing,
@@ -30,6 +31,11 @@ import {
   type ListingQuality,
   type QualityReason,
 } from "./listing-quality";
+import {
+  pendingDetailReader,
+  type PendingDetail,
+  type UnsizedUnit,
+} from "./pending-details";
 import { CLEAN_TITLE, titleMarks, type TitleMarks } from "./listing-title";
 import {
   locationTierOf,
@@ -121,13 +127,17 @@ import { zonePairsReader, type ZonePairs } from "./zone-pairs";
  * barrido no la había visto, nunca que se publicó ese día. El foco de bajas
  * cuenta las de la semana; las anteriores se ven ordenando.
  *
+ * Desde `1.10.0` (`F15-22`) una casa a la que sólo le falta la ficha
+ * (`pending-details-1.0.0`) no está en «Revisar»: se cuenta y se lista aparte
+ * (`detail_pending`), ordenada por lo que pide contra las parecidas.
+ *
  * Medido el 2026-11-30 sobre 727 avisos de Production con tres días de
  * barrido: 655 unidades con banda, 164 debajo del p25 (18 con menos de la
  * mitad), 43 nuevas bajo p25, 0 bajas y 0 republicaciones todavía,
  * estancado sin decidir (`coverage_too_short`); la mediana del barrio con
  * tres pares alcanza a 321 de las 655.
  */
-export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.9.0";
+export const OPPORTUNITY_RANKING_VERSION = "opportunity-ranking-1.10.0";
 
 export const OPPORTUNITY_PARAMETERS = {
   newWithinDays: 7,
@@ -148,8 +158,8 @@ export type UnrankedReason =
 
 /** Lo que dice el aviso más allá de su banda (`F15-01`). */
 export type CandidateSignals = {
-  /** `listing-confidence-1.0.0`: las superficies no se contradicen. */
-  readonly surfacesCoherent: boolean;
+  /** `listing-confidence-1.0.0`: cierran, se contradicen o falta la que valúa. */
+  readonly surfaces: SurfaceState;
   /** `purchased-object-1.0.0`: se compra la parcela entera. */
   readonly wholeParcel: boolean;
   /**
@@ -160,7 +170,7 @@ export type CandidateSignals = {
 };
 
 const NO_SIGNALS: CandidateSignals = {
-  surfacesCoherent: true,
+  surfaces: "coherent",
   wholeParcel: false,
   ifFullWorks: null,
 };
@@ -188,6 +198,8 @@ export type OpportunityCandidate = {
     | {
         readonly status: "excluded";
         readonly reason: Exclude<UnrankedReason, "comparable_band_unavailable">;
+        /** Lo que se sabe de ella si le falta la superficie. */
+        readonly unsized?: UnsizedUnit;
       };
 };
 
@@ -287,6 +299,8 @@ export type UnrankedOpportunity = OpportunityBase & {
   readonly missingUnits: number | null;
   readonly barrio: string | null;
   readonly priceUsd: number | null;
+  /** Sólo le falta la ficha: contra qué se ordena (`pending-details-1.0.0`). */
+  readonly pendingDetail?: PendingDetail;
 };
 
 export type Opportunity = RankedOpportunity | UnrankedOpportunity;
@@ -328,6 +342,7 @@ export type IndexedUnranked = IndexedBase & {
   readonly status: "unranked";
   readonly barrio: string | null;
   readonly priceUsd: number | null;
+  readonly pendingDetail?: PendingDetail;
 };
 
 export type IndexedOpportunity = IndexedRanked | IndexedUnranked;
@@ -526,7 +541,7 @@ function baseOf(
     farBelowBand: measures.farBelowBand,
     percentile: measures.percentile,
     detailSeen: unit?.detailSeen ?? false,
-    surfacesCoherent: signals.surfacesCoherent,
+    surfaces: signals.surfaces,
     wholeParcel: signals.wholeParcel,
     unit,
     landRatio: input.landRatio,
@@ -599,6 +614,7 @@ export function rankOpportunities(input: {
     candidate.valuation.status === "excluded" ? [] : [candidate.valuation.unit],
   );
   const zonePairs = zonePairsReader(valued, input.neighbors);
+  const pendingDetail = pendingDetailReader(valued, input.neighbors);
   const ranked: RankedOpportunity[] = [];
   const unranked: UnrankedOpportunity[] = [];
   let staleGap: OpportunityReading["staleGap"] = null;
@@ -636,6 +652,8 @@ export function rankOpportunities(input: {
         zonePairs: zonePairs(unit, reading.bandTotal.p50),
       });
     } else {
+      const unsized =
+        valuation.status === "excluded" ? valuation.unsized : undefined;
       unranked.push({
         ...baseOf(candidate, context, {
           percentile: null,
@@ -651,11 +669,17 @@ export function rankOpportunities(input: {
           valuation.status === "band_unavailable"
             ? valuation.missingUnits
             : null,
-        barrio: valuation.status === "excluded" ? null : valuation.unit.barrio,
+        barrio:
+          valuation.status === "excluded"
+            ? (unsized?.barrio ?? null)
+            : valuation.unit.barrio,
         priceUsd:
           valuation.status === "excluded"
-            ? null
+            ? (unsized?.priceUsd ?? null)
             : Math.round(valuation.unit.priceUsd),
+        ...(unsized === undefined || unsized.detailSeen
+          ? {}
+          : { pendingDetail: pendingDetail(unsized) }),
       });
     }
   }
@@ -719,6 +743,8 @@ export type OpportunityFilter = {
     | RecentMark["kind"]
     /** Pasa o se negocia, y cambió en la semana. */
     | "attention"
+    /** Sólo le falta la ficha; no tiene veredicto. */
+    | "detail_pending"
     | `best_use_${ListingVerdict}`
     | "since_visit"
     | "all"
@@ -802,8 +828,16 @@ function matchesFocus(
   if (focus === "since_visit") return item.sinceVisit.length > 0;
   if (focus === "stale")
     return item.alerts.some((alert) => alert.kind === "stale");
+  if (focus === "detail_pending") return isDetailPending(item);
   if (focus === "attention") return needsAttention(item);
   return (item.recent ?? []).some((mark) => mark.kind === focus);
+}
+
+/** Le falta la ficha: ni se valúa ni está en «Revisar». */
+export function isDetailPending(
+  item: IndexedOpportunity,
+): item is IndexedUnranked & { readonly pendingDetail: PendingDetail } {
+  return item.status === "unranked" && item.pendingDetail !== undefined;
 }
 
 /** Lo que hay que mirar: pasa o se negocia, y algo cambió en la semana. */
@@ -844,7 +878,7 @@ const present = <T>(item: T | null): item is T => item !== null;
 export type OpportunitySummary = {
   /**
    * Por veredicto (`F13-21`), en lo elegido. `review` cuenta lo que está en
-   * «Revisar», se muestre o no.
+   * «Revisar», se muestre o no; sin lo que sólo espera su ficha.
    */
   readonly verdicts: Readonly<Record<ListingVerdict, number>>;
   /** Lo que está en «Revisar», por motivo; una casa cuenta en cada uno. */
@@ -854,6 +888,8 @@ export type OpportunitySummary = {
   /** Las novedades de la semana, por tipo. */
   readonly recent: Readonly<Record<RecentMark["kind"], number>>;
   readonly attention: number;
+  /** Lo que sólo espera su ficha (`pending-details-1.0.0`). */
+  readonly detailPending: number;
 };
 
 export function filterOpportunities<
@@ -877,7 +913,13 @@ export function filterOpportunities<
       .map((item) => asRead(item, filter))
       .filter(present);
   const inScopeRanked = keep(reading.ranked);
-  const inScopeUnranked = keep(reading.unranked);
+  // Sin superficie no hay negocio ni renta que leer: sólo cuenta el alcance.
+  const pending = reading.unranked.filter(
+    (item) => isDetailPending(item) && matchesListingScope(item, filter),
+  );
+  const inScopeUnranked = keep(
+    reading.unranked.filter((item) => !isDetailPending(item)),
+  );
   const shown = <T extends IndexedOpportunity>(items: readonly T[]) =>
     options.includeReview
       ? items
@@ -903,7 +945,10 @@ export function filterOpportunities<
   }
   return {
     ranked: scopedRanked.filter((item) => matchesFocus(item, filter.focus)),
-    unranked: scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
+    unranked:
+      filter.focus === "detail_pending"
+        ? pending
+        : scopedUnranked.filter((item) => matchesFocus(item, filter.focus)),
     summary: {
       verdicts,
       review,
@@ -915,6 +960,7 @@ export function filterOpportunities<
         appeared: count("appeared"),
       },
       attention: count("attention"),
+      detailPending: pending.length,
     },
     hiddenReview: everything.length - all.length,
   };

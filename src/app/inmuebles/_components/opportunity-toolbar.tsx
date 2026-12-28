@@ -444,6 +444,11 @@ function FocusChips({
       label: "Estancados",
       value: reading.staleGap === null ? summary.stale : 0,
     },
+    {
+      focus: "detail_pending",
+      label: "Falta la ficha",
+      value: summary.detailPending,
+    },
   ];
   return (
     <nav aria-label="Focos de la lista">

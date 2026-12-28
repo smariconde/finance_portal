@@ -49,25 +49,32 @@ export type ListingConfidence = {
   readonly missing: readonly ConfidenceCheck[];
 };
 
-/** Las superficies publicadas no se contradicen (el quinto control). */
-export function surfacesCoherent(input: {
+/**
+ * Lo que dicen las superficies publicadas: cierran, se contradicen o falta la
+ * que valúa. Que falte no es una contradicción (`F15-22`): la tarjeta de La Voz
+ * no la trae y la ficha sí.
+ */
+export type SurfaceState = "coherent" | "contradictory" | "missing";
+
+export function surfaceState(input: {
   readonly propertyType: PropertyType;
   readonly coveredAreaM2: string | null;
   readonly totalAreaM2: string | null;
   readonly landAreaM2: string | null;
-}): boolean {
+}): SurfaceState {
   const covered =
     input.coveredAreaM2 === null ? null : Number(input.coveredAreaM2);
   const total = input.totalAreaM2 === null ? null : Number(input.totalAreaM2);
   const land = input.landAreaM2 === null ? null : Number(input.landAreaM2);
-  return input.propertyType === "land"
-    ? land !== null && land > 0
-    : covered !== null &&
-        covered > 0 &&
-        (total === null || total >= covered) &&
-        (!OWN_LOT.has(input.propertyType) ||
-          land === null ||
-          covered <= land * MAX_FLOORS_ON_LAND);
+  const deciding = input.propertyType === "land" ? land : covered;
+  if (deciding === null || !(deciding > 0)) return "missing";
+  if (input.propertyType === "land" || covered === null) return "coherent";
+  return (total === null || total >= covered) &&
+    (!OWN_LOT.has(input.propertyType) ||
+      land === null ||
+      covered <= land * MAX_FLOORS_ON_LAND)
+    ? "coherent"
+    : "contradictory";
 }
 
 export function listingConfidence(input: {
@@ -80,13 +87,12 @@ export function listingConfidence(input: {
   readonly totalAreaM2: string | null;
   readonly landAreaM2: string | null;
 }): ListingConfidence {
-  const surfaces = surfacesCoherent(input);
   const results: Record<ConfidenceCheck, boolean> = {
     location_precise: input.precision !== null && PRECISE.has(input.precision),
     condition_known: input.condition !== "unknown",
     detail_seen: input.detailSeen,
     photos: input.photoHashes >= MIN_PHOTOS,
-    surfaces_coherent: surfaces,
+    surfaces_coherent: surfaceState(input) === "coherent",
   };
   return {
     version: LISTING_CONFIDENCE_VERSION,

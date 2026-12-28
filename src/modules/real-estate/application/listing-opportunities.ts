@@ -56,7 +56,11 @@ export function readListingOpportunities(input: {
         staleness,
         bestUse,
         signals,
-        valuation: { status: "excluded", reason: excluded },
+        valuation: {
+          status: "excluded",
+          reason: excluded,
+          unsized: valuation.unsized.get(unitKey),
+        },
       });
       continue;
     }

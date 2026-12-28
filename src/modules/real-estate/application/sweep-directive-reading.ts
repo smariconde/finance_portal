@@ -2,6 +2,7 @@ import type { RealEstatePortal } from "../domain/listing-capture";
 import type { PortfolioEntry } from "../domain/listing-portfolio";
 import { bestUseVerdict, isCandidate } from "../domain/best-use-verdict";
 import { needsReview, resolvableBySweep } from "../domain/listing-quality";
+import { comparePendingDetails } from "../domain/pending-details";
 import {
   sortOpportunities,
   type OpportunityReading,
@@ -28,8 +29,14 @@ export function readSweepDirectives(input: {
   /** Lo que «Hoy» manda a verificar (`F13-17`), tesis por tesis. */
   readonly theses?: readonly ThesisReading[];
 }): SweepDirectives {
-  const membersOf = (item: RankedOpportunity) =>
+  const membersOf = (item: Pick<RankedOpportunity, "key" | "unitKey">) =>
     input.market.units.members.get(item.unitKey) ?? [item.key];
+  const ranked = bothReadings(input.opportunities).filter(
+    (item) => !needsReview(item.quality),
+  );
+  const isDeciding = (item: RankedOpportunity) =>
+    isCandidate(bestUseVerdict(item.bestUse)) ||
+    item.bestUse?.rent?.stress.passes === true;
   const listings = new Map<string, DirectiveListing>();
   for (const [key, listing] of input.market.listings) {
     const latest = listing.revisions.at(-1);
@@ -56,9 +63,17 @@ export function readSweepDirectives(input: {
           isCandidate(bestUseVerdict(item.bestUse)),
       )
       .map(membersOf),
-    rankedUnits: bothReadings(input.opportunities)
-      .filter((item) => !needsReview(item.quality))
-      .map(membersOf),
+    // Lo que pasa o se negocia, después lo que ni se pudo valuar porque le
+    // falta la ficha (`F15-22`) y recién al final lo que ya se sabe que no.
+    rankedUnits: [
+      ...ranked.filter(isDeciding),
+      ...input.opportunities.unranked
+        .flatMap(({ key, unitKey, pendingDetail }) =>
+          pendingDetail === undefined ? [] : [{ key, unitKey, pendingDetail }],
+        )
+        .sort(comparePendingDetails),
+      ...ranked.filter((item) => !isDeciding(item)),
+    ].map(membersOf),
   });
 }
 

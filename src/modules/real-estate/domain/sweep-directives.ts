@@ -41,7 +41,9 @@ export {
  * 4. **Candidatos sin ficha**: los avisos de las unidades mejor ubicadas en
  *    su banda cuya ficha nunca se leyó, en el orden del ranking: la tarjeta
  *    no trae cocheras, descripción ni la huella de la descripción, y la ficha
- *    confirma que siguen publicados.
+ *    confirma que siguen publicados. Entre los que pasan o se negocian y los
+ *    que no, van los que no se pudieron valuar porque les falta la ficha
+ *    (`pending-details-1.0.0`, `F15-22`), lo que menos pide primero.
  *
  * Nunca más que `MAX_DIRECTED_VISITS`: el barrido también tiene que ver las
  * primeras páginas y rotar. La extensión descarta lo que no sea una ficha

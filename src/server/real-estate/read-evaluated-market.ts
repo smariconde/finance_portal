@@ -77,6 +77,19 @@ export function publishedPortals(
   return REAL_ESTATE_PORTAL_IDS.filter((portal) => seen.has(portal));
 }
 
+/** El aviso en su portal de cada casa que espera su ficha (`F15-22`). */
+export async function readPortalUrls(
+  runId: string,
+  keys: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const units = await getEvaluationStore().readUnits(runId, keys);
+  return new Map(
+    [...units].flatMap(([key, { display }]) =>
+      display.portalUrl === undefined ? [] : [[key, display.portalUrl]],
+    ),
+  );
+}
+
 /**
  * Las casas que se muestran, enteras: la fila de cada una en la corrida, con
  * las marcas de visita del índice. En el orden pedido; una que la corrida no

@@ -158,6 +158,10 @@ describe("listing-valuation-1.3.0", () => {
     expect(reading.units.size).toBe(0);
     expect(reading.excluded.no_area).toBe(1);
     expect([...reading.excludedUnits.values()]).toEqual(["no_area"]);
+    // Sin tipo de cambio tampoco hay precio en dólares: nulo, no cero.
+    expect([...reading.unsized.values()]).toMatchObject([
+      { propertyType: "land", priceUsd: null },
+    ]);
 
     const withArea = await marketOf([
       { ...LAND_IN_PESOS_WITHOUT_AREA, landAreaM2: "300" },

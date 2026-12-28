@@ -73,8 +73,11 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  * Desde `1.12.0` (`F15-21`) el índice lleva los rasgos por los que se filtra
  * (`ListingTraits`): sin ellos no había filtro por portal, dueño, dormitorios
  * ni superficie, ni forma de ver qué empezó a pasar.
+ *
+ * Desde `1.13.0` (`F15-22`) una casa sin superficie dice su precio, su barrio y
+ * cuánto pide contra las parecidas, y el link para abrir su ficha.
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.12.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.13.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
@@ -92,6 +95,8 @@ export type UnitDisplay = {
   readonly landAreaM2: string | null;
   readonly condition: Condition | null;
   readonly placement: MapPlacement;
+  /** El aviso en su portal, sólo si le falta la ficha (`F15-22`). */
+  readonly portalUrl?: string;
 };
 
 /** La lectura de una casa como la guarda la corrida: sin marcas de visita. */
@@ -253,7 +258,12 @@ export function evaluationPayloadOf(input: {
       return {
         unitKey: item.unitKey,
         opportunity: stored(item),
-        display: unitDisplayOf(item.key, market, locations),
+        display: {
+          ...unitDisplayOf(item.key, market, locations),
+          ...(item.status === "unranked" && item.pendingDetail !== undefined
+            ? { portalUrl: market.listings.get(item.key)!.canonicalUrl }
+            : {}),
+        },
         verdict,
         passingSince: passingSinceOf(
           input.previous.get(item.unitKey),
@@ -409,7 +419,14 @@ function indexedOf(item: StoredOpportunity): StoredIndexed {
         usdPerM2: item.usdPerM2,
         band: { p50: item.band.p50 },
       }
-    : { ...base, status: "unranked", priceUsd: item.priceUsd };
+    : {
+        ...base,
+        status: "unranked",
+        priceUsd: item.priceUsd,
+        ...(item.pendingDetail === undefined
+          ? {}
+          : { pendingDetail: item.pendingDetail }),
+      };
 }
 
 export function evaluationIndexOf(

@@ -17,15 +17,21 @@ import { BEST_USE_VERSION } from "@/modules/real-estate/domain/best-use";
 import { isCandidate } from "@/modules/real-estate/domain/best-use-verdict";
 import { DEAL_STRESS_VERSION } from "@/modules/real-estate/domain/deal-stress";
 import {
+  comparePendingDetails,
+  PENDING_DETAILS_PARAMETERS,
+} from "@/modules/real-estate/domain/pending-details";
+import {
   effectiveSort,
   leadingSort,
   opportunityHref,
   parseOpportunityQuery,
+  type OpportunityQuery,
 } from "@/modules/real-estate/domain/opportunity-query";
 import {
   OPPORTUNITY_PARAMETERS,
   OPPORTUNITY_RANKING_VERSION,
   filterOpportunities,
+  isDetailPending,
   needsAttention,
   opportunityVerdict,
   sortOpportunities,
@@ -34,7 +40,9 @@ import { getRequestConfigHealth } from "@/server/config/app-environment";
 import {
   publishedPortals,
   readEvaluatedMarket,
+  readPortalUrls,
   readShownOpportunities,
+  type EvaluatedMarket,
 } from "@/server/real-estate/read-evaluated-market";
 
 import { AttentionList } from "./_components/attention-list";
@@ -48,6 +56,7 @@ import {
   type ListingLookup,
 } from "./_components/opportunity-list";
 import { OpportunityToolbar } from "./_components/opportunity-toolbar";
+import { PendingDetailsList } from "./_components/pending-details-list";
 import { RealEstateNav } from "./_components/real-estate-nav";
 import { VisitRecorder } from "./_components/visit-recorder";
 
@@ -119,6 +128,12 @@ export default async function RealEstatePage({
                 publicó hace poco. Cada casa entra una vez, al precio más bajo
                 que se pide por ella. Ordena; no recomienda.
               </p>
+              <p>
+                <strong>Falta la ficha</strong>: el listado no dijo la
+                superficie, así que no se puede valuar. Si abrís el aviso en el
+                perfil Inmuebles se captura sola; si no, el barrido va por el
+                mismo orden.
+              </p>
               <p className="text-xs">
                 {OPPORTUNITY_RANKING_VERSION} · {BEST_USE_VERSION} ·{" "}
                 {DEAL_STRESS_VERSION} · {AVM_COMPARABLE_VERSION}
@@ -177,6 +192,21 @@ async function Opportunities({
   const view = filterOpportunities(reading, query.filter, {
     includeReview: query.review,
   });
+  if (query.filter.focus === "detail_pending")
+    return (
+      <>
+        <EvaluationRefresh
+          evaluatedAt={evaluation.evaluatedAt}
+          renderedAt={readAt}
+        />
+        <PendingDetails
+          evaluated={evaluated}
+          query={query}
+          view={view}
+          names={names}
+        />
+      </>
+    );
   // Sin foco la vista abre con lo que decide: lo que pasa y lo que se negocia;
   // si nada llega, lo más cerca. «Todos» abre el resto.
   const deciding = query.filter.focus === null;
@@ -310,6 +340,85 @@ async function Opportunities({
           ? null
           : ` · ${view.unranked.length.toLocaleString("es-AR")} sin precio, superficie o parecidos para valuar`}
       </p>
+    </div>
+  );
+}
+
+/** Las casas que sólo esperan su ficha, en el orden en que conviene leerlas. */
+async function PendingDetails({
+  evaluated,
+  query,
+  view,
+  names,
+}: {
+  readonly evaluated: EvaluatedMarket;
+  readonly query: OpportunityQuery;
+  readonly view: ReturnType<typeof filterOpportunities>;
+  readonly names: ReturnType<typeof labelledBarrios>;
+}) {
+  const { evaluation, reading } = evaluated;
+  const items = view.unranked
+    .filter(isDetailPending)
+    .toSorted(comparePendingDetails);
+  const shown = query.showAll ? items : items.slice(0, FIRST_ITEMS);
+  let urls: ReadonlyMap<string, string>;
+  try {
+    urls = await readPortalUrls(
+      evaluation.runId,
+      shown.map((item) => item.key),
+    );
+  } catch (error) {
+    console.error(
+      "listings read failed",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return <ListingsUnavailable />;
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <OpportunityToolbar
+        query={query}
+        summary={view.summary}
+        reading={reading}
+        hiddenReview={view.hiddenReview}
+        barrios={barrioOptions(names)}
+        portals={publishedPortals(reading)}
+      />
+      <section aria-labelledby="pending-title" className="flex flex-col gap-3">
+        <div>
+          <h2 id="pending-title" className="text-base font-semibold">
+            Falta la ficha para valuarlas
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Primero las que menos piden contra las del mismo tipo y dormitorios
+            en su barrio y los que lo tocan (
+            {PENDING_DETAILS_PARAMETERS.minPeers} o más).
+          </p>
+        </div>
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Ningún aviso en esta vista.
+          </p>
+        ) : (
+          <PendingDetailsList
+            items={shown}
+            addressOf={(key) => evaluated.entryOf(key)?.address ?? null}
+            barrioNameOf={(key) =>
+              key === null ? null : (names.get(key) ?? null)
+            }
+            portalUrlOf={(key) => urls.get(key) ?? null}
+          />
+        )}
+        {shown.length < items.length ? (
+          <Link
+            href={opportunityHref(query, { showAll: true }) as Route}
+            scroll={false}
+            className={cn(buttonVariants({ variant: "outline" }), "w-fit")}
+          >
+            Ver las {items.length.toLocaleString("es-AR")}
+          </Link>
+        ) : null}
+      </section>
     </div>
   );
 }

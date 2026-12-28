@@ -57,7 +57,7 @@ describe("properties (F15-01)", () => {
         ranked("remax-ar.surfaces", 40, {
           bestUse: passing(0.1),
           signals: {
-            surfacesCoherent: false,
+            surfaces: "contradictory",
             wholeParcel: false,
             ifFullWorks: null,
           },
