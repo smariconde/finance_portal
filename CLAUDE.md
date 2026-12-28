@@ -2341,6 +2341,17 @@ may still be confirmed; a lost answer is not retried. The link is never stored o
 `list_orders` reads IOL's operations of the last week. Full token only, and a holder with
 the assistant permission. The repo and fund replies are still unmeasured.
 
+Since `F16-12` (in progress, ADR 0093 amendment, trading migration `0018`)
+`/patrimonio/proyeccion` projects the stored portfolio plus a monthly contribution in
+today's dollars (`wealth-projection-1.0.0`, recomputed in the browser in `number`). The
+holders declare every number: Torii never prefills one, only shows references next to it
+(`projection-references-1.0.0`), and a missing reference is left out. Three cases that must
+be ordered and differ, so the page never shows a single line. Returns are typed nominal,
+before inflation and costs; the mix is the Plan's targets, or today's holdings without a
+Plan. Monthly income is what leaves the capital whole in real terms; a case that does not
+beat inflation says no contribution is enough. «Guardar» appends a revision to
+`wealth_projections`. A partial total never projects. The MCP does not read it yet.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks

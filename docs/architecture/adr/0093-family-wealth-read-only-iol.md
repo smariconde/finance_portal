@@ -734,3 +734,34 @@ una orden; otra forma da `schema_changed` y no entrega nada.
 
 Leer acepta los modos «Sólo lectura» y «Confirmar operaciones»; el código `not_read_only`
 pasa a ser `access_mode_refused`.
+
+## Enmienda del 2026-12-28: a dónde llegamos (`F16-12`)
+
+`/patrimonio/proyeccion` proyecta la cartera guardada más un aporte por mes, en dólares de
+hoy (`wealth-projection-1.0.0`). El navegador recalcula al escribir y sólo «Guardar»
+escribe: una revisión append-only en `wealth_projections` (migración `0018` de la base de
+trading), de la cartera junta, sin motivo que completar.
+
+1. **Los números los declaran los titulares.** Torii no trae ninguno puesto. Al lado va lo
+   que se sabe (`projection-references-1.0.0`): el S&P 500 con dividendos en la historia
+   guardada, la prima implícita más la tasa de Damodaran, la TIR de los bonos en dólares
+   que se tienen, la mediana de las ON del catálogo y los fondos de liquidez en dólares.
+   Una referencia que falta no se muestra. La meta de inflación es la que publica la
+   Reserva Federal; sigue sin haber fuente de inflación de Estados Unidos.
+2. **Tres casos, siempre en orden.** Cada clase tiene que rendir igual o más de un caso al
+   siguiente, y al menos una tiene que variar: nunca sale una línea sola.
+3. **La cuenta.** El rendimiento se escribe en dólares corrientes y se le descuentan la
+   inflación y el costo por año. El aporte entra a fin de mes, crece con la inflación y
+   paga la compra, igual que un cobro reinvertido. No cuenta impuestos.
+4. **El reparto** es el objetivo del Plan y se mantiene siempre; sin Plan, el de hoy.
+5. **Cobros** son el dividendo y todo lo que rinden la renta fija y la liquidez.
+   Gastarlos deja el capital de la renta fija quieto en dólares corrientes, así que la
+   inflación lo achica: la página lo muestra.
+6. **Objetivos.** Un capital o una renta por mes en tantos años. La renta es lo que se puede
+   sacar sin que el capital pierda poder de compra. Lo que falta es aporte extra por mes,
+   desde ahora; si el caso no le gana a la inflación, ningún aporte alcanza y se dice.
+7. **Sin todas las cuentas leídas o sin MEP** no hay proyección: partir de un total parcial
+   daría un camino falso.
+
+El asistente todavía no lee la proyección. Quedan afuera un aporte que cambie en el tiempo,
+retiros y un reparto distinto según los años que falten.

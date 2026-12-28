@@ -8,7 +8,12 @@ export function WealthNav({
   current,
 }: {
   readonly current:
-    "portfolio" | "returns" | "fixed-income" | "scenarios" | "plan";
+    | "portfolio"
+    | "returns"
+    | "fixed-income"
+    | "scenarios"
+    | "plan"
+    | "projection";
 }) {
   return (
     <SectionNav
@@ -32,6 +37,11 @@ export function WealthNav({
           href: "/patrimonio/escenarios",
         },
         { key: "plan", label: "Plan", href: "/patrimonio/plan" },
+        {
+          key: "projection",
+          label: "Proyección",
+          href: "/patrimonio/proyeccion",
+        },
       ]}
     />
   );
