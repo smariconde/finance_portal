@@ -83,7 +83,7 @@ function metaOf(
   return [
     PROPERTY_TYPE_LABELS[item.propertyType],
     barrioNameOf(item.barrio),
-    `${integer.format(item.areaM2)} m²`,
+    `${item.areaEstimate ? "≈ " : ""}${integer.format(item.areaM2)} m²`,
   ];
 }
 
@@ -484,7 +484,10 @@ function OpportunityRow({
           ? null
           : integer.format(best.stress.strict.maxPurchaseUsd)}
       </Figure>
-      <Figure>{integer.format(item.usdPerM2)}</Figure>
+      <Figure>
+        {item.areaEstimate ? "≈ " : ""}
+        {integer.format(item.usdPerM2)}
+      </Figure>
       <Figure>{signedPercent(bandGap(item))}</Figure>
       <Figure className="font-medium text-info">
         {item.lastPriceCut === null

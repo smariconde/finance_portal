@@ -45,7 +45,7 @@ import { dealFigures } from "../domain/deal-figures";
 import { dealLedgers } from "../domain/deal-ledger";
 import { bestUse, type BestUse } from "../domain/best-use";
 import { bestUseVerdict, type Verdict } from "../domain/best-use-verdict";
-import { surfaceState } from "../domain/listing-confidence";
+import { surfaceState, type SurfaceState } from "../domain/listing-confidence";
 import {
   marketLandRatio,
   type LandValuePlausibility,
@@ -72,6 +72,7 @@ import type { ApartmentCells } from "./apartment-buildings";
 import type { ListingMarketReading } from "./listing-market";
 import {
   rateOn,
+  segmentOf,
   type ListingValuationReading,
   type UsdArsRate,
 } from "./listing-valuation";
@@ -350,6 +351,23 @@ export function parkingRent(input: {
   };
 }
 
+/** Los metros cubiertos publicados o, sin ellos, los estimados por el lote. */
+export function coveredAreaOf(
+  facts: { readonly coveredAreaM2: string | null },
+  unit: AvmUnit | undefined,
+): number | null {
+  if (facts.coveredAreaM2 !== null) return Number(facts.coveredAreaM2);
+  return unit?.areaEstimate === undefined ? null : unit.areaM2;
+}
+
+/** Con metros estimados no falta la superficie que valúa: se dice aparte. */
+export function surfacesOf(
+  facts: Parameters<typeof surfaceState>[0],
+  unit: AvmUnit | undefined,
+): SurfaceState {
+  return unit?.areaEstimate === undefined ? surfaceState(facts) : "coherent";
+}
+
 /** Unidades en venta de un tipo, valuadas en un conjunto de barrios. */
 function unitsIn(
   valuation: ListingValuationReading,
@@ -412,7 +430,7 @@ export function readListingDeals(input: {
   const unit = valuation.units.get(listingKey);
   const location = locations.get(listingKey) ?? null;
 
-  const segment = valuation.segments.get(facts.propertyType);
+  const segment = segmentOf(valuation, facts.propertyType, unit);
   const reading =
     unit !== undefined && segment?.status === "published"
       ? segment.units.get(unit.key)
@@ -520,8 +538,7 @@ export function readListingDeals(input: {
       : {}),
     condition: facts.condition,
     priceUsd: unit === undefined ? null : unit.priceUsd,
-    coveredAreaM2:
-      facts.coveredAreaM2 === null ? null : Number(facts.coveredAreaM2),
+    coveredAreaM2: coveredAreaOf(facts, unit),
     icc: iccInUsd(input.rates, input.parameters),
     band,
     newApartmentPerM2,
@@ -567,7 +584,7 @@ export function readListingDeals(input: {
     farBelowBand,
     percentile: reading?.percentile ?? null,
     detailSeen: listing.revisions.at(-1)!.detailSeen,
-    surfaces: surfaceState(facts),
+    surfaces: surfacesOf(facts, unit),
     wholeParcel: ownsWholeParcel(context.purchasedObject),
     unit: unit ?? null,
     landRatio:
@@ -815,7 +832,7 @@ export function readUnitDeals(
     readings.set(unitKey, {
       bestUse: use,
       signals: {
-        surfaces: surfaceState(facts),
+        surfaces: surfacesOf(facts, input.valuation.units.get(key)),
         wholeParcel: ownsWholeParcel(deals.context.purchasedObject),
         // Sólo importa cuando hoy pasa o casi: es lo que la tarjeta avisa.
         ifFullWorks:

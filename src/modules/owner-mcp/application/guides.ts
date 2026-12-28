@@ -178,6 +178,7 @@ const BUSINESSES: Guide = {
   howToRead: [
     "verdict: passes cierra en el estricto; almost cierra bajando hasta almostWithin; no pide más; none no tiene negocio; review: el aviso no se puede creer todavía (reviewReasons) y no cuenta como passes ni almost.",
     "reviewReasons: far_below_band (menos de la mitad del p25), bottom_percentile_unseen (percentil ≤ 5 sin ficha), surfaces_incoherent (se contradicen), area_missing (no se publicó la que valúa: casi siempre falta abrir la ficha, y la página las cuenta aparte, como «Falta la ficha»), below_land_value (menos de un tercio de lo que vale su tierra).",
+    "areaEstimated: el aviso publica el lote y no los metros cubiertos. La banda (error mediano cercano al 29 % en La Voz, contra 21 % con metros publicados) sale del lote, los dormitorios, los baños y el barrio; los metros estimados mueven la obra. Antes de decidir, pedí los metros.",
     "ifFullWorks: el veredicto si la obra fuera completa, cuando el aviso no publica estado; si difiere, pasa sólo si está bien.",
     "titleRisk boleto_only o possession condiciona el veredicto; succession se escritura al terminar la sucesión.",
     "discarded dice por qué un negocio no se calculó (horizontal_property_unit, no_apartment_market, lot_too_large, zoning_unknown…).",

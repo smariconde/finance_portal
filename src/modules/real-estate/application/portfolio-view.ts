@@ -12,7 +12,7 @@ import {
 } from "../domain/listing-portfolio";
 import { unitRemodelScope, unitVisits } from "./listing-deals";
 import { unitPortalsOf, type ListingMarketReading } from "./listing-market";
-import type { ListingValuationReading } from "./listing-valuation";
+import { segmentOf, type ListingValuationReading } from "./listing-valuation";
 
 /**
  * La cartera del owner como tabla (`portfolio-view-1.0.0`, `F13-10`): una
@@ -138,7 +138,10 @@ export function readPortfolioView(input: {
       alerts.push({ kind: "not_seen", since: history.notSeenSince });
 
     const unit = valuation?.units.get(key);
-    const segment = valuation?.segments.get(facts.propertyType);
+    const segment =
+      valuation == null
+        ? undefined
+        : segmentOf(valuation, facts.propertyType, unit);
     const percentile =
       unit !== undefined && segment?.status === "published"
         ? (segment.units.get(unit.key)?.percentile ?? null)

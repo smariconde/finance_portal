@@ -27,7 +27,11 @@ import {
 } from "./listing-deals";
 import { readHomeSearch } from "./listing-homes";
 import type { ListingMarketReading } from "./listing-market";
-import type { ListingValuationReading, UsdArsRate } from "./listing-valuation";
+import {
+  segmentOf,
+  type ListingValuationReading,
+  type UsdArsRate,
+} from "./listing-valuation";
 import { ownerDecision } from "./owner-decision";
 
 /**
@@ -101,7 +105,7 @@ export function readThesesToday(input: {
     const listing = input.market.listings.get(key)!;
     const latest = listing.revisions.at(-1)!;
     const facts = latest.facts;
-    const segment = input.valuation.segments.get(unit.propertyType);
+    const segment = segmentOf(input.valuation, unit.propertyType, unit);
     const reading =
       segment?.status === "published" ? segment.units.get(key) : undefined;
     const history = input.market.histories.get(unitKey);
@@ -113,6 +117,9 @@ export function readThesesToday(input: {
       barrio: unit.barrio,
       address: facts.addressDeclared,
       priceUsd,
+      ...(unit.areaEstimate === undefined
+        ? {}
+        : { areaEstimate: unit.areaEstimate }),
       percentile: reading?.percentile ?? null,
       daysListed: history?.daysListed ?? 0,
       daysListedAtMost: history?.daysListedAtMost ?? null,

@@ -231,6 +231,15 @@ export const PROPERTIES_DATASET: DatasetSpec = {
       sources: LISTING,
     }),
     field({
+      name: "areaEstimated",
+      type: "boolean",
+      description:
+        "true si el aviso publica el lote y no los metros cubiertos (casi toda casa de La Voz): areaM2 y usdPerM2 son estimados, y la banda sale de casas con ese lote.",
+      unit: null,
+      kind: "computed",
+      sources: MODEL,
+    }),
+    field({
       name: "usdPerM2",
       type: "integer",
       description: "Precio por metro de esa superficie.",
@@ -595,6 +604,7 @@ function rowOf(
     unrankedReason: item.status === "unranked" ? item.reason : null,
     priceUsd: item.priceUsd,
     areaM2: ranked?.areaM2 ?? null,
+    areaEstimated: ranked === null ? null : ranked.areaEstimate !== undefined,
     usdPerM2: ranked === null ? null : Math.round(ranked.usdPerM2),
     bandP25: ranked?.band.p25 ?? null,
     bandP50: ranked?.band.p50 ?? null,

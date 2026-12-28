@@ -222,7 +222,7 @@ export function HomeCard({
               barrio,
               home.coveredAreaM2 === null
                 ? null
-                : `${integer.format(home.coveredAreaM2)} m²`,
+                : `${home.areaEstimated ? "≈ " : ""}${integer.format(home.coveredAreaM2)} m²`,
               home.bedrooms === null ? null : `${home.bedrooms} dorm.`,
               `${daysListedLabel(home.history)} d`,
             ]

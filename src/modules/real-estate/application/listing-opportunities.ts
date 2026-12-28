@@ -10,7 +10,7 @@ import {
 } from "../domain/opportunity-ranking";
 import type { UnitDealReading } from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
-import type { ListingValuationReading } from "./listing-valuation";
+import { segmentOf, type ListingValuationReading } from "./listing-valuation";
 
 /**
  * Las oportunidades del mercado guardado (`F13-11`): una candidata por unidad
@@ -66,7 +66,7 @@ export function readListingOpportunities(input: {
     }
     const unit = valuation.units.get(members[0]);
     if (unit === undefined) continue;
-    const segment = valuation.segments.get(unit.propertyType);
+    const segment = segmentOf(valuation, unit.propertyType, unit);
     const reading =
       segment?.status === "published" ? segment.units.get(unit.key) : undefined;
     candidates.push({

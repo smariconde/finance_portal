@@ -538,7 +538,11 @@ function ThesisSection({
               ]}
               reading={readStressVerdict(
                 row.stress,
-                { almostWithin: thesis.almostWithin, title: row.title },
+                {
+                  almostWithin: thesis.almostWithin,
+                  title: row.title,
+                  areaEstimate: row.areaEstimate,
+                },
                 { figures: figuresOf(row.bestUse, row.stress.kind) },
               )}
               priceUsd={row.priceUsd}

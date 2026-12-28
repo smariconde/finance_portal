@@ -17,7 +17,10 @@ import type {
   ExclusionReason,
   ListingValuationReading,
 } from "@/modules/real-estate/application/listing-valuation";
-import { comparablesOf } from "@/modules/real-estate/application/listing-valuation";
+import {
+  comparablesOf,
+  segmentOf,
+} from "@/modules/real-estate/application/listing-valuation";
 import {
   AVM_COMPARABLE_VERSION,
   AVM_PARAMETERS,
@@ -28,6 +31,7 @@ import {
 } from "@/modules/real-estate/domain/avm-comparable";
 import type { ListingFacts } from "@/modules/real-estate/domain/listing-revisions";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
+import { LOT_VALUATION_VERSION } from "@/modules/real-estate/domain/lot-valuation";
 import {
   ZONE_PAIRS_PARAMETERS,
   ZONE_PAIRS_VERSION,
@@ -175,7 +179,7 @@ export function ReferenceValueSection({
   readonly addressOf: (key: string) => string | null;
 }) {
   const unit = valuation.units.get(listingKey);
-  const segment = valuation.segments.get(facts.propertyType);
+  const segment = segmentOf(valuation, facts.propertyType, unit);
   const title = (
     <h2
       id="reference-title"
@@ -244,6 +248,7 @@ export function ReferenceValueSection({
   const at = scaleOf([band.p25, band.p75, asking]);
   const comparables = comparablesOf(valuation, listingKey);
   const basis = BASIS_LABELS[segment.surfaceBasis];
+  const about = unit.areaEstimate === undefined ? "" : "≈ ";
   const position =
     asking < band.p25
       ? "debajo de la banda"
@@ -272,6 +277,26 @@ export function ReferenceValueSection({
             Sesgada por ubicación
           </Badge>
         ) : null}
+        {unit.areaEstimate === undefined ? null : (
+          <span className="flex items-center gap-0.5">
+            <Badge variant="outline">m² estimados</Badge>
+            <InfoTip title="Valuada por el lote">
+              <p>
+                El aviso publica el lote y no los metros cubiertos. La
+                referencia sale de lo que se pide por casas con ese lote,
+                dormitorios, baños, barrio y valor de la tierra, sin usar metros
+                estimados.
+              </p>
+              <p>
+                Los cubiertos, entre {usd.format(unit.areaEstimate.fromM2)} y{" "}
+                {usd.format(unit.areaEstimate.toM2)} m², se estiman por casas
+                parecidas y sólo cuentan para la obra y el USD/m². Al leer la
+                ficha se reemplazan por los publicados. Regla{" "}
+                <code className="font-mono">{LOT_VALUATION_VERSION}</code>.
+              </p>
+            </InfoTip>
+          </span>
+        )}
         {unit.barrio === null ? (
           <Badge variant="outline">Sin barrio</Badge>
         ) : reading.barrioShrunk ? (
@@ -288,14 +313,14 @@ export function ReferenceValueSection({
             size="default"
             label="Pide"
             value={money(asking)}
-            detail={`${usd.format(Math.round(unit.usdPerM2))} USD/m² ${basis}`}
+            detail={`${about}${usd.format(Math.round(unit.usdPerM2))} USD/m² ${basis}`}
           />
           <StatTile
             variant="inset"
             size="default"
             label="Referencia"
             value={money(band.p50)}
-            detail={`${usd.format(reading.bandPerM2.p50)} USD/m² ${basis}`}
+            detail={`${about}${usd.format(reading.bandPerM2.p50)} USD/m² ${basis}`}
           />
           <StatTile
             variant="inset"

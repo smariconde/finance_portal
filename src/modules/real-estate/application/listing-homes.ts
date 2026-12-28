@@ -8,7 +8,7 @@ import {
   type HomeSearch,
 } from "../domain/home-search";
 import { marketLandRatio } from "../domain/land-value-plausibility";
-import { listingConfidence, surfaceState } from "../domain/listing-confidence";
+import { listingConfidence } from "../domain/listing-confidence";
 import { assessListing } from "../domain/listing-quality";
 import { OPPORTUNITY_PARAMETERS } from "../domain/opportunity-ranking";
 import { ownsWholeParcel, purchasedObjectOf } from "../domain/purchased-object";
@@ -18,9 +18,18 @@ import {
   thesisMatches,
   type ThesisDefinition,
 } from "../domain/real-estate-thesis";
-import { iccInUsd, unitRemodelScope } from "./listing-deals";
+import {
+  coveredAreaOf,
+  iccInUsd,
+  surfacesOf,
+  unitRemodelScope,
+} from "./listing-deals";
 import type { ListingMarketReading } from "./listing-market";
-import type { ListingValuationReading, UsdArsRate } from "./listing-valuation";
+import {
+  segmentOf,
+  type ListingValuationReading,
+  type UsdArsRate,
+} from "./listing-valuation";
 import { ownerDecision } from "./owner-decision";
 
 /**
@@ -85,11 +94,10 @@ export function readHomeSearch(input: {
     });
     if (!matches || barrio === null) continue;
 
-    const segment = valuation.segments.get(facts.propertyType);
+    const segment = segmentOf(valuation, facts.propertyType, unit);
     const reading =
       segment?.status === "published" ? segment.units.get(key) : undefined;
-    const coveredAreaM2 =
-      facts.coveredAreaM2 === null ? null : Number(facts.coveredAreaM2);
+    const coveredAreaM2 = coveredAreaOf(facts, unit);
     const visitScope = unitRemodelScope(
       market,
       key,
@@ -109,6 +117,7 @@ export function readHomeSearch(input: {
       address: facts.addressDeclared,
       priceUsd,
       coveredAreaM2,
+      ...(unit?.areaEstimate === undefined ? {} : { areaEstimated: true }),
       bedrooms: facts.bedrooms,
       band: reading?.bandTotal ?? null,
       percentile: reading?.percentile ?? null,
@@ -143,7 +152,7 @@ export function readHomeSearch(input: {
             reading.bandTotal.p25 * OPPORTUNITY_PARAMETERS.farBelowFraction,
         percentile: reading?.percentile ?? null,
         detailSeen: latest.detailSeen,
-        surfaces: surfaceState(facts),
+        surfaces: surfacesOf(facts, unit),
         wholeParcel: ownsWholeParcel(
           purchasedObjectOf({
             propertyType: facts.propertyType,

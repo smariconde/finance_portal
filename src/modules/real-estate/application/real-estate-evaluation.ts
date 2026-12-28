@@ -80,8 +80,11 @@ import { mapPlacementOf, type MapPlacement } from "./listing-map";
  *
  * Desde `1.14.0` (`F15-23`) publica cuánto se pide por la misma propiedad en
  * cada barrio (`barrio-prices-1.0.0`), lo que colorea el mapa.
+ *
+ * Desde `1.15.0` (`F15-24`) valúa por su lote las casas de La Voz que no
+ * publican metros cubiertos (`lot-valuation-1.0.0`).
  */
-export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.14.0";
+export const REAL_ESTATE_EVALUATION_VERSION = "real-estate-evaluation-1.15.0";
 
 /** Lo que la tarjeta, el mapa y el MCP toman de los avisos de la casa. */
 export type UnitDisplay = {
