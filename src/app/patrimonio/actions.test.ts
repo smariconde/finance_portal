@@ -42,6 +42,7 @@ import { createInMemoryWealthAccountStore } from "@/modules/wealth/infrastructur
 import { syncWealth } from "./actions";
 
 const HOLDER = "00000000-0000-4000-8000-00000000000a";
+const ACCOUNTS = { retryBefore: null, issuers: false };
 let logged: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -58,12 +59,12 @@ afterEach(() => vi.restoreAllMocks());
 describe("syncWealth", () => {
   it("does not leave when locked or without rights", async () => {
     state.serves = false;
-    expect(await syncWealth({ retryBefore: null })).toEqual({
+    expect(await syncWealth(ACCOUNTS)).toEqual({
       state: "unavailable",
     });
     state.serves = true;
     state.blocked = ["rights"];
-    expect(await syncWealth({ retryBefore: null })).toEqual({
+    expect(await syncWealth(ACCOUNTS)).toEqual({
       state: "unavailable",
     });
     expect(state.egress).not.toHaveBeenCalled();
@@ -73,9 +74,9 @@ describe("syncWealth", () => {
     for (const input of [
       null,
       {},
-      { retryBefore: "ayer" },
-      { retryBefore: null, holderId: HOLDER },
-      { retryBefore: null, url: "https://example.com" },
+      { ...ACCOUNTS, retryBefore: "ayer" },
+      { ...ACCOUNTS, holderId: HOLDER },
+      { ...ACCOUNTS, url: "https://example.com" },
     ]) {
       expect(await syncWealth(input)).toEqual({ state: "invalid" });
     }
@@ -84,17 +85,20 @@ describe("syncWealth", () => {
 
   it("asks nothing without a usable connection", async () => {
     state.holders = [];
-    expect(await syncWealth({ retryBefore: null })).toMatchObject({
+    expect(await syncWealth(ACCOUNTS)).toMatchObject({
       state: "fresh",
     });
     expect(state.egress).not.toHaveBeenCalled();
     // Los avisos salen recién con todo al día.
     expect(state.alerts).toHaveBeenCalledTimes(1);
+    // La vuelta de los emisores no los repite.
+    await syncWealth({ ...ACCOUNTS, issuers: true });
+    expect(state.alerts).toHaveBeenCalledTimes(1);
   });
 
   it("returns only the state of a step that failed", async () => {
     state.egress.mockRejectedValue(new Error("cuenta 123 token-secreto"));
-    const result = await syncWealth({ retryBefore: null });
+    const result = await syncWealth(ACCOUNTS);
     expect(Object.keys(result).sort()).toEqual(["at", "state"]);
     expect(result.state).toBe("stepped");
     expect(state.alerts).not.toHaveBeenCalled();
@@ -106,7 +110,7 @@ describe("syncWealth", () => {
         throw new Error("postgresql://secreto");
       },
     };
-    expect(await syncWealth({ retryBefore: null })).toMatchObject({
+    expect(await syncWealth(ACCOUNTS)).toMatchObject({
       state: "error",
     });
     expect(JSON.stringify(logged.mock.calls)).not.toContain("secreto");

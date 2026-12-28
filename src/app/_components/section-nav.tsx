@@ -29,7 +29,8 @@ export function SectionNav<K extends string>({
 }) {
   return (
     <nav aria-label={label}>
-      <ul className={segmentGroupClass}>
+      {/* En un teléfono angosto pasa a dos renglones: ninguna ruta queda afuera. */}
+      <ul className={cn(segmentGroupClass, "flex-wrap")}>
         {items.map((item) => (
           <li key={item.key}>
             <Link

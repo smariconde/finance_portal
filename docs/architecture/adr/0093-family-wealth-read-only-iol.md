@@ -651,3 +651,42 @@ código: hasta que se implemente, la puerta y la conexión siguen siendo de lect
   apagado, sus filas no salen.
 - **`F16-10` va primero** y suma que el agente pueda pedir una actualización de las
   cuentas: el horario lo pone su tarea programada, así que no hace falta Vercel Cron.
+
+## Enmienda del 2026-12-28: «Al día» habla de las cuentas (`F16-03`, `F16-06`)
+
+La primera lectura de emisores en Production tardó unos 30 segundos por empresa y dejaba
+«Actualizando» más de diez minutos con las cuentas ya leídas en diez segundos. La página
+ahora termina las cuentas, dice «Al día» y sigue con los emisores aparte, releyéndose una
+sola vez al final. Sin ninguna tasa de caución leída, el motivo es `not_asked` (se pide de
+11 a 17, con rueda), no que IOL no la informó.
+
+## Enmienda del 2026-12-28: qué pasa si (`F16-11`)
+
+`/patrimonio/escenarios` lee la cartera guardada con otros supuestos
+(`wealth-scenarios-1.0.0`). No hay migración, tabla ni pedido de red: el servidor arma a
+qué reacciona cada tenencia y el navegador recalcula al escribir, así que ningún supuesto
+viaja ni se guarda.
+
+1. **Un bono en dólares se descuenta pago por pago**: valor guardado × P(TIR + suba) ÷
+   P(TIR). La TIR sale del precio al que IOL lo valúa, pasado a MEP, y no del catálogo,
+   que puede ser de otra rueda. Sin cambios el factor es exactamente 1.
+2. **La suba suma cada cosa una vez**: tasa de Estados Unidos, más el riesgo país si es
+   público o el spread de las ON si es privado, más el extra del petróleo si el emisor
+   produce petróleo o le da servicio. El spread se mide sobre esa tasa.
+3. **El petróleo usa una lista declarada** (`oil-issuers-1.0.0`, por CUIT) además del
+   sector de IOL, que rotula «Energía» a varias petroleras. No toca acciones ni CEDEAR.
+4. **Los pesos pierden lo que sube el dólar.** El CER recupera la parte que se declara que
+   pasa a precios y el dólar linked, toda: supone que el mayorista sube igual que el MEP.
+5. **Acciones y CEDEAR** caen lo que se escribe, en dólares. Nunca una beta.
+6. **Un default paga el recupero sobre el capital y los corridos**, no sobre el precio. Si
+   no se puede calcular lo que debe, va sobre el valor de hoy y la fila lo dice. El emisor
+   en default no recibe además los otros cambios.
+7. **Lo que no se puede revaluar queda igual y se nombra.** Un fondo se mueve sólo con su
+   moneda, porque no se lee qué tiene adentro. Tampoco se revalúa una TIR fuera de −5 a
+   100 %: es algo que vence en días o una ficha que no va con el precio.
+
+Los seis de entrada (`scenario-presets-1.0.0`) son supuestos redondos y editables, no una
+medición: +1 punto de tasas; +5 de riesgo país con +2 en las ON; +30 % del dólar con la
+mitad a precios; −30 % en acciones y CEDEAR; +3 puntos a las petroleras; y el mayor emisor
+privado sin pagar, con 35 % de recupero. Quedan afuera las tasas en pesos, el arrastre
+automático de un escenario a otro (se combinan a mano) y el default de todo un grupo.

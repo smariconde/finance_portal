@@ -144,7 +144,12 @@ describe("repo", () => {
         rate({ dueOn: "2026-12-17", capturedAt: NOW, rate: "22" }),
       ]),
     ).toMatchObject({ net: "1611.06", on: "2026-12-16" });
-    expect(repo([])).toMatchObject({ net: null, gap: "no_rate" });
+    // Leída sin tasa no es lo mismo que todavía no leída.
+    expect(repo([rate({ rate: null })])).toMatchObject({
+      net: null,
+      gap: "no_rate",
+    });
+    expect(repo([])).toMatchObject({ net: null, gap: "not_asked" });
     expect(
       repo([rate({ capturedAt: "2026-12-10T15:00:00.000Z" })]),
     ).toMatchObject({ net: null, gap: "stale_rate" });
@@ -156,7 +161,9 @@ describe("repo", () => {
       }).rows[0]!.exits[0],
     ).toMatchObject({ net: "-0.01", netAnnual: "-0.40" });
     // Una tasa en dólares no sirve para pesos.
-    expect(repo([rate({ currency: "USD" })])).toMatchObject({ gap: "no_rate" });
+    expect(repo([rate({ currency: "USD" })])).toMatchObject({
+      gap: "not_asked",
+    });
   });
 });
 

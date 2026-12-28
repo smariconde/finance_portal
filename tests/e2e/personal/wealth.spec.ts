@@ -74,6 +74,24 @@ test("el plan dice que la base no respondió y no pide números", async ({
   await expect(main.getByRole("textbox")).toHaveCount(0);
 });
 
+test("los escenarios dicen que la base no respondió y no calculan nada", async ({
+  page,
+}) => {
+  await page.goto(ROUTES.wealthScenarios);
+  const main = withinMain(page);
+  await expect(
+    main.getByRole("heading", { level: 1, name: "Escenarios" }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", {
+      level: 2,
+      name: "Base de trading no disponible",
+    }),
+  ).toBeVisible();
+  await expect(main.getByRole("spinbutton")).toHaveCount(0);
+  await expect(main.getByRole("table")).toHaveCount(0);
+});
+
 test("los cobros dicen que la base no respondió y no prometen nada", async ({
   page,
 }) => {
