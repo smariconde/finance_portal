@@ -7,7 +7,6 @@ import { InfoTip } from "@/app/_components/info-tip";
 import { monthTitle } from "@/app/_components/market-format";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
-import { SectionNav } from "@/app/_components/section-nav";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -30,12 +29,8 @@ import { safeErrorSummary } from "@/server/trading/safe-error";
 import { loadReturnsView, type ReturnsView } from "@/server/wealth/returns";
 
 import { DatabaseNotice, Notice, WealthNav } from "../_components/wealth-frame";
-import { ReturnsChart } from "./_components/returns-chart";
 import { money, RETURNS_GAP } from "./_components/returns-format";
-import {
-  ReturnsReferences,
-  ReturnsSummary,
-} from "./_components/returns-panels";
+import { ReturnsNav, ReturnsWorkspace } from "./_components/returns-workspace";
 
 export const metadata: Metadata = {
   title: "Rendimiento | Torii Financiero",
@@ -71,8 +66,8 @@ function Income({
     <Card>
       <CardHeader className="border-b">
         <CardTitle as="h2" className="flex items-center gap-0.5">
-          Cobrado por mes
-          <InfoTip title="Cobrado por mes">
+          Cobrado en doce meses
+          <InfoTip title="Cobrado en doce meses">
             <p>
               Lo que las inversiones pagaron, al MEP de cada día. Ya está dentro
               de lo ganado: no se suma otra vez.
@@ -156,29 +151,19 @@ function Returns({ view }: { readonly view: ReturnsView }) {
         </p>
       ))}
       {result.ok ? (
-        <>
-          <ReturnsSummary returns={result.returns} />
-          <Card>
-            <CardHeader className="border-b">
-              <CardTitle as="h2">Lo que se puso y lo que vale</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ReturnsChart
-                points={result.returns.points}
-                currency={currency}
-              />
-            </CardContent>
-          </Card>
-        </>
+        <ReturnsWorkspace
+          series={result.series}
+          source="IOL"
+          aside={<Income income={income} currency={currency} />}
+        />
       ) : (
-        <Notice title="Todavía no se puede calcular">
-          <p>{RETURNS_GAP[result.gap]}</p>
-        </Notice>
+        <>
+          <Notice title="Todavía no se puede calcular">
+            <p>{RETURNS_GAP[result.gap]}</p>
+          </Notice>
+          <Income income={income} currency={currency} />
+        </>
       )}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        {result.ok ? <ReturnsReferences returns={result.returns} /> : null}
-        <Income income={income} currency={currency} />
-      </div>
     </>
   );
 }
@@ -243,7 +228,6 @@ export default async function WealthReturnsPage({
     }
   }
 
-  const period = view?.result.ok ? view.result.returns : null;
   return (
     <PageContainer>
       <PageHeader
@@ -253,7 +237,7 @@ export default async function WealthReturnsPage({
           <>
             <WealthNav current="returns" />
             {view === null || view.holders.length < 2 ? null : (
-              <SectionNav
+              <ReturnsNav
                 label="Titular"
                 current={view.selected ?? "all"}
                 items={[
@@ -271,7 +255,7 @@ export default async function WealthReturnsPage({
               />
             )}
             {view === null || view.holders.length === 0 ? null : (
-              <SectionNav
+              <ReturnsNav
                 label="Moneda"
                 current={view.currency}
                 items={[
@@ -290,14 +274,7 @@ export default async function WealthReturnsPage({
             )}
           </>
         }
-      >
-        {period === null ? null : (
-          <p className="text-sm text-muted-foreground">
-            Del {formatCalendarDate(period.from)} al{" "}
-            {formatCalendarDate(period.to)}, según el valor diario de IOL
-          </p>
-        )}
-      </PageHeader>
+      />
       {body}
     </PageContainer>
   );

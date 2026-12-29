@@ -1,3 +1,4 @@
+import { shortMonthYear } from "@/app/_components/market-format";
 import {
   formatAmount,
   formatCompactAmount,
@@ -30,6 +31,48 @@ export function signedMoney(currency: ReturnCurrency, value: string): string {
   const sign = /^[+\-−]/u.exec(text)?.[0] ?? "";
   return `${sign}${SIGN[currency]}\u00a0${text.slice(sign.length)}`;
 }
+/** Hasta acá se marcan días; más largo, comienzos de mes. */
+const DAY_TICKS_UNTIL = 100;
+const DAY_TICKS = 8;
+const MONTH_TICKS = 12;
+/** Los días que se marcan en el eje, de días seguidos. */
+export function dateTicks(days: readonly string[]): {
+  readonly ticks: readonly string[];
+  readonly format: (day: string) => string;
+} {
+  if (days.length <= DAY_TICKS_UNTIL) {
+    const step = Math.ceil(days.length / (DAY_TICKS * 7)) * 7;
+    return {
+      ticks: days.filter((_, index) => index % step === 0),
+      format: (day) => `${day.slice(8, 10)}/${day.slice(5, 7)}`,
+    };
+  }
+  const months = days.filter((day) => day.endsWith("-01"));
+  const step =
+    [1, 2, 3, 6, 12, 24].find((size) => months.length / size <= MONTH_TICKS) ??
+    60;
+  return {
+    // Contados desde enero, así un paso de tres marca trimestres.
+    ticks: months.filter((day) => {
+      const [year, month] = day.split("-").map(Number) as [number, number];
+      return (year * 12 + month - 1) % step === 0;
+    }),
+    format: shortMonthYear,
+  };
+}
+
+/** Lo que va a la tabla: cada semana en un período corto, y si no cada mes. */
+export function tablePoints(points: readonly ReturnPoint[]) {
+  const weekly = points.length <= DAY_TICKS_UNTIL;
+  return points.filter(({ on }, index) => {
+    const next = points[index + 1];
+    if (next === undefined) return true;
+    return weekly
+      ? new Date(`${on}T00:00:00Z`).getUTCDay() === 5
+      : next.on.slice(0, 7) !== on.slice(0, 7);
+  });
+}
+
 /** Los dos importes ya vienen en centavos. */
 export const gainOf = ({ value, contributed }: ReturnPoint) =>
   (

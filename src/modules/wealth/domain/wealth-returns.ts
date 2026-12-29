@@ -36,9 +36,8 @@ const TRANSFER_DAYS = 5;
 /** Un nivel de referencia más viejo que esto no se usa. */
 const MAX_LEVEL_AGE_DAYS = 7;
 
-const { parseDecimal, divide, toFixedScale } = createDecimalOperations(
-  (code, message) => new Error(`${code}: ${message}`),
-);
+const { parseDecimal, divide, toFixedScale, formatDecimal } =
+  createDecimalOperations((code, message) => new Error(`${code}: ${message}`));
 const PATH = "wealth-returns";
 const parse = (value: string) => parseDecimal(value, PATH);
 const cents = (value: Dec) => toFixedScale(value, 2, PATH);
@@ -135,6 +134,35 @@ export type WealthReturnsResult =
   | { readonly ok: true; readonly returns: WealthReturns }
   | { readonly ok: false; readonly gap: ReturnsGap };
 
+/** Un día de las cuentas ya sumadas, en la moneda elegida. */
+export type SeriesDay = {
+  readonly date: string;
+  readonly value: string;
+  readonly net: string;
+  readonly mep: string;
+};
+/** Lo que hace falta para medir cualquier período sin volver a leer nada. */
+export type ReturnsSeries = {
+  readonly currency: ReturnCurrency;
+  /** Todos los días, seguidos y ascendentes. */
+  readonly days: readonly SeriesDay[];
+  /** S&P 500 con dividendos, en dólares. */
+  readonly sp500: readonly Level[];
+  /** Inflación mensual de Argentina, en porcentaje. */
+  readonly inflation: readonly Level[];
+};
+export type ReturnsSeriesResult =
+  | { readonly ok: true; readonly series: ReturnsSeries }
+  | { readonly ok: false; readonly gap: ReturnsGap };
+
+type ReturnsInput = {
+  readonly holders: readonly HolderDays[];
+} & Omit<ReturnsSeries, "days">;
+
+type Combined =
+  | { readonly ok: true; readonly days: readonly Day[] }
+  | { readonly ok: false; readonly gap: ReturnsGap };
+
 /**
  * Suma las cuentas día por día, donde todas tienen historia. Un traspaso del mismo
  * día se cancela en la suma.
@@ -142,9 +170,7 @@ export type WealthReturnsResult =
 function combine(
   holders: readonly HolderDays[],
   currency: ReturnCurrency,
-):
-  | { readonly ok: true; readonly days: readonly Day[] }
-  | { readonly ok: false; readonly gap: ReturnsGap } {
+): Combined {
   if (holders.length === 0 || holders.some(({ days }) => days.length === 0)) {
     return { ok: false, gap: "no_history" };
   }
@@ -190,13 +216,17 @@ function combine(
     }
     days.push({ date, value, net, mep });
   }
+  return funded(days);
+}
+
+function funded(days: readonly Day[]): Combined {
   // Antes de la primera plata no hay nada que medir.
-  const funded = days.findIndex(
+  const first = days.findIndex(
     ({ value, net }) => !value.isZero() || !net.isZero(),
   );
-  if (funded === -1) return { ok: false, gap: "no_money" };
+  if (first === -1) return { ok: false, gap: "no_money" };
   // La víspera entra con valor cero, así el primer día también cuenta.
-  const kept = days.slice(Math.max(0, funded - 1));
+  const kept = days.slice(Math.max(0, first - 1));
   return kept.length < 2
     ? { ok: false, gap: "too_short" }
     : { ok: true, days: kept };
@@ -363,18 +393,66 @@ export function priceLevels(
   return levels;
 }
 
-export function buildWealthReturns(input: {
-  readonly holders: readonly HolderDays[];
-  readonly currency: ReturnCurrency;
-  /** S&P 500 con dividendos, en dólares. */
-  readonly sp500: readonly Level[];
-  /** Inflación mensual de Argentina, en porcentaje. */
-  readonly inflation: readonly Level[];
-}): WealthReturnsResult {
-  const { currency } = input;
-  const combined = combine(input.holders, currency);
+/** Las cuentas sumadas y sus referencias, para medir después el período que se quiera. */
+export function wealthSeries({
+  holders,
+  currency,
+  sp500,
+  inflation,
+}: ReturnsInput): ReturnsSeriesResult {
+  const combined = combine(holders, currency);
   if (!combined.ok) return combined;
-  const { days } = combined;
+  const text = (value: Dec) => formatDecimal(value, PATH);
+  return {
+    ok: true,
+    series: {
+      currency,
+      days: combined.days.map(({ date, value, net, mep }) => ({
+        date,
+        value: text(value),
+        net: text(net),
+        mep: text(mep),
+      })),
+      sp500,
+      inflation,
+    },
+  };
+}
+
+/**
+ * Lo mismo entre dos cierres: lo que había en `base` es el punto de partida, y cuenta
+ * lo que pasó después, hasta `to` inclusive.
+ */
+export function measureReturns(
+  series: ReturnsSeries,
+  window: { readonly base: string; readonly to: string } | null = null,
+): WealthReturnsResult {
+  const combined = funded(
+    series.days
+      .filter(
+        ({ date }) =>
+          window === null || (date >= window.base && date <= window.to),
+      )
+      .map(({ date, value, net, mep }) => ({
+        date,
+        value: parse(value),
+        net: parse(net),
+        mep: parse(mep),
+      })),
+  );
+  return combined.ok ? measure(combined.days, series) : combined;
+}
+
+export function buildWealthReturns(input: ReturnsInput): WealthReturnsResult {
+  const combined = combine(input.holders, input.currency);
+  return combined.ok ? measure(combined.days, input) : combined;
+}
+
+function measure(
+  days: readonly Day[],
+  input: Omit<ReturnsSeries, "days">,
+): WealthReturnsResult {
+  const { currency } = input;
   const first = days[0]!;
   const last = days.at(-1)!;
   const start = first.value.isZero() ? days[1]!.date : first.date;

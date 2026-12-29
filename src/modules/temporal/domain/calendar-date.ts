@@ -29,7 +29,11 @@ function toUtcMs(date: string): number {
  * año no bisiesto, nunca en el 1 de marzo: correr el corte hacia adelante dejaría
  * afuera un cierre que entra.
  */
-export function subtractCalendarYears(date: string, years: number): string {
+export const subtractCalendarYears = (date: string, years: number) =>
+  subtractCalendarMonths(date, years * 12);
+
+/** Misma fecha `months` meses antes, o el último día de ese mes si no llega. */
+export function subtractCalendarMonths(date: string, months: number): string {
   toUtcMs(date);
 
   const [year, month, day] = date.split("-").map(Number) as [
@@ -37,12 +41,14 @@ export function subtractCalendarYears(date: string, years: number): string {
     number,
     number,
   ];
-  const targetYear = year - years;
-  const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+  const count = year * 12 + (month - 1) - months;
+  const targetYear = Math.floor(count / 12);
+  const targetMonth = count - targetYear * 12 + 1;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
 
   return [
     String(targetYear).padStart(4, "0"),
-    String(month).padStart(2, "0"),
+    String(targetMonth).padStart(2, "0"),
     String(Math.min(day, lastDay)).padStart(2, "0"),
   ].join("-");
 }

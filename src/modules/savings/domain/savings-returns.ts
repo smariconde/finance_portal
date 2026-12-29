@@ -8,8 +8,10 @@ import {
 } from "@/modules/temporal/domain/calendar-date";
 import type { IolAccountDay } from "@/modules/wealth/domain/iol-account";
 import {
-  buildWealthReturns,
+  measureReturns,
+  wealthSeries,
   type Level,
+  type ReturnsSeriesResult,
   type WealthReturnsResult,
 } from "@/modules/wealth/domain/wealth-returns";
 
@@ -93,12 +95,23 @@ function accountDay(date: string, valueUsd: string, net: string) {
   } satisfies IolAccountDay;
 }
 
-export function buildSavingsReturns(input: {
+type SavingsReturnsInput = {
   /** Ascendente. */
   readonly days: readonly SavingsDay[];
   /** S&P 500 con dividendos, en dólares. */
   readonly sp500: readonly Level[];
-}): WealthReturnsResult {
+};
+
+/** Desde que se abrió la cuenta. */
+export function buildSavingsReturns(
+  input: SavingsReturnsInput,
+): WealthReturnsResult {
+  const result = savingsSeries(input);
+  return result.ok ? measureReturns(result.series) : result;
+}
+
+/** Los días de la cuenta, para medir el período que se quiera. */
+export function savingsSeries(input: SavingsReturnsInput): ReturnsSeriesResult {
   // Antes de un día sin aporte conocido no se mide: ese día es el punto de partida.
   const known = input.days.slice(
     Math.max(
@@ -123,7 +136,7 @@ export function buildSavingsReturns(input: {
     }
     rows.push(accountDay(day.on, day.valueUsd, day.netUsd ?? "0"));
   }
-  return buildWealthReturns({
+  return wealthSeries({
     holders: [{ holderId: "balanz", days: rows }],
     currency: "USD",
     sp500: input.sp500,

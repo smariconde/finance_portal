@@ -8,19 +8,13 @@ import {
   DatabaseNotice,
   Notice,
 } from "@/app/patrimonio/_components/wealth-frame";
-import { ReturnsChart } from "@/app/patrimonio/rendimiento/_components/returns-chart";
 import { RETURNS_GAP } from "@/app/patrimonio/rendimiento/_components/returns-format";
-import {
-  ReturnsReferences,
-  ReturnsSummary,
-} from "@/app/patrimonio/rendimiento/_components/returns-panels";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ReturnsWorkspace } from "@/app/patrimonio/rendimiento/_components/returns-workspace";
 import {
   servesRealData,
   servesSavingsReading,
   servesTradingData,
 } from "@/modules/configuration/domain/config-health";
-import { formatCalendarDate } from "@/modules/valuation/domain/display-format";
 import type { ReturnsGap } from "@/modules/wealth/domain/wealth-returns";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import {
@@ -51,22 +45,11 @@ const GAP: Record<ReturnsGap, string> = {
 };
 
 function History({ view }: { readonly view: SavingsHistoryView }) {
-  const { returns: result, coverage, payments } = view;
+  const { series: result, coverage, payments } = view;
   return (
     <>
       {result.ok ? (
-        <>
-          <ReturnsSummary returns={result.returns} />
-          <Card>
-            <CardHeader className="border-b">
-              <CardTitle as="h2">Lo que se puso y lo que vale</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ReturnsChart points={result.returns.points} currency="USD" />
-            </CardContent>
-          </Card>
-          <ReturnsReferences returns={result.returns} />
-        </>
+        <ReturnsWorkspace series={result.series} source="Balanz" />
       ) : (
         <Notice title="Todavía no se puede calcular">
           <p>{GAP[result.gap]}</p>
@@ -120,9 +103,8 @@ export default async function SavingsHistoryPage() {
   const empty =
     view !== null &&
     view.coverage === null &&
-    !view.returns.ok &&
-    view.returns.gap === "no_history";
-  const period = view?.returns.ok ? view.returns.returns : null;
+    !view.series.ok &&
+    view.series.gap === "no_history";
 
   return (
     <PageContainer>
@@ -130,15 +112,7 @@ export default async function SavingsHistoryPage() {
         id="savings-history-title"
         title="Historia"
         nav={<SavingsNav current="history" />}
-      >
-        {period === null ? null : (
-          <p className="text-sm text-muted-foreground">
-            Del {formatCalendarDate(period.from)} al{" "}
-            {formatCalendarDate(period.to)}, en dólares, según el valor diario
-            de Balanz
-          </p>
-        )}
-      </PageHeader>
+      />
       {failed ? (
         <DatabaseNotice reference={reference} />
       ) : view !== null && !empty ? (

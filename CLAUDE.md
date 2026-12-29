@@ -2394,7 +2394,7 @@ other data: it sums in pesos and converts at Balanz's own MEP, never using its d
 which counts cable dollars one to one. The day change is Balanz's and hides on a day with
 deposits. The MCP dataset is `savings_positions`.
 
-Since `F17-03` (in progress until the real history arrives in Production, ADR 0094 amendment,
+Since `F17-03` (done 2026-12-29, ADR 0094 amendment,
 trading migration `0021`, `portal-mcp-tools-2.6.0`) `/ahorros/historia` shows what was put in,
 what it returned, what was collected and every movement since the account opened. The extension
 brings it alone (`history-plan.ts`: the daily value plus 90-day movement windows backwards);
@@ -2407,6 +2407,15 @@ refused (`mass_change`). A trade in dollars is two rows, its costs in pesos at p
 from the IOL sheets, so `wealth-sync` also follows the issues held in Balanz (`alsoHeld`). MCP:
 `savings_returns` and `savings_movements`. Files under `src/modules/savings/domain/` that the
 extension bundles must not use the `@` alias.
+
+Since `F17-05` (in progress until the owner's review, no migration) both returns pages
+(`/ahorros/historia`, `/patrimonio/rendimiento`) share `ReturnsWorkspace`: the server sends the
+combined daily series (`wealthSeries`) and the browser measures the chosen period
+(`measureReturns`, `returns-window-1.0.0`: 1M to Todo, a calendar year or two dates), so changing
+it reads no database. A period starts at a close —what was there is the opening, never a gain—
+and lives in the URL (`periodo`, or `desde` and `hasta`); `ReturnsNav` carries it across holder
+and currency. In the chart the band between the two lines is the gain, so its axis may start
+above zero.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

@@ -77,24 +77,46 @@ function RateTile({
 /** Cuánto se puso, cuánto se ganó y las dos formas de medir lo que rindió. */
 export function ReturnsSummary({
   returns,
+  partial,
+  past,
 }: {
   readonly returns: WealthReturns;
+  /** Es una parte de la historia: lo que ya había es el punto de partida. */
+  readonly partial: boolean;
+  /** Termina antes que la historia. */
+  readonly past: boolean;
 }) {
   const { currency } = returns;
   const opened = Number(returns.opening) !== 0;
+  const still = [returns.deposits, returns.withdrawals].every(
+    (amount) => Number(amount) === 0,
+  );
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <StatTile
-        className={TILE}
-        label="Se puso"
-        value={money(currency, returns.contributed)}
-        detail={
-          <>
-            {opened ? `Había ${money(currency, returns.opening)}. ` : null}
-            {`Entró ${money(currency, returns.deposits)}, salió ${money(currency, returns.withdrawals)}`}
-          </>
-        }
-      />
+      {partial && opened ? (
+        <StatTile
+          className={TILE}
+          label="Había al empezar"
+          value={money(currency, returns.opening)}
+          detail={
+            still
+              ? "Sin aportes ni retiros"
+              : `Entró ${money(currency, returns.deposits)}, salió ${money(currency, returns.withdrawals)}`
+          }
+        />
+      ) : (
+        <StatTile
+          className={TILE}
+          label="Se puso"
+          value={money(currency, returns.contributed)}
+          detail={
+            <>
+              {opened ? `Había ${money(currency, returns.opening)}. ` : null}
+              {`Entró ${money(currency, returns.deposits)}, salió ${money(currency, returns.withdrawals)}`}
+            </>
+          }
+        />
+      )}
       <StatTile
         className={TILE}
         label="Se ganó"
@@ -103,7 +125,7 @@ export function ReturnsSummary({
             {signedMoney(currency, returns.gain)}
           </span>
         }
-        detail={`Vale ${money(currency, returns.value)}`}
+        detail={`${past ? "Al final valía" : "Vale"} ${money(currency, returns.value)}`}
       />
       <RateTile
         label="Rindió la cartera"
@@ -127,7 +149,7 @@ export function ReturnsSummary({
               Cómo le fue a <strong>cada peso y dólar aportado</strong> desde su
               fecha. Si se puso mucho antes de una suba, da más que la cartera.
             </p>
-            <p>Es la tasa que explica el valor de hoy (XIRR).</p>
+            <p>Es la tasa que explica el valor final (XIRR).</p>
           </>
         }
       />

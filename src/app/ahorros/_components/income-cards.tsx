@@ -50,8 +50,8 @@ export function CollectedCard({
     <Card>
       <CardHeader className="border-b">
         <CardTitle as="h2" className="flex items-center gap-0.5">
-          Cobrado por mes
-          <InfoTip title="Cobrado por mes">
+          Cobrado en doce meses
+          <InfoTip title="Cobrado en doce meses">
             <p>
               Lo que las inversiones pagaron en los últimos doce meses. Ya está
               dentro de lo ganado: no se suma otra vez.

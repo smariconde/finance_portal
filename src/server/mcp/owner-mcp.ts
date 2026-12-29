@@ -88,6 +88,7 @@ import {
 } from "@/server/real-estate/load-real-estate";
 import { readTradeEntry } from "@/server/trading/trade-entry";
 import { loadJournalState, readJournal } from "@/server/trading/transactions";
+import { measureReturns } from "@/modules/wealth/domain/wealth-returns";
 import { loadSavingsHistory } from "@/server/savings/savings-history";
 import { loadSavingsView } from "@/server/savings/savings-view";
 import { deliverWealthAlerts } from "@/server/wealth/alerts";
@@ -362,7 +363,15 @@ function pageReaders(health: ConfigHealth): OwnerMcpReaders {
         }
       : null,
     savingsHistory: trading
-      ? () => loadSavingsHistory(new Date().toISOString())
+      ? async () => {
+          const { series, ...history } = await loadSavingsHistory(
+            new Date().toISOString(),
+          );
+          return {
+            ...history,
+            returns: series.ok ? measureReturns(series.series) : series,
+          };
+        }
       : null,
     ideas: trading ? readIdeas : null,
     journal: trading
