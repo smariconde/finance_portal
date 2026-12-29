@@ -13,7 +13,7 @@ import type { AdrPairRepository } from "./adr-pair-repository";
  */
 export async function readImpliedCcl(
   query: PointInTimeQuery,
-  repository: AdrPairRepository,
+  repository: Pick<AdrPairRepository, "listLegCloses">,
   options: { readonly fromOn?: string } = {},
 ): Promise<readonly ImpliedCclPoint[]> {
   const legIds = DECLARED_ADR_PAIRS.flatMap((pair) => [

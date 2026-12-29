@@ -338,7 +338,7 @@ el plan pago, que el owner deja el 2027-01-01. Decisión:
   `notifications/application/telegram-message.ts`, compartido con las
   alertas de inmuebles, que no cambian.
 - **`mcp-transfer-budget-1.0.0`**: 50 MB por día UTC para lo que el MCP baja de
-  la base. Entre el token y el tope de pedidos, un día agotado responde `429`
+  la base. Entre el token y el tope de pedidos, un día agotado respondía (hasta `F15-28`) `429`
   `transfer_budget_exhausted` con `Retry-After` hasta la medianoche UTC, sin
   gastar un pedido de `portal-mcp`; sin poder leer el contador responde `503`.
   El resto del portal sigue sirviendo. Es el control que faltó el 2026-12-11:
@@ -374,6 +374,27 @@ dos cosas además del número:
   el 6 % de los 5 GB. No acotan el mes: 300 MB todos los días serían 9 GB, y de eso
   avisan los umbrales del 70 % y el 90 %. Las escrituras (40) y las órdenes de IOL
   (30) no cambian: nunca se agotaron.
+
+### 13. El agente sabe lo que gasta (`F15-28`, 2026-12-29)
+
+- **`argentina_series` lee sólo lo pedido.** El MCP cargaba `/argentina` entera para
+  responder una serie. `ARGENTINA_SERIES_NEEDS` declara qué usa cada una y
+  `narrowArgentinaSources` le entrega vacío a la página lo demás, sin ir a la base: la
+  cuenta es la misma. Medido contra Neon en un proceso nuevo: la página entera, 17,2 MB;
+  dólar, reservas, inflación y EMAE juntos, 2,3 MB; el CCL, 8,3 MB. Las 26 series dan
+  los mismos puntos de las dos formas. El dólar oficial y las bandas salen los días con
+  cotización oficial. Una serie retenida no se lee.
+- **El valor de la tierra viaja sin las parcelas.** El índice usa los $/m² y la consulta
+  traía además la nomenclatura de cada parcela: 2,99 → 0,45 MB en 2.595 puntos. Lo
+  aprovechan `simulate`, `prepare_change`, la evaluación y la ficha.
+- **El agente ve el consumo.** `dailyUsage` va siempre en `get_overview` y, desde el
+  70 %, en toda respuesta. Con los bytes agotados el MCP ya no corta la conexión con un
+  `429`, que el agente leía como una caída: conecta, y cada herramienta responde
+  `transfer_budget_exhausted` con la hora en que vuelve, sin leer nada. Esos pedidos
+  cuentan en `portal-mcp`, que sigue acotando un loop.
+- **Las instrucciones dicen qué es caro**, no «no abuses»: qué lecturas pesan, juntar
+  escenarios y series, y no volver a pedir lo que ya está en la conversación. Un agente
+  puede ignorarlas; lo que obliga es el tope.
 
 ## Alternativas descartadas
 

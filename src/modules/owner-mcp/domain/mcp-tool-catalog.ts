@@ -46,7 +46,7 @@
  * `wealth:plan` y `simulate` sobre un aporte. El plan lo arma el agente con las
  * tenencias, los cobros, la plata quieta y los bonos.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.3.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.4.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo

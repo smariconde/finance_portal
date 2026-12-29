@@ -1,8 +1,10 @@
 import type { AdrPairRepository } from "@/modules/implied-fx/application/adr-pair-repository";
 import { readImpliedCcl } from "@/modules/implied-fx/application/read-implied-ccl";
 import type { ArgentinaIndicatorRepository } from "@/modules/macro-series/application/argentina-indicator-repository";
-import type { MacroSeriesRepository } from "@/modules/macro-series/application/macro-series-repository";
-import { readMacroSeries } from "@/modules/macro-series/application/read-macro-series";
+import {
+  readMacroSeries,
+  type MacroSeriesReader,
+} from "@/modules/macro-series/application/read-macro-series";
 import { readTransformedMacroSeries } from "@/modules/macro-series/application/read-transformed-macro-series";
 import { readIndicatorVintages } from "@/modules/macro-series/domain/argentina-indicator";
 import {
@@ -85,17 +87,24 @@ export type ArgentinaDashboard = {
   };
 };
 
+export type ArgentinaDashboardDependencies = {
+  readonly indicators: Pick<
+    ArgentinaIndicatorRepository,
+    "allObservationsOf" | "chartObservations"
+  >;
+  readonly macro: MacroSeriesReader;
+  readonly adrPairs: Pick<AdrPairRepository, "listLegCloses">;
+  readonly now: () => string;
+};
+
 /**
  * Reads every block of `/argentina` at one cutoff: what was known now, as it
  * was published. It never downloads: the page shows what the hand-run
  * commands stored, with each series' own last date.
  */
-export async function loadArgentinaDashboard(dependencies: {
-  readonly indicators: ArgentinaIndicatorRepository;
-  readonly macro: MacroSeriesRepository;
-  readonly adrPairs: AdrPairRepository;
-  readonly now: () => string;
-}): Promise<ArgentinaDashboard> {
+export async function loadArgentinaDashboard(
+  dependencies: ArgentinaDashboardDependencies,
+): Promise<ArgentinaDashboard> {
   const readAt = dependencies.now();
   const today = readAt.slice(0, 10);
   const fiveYearsAgo = new Date(

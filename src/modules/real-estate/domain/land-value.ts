@@ -48,8 +48,16 @@ export type LandValueIndex =
       readonly reason: "no_parcels" | "no_values";
     };
 
+/** Los valores de una consulta, sin sus parcelas: `null` es una sin valor. */
+export const landValueAmountsSchema = z.array(
+  z.number().finite().positive().nullable(),
+);
+
+/** Lo único de cada parcela que entra en el índice. */
+export type LandValueAmount = Pick<LandValueParcel, "arsPerM2">;
+
 export function landValueIndex(
-  parcels: readonly LandValueParcel[],
+  parcels: readonly LandValueAmount[],
 ): LandValueIndex {
   if (parcels.length === 0)
     return { status: "unavailable", reason: "no_parcels" };
@@ -72,7 +80,7 @@ export function landValueIndex(
 
 /** El índice de cada punto consultado, sólo los medidos. */
 export function landValueIndexes(
-  lookups: ReadonlyMap<string, readonly LandValueParcel[]>,
+  lookups: ReadonlyMap<string, readonly LandValueAmount[]>,
 ): Map<string, number> {
   const indexes = new Map<string, number>();
   for (const [pointKey, parcels] of lookups) {

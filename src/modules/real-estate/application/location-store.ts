@@ -2,7 +2,7 @@ import type { BarrioProperties } from "../domain/cordoba-barrios";
 import type { GeorefResult } from "../domain/georef-addresses";
 import type { RealEstatePortal } from "../domain/listing-capture";
 import type { ParsedLayerFeature, ParcelAtPoint } from "../domain/idecor-wfs";
-import type { LandValueParcel } from "../domain/land-value";
+import type { LandValueAmount, LandValueParcel } from "../domain/land-value";
 import type { ApartmentCellProperties } from "../domain/parking-demand";
 import type { ZoningFeatureProperties } from "../domain/idecor-wfs";
 import type {
@@ -115,9 +115,13 @@ export type LocationStore = {
     layer: string,
     parcels: readonly LandValueParcel[],
   ) => Promise<string>;
-  /** La última consulta de cada punto en la capa declarada, por `pointKey`. */
+  /**
+   * El valor de cada parcela de la última consulta de cada punto en la capa
+   * declarada, por `pointKey`. Sin la nomenclatura, que el índice no usa y es
+   * casi todo lo que pesa (`F15-28`).
+   */
   readonly listLandValueLookups: () => Promise<
-    ReadonlyMap<string, readonly LandValueParcel[]>
+    ReadonlyMap<string, readonly LandValueAmount[]>
   >;
   /** Escribe sólo las lecturas cuya entrada cambió; devuelve cuántas. */
   readonly recordReadings: (

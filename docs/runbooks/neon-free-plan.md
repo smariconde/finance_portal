@@ -49,8 +49,8 @@ la única cifra es la del portal y la consola.
   sector 4–13 MB).
 - **Dejar un agente consultando el MCP sin tope.** Desde `F15-05` lo acota
   `mcp-transfer-budget` (300 MB por día desde `F15-27`; todos los días a tope serían
-  9 GB por mes): llegar al tope responde `429`
-  `transfer_budget_exhausted` y el resto sigue.
+  9 GB por mes): al llegar, cada herramienta
+  responde `transfer_budget_exhausted` y el resto sigue.
 - **Cargas grandes a Neon a fin de mes.** Una carga inicial (una serie entera,
   un sector nuevo) cuesta lo que pesa más lo que la primera lectura baje;
   hacerla al principio de un mes deja margen.

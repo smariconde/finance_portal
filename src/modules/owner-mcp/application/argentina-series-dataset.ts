@@ -321,19 +321,23 @@ const comparison = (
   value: { status: "computed"; value: string } | { status: "unavailable" },
 ) => (value.status === "computed" ? value.value : null);
 
-/** Las series de la página, con los mismos puntos que dibuja. */
+/**
+ * Las series de la página, con los mismos puntos que dibuja. El dólar oficial y
+ * las bandas salen los días con cotización oficial: uno en que sólo operó el
+ * CCL no es un punto suyo, y así no dependen de haberlo leído (`F15-28`).
+ */
 export function argentinaSeriesOf(
   dashboard: ArgentinaDashboard,
 ): ArgentinaSeriesReading {
   const { dollar, monetary, activity, external, fiscal, soy, countryRisk } =
     dashboard;
+  const quoted = dollar.days.filter((day) => day.official !== null);
   const year = (value: number) => `${value}-01-01`;
   const points: Record<string, readonly ArgentinaSeriesPoint[]> = {
-    usd_official: dollar.days.map((d) => ({ on: d.on, value: d.official })),
-    usd_official_month: dollar.months.map((m) => ({
-      on: m.on,
-      value: m.official,
-    })),
+    usd_official: quoted.map((d) => ({ on: d.on, value: d.official })),
+    usd_official_month: dollar.months
+      .filter((m) => m.official !== null)
+      .map((m) => ({ on: m.on, value: m.official })),
     usd_ccl: dollar.days.map((d) => ({ on: d.on, value: d.ccl })),
     usd_ccl_month: dollar.months.map((m) => ({ on: m.on, value: m.ccl })),
     fx_gap: dollar.days.map((d) => ({ on: d.on, value: asPercent(d.gap) })),
@@ -341,8 +345,8 @@ export function argentinaSeriesOf(
       on: m.on,
       value: asPercent(m.gap),
     })),
-    band_low: dollar.days.map((d) => ({ on: d.on, value: d.bandLow })),
-    band_high: dollar.days.map((d) => ({ on: d.on, value: d.bandHigh })),
+    band_low: quoted.map((d) => ({ on: d.on, value: d.bandLow })),
+    band_high: quoted.map((d) => ({ on: d.on, value: d.bandHigh })),
     reserves: monetary.reserves,
     reserves_month: monetary.reserveMonths,
     inflation_monthly: monetary.monthlyInflation,
@@ -381,6 +385,18 @@ export function argentinaSeriesOf(
       points: points[series.id] ?? [],
     })),
   };
+}
+
+/** Las series pedidas que se pueden leer: una retenida no se lee de la base. */
+export function readableArgentinaSeries(
+  wanted: ReadonlySet<string> | null,
+  registry: readonly SourceRegistryEntry[],
+): string[] {
+  return ARGENTINA_SERIES.filter(
+    (series) =>
+      (wanted === null || wanted.has(series.id)) &&
+      withheldSources(series.sources, registry).length === 0,
+  ).map((series) => series.id);
 }
 
 /** Las filas que el asistente puede leer y las series que se retienen. */

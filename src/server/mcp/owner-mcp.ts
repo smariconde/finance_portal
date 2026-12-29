@@ -22,6 +22,7 @@ import {
   SectorRiskMatrixError,
 } from "@/modules/metrics/application/load-sector-risk-matrix";
 import { argentinaSeriesOf } from "@/modules/owner-mcp/application/argentina-series-dataset";
+import { narrowArgentinaSources } from "@/modules/owner-mcp/application/argentina-series-sources";
 import type {
   AgendaPublication,
   CalendarEventsReading,
@@ -258,15 +259,20 @@ async function readSectorRisk(sector: string) {
   }
 }
 
-async function readArgentina() {
+async function readArgentina(series: readonly string[]) {
   const readAt = new Date().toISOString();
   return argentinaSeriesOf(
-    await loadArgentinaDashboard({
-      indicators: getArgentinaIndicatorRepository(),
-      macro: getMacroSeriesRepository(),
-      adrPairs: getAdrPairRepository(),
-      now: () => readAt,
-    }),
+    await loadArgentinaDashboard(
+      narrowArgentinaSources(
+        {
+          indicators: getArgentinaIndicatorRepository(),
+          macro: getMacroSeriesRepository(),
+          adrPairs: getAdrPairRepository(),
+          now: () => readAt,
+        },
+        series,
+      ),
+    ),
   );
 }
 
