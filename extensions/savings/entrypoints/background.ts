@@ -35,9 +35,9 @@ export default defineBackground(() => {
     const work: Promise<unknown> =
       message.type === "reading_due"
         ? worker.readingDue(message.forced)
-        : message.type === "portfolio_read"
-          ? worker.portfolioRead(message)
-          : worker.sendPending();
+        : message.type === "balanz_answered"
+          ? worker.balanzAnswered(message)
+          : worker.connectionSaved();
     void work.then(
       (value) => respond(value ?? null),
       () => respond(null),

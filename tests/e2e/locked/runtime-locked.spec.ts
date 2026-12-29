@@ -70,6 +70,7 @@ test.describe("negativa del runtime trabado", () => {
       [ROUTES.realEstateSettings, "Los números de inmuebles"],
       [ROUTES.transferSettings, "La transferencia"],
       [ROUTES.savings, "Los ahorros"],
+      [ROUTES.savingsHistory, "La historia de los ahorros"],
       [ROUTES.wealth, "El patrimonio"],
       [ROUTES.wealthFlows, "La renta fija"],
       [ROUTES.wealthReturns, "El rendimiento"],

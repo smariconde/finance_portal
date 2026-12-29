@@ -808,10 +808,14 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       ...iolSource({
         sourceId: "balanz-ahorros",
         displayName: "Balanz — ahorros personales",
-        datasets: ["balanz.portfolio"],
-        endpoints: ["https://clientes.balanz.com/api/v1/estadodecuenta/"],
+        datasets: ["balanz.portfolio", "balanz.evolution", "balanz.movements"],
+        endpoints: [
+          "https://clientes.balanz.com/api/v1/estadodecuenta/",
+          "https://clientes.balanz.com/api/v1/evoluciondecartera/",
+          "https://clientes.balanz.com/api/v1/movimientos/",
+        ],
         rateLimit:
-          "sin cuota publicada; una lectura por hora como mucho y 60 envíos/día internos",
+          "sin cuota publicada; la cartera una vez por hora como mucho, la historia una vez por día, y 60 envíos/día internos",
         expectedCadence: "cuando el owner entra a su cuenta de Balanz",
         ownerNotes:
           "La lee la extensión del owner con la sesión que él abrió; Torii no se conecta con Balanz ni recibe su credencial. Los términos no se leyeron por decisión del owner: es su cuenta y se leen sólo sus datos (ADR 0094).",

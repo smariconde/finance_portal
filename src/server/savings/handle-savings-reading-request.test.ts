@@ -5,12 +5,16 @@ import type { SourceRequestVerdict } from "@/modules/ingestion/domain/source-bud
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { CAPTURE_EXTENSION_ORIGIN } from "@/modules/real-estate/domain/capture-request";
 import { savingsAccountKey } from "@/modules/savings/domain/savings-account-key";
+import { SAVINGS_HISTORY_VERSION } from "@/modules/savings/domain/savings-history";
 import {
   SAVINGS_EXTENSION_ORIGIN,
   SAVINGS_READING_VERSION,
 } from "@/modules/savings/domain/savings-reading";
 import { createInMemorySavingsStore } from "@/modules/savings/infrastructure/in-memory-savings-store";
-import { syntheticSavingsReading } from "@/modules/savings/infrastructure/synthetic-savings";
+import {
+  syntheticMovement,
+  syntheticSavingsReading,
+} from "@/modules/savings/infrastructure/synthetic-savings";
 
 import {
   handleSavingsReadingRequest,
@@ -146,6 +150,100 @@ describe("POST /api/ahorros/lectura", () => {
     }
   });
 
+  const capturedAt = "2026-12-29T20:00:00.000Z";
+  const history = (reading: unknown, account = ACCOUNT) => ({
+    contract: SAVINGS_HISTORY_VERSION,
+    account,
+    reading,
+  });
+  const evolution = (...days: readonly [string, string, string | null][]) => ({
+    part: "evolution",
+    capturedAt,
+    days: days.map(([on, valueUsd, gainUsd]) => ({ on, valueUsd, gainUsd })),
+  });
+  const movements = (rows: unknown[], from = "2026-10-01") => ({
+    part: "movements",
+    capturedAt,
+    from,
+    to: "2026-12-29",
+    rows,
+  });
+
+  it("guarda los días cerrados y los movimientos una sola vez", async () => {
+    const { deps, store, logs } = dependencies();
+    const send = async (reading: unknown) => {
+      const response = await handleSavingsReadingRequest(
+        post(history(reading)),
+        deps,
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { outcome: string }).outcome;
+    };
+    const days = evolution(
+      ["2026-12-24", "1000", "0"],
+      ["2026-12-28", "1010", "10"],
+      ["2026-12-29", "7777", "10"],
+    );
+    expect(await send(days)).toBe("recorded");
+    expect(await send(days)).toBe("unchanged");
+    const rows = [syntheticMovement(), syntheticMovement()];
+    expect(await send(movements(rows))).toBe("recorded");
+    expect(await send(movements(rows))).toBe("unchanged");
+    const stored = await store.readHistory();
+    expect(stored.days.map(({ on, netUsd }) => [on, netUsd])).toEqual([
+      ["2026-12-24", "1000"],
+      ["2026-12-28", "0"],
+    ]);
+    expect(stored.movements).toHaveLength(2);
+    expect(logs).toContainEqual(
+      expect.objectContaining({ outcome: "movements_recorded" }),
+    );
+    expect(JSON.stringify(logs)).not.toMatch(/987654321|160000|SYNA/u);
+  });
+
+  it("una ventana cortada responde 422 y otra cuenta 409, sin borrar nada", async () => {
+    const { deps, store } = dependencies();
+    const rows = [1, 2, 3, 4].map((ticket) =>
+      syntheticMovement({
+        text: `Boleto / ${String(ticket)} / COMPRA / 1 / SYNA / $`,
+      }),
+    );
+    await handleSavingsReadingRequest(post(history(movements(rows))), deps);
+    const cut = await handleSavingsReadingRequest(
+      post(history(movements([]))),
+      deps,
+    );
+    expect(cut.status).toBe(422);
+    expect(await cut.json()).toMatchObject({ outcome: "mass_change" });
+    const other = await handleSavingsReadingRequest(
+      post(history(movements([]), "111222333")),
+      deps,
+    );
+    expect(other.status).toBe(409);
+    expect((await store.readHistory()).movements).toHaveLength(4);
+  });
+
+  it("una historia que no encaja no abre la base", async () => {
+    for (const reading of [
+      evolution(),
+      evolution(["2026-12-30", "1", "0"]),
+      evolution(["2026-12-28", "1", "0"], ["2026-12-24", "1", "0"]),
+      movements([], "2026-09-30"),
+      movements([], "2026-12-30"),
+      movements([{ ...syntheticMovement(), extra: 1 }]),
+      { ...movements([]), to: "2026-12-30" },
+      { ...movements([]), part: "ordenes" },
+    ]) {
+      const { deps, storeFactory } = dependencies();
+      const response = await handleSavingsReadingRequest(
+        post(history(reading)),
+        deps,
+      );
+      expect(response.status, JSON.stringify(reading).slice(0, 80)).toBe(400);
+      expect(storeFactory).not.toHaveBeenCalled();
+    }
+  });
+
   it("cada puerta responde antes de contar o abrir la base", async () => {
     const cases: readonly [Request, number][] = [
       [new Request("https://portal.example/api/ahorros/lectura"), 405],
@@ -153,7 +251,7 @@ describe("POST /api/ahorros/lectura", () => {
       [post(body(), { origin: CAPTURE_EXTENSION_ORIGIN }), 403],
       [post(body(), { authorization: "Bearer otro" }), 401],
       [post(body(), { "content-type": "text/plain" }), 415],
-      [post("x".repeat(256 * 1024 + 1)), 413],
+      [post("x".repeat(512 * 1024 + 1)), 413],
     ];
     for (const [request, status] of cases) {
       const { deps, consume, storeFactory } = dependencies();

@@ -98,3 +98,28 @@ página muestra: obligaría al owner a recorrer las secciones cada vez.
   plata: no está medido cómo la cuenta.
 - **Los saldos en dólares** entran por lo que valen en pesos. El cable en dólares MEP no es su
   nominal, y por eso el total puede diferir del que Balanz muestra en dólares.
+
+## Enmienda del 2026-12-29 (`F17-03`)
+
+- **Tres rutas:** se suman `evoluciondecartera` y `movimientos`. `bonos/flujoproyectado` no se
+  abre: los pagos se calculan con las fichas que Torii ya lee de IOL, igual que en Patrimonio,
+  y las emisiones de Ahorros se suman a las que se siguen.
+- **La historia no entra con el `.xlsx`** (reemplaza a la Decisión 3): la trae la extensión, sin
+  que el owner suelte ningún archivo. Una vez por día pide la evolución y los movimientos
+  desde catorce días antes de lo último leído. La primera vez sigue hacia atrás, en ventanas de
+  90 días —el rango que la página usa por defecto—, hasta la apertura de la cuenta.
+- **Cadencia** (`savings-capture-cadence-1.1.0`): de a una consulta, con cinco segundos entre
+  una y otra. Primero la cartera. Una falla en la historia la pausa seis horas y no frena a la
+  cartera; un rechazo de Balanz frena todo.
+- **Contrato** (`savings-history-1.0.0`): va por la misma dirección, con la misma clave y tope,
+  y de a una parte. Tablas propias, migración de trading `0021`.
+- **Los aportes se deducen.** Balanz publica el valor de cada día y lo ganado: lo que cambió el
+  valor y no la ganancia es lo que entró o salió, en dólares y valuado por Balanz. Menos de
+  US$ 5 es redondeo. Así una transferencia de títulos no cuenta como ganancia. El día en curso
+  no entra, un feriado repite el último cierre, y un hueco de más de diez días corta el cálculo.
+- **El rendimiento** usa el cálculo de Patrimonio (`wealth-twr-daily`, `wealth-xirr`), con el
+  valor en dólares de Balanz. Es el único número en dólares suyo que se usa, y por eso el
+  último día puede diferir un poco del total de la cartera.
+- **Un movimiento no tiene número propio:** su identidad es su contenido más su orden entre los
+  iguales. Uno que deja de venir dentro de una ventana se retira; si serían más de un cuarto,
+  no se escribe nada (`mass_change`).

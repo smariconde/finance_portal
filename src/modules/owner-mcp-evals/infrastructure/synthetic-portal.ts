@@ -1,6 +1,9 @@
 import type { EarningsReport } from "@/modules/market-calendar/domain/earnings-calendar";
 import { buildSavingsPortfolio } from "@/modules/savings/domain/savings-portfolio";
-import { syntheticSavingsReading } from "@/modules/savings/infrastructure/synthetic-savings";
+import {
+  syntheticSavingsHistory,
+  syntheticSavingsReading,
+} from "@/modules/savings/infrastructure/synthetic-savings";
 
 import { syntheticCompanies } from "./synthetic-companies";
 import { syntheticJournal } from "./synthetic-journal";
@@ -103,6 +106,11 @@ export const SYNTHETIC_NOTES: readonly SyntheticNote[] = [
   },
 ];
 
+const SAVINGS_READING = syntheticSavingsReading({
+  capturedAt: "2026-11-30T20:00:00.000Z",
+  on: "2026-11-30",
+});
+
 export async function syntheticPortal() {
   return {
     now: SYNTHETIC_NOW,
@@ -115,12 +123,10 @@ export async function syntheticPortal() {
     wealth: syntheticWealth(SYNTHETIC_NOW),
     savings: async () =>
       buildSavingsPortfolio({
-        reading: syntheticSavingsReading({
-          capturedAt: "2026-11-30T20:00:00.000Z",
-          on: "2026-11-30",
-        }),
+        reading: SAVINGS_READING,
         sheets: new Map(),
       }),
+    savingsHistory: async () => syntheticSavingsHistory(SAVINGS_READING),
   };
 }
 

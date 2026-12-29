@@ -1,10 +1,18 @@
 import "server-only";
 
+import { z } from "zod";
+
 import {
   servesSavingsReading,
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
 import type { SavingsStore } from "@/modules/savings/application/savings-store";
+import {
+  SAVINGS_HISTORY_VERSION,
+  savingsHistoryRequestSchema,
+  type SavingsHistoryOutcome,
+  type SavingsHistoryResponse,
+} from "@/modules/savings/domain/savings-history";
 import {
   SAVINGS_EXTENSION_ORIGIN,
   SAVINGS_READING_VERSION,
@@ -12,6 +20,7 @@ import {
   type SavingsOutcome,
   type SavingsResponse,
 } from "@/modules/savings/domain/savings-reading";
+import { savingsDaysOf } from "@/modules/savings/domain/savings-returns";
 import { buenosAiresDay } from "@/modules/wealth/domain/wealth-freshness";
 import {
   admitExtension,
@@ -23,8 +32,8 @@ import {
 /** Cuenta cada lectura que llega y es su interruptor (ADR 0020 y 0094). */
 export const SAVINGS_SOURCE_ID = "balanz-ahorros";
 
-/** Quinientas tenencias entran con holgura. */
-const MAX_REQUEST_BODY_BYTES = 256 * 1024;
+/** Quinientas tenencias, o más de diez años de cierres, entran con holgura. */
+const MAX_REQUEST_BODY_BYTES = 512 * 1024;
 /** Lo que se tolera de un reloj adelantado en la computadora del owner. */
 const CLOCK_SKEW_MS = 5 * 60_000;
 
@@ -48,16 +57,35 @@ export type SavingsReadingLog = {
 };
 
 /** Una cuenta distinta es un conflicto con lo guardado; lo demás se aceptó. */
-const STATUS: Readonly<Record<SavingsOutcome, number>> = {
-  recorded: 200,
-  unchanged: 200,
-  older: 200,
-  other_account: 409,
-};
+const STATUS: Readonly<Record<SavingsOutcome | SavingsHistoryOutcome, number>> =
+  {
+    recorded: 200,
+    unchanged: 200,
+    older: 200,
+    mass_change: 422,
+    other_account: 409,
+  };
+
+const requestSchema = z.discriminatedUnion("contract", [
+  savingsReadingRequestSchema,
+  savingsHistoryRequestSchema,
+]);
+
+/** Lo leído es de hasta el día de la captura, en Buenos Aires. */
+function datesFit({
+  contract,
+  reading,
+}: z.infer<typeof requestSchema>): boolean {
+  const on = buenosAiresDay(reading.capturedAt);
+  if (contract === SAVINGS_READING_VERSION) return reading.on === on;
+  return reading.part === "movements"
+    ? reading.to <= on
+    : reading.days.at(-1)!.on <= on;
+}
 
 /**
  * `POST /api/ahorros/lectura` (ADR 0094, Decisión 8): la cartera de Balanz que leyó la
- * extensión. Pasa por las puertas de toda extensión del owner y por un contrato
+ * extensión, o una parte de su historia (`F17-03`). Pasa por las puertas de toda extensión del owner y por un contrato
  * cerrado; lo que no encaja se rechaza entero y lo guardado queda. El registro dice
  * el resultado, nunca un monto ni la cuenta (`TM-16`).
  */
@@ -119,29 +147,43 @@ export async function handleSavingsReadingRequest(
   } catch {
     return finish(plain(400, "Body is not JSON."), "not_json");
   }
-  const parsed = savingsReadingRequestSchema.safeParse(json);
+  const parsed = requestSchema.safeParse(json);
   if (!parsed.success)
     return finish(
       plain(400, "Request does not match the reading contract."),
       "request_invalid",
     );
 
-  const { account, reading } = parsed.data;
+  const { account, contract, reading } = parsed.data;
   const recordedAt = dependencies.clock();
   // Una lectura fechada en el futuro taparía a todas las que vienen después.
   if (
     Date.parse(reading.capturedAt) > Date.parse(recordedAt) + CLOCK_SKEW_MS ||
-    reading.on !== buenosAiresDay(reading.capturedAt)
+    !datesFit(parsed.data)
   )
     return finish(plain(400, "The reading date is not valid."), "date_invalid");
 
-  let outcome: SavingsOutcome;
+  let outcome: SavingsOutcome | SavingsHistoryOutcome;
   try {
-    outcome = await dependencies.store().record({
-      accountKey: dependencies.accountKeyOf(account),
-      reading,
-      recordedAt,
-    });
+    const store = dependencies.store();
+    const accountKey = dependencies.accountKeyOf(account);
+    outcome =
+      contract === SAVINGS_READING_VERSION
+        ? await store.record({ accountKey, reading, recordedAt })
+        : reading.part === "movements"
+          ? await store.recordMovements({
+              accountKey,
+              window: reading,
+              recordedAt,
+            })
+          : await store.recordDays({
+              accountKey,
+              days: savingsDaysOf(
+                reading.days,
+                buenosAiresDay(reading.capturedAt),
+              ),
+              recordedAt,
+            });
   } catch (error) {
     console.error(
       "savings store failed",
@@ -150,7 +192,8 @@ export async function handleSavingsReadingRequest(
     return finish(plain(503, "Reading unavailable."), "store_failed");
   }
 
-  const body: SavingsResponse = { contract: SAVINGS_READING_VERSION, outcome };
+  const body = { contract, outcome } as
+    SavingsResponse | SavingsHistoryResponse;
   return finish(
     new Response(JSON.stringify(body), {
       status: STATUS[outcome],
@@ -159,6 +202,8 @@ export async function handleSavingsReadingRequest(
         "Content-Type": "application/json; charset=utf-8",
       },
     }),
-    outcome,
+    contract === SAVINGS_HISTORY_VERSION
+      ? `${reading.part}_${outcome}`
+      : outcome,
   );
 }

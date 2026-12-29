@@ -184,9 +184,10 @@ function setup(
     retryBefore: string | null = null,
     holderIds = ["A", "B"],
     sheetsVia: string | null = "B",
+    alsoHeld?: () => Promise<readonly string[]>,
   ) =>
     stepWealthSync(
-      { egress, store, now, sleep: async () => {} },
+      { egress, store, now, sleep: async () => {}, alsoHeld },
       {
         holderIds,
         sheetsVia,
@@ -312,6 +313,24 @@ describe("wealth sync", () => {
     ]);
     // La ficha de A se pide con la sesión de B: no es de nadie.
     expect(asked.at(-1)).toMatchObject({ name: "sheet", holder: "B" });
+  });
+
+  it("follows the issues another portfolio holds, once each", async () => {
+    // Ningún panel trae la emisión: sólo se sigue porque los ahorros la tienen.
+    const run = setup(({ name }) =>
+      name === "panel"
+        ? { status: 200, body: syntheticIolBodies.panel([]) }
+        : null,
+    );
+    const steps: string[] = [];
+    for (let index = 0; index < 10; index += 1) {
+      const result = await run.step(null, [], "B", async () => ["YMCXO"]);
+      if (result.state !== "stepped") break;
+      steps.push(`${result.part}:${result.outcome}`);
+    }
+    expect(steps).toEqual(["panel:failed", "sheets:succeeded"]);
+    expect(await run.store.listSheets(["YMCXO"])).toHaveLength(1);
+    expect(run.asked.filter(({ name }) => name === "sheet")).toHaveLength(1);
   });
 
   it("compares ten years of movements in one call every time", async () => {

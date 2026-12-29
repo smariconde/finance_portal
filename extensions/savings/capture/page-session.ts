@@ -1,4 +1,4 @@
-import { portfolioPath, sessionAccountOf } from "./balanz-routes";
+import { balanzPath, sessionAccountOf, type BalanzRead } from "./balanz-routes";
 import {
   MAX_BODY_CHARS,
   pageRequestSchema,
@@ -9,7 +9,7 @@ import {
 /**
  * La sesión del owner, dentro de la página de Balanz (ADR 0094, Decisión 1). Mira los
  * `fetch` que hace la página y, de una consulta de cartera, recuerda en memoria con qué
- * encabezados la hizo. Con eso pide la cartera cuando la extensión lo decide.
+ * encabezados la hizo. Con eso hace la consulta que la extensión decide, de a una.
  *
  * La credencial vive en este cierre y muere con la pestaña: no se guarda ni se publica.
  * Del ingreso no se mira nada, porque su ruta no está en la lista.
@@ -98,21 +98,22 @@ export function installPageSession(
     return response;
   };
 
-  const read = async (on: string) => {
+  const ask = async (read: BalanzRead) => {
     if (session === null || reading) return;
     reading = true;
     const { account, headers, credentials } = session;
     const answer = (status: number, body: string) =>
       publish({
         channel: SAVINGS_CHANNEL,
-        kind: "portfolio",
+        kind: "answered",
+        read: read.kind,
         account,
         status,
         body,
       });
     try {
       const response = await originalFetch(
-        new URL(portfolioPath(account, on), origin),
+        new URL(balanzPath(account, read), origin),
         {
           method: "GET",
           headers,
@@ -134,6 +135,6 @@ export function installPageSession(
   target.addEventListener("message", (event) => {
     if (!isSameWindow(event)) return;
     const parsed = pageRequestSchema.safeParse(event.data);
-    if (parsed.success) void read(parsed.data.on);
+    if (parsed.success) void ask(parsed.data.read);
   });
 }

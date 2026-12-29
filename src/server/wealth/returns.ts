@@ -59,7 +59,8 @@ async function orEmpty(
   }
 }
 
-const readSp500 = (from: string, to: string) =>
+/** El S&P 500 con dividendos guardado; vacío si la base de análisis no responde. */
+export const readSp500 = (from: string, to: string) =>
   orEmpty("benchmark", async () =>
     (
       await getPriceRepository().loadBenchmarkSeries({

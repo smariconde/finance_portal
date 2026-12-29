@@ -148,6 +148,13 @@
       "when": 1798569630490,
       "tag": "0020_savings_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798572852683,
+      "tag": "0021_savings_history",
+      "breakpoints": true
     }
   ]
 }

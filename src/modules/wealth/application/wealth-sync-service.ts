@@ -134,6 +134,11 @@ export type WealthSyncDependencies = {
   readonly now: () => string;
   readonly newId?: () => string;
   readonly sleep?: (ms: number) => Promise<void>;
+  /**
+   * Emisiones de renta fija que se siguen y no están en estas cuentas (`F17-03`): sus
+   * fichas dicen qué pagan y cuándo.
+   */
+  readonly alsoHeld?: () => Promise<readonly string[]>;
 };
 
 export type WealthSyncStep =
@@ -172,7 +177,7 @@ function failureCode(error: unknown): string {
 type Task = { readonly holderId: string; readonly part: WealthPart };
 
 async function dueTasks(
-  store: WealthAccountStore,
+  { store, alsoHeld }: Pick<WealthSyncDependencies, "store" | "alsoHeld">,
   holderIds: readonly string[],
   sheetsVia: string | null,
   reads: { readonly funds: boolean; readonly issuers: boolean },
@@ -243,11 +248,14 @@ async function dueTasks(
           .filter((position) => isFixedIncome(assetClassOf(position)))
           .map(issueSymbolOf),
         ...(holderId === sheetsVia
-          ? followedIssues(
-              await store.readQuoteBoard(
-                subtractDays(buenosAiresDay(now), ACTIVITY_DAYS),
+          ? [
+              ...((await alsoHeld?.()) ?? []),
+              ...followedIssues(
+                await store.readQuoteBoard(
+                  subtractDays(buenosAiresDay(now), ACTIVITY_DAYS),
+                ),
               ),
-            )
+            ]
           : []),
       ]),
     ].filter((symbol) => /^[A-Z0-9_]{1,32}$/u.test(symbol));
@@ -298,7 +306,7 @@ export async function stepWealthSync(
   const { store } = dependencies;
   const startedAt = dependencies.now();
   const { tasks, symbols } = await dueTasks(
-    store,
+    dependencies,
     input.holderIds,
     input.sheetsVia,
     { funds: input.readsFunds, issuers: input.readsIssuers },

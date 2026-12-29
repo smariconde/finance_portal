@@ -9,25 +9,29 @@ import { ROUTES, SECRET_SENTINELS, SENTINEL_VALUES } from "../support/runtime";
 import { withinMain } from "../support/streaming";
 
 /**
- * Los ahorros (`F17-02`) en el runtime personal del gate: la base de las cuentas apunta
+ * Los ahorros (`F17-02` y `F17-03`) en el runtime personal del gate: la base de las cuentas apunta
  * a un puerto cerrado, así que no hay ni un total ni un cero.
  */
-test("los ahorros dicen que la base no respondió y no inventan un total", async ({
-  page,
-}) => {
-  await page.goto(ROUTES.savings);
-  const main = withinMain(page);
-  await expect(
-    main.getByRole("heading", { level: 1, name: "Ahorros" }),
-  ).toBeVisible();
-  await expect(
-    main.getByRole("heading", {
-      level: 2,
-      name: "Base de trading no disponible",
-    }),
-  ).toBeVisible();
-  await expect(main.getByText("US$")).toHaveCount(0);
-});
+for (const [route, title] of [
+  [ROUTES.savings, "Ahorros"],
+  [ROUTES.savingsHistory, "Historia"],
+] as const)
+  test(`${route} dice que la base no respondió y no inventa un número`, async ({
+    page,
+  }) => {
+    await page.goto(route);
+    const main = withinMain(page);
+    await expect(
+      main.getByRole("heading", { level: 1, name: title }),
+    ).toBeVisible();
+    await expect(
+      main.getByRole("heading", {
+        level: 2,
+        name: "Base de trading no disponible",
+      }),
+    ).toBeVisible();
+    await expect(main.getByText("US$")).toHaveCount(0);
+  });
 
 test("el inicio lleva a los ahorros, aparte de la familia", async ({
   page,

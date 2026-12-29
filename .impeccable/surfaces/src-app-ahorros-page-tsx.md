@@ -18,4 +18,4 @@ related_targets:
 - Content: tres cifras (total con la variación del día, sin invertir por moneda, última lectura), tabla de tenencias y «Cómo se reparte».
 - Direction: la misma mesa que Patrimonio, con sus componentes; cambia la fuente, no el idioma visual.
 - Constraints: es otra cartera, así que nunca aparece un total de Patrimonio ni de Trading. La página no tiene botones: se actualiza sola desde la extensión. Pasados siete días avisa. Si no coincide con Balanz, lo dice.
-- Unresolved: historia y rendimiento entran con `F17-03`.
+- Navigation: «Cartera · Historia», con `/ahorros/historia` (`F17-03`).

@@ -21,7 +21,7 @@ export type SavingsView = {
 };
 
 /** Las fichas son un agregado: sin ellas falta un corte, no la cartera. */
-async function sheetsOf(
+export async function sheetsOf(
   symbols: readonly string[],
 ): Promise<ReadonlyMap<string, IolInstrumentSheet>> {
   if (symbols.length === 0) return new Map();

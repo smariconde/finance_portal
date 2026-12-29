@@ -127,10 +127,16 @@ import {
 } from "./trades-dataset";
 
 import {
+  SAVINGS_MOVEMENTS_DATASET,
   SAVINGS_POSITIONS_DATASET,
+  SAVINGS_RETURNS_DATASET,
   savingsContext,
+  savingsMovementContext,
+  savingsMovementRows,
+  savingsReturnRows,
   savingsRows,
   savingsUnavailable,
+  type SavingsHistoryReader,
   type SavingsReader,
 } from "./savings-dataset";
 import {
@@ -196,6 +202,8 @@ export type EngineReaders = {
   readonly wealth: WealthReaders | null;
   /** Los ahorros personales (`F17-02`); `null` donde el runtime no los sirve. */
   readonly savings: SavingsReader | null;
+  /** Su historia (`F17-03`); acompaña a `savings`. */
+  readonly savingsHistory: SavingsHistoryReader | null;
   /** El instante del pedido: decide qué predicción venció. */
   readonly now: () => string;
   /**
@@ -248,6 +256,8 @@ export const DATASETS: readonly DatasetSpec[] = [
   NOTES_DATASET,
   ...WEALTH_DATASETS,
   SAVINGS_POSITIONS_DATASET,
+  SAVINGS_RETURNS_DATASET,
+  SAVINGS_MOVEMENTS_DATASET,
 ];
 
 const envelope = {
@@ -383,6 +393,10 @@ export function createMcpEngine(input: {
     if (readers.savings === null) throw savingsUnavailable();
     return readers.savings();
   });
+  const savingsHistory = once(async () => {
+    if (readers.savingsHistory === null) throw savingsUnavailable();
+    return readers.savingsHistory();
+  });
   /** Los titulares sin permiso, como filas que existen y no salen. */
   const withheldHolders = async () =>
     hiddenHolders(await accountHolders()).map((holder) => ({
@@ -515,6 +529,27 @@ export function createMcpEngine(input: {
           rows: savingsRows(reading),
           asOf: reading?.on ?? null,
           context: savingsContext(reading, readers.now()),
+        };
+      },
+    },
+    {
+      spec: SAVINGS_RETURNS_DATASET,
+      read: async () => {
+        const reading = await savingsHistory();
+        return {
+          rows: savingsReturnRows(reading),
+          asOf: reading.returns.ok ? reading.returns.returns.to : null,
+        };
+      },
+    },
+    {
+      spec: SAVINGS_MOVEMENTS_DATASET,
+      read: async () => {
+        const reading = await savingsHistory();
+        return {
+          rows: savingsMovementRows(reading),
+          asOf: reading.coverage?.to ?? null,
+          context: savingsMovementContext(reading),
         };
       },
     },
@@ -834,7 +869,11 @@ export function createMcpEngine(input: {
       const reading = await savings();
       return {
         status: "available" as const,
-        dataset: SAVINGS_POSITIONS_DATASET.name,
+        datasets: [
+          SAVINGS_POSITIONS_DATASET.name,
+          SAVINGS_RETURNS_DATASET.name,
+          SAVINGS_MOVEMENTS_DATASET.name,
+        ],
         ...savingsContext(reading, readers.now()),
       };
     });

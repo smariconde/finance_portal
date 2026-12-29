@@ -18,7 +18,11 @@ export const SAVINGS_EXTENSION_ORIGIN = `chrome-extension://${SAVINGS_EXTENSION_
 export const SAVINGS_EXTENSION_PUBLIC_KEY =
   "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzKTqvXskg0W9c+k2/K0trPyvlX6Cu/+/WTFct2SbBB0NkChjQQpJw8mj00I++xtp0Oo21Vs7T9YK9FV7k16JF5AtT1CbPTfTvAxH+bWBqslhtZB+2cf/cV3LSzZLaIf8eP53iBuxHm+TC6546u2TZ1L6v9NccXyVe34ii8e6EY+ZdEtfXifaBqmLNrHr+zxBblc/dmqWku1z/9ho7QsoUEXTncKkZbUjyVStjG8XGNOUbhN1SZaXjPxnb0gzAEZeA+dXH6Wv5dQD6sKlA/SVnhH/+rLy5tkHUO/ewBSZboMOd7ywCWZyzhSXYSnayNZ6pq0YhYTggBqtJQfHoDH+1wIDAQAB";
 
-const decimal = z.string().regex(/^-?(?:0|[1-9]\d{0,17})(?:\.\d{1,24})?$/u);
+/** Compartidos con `savings-history.ts`. */
+export const savingsDecimalSchema = z
+  .string()
+  .regex(/^-?(?:0|[1-9]\d{0,17})(?:\.\d{1,24})?$/u);
+const decimal = savingsDecimalSchema;
 const positive = decimal.refine(
   (value) => !value.startsWith("-") && /[1-9]/u.test(value),
   "not positive",
@@ -83,10 +87,12 @@ export type SavingsPortfolioReading = z.infer<
   typeof savingsPortfolioReadingSchema
 >;
 
+/** Sólo para reconocer la cuenta: Torii guarda su HMAC. */
+export const savingsAccountSchema = z.string().regex(/^\d{3,12}$/u);
+
 export const savingsReadingRequestSchema = z.strictObject({
   contract: z.literal(SAVINGS_READING_VERSION),
-  /** Sólo para reconocer la cuenta: Torii guarda su HMAC. */
-  account: z.string().regex(/^\d{3,12}$/u),
+  account: savingsAccountSchema,
   reading: savingsPortfolioReadingSchema,
 });
 export type SavingsReadingRequest = z.infer<typeof savingsReadingRequestSchema>;

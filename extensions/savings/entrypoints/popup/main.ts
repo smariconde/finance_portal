@@ -1,5 +1,6 @@
 import { browser } from "wxt/browser";
 
+import { historyIsComplete } from "../../capture/history-plan";
 import type { WorkerMessage } from "../../capture/messages";
 import { isToriiBase, type ToriiSettings } from "../../capture/torii";
 import { EMPTY_STATE, type SavingsState } from "../../capture/worker";
@@ -20,6 +21,7 @@ const FAILURE_LABELS: Record<
   network_error: "Sin conexión con Torii",
   response_invalid: "Respuesta inesperada de Torii",
   reading_rejected: "Torii rechazó la lectura",
+  mass_change: "La historia cambió demasiado: no se guardó",
   other_account: "Es otra cuenta de Balanz",
 };
 
@@ -53,6 +55,11 @@ async function render() {
   };
   byId("last-read").textContent = time(state.lastReadAt);
   byId("last-sent").textContent = time(state.lastSentAt);
+  byId("history").textContent = historyIsComplete(state.history)
+    ? "Completa"
+    : state.history.from === null
+      ? "—"
+      : `Desde el ${state.history.from.split("-").reverse().join("/")}`;
   const { failure, notBefore } = state;
   byId("state").textContent =
     failure !== null
@@ -109,7 +116,7 @@ byId<HTMLFormElement>("settings").addEventListener("submit", (event) => {
     byId<HTMLInputElement>("bypass").value = "";
     said.textContent = "Guardado";
     await browser.runtime.sendMessage({
-      type: "send_pending",
+      type: "connection_saved",
     } satisfies WorkerMessage);
     await render();
   })();

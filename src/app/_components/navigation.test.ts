@@ -32,6 +32,11 @@ describe("breadcrumbsFor", () => {
       { label: "Personal", href: null },
       { label: "Ahorros", href: null },
     ]);
+    expect(breadcrumbsFor("/ahorros/historia")).toEqual([
+      { label: "Personal", href: null },
+      { label: "Ahorros", href: "/ahorros" },
+      { label: "Historia", href: null },
+    ]);
   });
 
   it("el inicio, el calendario, el cuaderno y la configuración no tienen sección", () => {

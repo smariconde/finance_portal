@@ -1,26 +1,42 @@
+import {
+  parseBalanzEvolution,
+  parseBalanzMovements,
+} from "../../../src/modules/savings/domain/balanz-history";
 import { parseBalanzPortfolio } from "../../../src/modules/savings/domain/balanz-portfolio";
 import {
-  SAVINGS_READING_VERSION,
-  type SavingsReadingRequest,
-} from "../../../src/modules/savings/domain/savings-reading";
+  SAVINGS_HISTORY_VERSION,
+  type SavingsHistoryReading,
+} from "../../../src/modules/savings/domain/savings-history";
+import { SAVINGS_READING_VERSION } from "../../../src/modules/savings/domain/savings-reading";
 
-import type { ReadingDue } from "./messages";
+import type { BalanzRead } from "./balanz-routes";
+import {
+  historyDelivered,
+  nextHistoryRead,
+  NO_HISTORY,
+  type HistoryProgress,
+} from "./history-plan";
+import type { BalanzAnswer } from "./messages";
 import {
   FINAL_FAILURES,
   isConfigured,
   sendReading,
   type SendFailure,
+  type ToriiRequest,
   type ToriiSettings,
 } from "./torii";
 
 /**
- * Cuándo se lee y cuándo se manda (`savings-capture-cadence-1.0.0`, ADR 0094). Una
- * lectura por hora como mucho, sólo con Balanz abierto. Si Balanz dice que no, se deja
- * de pedir seis horas; ni el botón lo saltea.
+ * Cuándo se lee y cuándo se manda (`savings-capture-cadence-1.1.0`, ADR 0094). Sólo con
+ * Balanz abierto: la cartera una vez por hora como mucho, y la historia una vez por día.
+ * De a una consulta, y la siguiente recién cuando Torii recibió la anterior. Si Balanz
+ * dice que no, se deja de pedir seis horas; ni el botón lo saltea.
  */
 export const READ_EVERY_MS = 60 * 60_000;
 export const RETRY_AFTER_MS = 30 * 60_000;
 export const REFUSED_PAUSE_MS = 6 * 60 * 60_000;
+/** Una parte de la historia que no se pudo leer o guardar espera esto. */
+export const HISTORY_PAUSE_MS = 6 * 60 * 60_000;
 /** Lo que se espera una respuesta de la página antes de darla por perdida. */
 export const ATTEMPT_MS = 60_000;
 
@@ -28,13 +44,15 @@ export type ReadFailure =
   "balanz_refused" | "session_expired" | "balanz_unavailable" | "not_readable";
 
 export type SavingsState = {
-  /** El pedido en curso: con qué día e instante se fecha lo que conteste. */
-  readonly attempt: { readonly at: string; readonly on: string } | null;
+  /** La consulta en curso: su instante fecha lo que conteste. */
+  readonly attempt: { readonly at: string; readonly read: BalanzRead } | null;
   readonly lastReadAt: string | null;
   readonly lastSentAt: string | null;
   readonly notBefore: string | null;
   /** Leída y todavía no entregada; la próxima la reemplaza. */
-  readonly pending: SavingsReadingRequest | null;
+  readonly pending: ToriiRequest | null;
+  readonly history: HistoryProgress;
+  readonly historyNotBefore: string | null;
   readonly failure: {
     readonly code: ReadFailure | SendFailure;
     /** Qué campo cambió en la respuesta de Balanz. Nunca un valor. */
@@ -49,6 +67,8 @@ export const EMPTY_STATE: SavingsState = {
   lastSentAt: null,
   notBefore: null,
   pending: null,
+  history: NO_HISTORY,
+  historyNotBefore: null,
   failure: null,
 };
 
@@ -71,8 +91,63 @@ function buenosAiresDay(at: Date): string {
 
 const after = (at: Date, ms: number) =>
   new Date(at.getTime() + ms).toISOString();
+const waits = (until: string | null, now: Date) =>
+  until !== null && Date.parse(until) > now.getTime();
 const passed = (instant: string | null, ms: number, now: Date) =>
   instant === null || now.getTime() - Date.parse(instant) >= ms;
+
+/** El avance que deja una entrega; la cartera no mueve la historia. */
+function progressOf(
+  progress: HistoryProgress,
+  request: ToriiRequest,
+): HistoryProgress {
+  if (request.contract !== SAVINGS_HISTORY_VERSION) return progress;
+  const { reading } = request;
+  return historyDelivered(
+    progress,
+    reading.part === "evolution"
+      ? { part: "evolution", openedOn: reading.days[0]!.on }
+      : reading,
+    buenosAiresDay(new Date(reading.capturedAt)),
+  );
+}
+
+function parseAnswer(
+  read: BalanzRead,
+  capturedAt: string,
+  { account, body }: Pick<BalanzAnswer, "account" | "body">,
+):
+  | { readonly ok: true; readonly request: ToriiRequest }
+  | {
+      readonly ok: false;
+      readonly code: string;
+      readonly path: string | null;
+    } {
+  if (read.kind === "portfolio") {
+    const parsed = parseBalanzPortfolio(body, { capturedAt, on: read.on });
+    return parsed.ok
+      ? {
+          ok: true,
+          request: {
+            contract: SAVINGS_READING_VERSION,
+            account,
+            reading: parsed.value,
+          },
+        }
+      : parsed;
+  }
+  const { from, to } = read;
+  const parsed =
+    read.kind === "evolution"
+      ? parseBalanzEvolution(body, capturedAt)
+      : parseBalanzMovements(body, { capturedAt, from, to });
+  if (!parsed.ok) return parsed;
+  const reading: SavingsHistoryReading = parsed.value;
+  return {
+    ok: true,
+    request: { contract: SAVINGS_HISTORY_VERSION, account, reading },
+  };
+}
 
 export function createSavingsWorker(dependencies: SavingsWorkerDependencies) {
   const { loadState, saveState, loadSettings, now } = dependencies;
@@ -98,21 +173,27 @@ export function createSavingsWorker(dependencies: SavingsWorkerDependencies) {
       await saveState({
         ...state,
         pending: null,
+        history: progressOf(state.history, state.pending),
         failure: null,
         lastSentAt: at,
       });
       return;
     }
+    const final = FINAL_FAILURES.has(result.failure);
     await saveState({
       ...state,
-      pending: FINAL_FAILURES.has(result.failure) ? null : state.pending,
+      pending: final ? null : state.pending,
+      historyNotBefore:
+        final && state.pending.contract === SAVINGS_HISTORY_VERSION
+          ? after(now(), HISTORY_PAUSE_MS)
+          : state.historyNotBefore,
       failure: { code: result.failure, detail: null, at },
     });
   }
 
   return {
-    /** ¿Toca leer? Sin conexión con Torii no se le pide nada a Balanz. */
-    readingDue: (forced: boolean): Promise<ReadingDue> =>
+    /** ¿Qué toca leer? Sin conexión con Torii no se le pide nada a Balanz. */
+    readingDue: (forced: boolean): Promise<BalanzRead | null> =>
       inOrder(async () => {
         const state = await loadState();
         const at = now();
@@ -121,47 +202,51 @@ export function createSavingsWorker(dependencies: SavingsWorkerDependencies) {
           !passed(state.attempt?.at ?? null, ATTEMPT_MS, at)
         )
           return null;
-        const paused =
-          state.notBefore !== null &&
-          Date.parse(state.notBefore) > at.getTime();
         const refused = state.failure?.code === "balanz_refused";
-        if (paused && (refused || !forced)) return null;
-        if (!forced && !passed(state.lastReadAt, READ_EVERY_MS, at))
-          return null;
-        const on = buenosAiresDay(at);
-        await saveState({ ...state, attempt: { at: at.toISOString(), on } });
-        return { on };
+        if (waits(state.notBefore, at) && (refused || !forced)) return null;
+        const today = buenosAiresDay(at);
+        const read: BalanzRead | null =
+          forced || passed(state.lastReadAt, READ_EVERY_MS, at)
+            ? { kind: "portfolio", on: today }
+            : // Lo que todavía no llegó a Torii va antes que seguir leyendo.
+              state.pending !== null || waits(state.historyNotBefore, at)
+              ? null
+              : nextHistoryRead(state.history, today);
+        if (read === null) return null;
+        await saveState({
+          ...state,
+          attempt: { at: at.toISOString(), read },
+          // El botón también vuelve a intentar la historia.
+          historyNotBefore: forced ? null : state.historyNotBefore,
+        });
+        return read;
       }),
 
-    /** Lo que contestó Balanz. Sin un pedido en curso, no se mira. */
-    portfolioRead: (answer: {
-      readonly account: string;
-      readonly status: number;
-      readonly body: string;
-    }): Promise<void> =>
+    /** Lo que contestó Balanz. Sin esa consulta en curso, no se mira. */
+    balanzAnswered: (answer: BalanzAnswer): Promise<void> =>
       inOrder(async () => {
         const current = await loadState();
         const { attempt } = current;
-        if (attempt === null) return;
+        if (attempt?.read?.kind !== answer.read) return;
         const at = now();
         const state = { ...current, attempt: null };
+        const isPortfolio = answer.read === "portfolio";
         const fail = (code: ReadFailure, detail: string | null = null) =>
           saveState({
             ...state,
-            notBefore: after(
-              at,
-              code === "balanz_refused" ? REFUSED_PAUSE_MS : RETRY_AFTER_MS,
-            ),
+            // Lo que falla de la historia no frena a la cartera, salvo un rechazo.
+            ...(code === "balanz_refused"
+              ? { notBefore: after(at, REFUSED_PAUSE_MS) }
+              : isPortfolio
+                ? { notBefore: after(at, RETRY_AFTER_MS) }
+                : { historyNotBefore: after(at, HISTORY_PAUSE_MS) }),
             failure: { code, detail, at: at.toISOString() },
           });
         if (answer.status === 403 || answer.status === 429)
           return fail("balanz_refused");
         if (answer.status === 401) return fail("session_expired");
         if (answer.status !== 200) return fail("balanz_unavailable");
-        const parsed = parseBalanzPortfolio(answer.body, {
-          capturedAt: attempt.at,
-          on: attempt.on,
-        });
+        const parsed = parseAnswer(attempt.read, attempt.at, answer);
         if (!parsed.ok)
           return fail(
             "not_readable",
@@ -169,18 +254,30 @@ export function createSavingsWorker(dependencies: SavingsWorkerDependencies) {
           );
         const read: SavingsState = {
           ...state,
-          lastReadAt: at.toISOString(),
-          notBefore: null,
+          ...(isPortfolio
+            ? { lastReadAt: at.toISOString(), notBefore: null }
+            : {}),
           failure: null,
-          pending: {
-            contract: SAVINGS_READING_VERSION,
-            account: answer.account,
-            reading: parsed.value,
-          },
+          pending: parsed.request,
         };
         // Primero se guarda: si el service worker se duerme, la lectura no se pierde.
         await saveState(read);
         await deliver(read);
+      }),
+
+    /**
+     * La conexión puede llevar a otro Torii, sin nada guardado: la historia se vuelve a
+     * traer. Lo que ese Torii ya tenga no se duplica.
+     */
+    connectionSaved: (): Promise<void> =>
+      inOrder(async () => {
+        const state = {
+          ...(await loadState()),
+          history: NO_HISTORY,
+          historyNotBefore: null,
+        };
+        await saveState(state);
+        await deliver(state);
       }),
 
     sendPending: (): Promise<void> =>

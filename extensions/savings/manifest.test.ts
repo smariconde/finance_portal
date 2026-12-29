@@ -6,7 +6,8 @@ import { SAVINGS_EXTENSION_ID } from "../../src/modules/savings/domain/savings-r
 
 import {
   BALANZ_READ_ROUTES,
-  portfolioPath,
+  balanzPath,
+  evolutionFrom,
   sessionAccountOf,
 } from "./capture/balanz-routes";
 import { isToriiBase, TORII_ORIGINS } from "./capture/torii";
@@ -31,13 +32,36 @@ describe("lo que la extensión de Ahorros puede hacer (ADR 0094)", () => {
     expect(id).toBe(SAVINGS_EXTENSION_ID);
   });
 
-  it("a Balanz le pide una sola ruta, de consulta", () => {
-    expect(BALANZ_READ_ROUTES).toEqual(["estadodecuenta"]);
-    expect(portfolioPath("900001", "2026-12-29")).toBe(
+  it("a Balanz le pide tres rutas, de consulta", () => {
+    expect(BALANZ_READ_ROUTES).toEqual([
+      "estadodecuenta",
+      "evoluciondecartera",
+      "movimientos",
+    ]);
+    const range = { from: "2026-10-01", to: "2026-12-29" };
+    expect(balanzPath("900001", { kind: "portfolio", on: "2026-12-29" })).toBe(
       "/api/v1/estadodecuenta/900001?Fecha=20261229&ta=1&idMoneda=1",
     );
-    expect(() => portfolioPath("../orden", "2026-12-29")).toThrow();
-    expect(() => portfolioPath("900001", "hoy")).toThrow();
+    expect(balanzPath("900001", { kind: "evolution", ...range })).toBe(
+      "/api/v1/evoluciondecartera/900001?FechaDesde=20261001&FechaHasta=20261229&idMoneda=2&Tenencia=1&Eventos=1",
+    );
+    expect(balanzPath("900001", { kind: "movements", ...range })).toBe(
+      "/api/v1/movimientos/900001?FechaDesde=20261001&FechaHasta=20261229&ic=0",
+    );
+    expect(() =>
+      balanzPath("../orden", { kind: "portfolio", on: "2026-12-29" }),
+    ).toThrow();
+    expect(() =>
+      balanzPath("900001", { kind: "movements", from: "hoy", to: "x&y=1" }),
+    ).toThrow();
+  });
+
+  it.each([
+    ["2026-12-29", "2024-01-29"],
+    // Febrero no tiene 31: se usa su último día.
+    ["2027-01-31", "2024-02-29"],
+  ])("la evolución de %s se pide desde %s", (today, from) => {
+    expect(evolutionFrom(today)).toBe(from);
   });
 
   it.each([

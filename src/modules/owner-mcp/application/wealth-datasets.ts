@@ -62,7 +62,7 @@ type Extra = Partial<
   >
 >;
 /** Los campos de un dataset comparten fuente; cada uno dice lo que cambia. */
-const fieldsFrom =
+export const fieldsFrom =
   (sources: readonly string[]) =>
   (
     name: string,
