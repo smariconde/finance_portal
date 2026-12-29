@@ -12,7 +12,10 @@ import {
   parseZoningLayer,
   type ParcelAtPoint,
 } from "@/modules/real-estate/domain/idecor-wfs";
-import { LAND_VALUE_LAYER } from "@/modules/real-estate/domain/land-value";
+import {
+  LAND_VALUE_LAYER,
+  landValueIndexes,
+} from "@/modules/real-estate/domain/land-value";
 import { parseListingCapture } from "@/modules/real-estate/domain/listing-capture";
 import {
   locationInputHash,
@@ -423,13 +426,15 @@ describe("PostgreSQL land value lookups (F13-15, migration 0066)", () => {
     expect(rows.map((row) => row.revision).sort()).toEqual([1, 2]);
 
     const lookups = await store.listLandValueLookups();
-    expect(lookups.get(point)).toEqual([
+    // El índice viaja sin las parcelas; el estado del paso las trae enteras.
+    expect(lookups.get(point)).toEqual([{ arsPerM2: 210_000 }]);
+    expect(lookups.has(other)).toBe(false);
+    const whole = (await store.readState()).landValues;
+    expect(whole.get(point)).toEqual([
       { nomenclature: NOMENCLATURE, arsPerM2: 210_000 },
     ]);
-    expect(lookups.has(other)).toBe(false);
-    expect((await store.readState()).landValues.get(point)).toEqual(
-      lookups.get(point),
-    );
+    // El mismo índice con una lectura y con la otra, en todos los puntos.
+    expect(landValueIndexes(lookups)).toEqual(landValueIndexes(whole));
   });
 
   it("refuses a layer outside the declared pattern and a point key out of shape", async () => {

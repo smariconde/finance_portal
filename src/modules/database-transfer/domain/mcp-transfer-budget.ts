@@ -24,6 +24,42 @@ export type McpTransferDecision =
       readonly limitBytes: number;
     };
 
+/** Desde acá el agente lee el aviso en cada respuesta, no sólo al empezar. */
+export const MCP_USAGE_NOTICE_PCT = 70;
+
+/** Lo gastado del día como lo lee el agente (`F15-28`). */
+export type McpDailyUsage = {
+  readonly usedMb: number;
+  readonly limitMb: number;
+  readonly usedPct: number;
+  readonly level: "ok" | "high" | "exhausted";
+  /** El cupo es por día UTC: vuelve a las 21:00 de Buenos Aires. */
+  readonly resetsAt: string;
+};
+
+/** El próximo día UTC, cuando el cupo vuelve a cero. */
+export function mcpUsageResetsAt(now: string): string {
+  const midnight = new Date(now);
+  midnight.setUTCHours(24, 0, 0, 0);
+  return midnight.toISOString();
+}
+
+export function mcpDailyUsage(usedBytes: number, now: string): McpDailyUsage {
+  const share = (usedBytes / MCP_DAILY_TRANSFER_BYTES) * 100;
+  return {
+    usedMb: Math.round(usedBytes / 100_000) / 10,
+    limitMb: MCP_DAILY_TRANSFER_BYTES / 1_000_000,
+    // Hacia abajo: 99,9 % todavía entra y no se lee como agotado.
+    usedPct: Math.floor(share),
+    level: !decideMcpTransfer(usedBytes).allowed
+      ? "exhausted"
+      : share >= MCP_USAGE_NOTICE_PCT
+        ? "high"
+        : "ok",
+    resetsAt: mcpUsageResetsAt(now),
+  };
+}
+
 /** Un pedido entra mientras lo de hoy esté por debajo del tope. */
 export function decideMcpTransfer(usedBytes: number): McpTransferDecision {
   return usedBytes < MCP_DAILY_TRANSFER_BYTES

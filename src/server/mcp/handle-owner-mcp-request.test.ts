@@ -210,6 +210,7 @@ describe("handleOwnerMcpRequest", () => {
     );
     expect(exhausted.status).toBe(429);
     expect(exhausted.headers.get("retry-after")).toBe("43200");
+    expect(await exhausted.text()).toContain("21:00 de Buenos Aires");
 
     const disabled = await handleOwnerMcpRequest(
       rpc(LIST),
@@ -222,44 +223,85 @@ describe("handleOwnerMcpRequest", () => {
     expect(disabled.status).toBe(503);
   });
 
-  it("con los bytes del día agotados responde 429 sin gastar pedidos (`F15-05`)", async () => {
+  it("con los bytes del día agotados conecta, no lee nada y dice cuándo vuelve (`F15-28`)", async () => {
     const consume = vi.fn(async (): Promise<SourceRequestVerdict> => ({
       status: "allowed",
       used: 1,
       remaining: 499,
     }));
-    const exhausted = await handleOwnerMcpRequest(
-      rpc(LIST),
-      dependencies({
-        budget: { consume },
-        transferToday: async () => MCP_DAILY_TRANSFER_BYTES,
-      }),
-    );
-    expect(exhausted.status).toBe(429);
-    expect(exhausted.headers.get("retry-after")).toBe("43200");
-    expect(consume).not.toHaveBeenCalled();
-
+    const companies = vi.fn(READERS.companies);
     const logs: unknown[] = [];
-    await handleOwnerMcpRequest(
-      rpc(LIST),
-      dependencies({
-        transferToday: async () => MCP_DAILY_TRANSFER_BYTES,
-        log: (entry) => logs.push(entry),
-      }),
-    );
-    expect(logs).toContainEqual(
-      expect.objectContaining({ outcome: "transfer_budget_exhausted" }),
-    );
+    const over = dependencies({
+      budget: { consume },
+      readers: () => ({ ...READERS, companies }),
+      transferToday: async () => MCP_DAILY_TRANSFER_BYTES,
+      log: (entry) => logs.push(entry),
+    });
 
-    const allowed = await handleOwnerMcpRequest(
-      rpc(LIST),
-      dependencies({
-        budget: { consume },
-        transferToday: async () => MCP_DAILY_TRANSFER_BYTES - 1,
+    const listed = await rpcBody(await handleOwnerMcpRequest(rpc(LIST), over));
+    expect(listed.result.tools.length).toBeGreaterThan(0);
+
+    for (const request of [
+      call("get_overview", {}),
+      call("query_data", { dataset: "companies" }),
+    ]) {
+      const response = await handleOwnerMcpRequest(rpc(request), over);
+      expect(response.status).toBe(200);
+      const { result } = await rpcBody(response);
+      expect(result.isError).toBe(true);
+      const answer = JSON.parse(result.content[0].text);
+      expect(answer).toMatchObject({
+        error: "transfer_budget_exhausted",
+        dailyUsage: {
+          level: "exhausted",
+          resetsAt: "2026-11-17T00:00:00.000Z",
+        },
+      });
+      expect(answer.message).toContain("21:00 de Buenos Aires");
+      expect(answer.fix).toContain("No reintentes");
+    }
+    expect(companies).not.toHaveBeenCalled();
+    // Cuentan como pedidos: un agente en loop termina frenado igual.
+    expect(consume).toHaveBeenCalledTimes(3);
+    expect(logs).toContainEqual(
+      expect.objectContaining({
+        tool: "get_overview",
+        outcome: "transfer_budget_exhausted",
       }),
     );
-    expect(allowed.status).toBe(200);
-    expect(consume).toHaveBeenCalledOnce();
+  });
+
+  it("dice lo gastado en get_overview siempre y en el resto desde el 70 %", async () => {
+    const usageOf = async (
+      transferred: number,
+      request: ReturnType<typeof call>,
+    ) => {
+      const { result } = await rpcBody(
+        await handleOwnerMcpRequest(
+          rpc(request),
+          dependencies({
+            readers: () => ({ ...READERS, companies: READERS.companies }),
+            transferToday: async () => transferred,
+          }),
+        ),
+      );
+      expect(result.isError ?? false).toBe(false);
+      return JSON.parse(result.content[0].text).dailyUsage;
+    };
+    const guide = call("get_guide", {});
+
+    expect(await usageOf(30_000_000, call("get_overview", {}))).toEqual({
+      usedMb: 30,
+      limitMb: 300,
+      usedPct: 10,
+      level: "ok",
+      resetsAt: "2026-11-17T00:00:00.000Z",
+    });
+    expect(await usageOf(30_000_000, guide)).toBeUndefined();
+    expect(await usageOf(240_000_000, guide)).toMatchObject({
+      usedPct: 80,
+      level: "high",
+    });
   });
 
   it("sin poder leer los bytes del día no sirve, y no dice por qué", async () => {
@@ -406,7 +448,7 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-2.3.0",
+      catalogVersion: "portal-mcp-tools-2.4.0",
       dataset: "companies",
       total: 0,
     });
@@ -670,8 +712,8 @@ describe("handleOwnerMcpRequest", () => {
 
     it("las dos instrucciones tienen sus renglones enteros y entran en Claude Code", () => {
       for (const [text, count] of [
-        [OWNER_MCP_INSTRUCTIONS, 12],
-        [OWNER_MCP_READ_ONLY_INSTRUCTIONS, 10],
+        [OWNER_MCP_INSTRUCTIONS, 13],
+        [OWNER_MCP_READ_ONLY_INSTRUCTIONS, 11],
       ] as const) {
         const lines = text.split("\n");
         expect(lines).toHaveLength(count);
@@ -708,7 +750,7 @@ describe("handleOwnerMcpRequest", () => {
         /^Torii Financiero, el portal del owner: /u,
       );
       expect(instructions).toContain("Empezá por get_overview.");
-      expect(instructions.split("\n")).toHaveLength(10);
+      expect(instructions.split("\n")).toHaveLength(11);
       for (const name of [
         "refresh_accounts",
         "request_order",

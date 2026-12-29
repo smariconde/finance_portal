@@ -256,7 +256,7 @@ detalle está en el [runbook](../runbooks/owner-mcp-evals.md).
 
 ### 10. Límites
 
-- **`portal-mcp`** conserva sus 500 pedidos por día (2.000 desde `F15-27`, ADR 0090,
+- **`portal-mcp`** conserva sus 500 pedidos por día (2.000 desde `F15-27`; el agente lee su consumo desde `F15-28`; ADR 0090,
   sección 12). **`portal-mcp-write`** es
   nuevo: 40 escrituras por día, notas incluidas, y su propio kill switch. Apagado,
   el MCP vuelve a ser de sólo lectura sin deploy.

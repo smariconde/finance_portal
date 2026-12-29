@@ -24,6 +24,7 @@ import {
 } from "@/modules/real-estate/domain/idecor-wfs";
 import {
   LAND_VALUE_LAYER,
+  landValueAmountsSchema,
   landValueParcelSchema,
 } from "@/modules/real-estate/domain/land-value";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
@@ -634,7 +635,26 @@ export function createPostgresLocationStore(db: Database): LocationStore {
     },
 
     async listLandValueLookups() {
-      return readLandValues();
+      // Sólo los números: la nomenclatura de cada parcela no entra en el
+      // índice y pesaba cinco veces lo que se usa (`F15-28`, ADR 0090).
+      const rows = await db
+        .selectDistinctOn([landValueLookups.pointKey], {
+          pointKey: landValueLookups.pointKey,
+          declared: sql<boolean>`${landValueLookups.layer} = ${LAND_VALUE_LAYER}`,
+          amounts: sql<unknown>`jsonb_path_query_array(${landValueLookups.parcels}, '$[*].arsPerM2')`,
+        })
+        .from(landValueLookups)
+        .orderBy(landValueLookups.pointKey, desc(landValueLookups.revision));
+      return new Map(
+        rows
+          .filter((row) => row.declared)
+          .map((row) => [
+            row.pointKey,
+            landValueAmountsSchema
+              .parse(row.amounts)
+              .map((arsPerM2) => ({ arsPerM2 })),
+          ]),
+      );
     },
 
     async recordReadings(readings, resolvedAt) {

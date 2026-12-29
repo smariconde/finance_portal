@@ -56,7 +56,7 @@ async function rejection(promise: Promise<unknown>): Promise<EngineError> {
   throw new Error("expected a rejection");
 }
 
-describe("portal-mcp-tools-2.3.0 sobre el portal sintético", () => {
+describe("portal-mcp-tools-2.4.0 sobre el portal sintético", () => {
   it("companies trae la misma cifra que la lista de /valuacion", async () => {
     const { companies } = await portal.companies.list();
     const result = await query({
@@ -250,6 +250,30 @@ describe("portal-mcp-tools-2.3.0 sobre el portal sintético", () => {
         (await rejection(engine.query(queryRequestSchema.parse(request)))).code,
       ).toMatch(/missing_required_filter|invalid_value/u);
     expect(reads).toBe(0);
+  });
+
+  it("lee sólo las series pedidas, una vez, y nunca una retenida (`F15-28`)", async () => {
+    const asked: (readonly string[])[] = [];
+    const engine = createMcpEngine({
+      readers: {
+        ...syntheticEngineReaders(portal),
+        argentina: async (series) => {
+          asked.push(series);
+          return portal.argentina;
+        },
+      },
+      registry: DEMO_SOURCE_REGISTRY,
+    });
+    const request = queryRequestSchema.parse({
+      dataset: "argentina_series",
+      filters: [
+        { field: "series", op: "in", value: ["usd_official", "country_risk"] },
+        { field: "date", op: "gte", value: "2026-11-25" },
+      ],
+    });
+    await engine.query(request);
+    await engine.query(request);
+    expect(asked).toEqual([["usd_official"]]);
   });
 
   it("lo que Ámbito no permite sale retenido y se nombra, nunca estimado", async () => {
