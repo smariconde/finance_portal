@@ -38,6 +38,7 @@ import {
   promptTextFor,
 } from "@/modules/owner-mcp/domain/mcp-prompts";
 import { queryRequestSchema } from "@/modules/owner-mcp/domain/query-data";
+import type { TransferAttribution } from "@/server/db/transfer-meter";
 
 /**
  * Las lecturas que el MCP envuelve: las mismas funciones que sus páginas,
@@ -88,8 +89,8 @@ type Context = {
   readonly requestId: string;
   readonly now: () => number;
   readonly log: (entry: ToolCallLog) => void;
-  /** Bytes leídos de la base por el proceso hasta ahora; ausente fuera del runtime. */
-  readonly databaseBytesRead?: () => number;
+  /** Reparte los bytes leídos de la base; ausente fuera del runtime. */
+  readonly databaseTransfer?: TransferAttribution;
 };
 
 /**
@@ -103,7 +104,7 @@ async function run(
   read: () => Promise<unknown>,
 ): Promise<ToolResult> {
   const startedAt = context.now();
-  const readBefore = context.databaseBytesRead?.() ?? null;
+  const readBefore = context.databaseTransfer?.start() ?? null;
   const finish = (outcome: ToolCallLog["outcome"], bytes: number) =>
     context.log({
       requestId: context.requestId,
@@ -113,9 +114,9 @@ async function run(
       durationMs: Math.max(0, Math.round(context.now() - startedAt)),
       bytes,
       dbBytes:
-        readBefore === null || context.databaseBytesRead === undefined
+        readBefore === null || context.databaseTransfer === undefined
           ? null
-          : Math.max(0, context.databaseBytesRead() - readBefore),
+          : context.databaseTransfer.finish(readBefore),
     });
   const failure = (
     outcome: Exclude<ToolCallLog["outcome"], "ok">,

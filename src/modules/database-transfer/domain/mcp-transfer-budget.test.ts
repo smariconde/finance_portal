@@ -5,7 +5,7 @@ import {
   MCP_DAILY_TRANSFER_BYTES,
 } from "./mcp-transfer-budget";
 
-describe("mcp-transfer-budget-1.0.0", () => {
+describe("mcp-transfer-budget-1.1.0", () => {
   it("admits below the cap and refuses at it", () => {
     expect(decideMcpTransfer(0)).toEqual({ allowed: true, usedBytes: 0 });
     expect(decideMcpTransfer(MCP_DAILY_TRANSFER_BYTES - 1).allowed).toBe(true);
