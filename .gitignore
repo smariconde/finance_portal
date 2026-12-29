@@ -26,6 +26,8 @@ playwright-report/
 # La extensión de captura (ADR 0089): el build y los tipos que WXT genera.
 extensions/listings/.output/
 extensions/listings/.wxt/
+extensions/savings/.output/
+extensions/savings/.wxt/
 
 # Logs and local tooling
 *.log
@@ -51,3 +53,7 @@ next-env.d.ts
 
 # Evals del MCP del owner (ADR 0091): sus preguntas reales y lo que se midió.
 .owner-mcp-evals/
+
+# Mediciones y archivos de Balanz (F17-01): tienen montos, van fuera del repositorio.
+balanz-medicion-*.json
+extensions/savings/**/*.xlsx

@@ -7,6 +7,8 @@
 coverage
 extensions/listings/.output
 extensions/listings/.wxt
+extensions/savings/.output
+extensions/savings/.wxt
 docs/finance-portal-masterplan
 # El corpus congelado está fijado por hash: reformatearlo lo rompería (ADR 0023).
 src/modules/fundamentals/infrastructure/golden
