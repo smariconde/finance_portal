@@ -478,7 +478,7 @@ propia sección. Trading (Schwab), Patrimonio (IOL) y Ahorros (Balanz) son tres 
 distintas y ninguna suma a otra. No se encontró una API de Balanz y sus mails sólo traen un
 enlace: una extensión le pasa a Torii la cartera cuando el owner abre Balanz.
 
-- [ ] Medir qué recibe la página y qué deja bajar, leer los términos y aceptar la ADR de la
+- [ ] Medir qué recibe la página y qué deja bajar, y aceptar la ADR de la
       fase (`F17-01`).
 - [ ] La sección Ahorros y su extensión (`F17-02`).
 - [ ] Su historia y cuánto rindió (`F17-03`).
@@ -925,4 +925,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-28 | Fase 15 / `F15-24` | Las casas de La Voz que publican el lote y no los metros cubiertos tienen banda y negocios por su lote, con los metros estimados a la vista: 548 casas dejan de esperar la ficha. Sin migración. | `done` | Backlog, `F15-24`; ADR 0089, enmienda del 2026-12-28 | Primera corrida `real-estate-evaluation-1.15.0` en Production |
 | 2026-12-28 | Fase 15 / `F15-25` | «Hoy» reúne las novedades del mercado y Oportunidades abre en su lista: una sola lista, con la misma cuenta que el filtro. Sin migración. | `done` | Backlog, `F15-25`; ADR 0089, enmienda del 2026-12-28 | Primera corrida `real-estate-evaluation-1.15.0` en Production |
 | 2026-12-28 | Fase 15 / `F15-26` | El mapa pinta los barrios con color liso, escribe los nombres de nuestra capa y marca lo estimado en cursiva en vez de rayado. Sin migración. | `done` | Backlog, `F15-26`; ADR 0089, enmienda del 2026-12-28 | Decide el owner |
-| 2026-12-29 | Fase 17, plan | Pedido del owner: seguir su cuenta personal de Balanz, separada de Patrimonio y de Trading, y sin cargar nada a mano. Sin API ni MCP oficial a la vista, una extensión le pasa a Torii la cartera cuando el owner abre Balanz, y lo anterior entra una vez con sus archivos. Descartados los mails, que sólo traen un enlace, una hoja que el owner mantiene y guardar la contraseña; la vista de conjunto queda diferida. Sin código. | `queued` | Backlog, Fase 17 | `F17-01`: el owner pasa los términos |
+| 2026-12-29 | Fase 17, plan | Pedido del owner: seguir su cuenta personal de Balanz, separada de Patrimonio y de Trading, y sin cargar nada a mano. Sin API ni MCP oficial a la vista, una extensión le pasa a Torii la cartera cuando el owner abre Balanz, y lo anterior entra una vez con sus archivos. Descartados los mails, que sólo traen un enlace, una hoja que el owner mantiene y guardar la contraseña; la vista de conjunto queda diferida. El owner decidió seguir sin leer los términos de Balanz: es su cuenta y sólo se leen sus datos. Sin código. | `queued` | Backlog, Fase 17 | `F17-01`: extensión en modo medición |
