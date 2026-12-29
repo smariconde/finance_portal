@@ -14,6 +14,7 @@ import type {
   ListingVerdict,
   Verdict,
 } from "@/modules/real-estate/domain/best-use-verdict";
+import { labelPointOf } from "@/modules/real-estate/domain/label-point";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
 
 import {
@@ -52,6 +53,14 @@ type Palette = {
   readonly verdicts: Readonly<Record<Verdict, string>>;
   readonly ring: string;
   readonly halo: string;
+  /** El suelo del mapa y sus calles, de nuestro tema y no del mapa base. */
+  readonly land: string;
+  readonly landUse: string;
+  readonly street: string;
+  readonly casing: string;
+  readonly label: string;
+  readonly quietLabel: string;
+  readonly water: string;
   /** Del barrio más barato al más caro. */
   readonly steps: readonly string[];
 };
@@ -91,7 +100,8 @@ function mix(
  * que se negocia, gris el resto. El tamaño lo repite: el color no es lo único
  * que lo dice.
  */
-function paletteOf(element: HTMLElement): Palette {
+function paletteOf(element: HTMLElement, theme: Theme): Palette {
+  const dark = theme === "dark";
   const ground = resolveColor("var(--background)", element);
   const muted = resolveColor("var(--muted-foreground)", element);
   const token = (name: string, weight = 1) =>
@@ -105,6 +115,13 @@ function paletteOf(element: HTMLElement): Palette {
     },
     ring: token("foreground"),
     halo: mix(ground, ground, 1),
+    land: mix(muted, ground, 0.12),
+    landUse: mix(muted, ground, 0.17),
+    street: mix(muted, ground, dark ? 0.3 : 0),
+    casing: mix(muted, ground, dark ? 0 : 0.35),
+    label: token("foreground"),
+    quietLabel: mix(resolveColor("var(--foreground)", element), muted, 0.5),
+    water: mix(muted, ground, 0.3),
     steps: BARRIO_STEP_WEIGHTS.map((weight) => token("chart-1", weight)),
   };
 }
@@ -136,26 +153,6 @@ function prepareMapLibre(
   return protocolReady;
 }
 
-const HATCH_IMAGE = "barrio-hatch";
-
-/** Rayas del fondo para lo que se estima por los barrios de al lado. */
-function hatchImage(color: string): ImageData {
-  const size = 16;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d")!;
-  context.strokeStyle = color;
-  context.lineWidth = 3;
-  for (const offset of [-size, 0, size]) {
-    context.beginPath();
-    context.moveTo(offset, size);
-    context.lineTo(offset + size, 0);
-    context.stroke();
-  }
-  return context.getImageData(0, 0, size, size);
-}
-
 /** Los barrios como polígonos, con el tono de cada capa en sus propiedades. */
 function barrioFeatures(barrios: readonly MapBarrio[]) {
   return {
@@ -165,13 +162,46 @@ function barrioFeatures(barrios: readonly MapBarrio[]) {
       properties: {
         key: barrio.key,
         ...Object.fromEntries(
-          Object.entries(barrio.values).flatMap(([kind, value]) => [
-            [kind, value.step],
-            [`${kind}_borrowed`, value.borrowed],
+          Object.entries(barrio.values).map(([kind, value]) => [
+            kind,
+            value.step,
           ]),
         ),
       },
       geometry: { type: "MultiPolygon", coordinates: barrio.geometry },
+    })),
+  };
+}
+
+/**
+ * Un nombre por barrio, el de nuestra capa. En cursiva va el que se estima por
+ * los barrios de al lado: una trama sobre el color se confunde con las calles.
+ */
+function barrioLabels(barrios: readonly MapBarrio[]) {
+  const widest = new Map<
+    string,
+    { barrio: MapBarrio; width: number; point: readonly [number, number] }
+  >();
+  for (const barrio of barrios) {
+    const label = labelPointOf(barrio.geometry);
+    if (label !== null && label.width > (widest.get(barrio.key)?.width ?? 0))
+      widest.set(barrio.key, { barrio, ...label });
+  }
+  return {
+    type: "FeatureCollection",
+    features: [...widest.values()].map(({ barrio, width, point }) => ({
+      type: "Feature",
+      properties: {
+        name: barrio.name,
+        order: -width,
+        ...Object.fromEntries(
+          Object.entries(barrio.values).map(([kind, value]) => [
+            `${kind}_borrowed`,
+            value.borrowed,
+          ]),
+        ),
+      },
+      geometry: { type: "Point", coordinates: point },
     })),
   };
 }
@@ -187,13 +217,21 @@ async function styleFor(
   // Sin sprites: las capas con íconos (flechas, escudos, POIs) se quitan.
   const basemap = layers(
     "protomaps",
-    { ...flavor, pois: undefined },
+    {
+      ...flavor,
+      ...groundOf(palette),
+      pois: undefined,
+    },
     {
       lang: "es",
     },
   ).filter(
     (layer) =>
-      !("layout" in layer && layer.layout && "icon-image" in layer.layout),
+      !("layout" in layer && layer.layout && "icon-image" in layer.layout) &&
+      // Nuestra capa trae el nombre y el color: los de OSM no coinciden, y sus
+      // edificios sueltos manchan el tono.
+      (barrios.length === 0 ||
+        !["places_subplace", "buildings"].includes(layer.id)),
   );
   // Los barrios van debajo de las calles: el nombre y la traza se siguen leyendo.
   const streets = basemap.findIndex((layer) =>
@@ -207,13 +245,6 @@ async function styleFor(
       type: "fill",
       source: "barrios",
       paint: { "fill-color": "rgba(0,0,0,0)", "fill-opacity": 0.75 },
-    },
-    {
-      id: "barrios-borrowed",
-      type: "fill",
-      source: "barrios",
-      layout: hidden,
-      paint: { "fill-pattern": HATCH_IMAGE, "fill-opacity": 0.55 },
     },
     {
       id: "barrios-border",
@@ -254,6 +285,7 @@ async function styleFor(
         attribution: `<a href="${attribution.href}">${attribution.label}</a> · <a href="${attribution.viaHref}">${attribution.via}</a>`,
       },
       barrios: { type: "geojson", data: barrioFeatures(barrios) },
+      "barrio-labels": { type: "geojson", data: barrioLabels(barrios) },
       listings: {
         type: "geojson",
         data: {
@@ -280,6 +312,34 @@ async function styleFor(
       ...basemap.slice(0, under),
       ...barrioLayers,
       ...basemap.slice(under),
+      {
+        id: "barrio-labels",
+        type: "symbol",
+        source: "barrio-labels",
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Medium"],
+          "text-size": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            11,
+            10.5,
+            14,
+            13,
+            17,
+            16,
+          ],
+          "text-max-width": 7,
+          "text-padding": 6,
+          "symbol-sort-key": ["get", "order"],
+        },
+        paint: {
+          "text-color": palette.label,
+          "text-halo-color": palette.halo,
+          "text-halo-width": 1.75,
+        },
+      },
       {
         id: "barrios-selected",
         type: "line",
@@ -367,6 +427,66 @@ async function styleFor(
   } as import("maplibre-gl").StyleSpecification;
 }
 
+/** El mapa base con los grises del tema: el color queda para los barrios. */
+function groundOf({
+  land,
+  landUse,
+  water,
+  street,
+  casing,
+  quietLabel,
+  halo,
+}: Palette) {
+  return {
+    background: land,
+    earth: land,
+    water,
+    ocean_label: quietLabel,
+    // Parques, industrias y cuarteles, apenas más oscuros que el suelo.
+    ...Object.fromEntries(
+      [
+        "park_a",
+        "park_b",
+        "wood_a",
+        "wood_b",
+        "scrub_a",
+        "scrub_b",
+        "hospital",
+        "industrial",
+        "school",
+        "pedestrian",
+        "sand",
+        "beach",
+        "aerodrome",
+        "zoo",
+        "military",
+      ].map((kind) => [kind, landUse]),
+    ),
+    ...Object.fromEntries(
+      [
+        "other",
+        "minor_service",
+        "minor_a",
+        "minor_b",
+        "link",
+        "major",
+        "highway",
+      ].map((kind) => [kind, street]),
+    ),
+    ...Object.fromEntries(
+      ["minor_service", "minor", "link", "major", "highway"].flatMap((kind) => [
+        [`${kind}_casing`, casing],
+        [`${kind}_casing_early`, casing],
+        [`${kind}_casing_late`, casing],
+      ]),
+    ),
+    roads_label_minor: quietLabel,
+    roads_label_minor_halo: halo,
+    roads_label_major: quietLabel,
+    roads_label_major_halo: halo,
+  };
+}
+
 const VERDICT_RANK: Readonly<Record<ListingVerdict, number>> = {
   passes: 3,
   almost: 2,
@@ -436,7 +556,7 @@ export function ListingMapView({
       try {
         const maplibre = await import("maplibre-gl");
         await prepareMapLibre(maplibre);
-        const palette = paletteOf(element);
+        const palette = paletteOf(element, theme);
         const style = await styleFor(theme, points, barrios, palette);
         if (cancelled) return;
         const [west, south, east, north] = bounds ?? CORDOBA_BASEMAP.bounds;
@@ -480,12 +600,6 @@ export function ListingMapView({
           new maplibre.NavigationControl({ showCompass: false }),
           "top-right",
         );
-        map.on("style.load", () => {
-          if (!map!.hasImage(HATCH_IMAGE))
-            map!.addImage(HATCH_IMAGE, hatchImage(palette.halo), {
-              pixelRatio: 2,
-            });
-        });
         map.on("load", () => {
           if (!cancelled) setState("ready");
         });
@@ -541,7 +655,7 @@ export function ListingMapView({
     const map = mapRef.current;
     const element = container.current;
     if (map === null || element === null || state !== "ready") return;
-    const { steps } = paletteOf(element);
+    const { steps } = paletteOf(element, currentTheme());
     map.setPaintProperty(
       "barrios",
       "fill-color",
@@ -554,16 +668,16 @@ export function ListingMapView({
             "rgba(0,0,0,0)",
           ] as unknown as import("maplibre-gl").ExpressionSpecification),
     );
-    for (const id of ["barrios-borrowed", "barrios-border"])
-      map.setLayoutProperty(
-        id,
-        "visibility",
-        layer === "none" ? "none" : "visible",
-      );
-    map.setFilter("barrios-borrowed", [
-      "==",
-      ["get", `${layer}_borrowed`],
-      true,
+    map.setLayoutProperty(
+      "barrios-border",
+      "visibility",
+      layer === "none" ? "none" : "visible",
+    );
+    map.setLayoutProperty("barrio-labels", "text-font", [
+      "case",
+      ["==", ["get", `${layer}_borrowed`], true],
+      ["literal", ["Noto Sans Italic"]],
+      ["literal", ["Noto Sans Medium"]],
     ]);
   }, [layer, state]);
 

@@ -127,16 +127,8 @@ export function BarrioRamp({
         <span>{barrioValueText(kind, rows[0].value.value)}</span>
       </div>
       {rows.some(({ value }) => value.borrowed) ? (
-        <p className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-3 w-6"
-            style={{
-              background:
-                "repeating-linear-gradient(135deg, color-mix(in oklab, var(--chart-1) 50%, var(--background)) 0 3px, var(--background) 3px 5px)",
-            }}
-          />
-          Rayado: estimado por los de al lado
+        <p>
+          <em>En cursiva</em>: estimado por los barrios de al lado
         </p>
       ) : null}
     </div>
