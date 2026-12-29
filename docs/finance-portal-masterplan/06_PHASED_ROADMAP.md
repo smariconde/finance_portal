@@ -483,6 +483,7 @@ enlace: una extensión le pasa a Torii la cartera cuando el owner abre Balanz.
 - [x] La sección Ahorros y su extensión (`F17-02`).
 - [x] Su historia y cuánto rindió (`F17-03`).
 - [x] Elegir el período del rendimiento (`F17-05`).
+- [ ] El logo de cada CEDEAR (`F17-06`).
 - Una vista de conjunto de las tres carteras (`F17-04`): si el owner la pide.
 
 **Gate:** el total coincide con el que muestra Balanz el día de la lectura, con la diferencia
@@ -936,3 +937,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-29 | Fase 17, `F17-03` | La extensión completó la historia de la cuenta real en Production, hasta la apertura. | `done` | Pantalla del owner, `/ahorros/historia` | `F17-05` |
 | 2026-12-29 | Fase 17, `F17-05` | El rendimiento de Ahorros y de Patrimonio se mide en el período que se elija: botones comunes, un año o dos fechas. Cambian cifras, gráfico y alternativas sin volver a leer la base. Sin migración. | `in_progress` | `returns-window.ts`, `measureReturns`, `returns-workspace.tsx` | La revisión del owner |
 | 2026-12-29 | Fase 17, `F17-05` | El owner revisó el selector de período en Production con sus datos. | `done` | PR #340 | `F17-04`, en espera |
+| 2026-12-29 | Fase 17, `F17-06` | Ahorros y Patrimonio muestran el logo de cada CEDEAR aunque la empresa no esté en el registro; lo demás, sus iniciales. Sin migración. | `in_progress` | `holdingLogoTicker`, `holdings-table.tsx` | Que el owner lo vea en Production |

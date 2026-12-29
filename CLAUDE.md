@@ -2417,6 +2417,12 @@ and lives in the URL (`periodo`, or `desde` and `hasta`); `ReturnsNav` carries i
 and currency. In the chart the band between the two lines is the gain, so its axis may start
 above zero.
 
+Since `F17-06` (in progress until seen in Production, no migration) the holdings table of
+Ahorros and Patrimonio draws a mark on every row. The CEDEAR registry only knows companies
+already in the graph, so without one `holding-logo-ticker-1.0.0` asks the logo by BYMA symbol
+(equal to the US ticker in 410 of 414 published programs; exceptions are declared). It is a
+drawing only: it never gives a sector or a valuation. Bonds show initials.
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks
