@@ -5,9 +5,11 @@ import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 import type { IolAccountDay } from "./iol-account";
 import {
   buildWealthReturns,
+  measureReturns,
   moneyWeighted,
   possibleTransfers,
   priceLevels,
+  wealthSeries,
   type HolderDays,
   type WealthReturns,
 } from "./wealth-returns";
@@ -360,5 +362,87 @@ describe("las referencias", () => {
       key: "cash_usd",
       result: { ok: false, gap: "overdrawn" },
     });
+  });
+});
+
+describe("measureReturns", () => {
+  const sp500 = Array.from({ length: 401 }, (_, index) => ({
+    on: on(index),
+    value: String(100 + index),
+  }));
+  const input = {
+    holders: [holder(goldenDays())],
+    currency: "USD",
+    sp500,
+    inflation: [],
+  } as const;
+  const built = wealthSeries(input);
+  if (!built.ok) throw new Error(built.gap);
+  const { series } = built;
+  const window = (base: number, to: number) => {
+    const result = measureReturns(series, { base: on(base), to: on(to) });
+    if (!result.ok) throw new Error(result.gap);
+    return result.returns;
+  };
+
+  it("sin ventana da exactamente lo mismo que toda la historia", () => {
+    expect(measureReturns(series)).toEqual(buildWealthReturns(input));
+  });
+
+  it("dos ventanas seguidas encadenan el rendimiento y suman la ganancia", () => {
+    const [first, second, both] = [
+      window(20, 150),
+      window(150, 400),
+      window(20, 400),
+    ];
+    const growth = ({ twr }: WealthReturns) =>
+      twr.ok ? 1 + twr.period : Number.NaN;
+    expect(growth(first) * growth(second)).toBeCloseTo(growth(both), 12);
+    expect(cents(Number(first.gain) + Number(second.gain))).toBe(
+      Number(both.gain),
+    );
+    expect(second.opening).toBe(first.value);
+  });
+
+  it("lo que había es el punto de partida, y el aporte de ese día ya está adentro", () => {
+    // El día 90 entran 500: están en el cierre que se toma como base.
+    const after = window(90, 120);
+    expect(after.deposits).toBe("0.00");
+    expect(Number(after.opening)).toBeGreaterThan(1400);
+    const { opening, deposits, withdrawals, gain, value } = window(89, 250);
+    expect(deposits).toBe("500.00");
+    expect(withdrawals).toBe("300.00");
+    expect(
+      cents(
+        Number(opening) + Number(deposits) - Number(withdrawals) + Number(gain),
+      ),
+    ).toBe(Number(value));
+  });
+
+  it("las alternativas parten de lo mismo, el mismo día", () => {
+    const returns = window(100, 150);
+    const reference = returns.references.find(({ key }) => key === "sp500");
+    expect(reference?.result).toMatchObject({ ok: true, on: on(150) });
+    if (reference?.result.ok)
+      expect(Number(reference.result.value)).toBeCloseTo(
+        (Number(returns.opening) * 250) / 200,
+        1,
+      );
+  });
+
+  it("un solo día, o sin plata, no se mide", () => {
+    expect(measureReturns(series, { base: on(5), to: on(5) })).toEqual({
+      ok: false,
+      gap: "too_short",
+    });
+    expect(
+      measureReturns(
+        {
+          ...series,
+          days: series.days.map((row) => ({ ...row, value: "0", net: "0" })),
+        },
+        { base: on(5), to: on(9) },
+      ),
+    ).toEqual({ ok: false, gap: "no_money" });
   });
 });

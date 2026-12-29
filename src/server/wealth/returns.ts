@@ -13,9 +13,11 @@ import {
 } from "@/modules/wealth/domain/wealth-income";
 import {
   buildWealthReturns,
+  wealthSeries,
   possibleTransfers,
   type Level,
   type ReturnCurrency,
+  type ReturnsSeriesResult,
   type WealthReturnsResult,
 } from "@/modules/wealth/domain/wealth-returns";
 import { getMacroSeriesRepository } from "@/server/persistence/get-macro-series-repository";
@@ -35,7 +37,7 @@ export type ReturnsView = {
   }[];
   readonly selected: string | null;
   readonly currency: ReturnCurrency;
-  readonly result: WealthReturnsResult;
+  readonly result: ReturnsSeriesResult;
   readonly income: WealthIncome;
   /** Salidas y entradas iguales entre las dos cuentas, en días distintos. */
   readonly transfers: readonly {
@@ -144,7 +146,7 @@ export async function loadReturnsView(
     holders: accounts.map(({ holderId, name }) => ({ holderId, name })),
     selected,
     currency,
-    result: buildWealthReturns({ holders: shown, currency, sp500, inflation }),
+    result: wealthSeries({ holders: shown, currency, sp500, inflation }),
     income: collectedByMonth({
       movements: shown.flatMap(({ movements }) =>
         movements.flatMap((row) =>

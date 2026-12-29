@@ -33,6 +33,11 @@ export function fullMarketDate(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
 }
 
+/** `2026-11-27` → `nov 26`. */
+export function shortMonthYear(date: string): string {
+  return `${MONTHS[Number(date.slice(5, 7)) - 1]!.slice(0, 3)} ${date.slice(2, 4)}`;
+}
+
 /** `2026-11` → `noviembre 2026`. */
 export function monthTitle(month: string): string {
   return `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;

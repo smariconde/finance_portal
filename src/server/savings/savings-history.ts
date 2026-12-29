@@ -14,7 +14,7 @@ import {
   savingsPositions,
 } from "@/modules/savings/domain/savings-portfolio";
 import type { SavingsPortfolioReading } from "@/modules/savings/domain/savings-reading";
-import { buildSavingsReturns } from "@/modules/savings/domain/savings-returns";
+import { savingsSeries } from "@/modules/savings/domain/savings-returns";
 import { subtractDays } from "@/modules/temporal/domain/calendar-date";
 import {
   buildFixedIncomeFlows,
@@ -26,7 +26,7 @@ import {
   isFixedIncome,
   issueSymbolOf,
 } from "@/modules/wealth/domain/wealth-instrument";
-import type { WealthReturnsResult } from "@/modules/wealth/domain/wealth-returns";
+import type { ReturnsSeriesResult } from "@/modules/wealth/domain/wealth-returns";
 import { getSavingsStore } from "@/server/persistence/trading/get-savings-store";
 import { safeErrorSummary } from "@/server/trading/safe-error";
 import { readBondIndexes } from "@/server/wealth/bond-indexes";
@@ -39,7 +39,8 @@ export type SavingsPayments = Pick<
   "payments" | "withoutPayments"
 >;
 export type SavingsHistoryView = {
-  readonly returns: WealthReturnsResult;
+  /** Los días de la cuenta: la página mide el período elegido. */
+  readonly series: ReturnsSeriesResult;
   readonly operations: readonly SavingsOperation[];
   readonly collected: SavingsCollected;
   /** De cuándo a cuándo se leyeron los movimientos. */
@@ -108,7 +109,7 @@ export async function loadSavingsHistory(
   ]);
   const operations = savingsOperations(movements);
   return {
-    returns: buildSavingsReturns({ days, sp500 }),
+    series: savingsSeries({ days, sp500 }),
     operations,
     collected: collectedSavings(operations, today),
     coverage,
