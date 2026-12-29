@@ -2161,7 +2161,7 @@ Decisiones:
    menos es del lugar. La referencia es una casa de 120 m² en un lote de 300, o dos
    ambientes de 50 m². El barrio vale la mediana de esas diferencias.
 2. **Prestar sólo donde acierta.** Con menos de tres avisos propios, casas y tierra se
-   leen por los barrios que lo tocan (cinco avisos entre todos) y se dibujan rayados. Los
+   leen por los barrios que lo tocan (cinco avisos entre todos) y se distinguen (`F15-26`). Los
    departamentos no: leídos por sus vecinos no aciertan (0,05).
 3. **Los terrenos usan la valuación provincial**, en pesos por m² de la valuación, nunca
    pasada a dólares.
@@ -2206,3 +2206,13 @@ Decisiones:
    Oportunidades (`needsAttention`), así que los números coinciden siempre.
 3. **«Desde tu visita» se lee en «Hoy»** y abre la lista filtrada. Abrir cualquiera de
    las dos pantallas cuenta como visita.
+
+### Enmienda del 2026-12-28: el mapa se lee (`F15-26`)
+
+1. **Color liso, sin trama.** Lo estimado por los barrios de al lado lleva el nombre en
+   cursiva: es la mayoría de los barrios, y una trama sobre tantos se confunde con las
+   calles. El panel y la tabla lo siguen diciendo con palabras.
+2. **Los nombres son los de nuestra capa**, uno por barrio, en el tramo interior más
+   ancho (`label-point-1.0.0`). Los de OpenStreetMap eran otros y se quitan.
+3. **El mapa base va en los grises del tema**: suelo, calles, agua y parques no compiten
+   con el tono del barrio, y los edificios sueltos no se dibujan.

@@ -114,8 +114,8 @@ export default async function RealEstateMapPage({
                 El fondo compara barrios: cuánto se pide en cada uno por la{" "}
                 <strong>misma</strong> propiedad, así no pesa que en uno haya
                 casas más grandes. Más intenso es más caro. No mide seguridad ni
-                servicios. Rayado, el valor sale de los barrios de al lado; sin
-                color, faltan avisos.
+                servicios. Con el nombre en cursiva, el valor sale de los
+                barrios de al lado; sin color, faltan avisos.
               </p>
               <p className="numeric text-xs text-muted-foreground">
                 {LISTING_MAP_VERSION} · {BARRIO_PRICES_VERSION} ·{" "}

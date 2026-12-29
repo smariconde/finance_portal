@@ -3169,12 +3169,15 @@ Since `F15-23` (done 2026-12-28, ADR 0089 amendment, no migration) the map colou
 barrios by what is asked for **the same property** (`barrio-prices-1.0.0`): the segment's
 model without barrio or land value, and the median of what is left per barrio, in five
 steps of one hue. Houses and land borrow from the touching barrios below three own
-listings (hatched); apartments never borrow, because measured that way they rank at
+listings (name in italics since `F15-26`, never a hatch: most barrios borrow and
+stripes read as streets); apartments never borrow, because measured that way they rank at
 random (0.05). Land reads IDECOR's appraisal in pesos per m², never dollars. The
 evaluation run publishes it inside the compressed index (`barrioPrices`), and
 `loadBarrioShapes` simplifies the municipal layer for drawing only
 (`geo-simplify-1.0.0`). It is context: it enters no case, verdict, order or alert, and
-«more expensive» is never written as safer or better.
+«more expensive» is never written as safer or better. Since `F15-26` the names
+drawn are our layer's (`label-point-1.0.0`), OSM's are dropped, and the basemap takes the
+theme's greys. The vendored glyphs have no `≈`: do not put it in a map label.
 
 Since `F15-24` (done 2026-12-28, ADR 0089 amendment, no migration) a house that publishes
 its lot and not its covered area —nearly every La Voz house— is valued by the lot
