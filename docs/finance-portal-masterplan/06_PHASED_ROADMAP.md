@@ -37,6 +37,7 @@ Solo una fase puede estar `in_progress`. No marcar `done` por porcentaje, esfuer
 | Fase 14 - El asistente del owner | done | [ADR 0091](../architecture/adr/0091-owner-assistant-mcp-engine.md) aceptada el 2026-12-09; `F14-01` a `F14-07` entregados: del MCP de hoy (14 de 25) al motor con todas las áreas, la simulación, el cuaderno y los cambios con aprobación (25 de 25, 5 de 5 apartadas, 0 mal, 0 cambios sin aprobación) sobre el portal sintético. Gate cumplido el 2026-12-10 con los cuatro recorridos como comandos; `F14-08` diferido. Antes del merge: migraciones `0080` y `0081` en Neon |
 | Fase 15 - Negocios inmobiliarios: detectar antes y con menos errores (el primer tramo va antes de `F13-04`) | in_progress | Plan del 2026-12-11 aprobado por el owner tras leer con él la auditoría de un agente por el MCP: `F15-01` a `F15-05` antes de sumar portales —veredicto confiable, qué tiene que salir bien, evaluación por barrido, alertas por Telegram y volver al free de Neon— y `F15-06` a `F15-10` después de `F13-04` |
 | Fase 16 - Patrimonio familiar (empieza cuando el owner lo indique) | in_progress | Plan del 2026-12-22, ajustado el 2026-12-23 con el objetivo del owner: [ADR 0093](../architecture/adr/0093-family-wealth-read-only-iol.md) **aceptada** con la API REST de IOL. `F16-01` cerrado: medidas las dos puertas con una cuenta real. `F16-02` cerrado: los dos titulares conectados en sólo lectura |
+| Fase 17 - Ahorros personales | queued | Plan del 2026-12-29: la cuenta de Balanz del owner en su propia sección, al día por una extensión cuando el owner abre Balanz. Empieza con `F17-01`, cuando el owner avise. |
 
 **Reordenamiento del 2026-09-04.** La [ADR 0007](../architecture/adr/0007-ticker-driven-valuation-pivot.md) reordena las fases alrededor del objetivo real del owner: escribir un ticker y obtener una valuacion rigurosa, persistida y refrescable. El orden anterior —capas de capacidad— dejaba ese resultado despues de la Fase 5 y la capa IA en la Fase 7, detras del bloque de Argentina. Nada se elimina: screener, divergencias, macro y soja conservan su alcance y sus gates, corridos hacia abajo. La [ADR 0008](../architecture/adr/0008-remote-personal-access.md) habilita el acceso remoto en produccion, que hoy el codigo niega.
 
@@ -469,6 +470,23 @@ dice de qué fuente y hora es; cada TIR propia está dentro de la tolerancia de 
 de IOL o marcada; cada
 titular puede retirar su permiso y borrar lo suyo; y una búsqueda en el
 repositorio no encuentra datos de ningún titular.
+
+## Fase 17 - Ahorros personales
+
+Pedido del owner del 2026-12-29: seguir su cuenta personal de Balanz, de largo plazo, en su
+propia sección. Trading (Schwab), Patrimonio (IOL) y Ahorros (Balanz) son tres carteras
+distintas y ninguna suma a otra. No se encontró una API de Balanz y sus mails sólo traen un
+enlace: una extensión le pasa a Torii la cartera cuando el owner abre Balanz.
+
+- [ ] Medir qué recibe la página y qué deja bajar, y aceptar la ADR de la
+      fase (`F17-01`).
+- [ ] La sección Ahorros y su extensión (`F17-02`).
+- [ ] Su historia y cuánto rindió (`F17-03`).
+- Una vista de conjunto de las tres carteras (`F17-04`): si el owner la pide.
+
+**Gate:** el total coincide con el que muestra Balanz el día de la lectura, con la diferencia
+nombrada; actualizarla no pide completar nada a mano; Patrimonio y Trading no cambian
+ningún número; y una búsqueda en el repositorio no encuentra montos ni tenencias.
 
 ## Definicion global de terminado
 
@@ -907,3 +925,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-28 | Fase 15 / `F15-24` | Las casas de La Voz que publican el lote y no los metros cubiertos tienen banda y negocios por su lote, con los metros estimados a la vista: 548 casas dejan de esperar la ficha. Sin migración. | `done` | Backlog, `F15-24`; ADR 0089, enmienda del 2026-12-28 | Primera corrida `real-estate-evaluation-1.15.0` en Production |
 | 2026-12-28 | Fase 15 / `F15-25` | «Hoy» reúne las novedades del mercado y Oportunidades abre en su lista: una sola lista, con la misma cuenta que el filtro. Sin migración. | `done` | Backlog, `F15-25`; ADR 0089, enmienda del 2026-12-28 | Primera corrida `real-estate-evaluation-1.15.0` en Production |
 | 2026-12-28 | Fase 15 / `F15-26` | El mapa pinta los barrios con color liso, escribe los nombres de nuestra capa y marca lo estimado en cursiva en vez de rayado. Sin migración. | `done` | Backlog, `F15-26`; ADR 0089, enmienda del 2026-12-28 | Decide el owner |
+| 2026-12-29 | Fase 17, plan | Pedido del owner: seguir su cuenta personal de Balanz, separada de Patrimonio y de Trading, y sin cargar nada a mano. Sin API ni MCP oficial a la vista, una extensión le pasa a Torii la cartera cuando el owner abre Balanz, y lo anterior entra una vez con sus archivos. Descartados los mails, que sólo traen un enlace, una hoja que el owner mantiene y guardar la contraseña; la vista de conjunto queda diferida. El owner decidió seguir sin leer los términos de Balanz: es su cuenta y sólo se leen sus datos. Sin código. | `queued` | Backlog, Fase 17 | `F17-01`: extensión en modo medición |
