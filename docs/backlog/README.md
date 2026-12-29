@@ -259,12 +259,10 @@ decide qué fase está activa y este archivo decide qué issue de esa fase sigue
 |      215 | `F16-11`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | Qué pasa si: tasas, riesgo país, tipo de cambio, acciones, petróleo y default de un emisor, sobre toda la cartera.                                                                                                                             | `F16-06`, `F16-07` |
 |      216 | `F16-12`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `deferred`       | A dónde llegamos: proyección en dólares de hoy, separando aportes e interés compuesto, con objetivos.                                                                                                                                          | `F16-05`           |
 |      217 | `F16-13`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `in_progress`    | Operar desde el agente: valida y manda una orden por el MCP de Torii, en la cuenta que el titular habilitó en IOL, sin pantallas nuevas.                                                                                                       | `F16-10`           |
-|      218 | `F17-01`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Medir qué manda y qué deja bajar Balanz —el resumen mensual, los boletos y los movimientos— y elegir de dónde lee Torii cada dato.                                                                                                             | El owner avisa     |
-|      219 | `F17-02`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | `/ahorros`: la cuenta de Balanz en su propia sección. El owner suelta el archivo de Balanz y Torii lo lee, sin completar nada a mano.                                                                                                          | `F17-01`           |
-|      220 | `F17-03`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Que llegue solo: los mails de Balanz entran a Torii desde el correo del owner, sin que Torii tenga acceso a ese correo.                                                                                                                        | `F17-02`           |
-|      221 | `F17-04`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | La historia: compras, ventas, dividendos, cupones y aportes, y cuánto rindió hasta donde alcancen los datos.                                                                                                                                   | `F17-02`           |
-|      222 | `F17-05`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `deferred`       | Extensión que lee la cartera cuando el owner abre Balanz: sólo si los mails y los archivos no alcanzan.                                                                                                                                        | `F17-03`           |
-|      223 | `F17-06`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `deferred`       | Una vista de conjunto de Trading, Patrimonio y Ahorros, en Inicio o en su propia página, con cada parte siempre separada.                                                                                                                      | `F17-02`           |
+|      218 | `F17-01`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | Medir qué recibe la página de Balanz al abrir la cartera y qué deja bajar, leer sus términos y elegir de dónde sale cada dato.                                                                                                                 | El owner avisa     |
+|      219 | `F17-02`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | `/ahorros` y la extensión: el owner abre Balanz como siempre y su cartera queda al día en Torii, en su propia sección.                                                                                                                         | `F17-01`           |
+|      220 | `F17-03`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `queued`         | La historia: compras, ventas, dividendos, cupones y aportes, y cuánto rindió. Lo anterior entra una vez, soltando los archivos de Balanz.                                                                                                      | `F17-02`           |
+|      221 | `F17-04`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `deferred`       | Una vista de conjunto de Trading, Patrimonio y Ahorros, en Inicio o en su propia página, con cada parte siempre separada.                                                                                                                      | `F17-02`           |
 
 `F1-02` cerró con PostgreSQL 17.11 local dedicado, migración aplicada, composición
 aislada y repository integration test. `F1-UI-01` cerró el 2026-08-23 con la
@@ -10470,7 +10468,7 @@ rendimiento:
 | Patrimonio | IOL    | la cartera familiar de los dos titulares        |
 | Ahorros    | Balanz | los ahorros personales del owner, a largo plazo |
 
-Ninguna suma a otra. Si más adelante hace falta mirarlas juntas, es `F17-06`.
+Ninguna suma a otra. Si más adelante hace falta mirarlas juntas, es `F17-04`.
 
 **Lo investigado ese día,** sin entrar a ninguna cuenta:
 
@@ -10484,96 +10482,78 @@ Ninguna suma a otra. Si más adelante hace falta mirarlas juntas, es `F17-06`.
   hojas: `resultados_por_realizado` y `resultados_por_lotes_finales`, que son los lotes
   todavía abiertos. Traen compra, venta, gastos, dividendos, cupones e intereses. No se
   confirmó que traigan el efectivo ni los aportes.
-- Balanz mandaría por mail los boletos de cada operación y un resumen mensual con los
-  movimientos. Lo dice un extracto del buscador sobre su
-  [cuenta joven](https://balanz.com/cuenta-joven/); la página no se pudo abrir. Falta
-  confirmar que valga para esta cuenta y si el PDF viene adjunto o detrás de un enlace.
+- Los mails de Balanz no traen los datos: son un enlace para ver el detalle dentro de la
+  cuenta (lo confirmó el owner).
 - `clientes.balanz.com/robots.txt` cierra el sitio a los robots. Los términos de Balanz
   están sin leer.
 
-**El camino elegido:** Torii lee los archivos de Balanz tal como vienen, PDF o `.xlsx`.
-Primero el owner los suelta en la página; después entran solos desde el mail. Las dos
-entradas usan el mismo lector.
+**El camino elegido:** una extensión del navegador. El owner entra a Balanz como siempre
+—también desde el enlace de un mail— y la extensión le pasa a Torii la cartera que la página
+ya recibió. Lo anterior a ese día entra una vez, con los archivos que Balanz deja bajar.
 
-**Descartado:** una hoja de Google Sheets que el owner mantiene, porque el trabajo sigue
-siendo suyo; conectar Torii con usuario y contraseña de Balanz, porque habría que guardarlos
-y no se conoce un modo de sólo lectura; y darle a Torii acceso al correo.
+**Descartado:** los mails, porque no traen los datos; una hoja de Google Sheets que el owner
+mantiene, porque el trabajo sigue siendo suyo; y conectar Torii con usuario y contraseña de
+Balanz, porque habría que guardarlos y no se conoce un modo de sólo lectura.
 
 #### `F17-01` — medir lo que da Balanz
 
-- **Depende de:** que el owner pase los archivos.
-- **Resultado:** una tabla con qué trae cada archivo, y de cuál sale cada dato.
-- **Hace el owner:** deja en una carpeta fuera del repositorio el último resumen mensual y
-  un boleto, con el mail en que llegaron, y lo que Balanz deje exportar de tenencia,
-  movimientos y resultados. Anota el total y el efectivo que muestra la pantalla ese día.
-  Además abre los términos para leerlos.
-- **Se mide:** si el PDF trae texto o es una imagen, y si está protegido con clave; si viene
-  adjunto; si el resumen trae las tenencias o sólo los movimientos; si están el efectivo,
-  los aportes y el precio; y si el total coincide con la pantalla.
-- **Decide:** qué archivo da la tenencia y si los boletos alcanzan para tenerla al día entre
-  un resumen y otro. Si ninguno la trae completa, es el motivo para reabrir `F17-05`.
-- **Aceptación:** una ADR propia de la fase, con los derechos de la fuente y la forma de leer
-  el PDF, aceptada antes de escribir código; ningún monto, tenencia ni número de cuenta en el
-  repositorio.
+- **Depende de:** el owner, que tiene la cuenta.
+- **Resultado:** una tabla con qué trae cada respuesta de la página y cada archivo, y de cuál
+  sale cada dato.
+- **Primero, los términos:** el owner los abre y los pasa. Si prohíben leer la página así, él
+  decide si se sigue, y queda escrito en la ADR.
+- **Cómo se mide:** la extensión, en modo medición, guarda en la computadora del owner las
+  respuestas de cartera de la página cuando él lo pide, sin mandarlas a ningún lado y sin
+  contraseña, token ni datos personales. El owner baja además los archivos que Balanz deje
+  exportar, a una carpeta fuera del repositorio, y anota el total y el efectivo de la
+  pantalla.
+- **Se mide:** con qué hace los pedidos la página, porque lo de La Voz sólo escucha `fetch`;
+  si las respuestas siguen como las anotadas; si están el efectivo, los aportes y el precio;
+  y si el total coincide con la pantalla.
+- **Si la página no se puede leer:** queda soltar un archivo en `/ahorros`, y el owner decide
+  si así le sirve.
+- **Aceptación:** una ADR propia de la fase, con los derechos de la fuente, aceptada antes de
+  construir la sección; ningún monto, tenencia ni número de cuenta en el repositorio.
 
-#### `F17-02` — la sección Ahorros
+#### `F17-02` — la sección Ahorros y su extensión
 
 - **Depende de:** `F17-01`.
-- **Resultado:** `/ahorros`, en su propio grupo del menú. El owner suelta el archivo y ve
-  cuánto hay en dólares y en pesos, cuánto está sin invertir, qué se tiene con su resultado
-  contra el costo, y cómo se reparte por clase, moneda y sector.
+- **Resultado:** el owner abre su cartera en Balanz y `/ahorros` queda al día: cuánto hay en
+  dólares y en pesos, cuánto está sin invertir, qué se tiene con su resultado contra el
+  costo, y cómo se reparte por clase, moneda y sector. Nada que completar.
+- **La extensión:** aparte de la de inmuebles. Lee sólo las respuestas de cartera que la
+  página ya recibió; no hace pedidos propios, no toca el ingreso y nunca ve ni manda la
+  contraseña ni el token.
 - **Aceptación:**
   - Módulo y tablas propios en la base de las cuentas. Patrimonio y Trading dan los mismos
     números que antes, y ningún total de Ahorros entra en ellos ni al revés.
   - Los cálculos y componentes que sirven para las dos cosas se comparten; los datos no.
-  - El archivo lo lee código, sin IA, con tope de tamaño. Uno desconocido, incompleto o de
-    otra cuenta se rechaza entero, con el motivo, y lo anterior queda.
-  - Leer lo mismo dos veces no cambia nada, y un archivo más viejo no pisa a uno más nuevo.
-  - Se guardan los datos ya leídos y su fecha, no el archivo.
-  - La página dice de qué día es el dato: el del archivo de Balanz, no el de la lectura. Un
-    dato que falta se nombra, nunca es cero.
-  - El total coincide con el que mostraba Balanz ese día, o la diferencia queda a la vista.
+  - Torii los recibe en una dirección propia, con su clave, tope diario e interruptor. Una
+    respuesta desconocida, incompleta o de otra cuenta se rechaza entera, con el motivo, y lo
+    anterior queda.
+  - Recibir lo mismo dos veces no cambia nada, y una lectura más vieja no pisa a una más
+    nueva.
+  - La página dice de qué día es el dato y avisa cuando está viejo. Un dato que falta se
+    nombra, nunca es cero.
+  - El total coincide con el que mostraba Balanz, o la diferencia queda a la vista.
   - Cada empresa enlaza a su valuación, si la hay.
   - El asistente la lee por el MCP como un conjunto de datos aparte, y no existe forma de
     operar en ella.
 - **Controles:** `TM-02`, `TM-03`, `TM-05`, `TM-10`, `TM-12`, `TM-15`, `TM-16`, `TM-17`.
 
-#### `F17-03` — que llegue solo
-
-- **Depende de:** `F17-02`, y de que `F17-01` confirme que los mails traen los datos.
-- **Resultado:** llega un mail de Balanz y Ahorros se actualiza, sin que el owner haga nada.
-- **Idea:** un script de Google que corre en la cuenta del owner una vez por día, busca los
-  mails de Balanz y manda sus adjuntos a Torii. El permiso para leer el correo lo tiene ese
-  script, que es del owner; Torii recibe sólo los archivos.
-- **Aceptación:** una dirección propia con su clave, tope diario e interruptor; se aceptan
-  sólo mails que Balanz haya firmado y de la cuenta ya conocida, porque cualquiera puede
-  escribir haciéndose pasar por Balanz; repetir un mail no cambia nada; y si pasa la fecha
-  esperada sin resumen, la página lo dice.
-- **Medir antes:** qué permiso exacto pide Google para el script.
-
-#### `F17-04` — la historia de Balanz
+#### `F17-03` — la historia de Balanz
 
 - **Depende de:** `F17-02`.
 - **Resultado:** lo comprado, vendido, cobrado y aportado, y cuánto rindió, dentro de
-  `/ahorros` y hasta donde lleguen los archivos.
-- **Aceptación:** dos archivos superpuestos cuentan cada movimiento una sola vez; los bonos
-  y ON usan el mismo calendario de pagos que los de IOL; una transferencia de títulos no es
-  una ganancia; sin aportes publicados no hay rendimiento de la plata aportada, y se dice; el
-  rendimiento diario no se inventa entre dos lecturas.
+  `/ahorros` y hasta donde lleguen los datos.
+- **Lo anterior:** el owner suelta una vez los archivos de Balanz en la página. Los lee
+  código, sin IA, con tope de tamaño, y no se guarda el archivo.
+- **Aceptación:** dos lecturas o archivos superpuestos cuentan cada movimiento una sola vez;
+  los bonos y ON usan el mismo calendario de pagos que los de IOL; una transferencia de
+  títulos no es una ganancia; sin aportes publicados no hay rendimiento de la plata aportada,
+  y se dice; el rendimiento diario no se inventa entre dos lecturas.
 
-#### `F17-05` — la extensión, si hace falta
-
-- **Estado:** `deferred`. Se reabre si los mails y los archivos no traen la tenencia
-  completa, o si el owner quiere verla más al día.
-- **Resultado:** al abrir su cartera en Balanz, Torii se actualiza solo.
-- **Límites:** una extensión aparte de la de inmuebles; lee sólo las respuestas de cartera
-  que la página ya recibió; no hace pedidos propios, no toca el ingreso y nunca ve ni manda
-  la contraseña ni el token. Entrega el mismo contrato que los archivos, así lo demás no
-  cambia.
-- **Medir antes:** los términos de Balanz; con qué hace los pedidos la página, porque lo de
-  La Voz sólo escucha `fetch`; y si las respuestas siguen como las anotadas.
-
-#### `F17-06` — una vista de conjunto
+#### `F17-04` — una vista de conjunto
 
 - **Estado:** `deferred`. Se reabre cuando el owner haya usado Ahorros y la pida.
 - **Idea:** las tres carteras juntas, en Inicio o en su propia página: cuánto hay en cada
