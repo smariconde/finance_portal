@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { TriangleAlert } from "lucide-react";
-import type { Metadata, Route } from "next";
-import Link from "next/link";
+import type { Metadata } from "next";
 
 import { InfoTip } from "@/app/_components/info-tip";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
@@ -39,6 +38,8 @@ import {
 } from "@/server/savings/savings-view";
 import { safeErrorSummary } from "@/server/trading/safe-error";
 
+import { MissingSetup, NoReadings, SavingsNav } from "./_components/frame";
+
 export const metadata: Metadata = {
   title: "Ahorros | Torii Financiero",
   description: "La cuenta personal de Balanz, en dólar MEP.",
@@ -47,8 +48,6 @@ export const metadata: Metadata = {
 /** Ver [ADR 0005](../../../docs/architecture/adr/0005-request-time-runtime-boundary.md). */
 export const instant = false;
 
-const linkClass =
-  "w-fit rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
 /** El ⓘ de un rótulo mide 24 px: así las cifras quedan a la misma altura. */
 const TILE = "[&>span:first-child]:min-h-6";
 const whole = (value: string) => formatAmount(value, { scale: 0 });
@@ -218,16 +217,6 @@ function Savings({
   );
 }
 
-function MissingSetup() {
-  return (
-    <Notice title="Falta configuración">
-      <Link href={"/configuracion" as Route} className={linkClass}>
-        Ver qué falta
-      </Link>
-    </Notice>
-  );
-}
-
 /**
  * Los ahorros personales en Balanz (`F17-02`, ADR 0094), aparte de Trading y de
  * Patrimonio. Lee la última foto que mandó la extensión; no pide nada.
@@ -254,7 +243,11 @@ export default async function SavingsPage() {
 
   return (
     <PageContainer>
-      <PageHeader id="savings-title" title="Ahorros" />
+      <PageHeader
+        id="savings-title"
+        title="Ahorros"
+        nav={<SavingsNav current="portfolio" />}
+      />
       {failed ? (
         <DatabaseNotice reference={reference} />
       ) : view !== null ? (
@@ -262,12 +255,7 @@ export default async function SavingsPage() {
       ) : !served || !servesSavingsReading(health) ? (
         <MissingSetup />
       ) : (
-        <Notice title="Todavía no hay lecturas">
-          <p>
-            Entrá a Balanz en el navegador que tiene la extensión: la cartera
-            llega sola.
-          </p>
-        </Notice>
+        <NoReadings />
       )}
     </PageContainer>
   );

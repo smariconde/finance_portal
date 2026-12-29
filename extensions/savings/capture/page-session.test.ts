@@ -46,8 +46,8 @@ function page(answer: (url: URL) => Response = () => Response.json({ a: 1 })) {
 
 const read = {
   channel: SAVINGS_CHANNEL,
-  kind: "read_portfolio",
-  on: "2026-12-29",
+  kind: "read",
+  read: { kind: "portfolio", on: "2026-12-29" },
 };
 const query = (tab: ReturnType<typeof page>, path: string, init = {}) =>
   tab.target.fetch(path, { headers: { Authorization: SECRET }, ...init });
@@ -74,11 +74,21 @@ describe("installPageSession", () => {
     expect(JSON.stringify(own.init?.headers)).not.toContain("otro");
     expect(tab.posted.at(-1)).toEqual({
       channel: SAVINGS_CHANNEL,
-      kind: "portfolio",
+      kind: "answered",
+      read: "portfolio",
       account: "900001",
       status: 200,
       body: '{"a":1}',
     });
+  });
+
+  it("los movimientos usan la misma sesión y contestan cuál consulta es", async () => {
+    const tab = page();
+    await query(tab, "/api/v1/rendimiento/900001");
+    const range = { from: "2026-10-01", to: "2026-12-29" };
+    await tab.ask({ ...read, read: { kind: "movements", ...range } });
+    expect(tab.calls.at(-1)!.url.pathname).toBe("/api/v1/movimientos/900001");
+    expect(tab.posted.at(-1)).toMatchObject({ read: "movements", status: 200 });
   });
 
   it("la credencial nunca sale en un mensaje", async () => {
@@ -97,7 +107,8 @@ describe("installPageSession", () => {
     await tab.ask(read);
     await query(tab, "/api/v1/rendimiento/900001");
     const before = tab.calls.length;
-    await tab.ask({ ...read, on: "../orden" });
+    await tab.ask({ ...read, read: { kind: "portfolio", on: "../orden" } });
+    await tab.ask({ ...read, read: { kind: "ordenes", on: "2026-12-29" } });
     await tab.ask({ ...read, path: "/api/v1/ordenes" });
     expect(tab.calls).toHaveLength(before);
   });

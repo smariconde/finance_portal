@@ -2378,20 +2378,35 @@ the assistant permission. The repo and fund replies are still unmeasured.
 Phase 17 ([ADR 0094](docs/architecture/adr/0094-personal-savings-balanz-extension.md),
 [runbook](docs/runbooks/balanz-ahorros.md)) is the owner's personal long-term savings in
 Balanz, a third portfolio next to Schwab (trading) and IOL (family): never add one to another,
-and never write its amounts, holdings or account number in this repository. Since `F17-02` (in
-progress until a real reading matches in Production, trading migration `0020`) `/ahorros`
+and never write its amounts, holdings or account number in this repository. Since `F17-02` (done
+2026-12-29, trading migration `0020`) `/ahorros`
 shows the last reading the extension sent; nobody fills anything in. `extensions/savings/`
 runs only on `clientes.balanz.com`: a MAIN-world script recognises one of the page's own
 queries, keeps its `Authorization` in that closure (never stored, never in a message) and asks
-one route, `estadodecuenta`, fixed by a test in `balanz-routes.ts`; adding a route is a
-reviewed decision. `savings-capture-cadence-1.0.0`: once an hour at most, six hours off after a
+three `GET` routes fixed by a test in `balanz-routes.ts`; adding one is a
+reviewed decision. `savings-capture-cadence-1.1.0`: the portfolio once an hour at most, the
+history once a day, one request every five seconds, six hours off after a
 403 or 429, one unsent reading kept and retried. `POST /api/ahorros/lectura` shares
 `src/server/extension/extension-gate.ts` with the listing endpoints and has its own
 `SAVINGS_TOKEN`, `Origin` and budget (`balanz-ahorros`, 60/day); the account is stored as an
 HMAC and another one is refused. `src/modules/savings/` reuses `buildWealthPortfolio` with
 other data: it sums in pesos and converts at Balanz's own MEP, never using its dollar total,
 which counts cable dollars one to one. The day change is Balanz's and hides on a day with
-deposits. The MCP dataset is `savings_positions` (`portal-mcp-tools-2.5.0`).
+deposits. The MCP dataset is `savings_positions`.
+
+Since `F17-03` (in progress until the real history arrives in Production, ADR 0094 amendment,
+trading migration `0021`, `portal-mcp-tools-2.6.0`) `/ahorros/historia` shows what was put in,
+what it returned, what was collected and every movement since the account opened. The extension
+brings it alone (`history-plan.ts`: the daily value plus 90-day movement windows backwards);
+never ask the owner for files. `savings-returns-1.0.0` deduces contributions: what the daily
+value changed and Balanz's own gain did not, so a securities transfer is never a gain; it then
+runs Patrimonio's `buildWealthReturns`. A movement has no ID: it is its content plus its
+ordinal (`savings-movement-merge-1.0.0`), and a window that would withdraw over a quarter is
+refused (`mass_change`). A trade in dollars is two rows, its costs in pesos at price `-1`
+(`savings-operations-1.0.0`); an unknown type is named and enters no sum. Bond payments come
+from the IOL sheets, so `wealth-sync` also follows the issues held in Balanz (`alsoHeld`). MCP:
+`savings_returns` and `savings_movements`. Files under `src/modules/savings/domain/` that the
+extension bundles must not use the `@` alias.
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

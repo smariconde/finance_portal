@@ -480,7 +480,7 @@ enlace: una extensión le pasa a Torii la cartera cuando el owner abre Balanz.
 
 - [x] Medir qué recibe la página y qué deja bajar, y aceptar la ADR de la
       fase (`F17-01`).
-- [ ] La sección Ahorros y su extensión (`F17-02`).
+- [x] La sección Ahorros y su extensión (`F17-02`).
 - [ ] Su historia y cuánto rindió (`F17-03`).
 - Una vista de conjunto de las tres carteras (`F17-04`): si el owner la pide.
 
@@ -930,3 +930,5 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-29 | Fase 17, `F17-01` | Extensión de medición de Balanz: guarda en un archivo local la cartera que la página ya recibió, sin datos personales ni permisos. Medida en la cuenta real: la página se puede leer, y el total, el efectivo y las cantidades cierran. | `done` | `extensions/savings/`, `docs/runbooks/balanz-ahorros.md`, ADR 0094 (aceptada: la extensión pide las consultas con la sesión abierta del owner) | `F17-02` |
 | 2026-12-29 | Fase 15 / `F15-28` | El MCP lee sólo las series de Argentina pedidas (17,2 MB la página entera; 2,3 MB cuatro series), el valor de la tierra baja de 2,99 a 0,45 MB, y el agente ve lo gastado del día y qué lecturas pesan. Agotado, responde con la hora en que vuelve en lugar de cortar. Sin migración. | `done` | Backlog, `F15-28`; ADR 0090, sección 13 | Un día de uso en Production; sigue `F17-02` |
 | 2026-12-29 | Fase 17, `F17-02` | `/ahorros`: la cuenta personal de Balanz en su propia sección, con total, saldos sin invertir, tenencias con su resultado y reparto. La extensión lee sola la cartera con el owner dentro de su cuenta y la manda a Torii; el asistente la consulta como dataset aparte. | `in_progress` | `src/modules/savings/`, `extensions/savings/`, migración de trading `0020`, `docs/runbooks/balanz-ahorros.md`, enmienda de la ADR 0094 | Una lectura de la cuenta real en Production; después, `F17-03` |
+| 2026-12-29 | Fase 17, `F17-02` | La primera lectura de la cuenta real en Production coincide con Balanz. | `done` | Pantalla del owner, `/ahorros` | `F17-03` |
+| 2026-12-29 | Fase 17, `F17-03` | `/ahorros/historia`: cuánto se puso, cuánto rindió, lo cobrado, lo que falta cobrar y cada movimiento, desde que se abrió la cuenta. La extensión trae todo sola, de a una consulta; no hay archivos que cargar. El asistente la lee en dos datasets nuevos. | `in_progress` | `src/modules/savings/`, `extensions/savings/`, migración de trading `0021`, enmienda de la ADR 0094, `docs/runbooks/balanz-ahorros.md` | La historia de la cuenta real en Production |

@@ -62,7 +62,8 @@ Configuración → Patrimonio.
 
 Desde `F17-02` están los ahorros personales del owner en Balanz: `savings_positions`. Es otra
 cartera: no lleva titular y no se suma a la familiar. `context` dice de cuándo es la lectura,
-cuánto cambió en el día y si coincide con Balanz.
+cuánto cambió en el día y si coincide con Balanz. Desde `F17-03`, `savings_returns` dice cuánto se
+puso y cuánto rindió, y `savings_movements`, cada operación, cobro y aporte.
 
 Para operar, ver [Operar desde el agente](iol-connection.md#operar-desde-el-agente).
 

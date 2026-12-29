@@ -1,8 +1,17 @@
 import {
+  SAVINGS_HISTORY_VERSION,
+  savingsHistoryResponseSchema,
+  type SavingsHistoryOutcome,
+  type SavingsHistoryRequest,
+} from "../../../src/modules/savings/domain/savings-history";
+import {
   savingsResponseSchema,
   type SavingsOutcome,
   type SavingsReadingRequest,
 } from "../../../src/modules/savings/domain/savings-reading";
+
+/** Lo que se manda: la cartera, o una parte de la historia. */
+export type ToriiRequest = SavingsReadingRequest | SavingsHistoryRequest;
 
 /**
  * Los únicos lugares a los que la extensión puede mandar una lectura: el portal en
@@ -57,15 +66,20 @@ export type SendFailure =
   | "response_invalid"
   /** No se reintentan: volver a mandar lo mismo daría lo mismo. */
   | "reading_rejected"
+  | "mass_change"
   | "other_account";
 
 export const FINAL_FAILURES: ReadonlySet<SendFailure> = new Set([
   "reading_rejected",
+  "mass_change",
   "other_account",
 ]);
 
 export type SendResult =
-  | { readonly kind: "sent"; readonly outcome: SavingsOutcome }
+  | {
+      readonly kind: "sent";
+      readonly outcome: SavingsOutcome | SavingsHistoryOutcome;
+    }
   | { readonly kind: "failed"; readonly failure: SendFailure };
 
 const failed = (failure: SendFailure): SendResult => ({
@@ -77,7 +91,7 @@ const failed = (failure: SendFailure): SendResult => ({
 export async function sendReading(
   fetchFn: typeof fetch,
   settings: ToriiSettings,
-  request: SavingsReadingRequest,
+  request: ToriiRequest,
 ): Promise<SendResult> {
   let response: Response;
   try {
@@ -105,6 +119,7 @@ export async function sendReading(
   if (status === 401 || status === 403) return failed("unauthorized");
   if (status === 404) return failed("not_served");
   if (status === 409) return failed("other_account");
+  if (status === 422) return failed("mass_change");
   if (status === 429) return failed("budget_exhausted");
   if (status === 503 && response.headers.get("x-capture-state") === "disabled")
     return failed("disabled");
@@ -112,7 +127,11 @@ export async function sendReading(
   if ([400, 413, 415].includes(status)) return failed("reading_rejected");
   if (status !== 200) return failed("response_invalid");
   try {
-    const body = savingsResponseSchema.parse(await response.json());
+    const answer: unknown = await response.json();
+    const body =
+      request.contract === SAVINGS_HISTORY_VERSION
+        ? savingsHistoryResponseSchema.parse(answer)
+        : savingsResponseSchema.parse(answer);
     return { kind: "sent", outcome: body.outcome };
   } catch {
     return failed("response_invalid");

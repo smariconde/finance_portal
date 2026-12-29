@@ -8,8 +8,6 @@ import { monthTitle } from "@/app/_components/market-format";
 import { PageContainer, PageHeader } from "@/app/_components/page-frame";
 import { RuntimeLockedNotice } from "@/app/_components/runtime-locked-notice";
 import { SectionNav } from "@/app/_components/section-nav";
-import { StatTile } from "@/app/_components/stat-tile";
-import { pnlTone } from "@/app/_components/trading-format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -20,37 +18,24 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
 import {
   servesRealData,
   servesWealthAccounts,
 } from "@/modules/configuration/domain/config-health";
-import {
-  formatCalendarDate,
-  formatPercent,
-} from "@/modules/valuation/domain/display-format";
+import { formatCalendarDate } from "@/modules/valuation/domain/display-format";
 import type { WealthIncome } from "@/modules/wealth/domain/wealth-income";
-import type {
-  Rate,
-  ReturnCurrency,
-  TwrGap,
-  WealthReturns,
-  XirrGap,
-} from "@/modules/wealth/domain/wealth-returns";
+import type { ReturnCurrency } from "@/modules/wealth/domain/wealth-returns";
 import { getRequestConfigHealth } from "@/server/config/app-environment";
 import { safeErrorSummary } from "@/server/trading/safe-error";
 import { loadReturnsView, type ReturnsView } from "@/server/wealth/returns";
 
 import { DatabaseNotice, Notice, WealthNav } from "../_components/wealth-frame";
 import { ReturnsChart } from "./_components/returns-chart";
+import { money, RETURNS_GAP } from "./_components/returns-format";
 import {
-  money,
-  RATE_GAP,
-  REFERENCE_GAP,
-  REFERENCE_LABEL,
-  RETURNS_GAP,
-  signedMoney,
-} from "./_components/returns-format";
+  ReturnsReferences,
+  ReturnsSummary,
+} from "./_components/returns-panels";
 
 export const metadata: Metadata = {
   title: "Rendimiento | Torii Financiero",
@@ -63,184 +48,6 @@ export const instant = false;
 const SETTINGS = "/configuracion/patrimonio" as Route;
 const linkClass =
   "w-fit rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50";
-const TILE = "[&>span:first-child]:min-h-6";
-
-const percent = (value: number) => {
-  const text = formatPercent(value.toFixed(6), { scale: 1 });
-  return value > 0 ? `+${text}` : text;
-};
-
-function RateTile({
-  label,
-  rate,
-  tip,
-}: {
-  readonly label: string;
-  readonly rate: Rate<TwrGap | XirrGap>;
-  readonly tip: React.ReactNode;
-}) {
-  return (
-    <StatTile
-      className={TILE}
-      label={label}
-      labelAside={<InfoTip title={label}>{tip}</InfoTip>}
-      value={
-        rate.ok ? (
-          <span className={pnlTone(rate.period.toFixed(6))}>
-            {percent(rate.period)}
-          </span>
-        ) : (
-          "—"
-        )
-      }
-      detail={
-        !rate.ok
-          ? RATE_GAP[rate.gap]
-          : rate.annual === null
-            ? "En el período; sin un año no se anualiza"
-            : `${percent(rate.annual)} por año`
-      }
-    />
-  );
-}
-
-function Summary({ returns }: { readonly returns: WealthReturns }) {
-  const { currency } = returns;
-  const opened = Number(returns.opening) !== 0;
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <StatTile
-        className={TILE}
-        label="Se puso"
-        value={money(currency, returns.contributed)}
-        detail={
-          <>
-            {opened ? `Había ${money(currency, returns.opening)}. ` : null}
-            {`Entró ${money(currency, returns.deposits)}, salió ${money(currency, returns.withdrawals)}`}
-          </>
-        }
-      />
-      <StatTile
-        className={TILE}
-        label="Se ganó"
-        value={
-          <span className={pnlTone(returns.gain)}>
-            {signedMoney(currency, returns.gain)}
-          </span>
-        }
-        detail={`Vale ${money(currency, returns.value)}`}
-      />
-      <RateTile
-        label="Rindió la cartera"
-        rate={returns.twr}
-        tip={
-          <>
-            <p>
-              Cómo anduvo <strong>lo elegido</strong>, sin importar cuándo entró
-              la plata. Es el número para comparar con un índice o un fondo.
-            </p>
-            <p>Encadena el rendimiento de cada día (TWR).</p>
-          </>
-        }
-      />
-      <RateTile
-        label="Rindió la plata puesta"
-        rate={returns.xirr}
-        tip={
-          <>
-            <p>
-              Cómo le fue a <strong>cada peso y dólar aportado</strong> desde su
-              fecha. Si se puso mucho antes de una suba, da más que la cartera.
-            </p>
-            <p>Es la tasa que explica el valor de hoy (XIRR).</p>
-          </>
-        }
-      />
-    </div>
-  );
-}
-
-function References({ returns }: { readonly returns: WealthReturns }) {
-  const { currency } = returns;
-  return (
-    <Card>
-      <CardHeader className="border-b">
-        <CardTitle as="h2" className="flex items-center gap-0.5">
-          Y si hubiera ido a otra cosa
-          <InfoTip title="Y si hubiera ido a otra cosa">
-            <p>
-              Los{" "}
-              <strong>mismos aportes y retiros, en las mismas fechas</strong>,
-              puestos en cada alternativa. Lo que ya había al empezar también.
-            </p>
-            <p>
-              La <strong>diferencia</strong> es la cartera menos la alternativa:
-              en verde, la cartera quedó arriba. Sin comisiones ni impuestos.
-            </p>
-          </InfoTip>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Table containerLabel="La cartera contra otras alternativas">
-          <TableCaption className="sr-only">
-            Cuánto valdrían los mismos aportes en cada alternativa
-          </TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Alternativa</TableHead>
-              <TableHead scope="col" className="text-right">
-                Valdría
-              </TableHead>
-              <TableHead scope="col" className="text-right">
-                Diferencia
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {returns.references.map(({ key, result }) => (
-              <TableRow key={key}>
-                <th
-                  scope="row"
-                  className="px-2 py-2 text-left font-normal whitespace-normal"
-                >
-                  {REFERENCE_LABEL[key]}
-                  {result.ok && result.on !== returns.to ? (
-                    <span className="block text-xs text-muted-foreground">
-                      hasta el {formatCalendarDate(result.on)}
-                    </span>
-                  ) : null}
-                </th>
-                {result.ok ? (
-                  <>
-                    <TableCell className="numeric text-right">
-                      {money(currency, result.value)}
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        "numeric text-right",
-                        pnlTone(result.difference),
-                      )}
-                    >
-                      {signedMoney(currency, result.difference)}
-                    </TableCell>
-                  </>
-                ) : (
-                  <TableCell
-                    colSpan={2}
-                    className="text-right whitespace-normal text-muted-foreground"
-                  >
-                    {REFERENCE_GAP[result.gap]}
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
-
 const KINDS = [
   { key: "interest", label: "Renta" },
   { key: "dividend", label: "Dividendos" },
@@ -350,7 +157,7 @@ function Returns({ view }: { readonly view: ReturnsView }) {
       ))}
       {result.ok ? (
         <>
-          <Summary returns={result.returns} />
+          <ReturnsSummary returns={result.returns} />
           <Card>
             <CardHeader className="border-b">
               <CardTitle as="h2">Lo que se puso y lo que vale</CardTitle>
@@ -369,7 +176,7 @@ function Returns({ view }: { readonly view: ReturnsView }) {
         </Notice>
       )}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        {result.ok ? <References returns={result.returns} /> : null}
+        {result.ok ? <ReturnsReferences returns={result.returns} /> : null}
         <Income income={income} currency={currency} />
       </div>
     </>

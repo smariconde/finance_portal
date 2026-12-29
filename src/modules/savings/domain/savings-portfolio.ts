@@ -83,6 +83,10 @@ function positionOf(row: SavingsPosition): ValuedPosition {
     : position;
 }
 
+export const savingsPositions = (
+  reading: SavingsPortfolioReading,
+): ValuedPosition[] => reading.positions.map(positionOf);
+
 function balancesOf(reading: SavingsPortfolioReading, mep: Dec): IolBalances {
   const none = { t0: "0", t1: "0", t2: "0", t3: "0" };
   const balance = (value: Dec) => {
@@ -121,7 +125,7 @@ export function buildSavingsPortfolio(input: {
           on: reading.on,
           capturedAt: reading.capturedAt,
           balances: balancesOf(reading, mep),
-          positions: reading.positions.map(positionOf),
+          positions: savingsPositions(reading),
           reportedPositionsArs: formatDecimal(sum(values), PATH),
           performance: null,
         },

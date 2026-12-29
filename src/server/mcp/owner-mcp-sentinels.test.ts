@@ -7,7 +7,10 @@ import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-so
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { fixtureValuationReading } from "@/modules/owner-mcp/infrastructure/fixture-valuation-reading";
 import { buildSavingsPortfolio } from "@/modules/savings/domain/savings-portfolio";
-import { syntheticSavingsReading } from "@/modules/savings/infrastructure/synthetic-savings";
+import {
+  syntheticSavingsHistory,
+  syntheticSavingsReading,
+} from "@/modules/savings/infrastructure/synthetic-savings";
 import { syntheticTrade } from "@/modules/trading/application/schwab-transaction-store.contract";
 import { buildJournal } from "@/modules/trading/domain/journal";
 import {
@@ -145,6 +148,7 @@ describe("salidas del MCP", () => {
           reading: syntheticSavingsReading(),
           sheets: new Map(),
         }),
+      savingsHistory: async () => syntheticSavingsHistory(),
       notebook: notebook.list,
       companies: async () => ({
         version: "valued-companies-1.0.0" as never,
@@ -268,6 +272,8 @@ describe("salidas del MCP", () => {
       ["query_data", { dataset: "wealth_positions" }],
       ["query_data", { dataset: "wealth_flows" }],
       ["query_data", { dataset: "savings_positions" }],
+      ["query_data", { dataset: "savings_returns" }],
+      ["query_data", { dataset: "savings_movements" }],
       ["query_data", { dataset: "bonds" }],
       ["get_record", { ref: "wealth:cash" }],
       ["search", { text: "SYN", kinds: ["trade"] }],

@@ -66,6 +66,9 @@ beforeEach(async () => {
   await client`delete from wealth_issuer_ratings`;
   await client`delete from wealth_alerts`;
   await client`delete from savings_snapshots`;
+  await client`delete from savings_days`;
+  await client`delete from savings_movements`;
+  await client`delete from savings_history`;
   await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;
   await client`delete from pre_market_trade_links`;

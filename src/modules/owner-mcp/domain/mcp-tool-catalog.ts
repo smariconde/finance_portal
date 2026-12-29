@@ -50,8 +50,11 @@
  * dicen cuánto se gastó de la base en el día.
  *
  * `2.5.0` (`F17-02`): los ahorros personales del owner, `savings_positions`.
+ *
+ * `2.6.0` (`F17-03`): lo que rindieron y sus movimientos, `savings_returns` y
+ * `savings_movements`.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.5.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.6.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
@@ -94,7 +97,7 @@ export const MCP_TOOLS = [
     name: "query_data",
     title: "Consultar un dataset",
     description:
-      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events, notes (el cuaderno), wealth_positions, wealth_flows y wealth_returns (las cuentas de la familia en IOL), savings_positions (los ahorros personales del owner en Balanz, aparte) y bonds (ON, bonos y letras). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events, notes (el cuaderno), wealth_positions, wealth_flows y wealth_returns (las cuentas de la familia en IOL), savings_positions, savings_returns y savings_movements (los ahorros personales del owner en Balanz, aparte) y bonds (ON, bonos y letras). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
   },
   {
     name: "get_record",

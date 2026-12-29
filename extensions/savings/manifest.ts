@@ -12,8 +12,9 @@ export const BALANZ_MATCHES = ["https://clientes.balanz.com/*"];
  */
 export const SAVINGS_MANIFEST = {
   name: "Torii Financiero · Ahorros",
-  version: "1.0.0",
-  description: "Lee la cartera de la cuenta de Balanz del owner para su Torii.",
+  version: "1.1.0",
+  description:
+    "Lee la cartera y la historia de la cuenta de Balanz del owner para su Torii.",
   key: SAVINGS_EXTENSION_PUBLIC_KEY,
   permissions: ["storage", "alarms"],
   host_permissions: [...TORII_ORIGINS],

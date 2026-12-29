@@ -1401,3 +1401,50 @@ export const savingsSnapshots = pgTable(
     ),
   ],
 );
+
+/**
+ * El valor de cada cierre de la cuenta de Balanz y lo que entró menos lo que salió ese
+ * día, en dólares (`F17-03`, ADR 0094). `net_usd` nulo: no se pudo saber.
+ */
+export const savingsDays = pgTable("savings_days", {
+  on: date("on").primaryKey(),
+  valueUsd: numeric("value_usd").notNull(),
+  netUsd: numeric("net_usd"),
+  recordedAt: instant("recorded_at").notNull(),
+});
+
+/** Cada movimiento de Balanz una sola vez; uno que dejó de venir queda retirado. */
+export const savingsMovements = pgTable(
+  "savings_movements",
+  {
+    /** SHA-256 de su contenido y su orden entre los iguales. */
+    key: varchar("key", { length: 64 }).primaryKey(),
+    tradedOn: date("traded_on").notNull(),
+    movement: jsonb("movement").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+    withdrawnAt: instant("withdrawn_at"),
+  },
+  (table) => [
+    check(
+      "savings_movements_shape_check",
+      sql`${table.key} ~ '^[0-9a-f]{64}$' and jsonb_typeof(${table.movement}) = 'object'`,
+    ),
+  ],
+);
+
+/** De qué cuenta es la historia y qué días de movimientos se leyeron. Una sola fila. */
+export const savingsHistory = pgTable(
+  "savings_history",
+  {
+    accountKey: varchar("account_key", { length: 64 }).primaryKey(),
+    movementsFrom: date("movements_from"),
+    movementsTo: date("movements_to"),
+    movementsReadAt: instant("movements_read_at"),
+  },
+  (table) => [
+    check(
+      "savings_history_shape_check",
+      sql`${table.accountKey} ~ '^[0-9a-f]{64}$' and (${table.movementsFrom} is null) = (${table.movementsTo} is null) and (${table.movementsFrom} is null) = (${table.movementsReadAt} is null) and (${table.movementsFrom} is null or ${table.movementsFrom} <= ${table.movementsTo})`,
+    ),
+  ],
+);

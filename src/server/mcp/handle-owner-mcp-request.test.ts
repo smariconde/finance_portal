@@ -53,6 +53,7 @@ const READERS: OwnerMcpReaders = {
   notebook: null,
   wealth: null,
   savings: null,
+  savingsHistory: null,
   now: () => "2026-12-09T12:00:00.000Z",
 };
 
@@ -449,7 +450,7 @@ describe("handleOwnerMcpRequest", () => {
 
     expect(body.result.isError).not.toBe(true);
     expect(result).toMatchObject({
-      catalogVersion: "portal-mcp-tools-2.5.0",
+      catalogVersion: "portal-mcp-tools-2.6.0",
       dataset: "companies",
       total: 0,
     });

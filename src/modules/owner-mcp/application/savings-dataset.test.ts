@@ -67,4 +67,67 @@ describe("los ahorros para el asistente", () => {
       status: "available",
     });
   });
+
+  describe("su historia", () => {
+    const history = (
+      input: object,
+      savingsHistory: EngineReaders["savingsHistory"] = portal.savingsHistory,
+    ) =>
+      createMcpEngine({
+        readers: { ...syntheticEngineReaders(portal), savingsHistory },
+        registry: DEMO_SOURCE_REGISTRY,
+      }).query(queryRequestSchema.parse(input));
+    const cells = ({ columns, rows }: Awaited<ReturnType<typeof history>>) =>
+      rows.map((row) =>
+        Object.fromEntries(
+          columns.map(({ name }, index) => [name, row[index]]),
+        ),
+      );
+
+    it("el rendimiento es una fila en dólares, sin titular", async () => {
+      const result = await history({ dataset: "savings_returns" });
+      const { returns } = await portal.savingsHistory();
+      expect(returns.ok).toBe(true);
+      if (!returns.ok) return;
+      expect(result.asOf).toBe(returns.returns.to);
+      expect(cells(result)).toHaveLength(1);
+      expect(
+        Number(cells(result)[0]!["valueUsd"] ?? cells(result)[0]!["value"]),
+      ).toBeCloseTo(Number(returns.returns.value), 1);
+      expect(JSON.stringify(result)).not.toMatch(/holder|Titular/u);
+    });
+
+    it("los movimientos se filtran y se suman por moneda", async () => {
+      const result = await history({
+        dataset: "savings_movements",
+        filters: [{ field: "kind", op: "in", value: ["dividend", "interest"] }],
+      });
+      expect(cells(result)).toMatchObject([
+        { kind: "interest", symbol: "SYN30", currency: "USD" },
+        { kind: "dividend", symbol: "SYNA", currency: "USD_7000" },
+      ]);
+      expect(result.context).toMatchObject({
+        complete: true,
+        units: { status: "matches" },
+      });
+    });
+
+    it("sin movimientos leídos lo dice; sin base, también", async () => {
+      const reading = await portal.savingsHistory();
+      expect(
+        await history({ dataset: "savings_movements" }, async () => ({
+          ...reading,
+          operations: [],
+          coverage: null,
+        })),
+      ).toMatchObject({
+        rows: [],
+        context: { note: expect.stringContaining("ningún movimiento") },
+      });
+      for (const dataset of ["savings_returns", "savings_movements"])
+        await expect(history({ dataset }, null)).rejects.toMatchObject({
+          code: "savings_unavailable",
+        });
+    });
+  });
 });

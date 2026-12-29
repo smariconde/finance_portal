@@ -7,6 +7,7 @@ import {
 } from "@/modules/wealth/application/wealth-sync-service";
 import { getTradingEgressFetch } from "@/server/egress/get-trading-egress-fetch";
 import { getWealthAccountStore } from "@/server/persistence/trading/get-wealth-account-store";
+import { savingsIssues } from "@/server/savings/savings-history";
 
 import { iolRightsBlockedBy, rightsBlockedBy } from "./iol-connection";
 import { readableHolders } from "./wealth-portfolio";
@@ -22,7 +23,12 @@ export async function stepStoredWealth(input: {
 }): Promise<WealthSyncStep> {
   const now = () => new Date().toISOString();
   return stepWealthSync(
-    { egress: getTradingEgressFetch(), store: getWealthAccountStore(), now },
+    {
+      egress: getTradingEgressFetch(),
+      store: getWealthAccountStore(),
+      now,
+      alsoHeld: savingsIssues,
+    },
     {
       ...(await readableHolders(now())),
       readsFunds: rightsBlockedBy("cafci-planilla").length === 0,
