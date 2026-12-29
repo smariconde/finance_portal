@@ -24,7 +24,7 @@ describe("projectValuationResult", () => {
     const projected = projectValuationResult(reading, DEMO_SOURCE_REGISTRY);
 
     expect(projected).toMatchObject({
-      catalogVersion: "portal-mcp-tools-2.4.0",
+      catalogVersion: "portal-mcp-tools-2.5.0",
       state: "run",
       run: {
         withheld: null,

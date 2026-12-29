@@ -11,6 +11,12 @@ import {
 
 import type { MacroSeriesRepository } from "./macro-series-repository";
 
+/** Lo único que una lectura al corte usa del repositorio. */
+export type MacroSeriesReader = Pick<
+  MacroSeriesRepository,
+  "listSeriesDefinitions" | "listObservations"
+>;
+
 export type MacroSeriesReading =
   | ({
       readonly status: "read";
@@ -34,7 +40,7 @@ export type MacroSeriesReading =
 export async function readMacroSeries(
   seriesKey: string,
   query: PointInTimeQuery,
-  repository: MacroSeriesRepository,
+  repository: MacroSeriesReader,
 ): Promise<MacroSeriesReading> {
   const definition = resolveDefinitionAt(
     await repository.listSeriesDefinitions(seriesKey),

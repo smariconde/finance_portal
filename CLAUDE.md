@@ -1380,12 +1380,16 @@ and windowed in memory, and cache memory is estimated from the value
 `/configuracion/transferencia` reads the month (`database-transfer-month-1.0.0`:
 days before the counter are `null`, the pace is from its first day), Telegram
 warns once per month at 70 % and 90 % of 5 GB, and `mcp-transfer-budget-1.1.0`
-refuses `/mcp` with `429 transfer_budget_exhausted` past 300 MB a day (50 until
+stops the MCP (`transfer_budget_exhausted`) past 300 MB a day (50 until
 `F15-27`). Going back to Neon's free plan:
 [runbook](docs/runbooks/neon-free-plan.md). Since `F15-27` the valued-companies list
 (`getValuedCompaniesReaders`) reads only its own subjects and each run's close,
 **outside** the cache on purpose, because the cache holds whole graphs and series;
 and overlapping MCP tools count a shared read once (`createTransferAttribution`).
+Since `F15-28` (`portal-mcp-tools-2.4.0`) `argentina_series` reads only what the asked
+series use: a new series must declare it in `ARGENTINA_SERIES_NEEDS`. The agent sees
+`dailyUsage` (always in `get_overview`, everywhere from 70 %), and past the cap `/mcp`
+still connects while every tool answers `transfer_budget_exhausted` without reading.
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call
@@ -2387,7 +2391,7 @@ reviewed decision. `savings-capture-cadence-1.0.0`: once an hour at most, six ho
 HMAC and another one is refused. `src/modules/savings/` reuses `buildWealthPortfolio` with
 other data: it sums in pesos and converts at Balanz's own MEP, never using its dollar total,
 which counts cable dollars one to one. The day change is Balanz's and hides on a day with
-deposits. The MCP dataset is `savings_positions` (`portal-mcp-tools-2.4.0`).
+deposits. The MCP dataset is `savings_positions` (`portal-mcp-tools-2.5.0`).
 
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`

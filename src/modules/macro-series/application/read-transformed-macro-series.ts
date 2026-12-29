@@ -21,8 +21,7 @@ import {
   type TransformationResult,
 } from "../domain/series-transformation";
 
-import type { MacroSeriesRepository } from "./macro-series-repository";
-import { readMacroSeries } from "./read-macro-series";
+import { readMacroSeries, type MacroSeriesReader } from "./read-macro-series";
 
 /** El dólar estadounidense en ISO 4217 numérico. */
 const SPLICE_BEFORE_ISO_NUMERIC = 840;
@@ -54,7 +53,7 @@ export async function readTransformedMacroSeries(
     readonly baseOn?: string;
   },
   query: PointInTimeQuery,
-  repository: MacroSeriesRepository,
+  repository: MacroSeriesReader,
   adrPairs?: AdrPairRepository,
 ): Promise<TransformedMacroSeriesReading> {
   const seriesKey = bcraSeriesKey(input.variableId);

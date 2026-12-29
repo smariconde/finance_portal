@@ -44,6 +44,7 @@ import { parseRecordRef, propertyRef } from "../domain/record-ref";
 import {
   ARGENTINA_SERIES_DATASET,
   argentinaRows,
+  readableArgentinaSeries,
   argentinaSeriesGuide,
   type ArgentinaSeriesReading,
 } from "./argentina-series-dataset";
@@ -184,7 +185,10 @@ export type EngineReaders = {
   readonly sectorDivergence: (
     sector: string,
   ) => Promise<SectorDivergenceMatrix>;
-  readonly argentina: () => Promise<ArgentinaSeriesReading>;
+  /** Sólo las series pedidas: cada una lee lo suyo (`F15-28`). */
+  readonly argentina: (
+    series: readonly string[],
+  ) => Promise<ArgentinaSeriesReading>;
   readonly calendar: () => Promise<CalendarEventsReading>;
   /** El cuaderno (`F14-05`); `null` si el runtime no lo tiene. */
   readonly notebook: (() => Promise<readonly Note[]>) | null;
@@ -354,7 +358,9 @@ export function createMcpEngine(input: {
   const ideas = readers.ideas === null ? null : once(readers.ideas);
   const sectorRisk = memo(readers.sectorRisk);
   const sectorDivergence = memo(readers.sectorDivergence);
-  const argentina = once(readers.argentina);
+  const argentina = memo((series) =>
+    readers.argentina(series === "" ? [] : series.split(",")),
+  );
   const calendar = once(readers.calendar);
   const changeState =
     readers.propertyChanges === undefined || readers.propertyChanges === null
@@ -474,12 +480,11 @@ export function createMcpEngine(input: {
     {
       spec: ARGENTINA_SERIES_DATASET,
       read: async (filters) => {
-        const reading = await argentina();
-        const { rows, withheld } = argentinaRows(
-          reading,
-          seriesOf(filters),
-          registry,
+        const wanted = seriesOf(filters);
+        const reading = await argentina(
+          readableArgentinaSeries(wanted, registry).join(","),
         );
+        const { rows, withheld } = argentinaRows(reading, wanted, registry);
         return { rows, asOf: reading.readAt, withheldRows: withheld };
       },
     },

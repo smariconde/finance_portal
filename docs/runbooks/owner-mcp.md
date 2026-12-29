@@ -336,7 +336,7 @@ claude mcp add --scope local --transport http portal-local http://127.0.0.1:3120
 | `404`     | Runtime trabado, sin token válido o con los dos iguales: la ruta no existe (`TM-01`).                             |
 | `403`     | El pedido trae `Origin` (un navegador) o un `Host` fuera de la lista.                                             |
 | `401`     | Ni el `Bearer` ni el `?token=` de lectura coinciden (SHA-256 en tiempo constante); el completo en la URL tampoco. |
-| `429`     | Se agotó el tope diario de pedidos o de bytes de la base; `Retry-After` hasta las 00:00Z.                         |
+| `429`     | Se agotó el tope diario de pedidos; `Retry-After` hasta las 00:00Z.                                               |
 | `503`     | El owner frenó `portal-mcp` con el kill switch.                                                                   |
 
 `Host` válidos: en Vercel, los dominios que el deployment declara
@@ -352,9 +352,15 @@ base de análisis. Una pregunta del asistente son unos pocos pedidos
 
 Aparte, lo que el MCP baja de la base tiene su tope, 300 MB por día UTC
 (`mcp-transfer-budget-1.1.0`,
-[ADR 0090](../architecture/adr/0090-database-transfer-budget.md)): pasado, `/mcp`
-responde `429` hasta las 00:00Z. El consumo de hoy está en
+[ADR 0090](../architecture/adr/0090-database-transfer-budget.md)). El agente lo ve en
+`dailyUsage`: siempre en `get_overview` y, desde el 70 %, en toda respuesta. Agotado,
+el MCP sigue conectando, pero cada herramienta responde `transfer_budget_exhausted` y
+no lee nada hasta las 00:00Z (21:00 de Buenos Aires). El consumo de hoy está también en
 `/configuracion/transferencia`.
+
+Lo que más pesa la primera vez, en una instancia nueva: el CCL y su brecha (unos 8 MB),
+una matriz de sector (4 a 13 MB) y `simulate` con inmuebles. Repetir lo mismo enseguida
+no cuesta casi nada.
 
 ```bash
 pnpm ingestion:sources --source portal-mcp                                   # uso de hoy

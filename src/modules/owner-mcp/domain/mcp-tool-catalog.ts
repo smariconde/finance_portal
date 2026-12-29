@@ -46,9 +46,12 @@
  * `wealth:plan` y `simulate` sobre un aporte. El plan lo arma el agente con las
  * tenencias, los cobros, la plata quieta y los bonos.
  *
- * `2.4.0` (`F17-02`): los ahorros personales del owner, `savings_positions`.
+ * `2.4.0` (`F15-28`): `argentina_series` lee sólo las series pedidas y las respuestas
+ * dicen cuánto se gastó de la base en el día.
+ *
+ * `2.5.0` (`F17-02`): los ahorros personales del owner, `savings_positions`.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.4.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.5.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo

@@ -11,8 +11,8 @@ import {
 } from "@/modules/configuration/domain/config-health";
 import type { NotebookStore } from "@/modules/assistant-notebook/application/notebook-store";
 import {
-  decideMcpTransfer,
-  type McpTransferDecision,
+  mcpDailyUsage,
+  type McpDailyUsage,
 } from "@/modules/database-transfer/domain/mcp-transfer-budget";
 import type { SourceBudgetStore } from "@/modules/ingestion/application/source-budget-store";
 import type { DealSettingsStore } from "@/modules/real-estate/application/deal-settings-store";
@@ -88,7 +88,7 @@ export type OwnerMcpRequestDependencies = {
   /** Reparte los bytes leídos de la base (`transfer-meter`), si se miden. */
   readonly databaseTransfer?: TransferAttribution;
   /**
-   * Lo que el MCP ya bajó hoy de la base (`mcp-transfer-budget-1.0.0`,
+   * Lo que el MCP ya bajó hoy de la base (`mcp-transfer-budget-1.1.0`,
    * `F15-05`); sin él no hay tope de bytes, sólo el de pedidos.
    */
   readonly transferToday?: () => Promise<number>;
@@ -126,8 +126,9 @@ function plain(status: number, body: string, headers: HeadersInit = {}) {
  * 5. sin un token: `401`, comparado en tiempo constante. El completo sólo
  *    por header; el de lectura por header o por `?token=` (`F14-09`), y con
  *    él no se registran las herramientas que escriben;
- * 6. el tope de bytes del día (`mcp-transfer-budget-1.0.0`): `429` con
- *    `transfer_budget_exhausted`, y el resto del portal sigue sirviendo;
+ * 6. lo gastado del día (`mcp-transfer-budget-1.1.0`): con el tope de bytes
+ *    agotado se conecta igual, pero toda herramienta responde
+ *    `transfer_budget_exhausted` con la hora en que vuelve, sin leer (`F15-28`);
  * 7. el tope diario y el kill switch de `portal-mcp`;
  * 8. el SDK, sin estado: un servidor por pedido.
  *
@@ -194,33 +195,19 @@ export async function handleOwnerMcpRequest(
     );
   }
 
+  let usage: McpDailyUsage | undefined;
   if (dependencies.transferToday !== undefined) {
-    let transfer: McpTransferDecision;
     try {
-      transfer = decideMcpTransfer(await dependencies.transferToday());
+      usage = mcpDailyUsage(
+        await dependencies.transferToday(),
+        dependencies.clock(),
+      );
     } catch (error) {
       console.error(
         "mcp transfer unreadable",
         error instanceof Error ? error.name : typeof error,
       );
       return finish(plain(503, "MCP unavailable."), "transfer_unreadable");
-    }
-    if (!transfer.allowed) {
-      const midnight = new Date(dependencies.clock());
-      midnight.setUTCHours(24, 0, 0, 0);
-      return finish(
-        plain(429, "Daily MCP database transfer exhausted.", {
-          "Retry-After": String(
-            Math.max(
-              1,
-              Math.ceil(
-                (midnight.getTime() - Date.parse(dependencies.clock())) / 1000,
-              ),
-            ),
-          ),
-        }),
-        transfer.reason,
-      );
     }
   }
 
@@ -241,18 +228,22 @@ export async function handleOwnerMcpRequest(
   }
   if (verdict.status === "daily_budget_exhausted") {
     return finish(
-      plain(429, "Daily MCP budget exhausted.", {
-        "Retry-After": String(
-          Math.max(
-            1,
-            Math.ceil(
-              (Date.parse(verdict.resumesAt) -
-                Date.parse(dependencies.clock())) /
-                1000,
+      plain(
+        429,
+        `Se agotaron los ${verdict.limit} pedidos del día al MCP. Vuelve a las 21:00 de Buenos Aires (${verdict.resumesAt}). No reintentes antes.`,
+        {
+          "Retry-After": String(
+            Math.max(
+              1,
+              Math.ceil(
+                (Date.parse(verdict.resumesAt) -
+                  Date.parse(dependencies.clock())) /
+                  1000,
+              ),
             ),
           ),
-        ),
-      }),
+        },
+      ),
       verdict.status,
     );
   }
@@ -314,6 +305,7 @@ export async function handleOwnerMcpRequest(
         now: dependencies.now,
         log: dependencies.log,
         databaseTransfer: dependencies.databaseTransfer,
+        usage,
       }),
     {
       legacy: "stateless",
