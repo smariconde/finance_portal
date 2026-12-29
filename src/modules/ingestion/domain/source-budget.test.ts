@@ -76,7 +76,7 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("schwab-oauth")).toBe(100);
     expect(declaredDailyBudget("schwab-trader")).toBe(3000);
     expect(declaredDailyBudget("schwab-marketdata")).toBe(2000);
-    expect(declaredDailyBudget("portal-mcp")).toBe(500);
+    expect(declaredDailyBudget("portal-mcp")).toBe(2000);
     expect(declaredDailyBudget("portal-mcp-write")).toBe(40);
     expect(declaredDailyBudget("inmuebles-evaluacion")).toBe(24);
     expect(Object.keys(SOURCE_DAILY_REQUEST_BUDGETS).sort()).toEqual([

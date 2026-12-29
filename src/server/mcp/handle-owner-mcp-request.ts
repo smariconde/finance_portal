@@ -27,6 +27,8 @@ import {
   type McpAccess,
 } from "@/modules/owner-mcp/domain/mcp-access-token";
 
+import type { TransferAttribution } from "@/server/db/transfer-meter";
+
 import {
   createOwnerMcpServer,
   type OwnerMcpReaders,
@@ -83,8 +85,8 @@ export type OwnerMcpRequestDependencies = {
   readonly now: () => number;
   readonly clock: () => string;
   readonly log: (entry: ToolCallLog | RequestLog) => void;
-  /** Bytes leídos de la base por el proceso (`transfer-meter`), si se miden. */
-  readonly databaseBytesRead?: () => number;
+  /** Reparte los bytes leídos de la base (`transfer-meter`), si se miden. */
+  readonly databaseTransfer?: TransferAttribution;
   /**
    * Lo que el MCP ya bajó hoy de la base (`mcp-transfer-budget-1.0.0`,
    * `F15-05`); sin él no hay tope de bytes, sólo el de pedidos.
@@ -311,7 +313,7 @@ export async function handleOwnerMcpRequest(
         requestId: dependencies.requestId,
         now: dependencies.now,
         log: dependencies.log,
-        databaseBytesRead: dependencies.databaseBytesRead,
+        databaseTransfer: dependencies.databaseTransfer,
       }),
     {
       legacy: "stateless",

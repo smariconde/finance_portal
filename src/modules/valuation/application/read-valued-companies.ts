@@ -1,7 +1,5 @@
 import type { PriceRepository } from "@/modules/prices/application/price-repository";
-import type { UniverseRepository } from "@/modules/universe/application/universe-repository";
 import { loadRunFx } from "./market-fx";
-import { SP500_INDEX_ID } from "@/modules/universe/application/live-universe-source";
 
 import { excessReturnRunSchema } from "../domain/excess-return-run";
 import {
@@ -10,7 +8,11 @@ import {
 } from "../domain/market-implied";
 import { reviewOfRun, type RunReview } from "../domain/run-review";
 import { valuationRunSchema, type ValuationRun } from "../domain/valuation-run";
-import { financialMarketAt, subjectAt } from "./read-valuation-result";
+import {
+  financialMarketAt,
+  subjectAt,
+  type SubjectGraph,
+} from "./read-valuation-result";
 import type { ValuationRunRepository } from "./valuation-run-repository";
 
 /**
@@ -72,9 +74,18 @@ export type ValuedCompaniesReading = {
   readonly companies: readonly ValuedCompany[];
 };
 
+/** De quién es una corrida: lo que hace falta para nombrarla. */
+export type ValuedSubject = Pick<
+  ValuationRun["subject"],
+  "legalEntityId" | "listingId"
+>;
+
 export type ValuedCompaniesDependencies = {
   readonly runs: Pick<ValuationRunRepository, "listLatestInWindow">;
-  readonly universe: Pick<UniverseRepository, "loadState">;
+  /** Todas las versiones de identidad de esos sujetos, y sólo de ellos. */
+  readonly subjects: (
+    subjects: readonly ValuedSubject[],
+  ) => Promise<SubjectGraph>;
   readonly prices: Pick<
     PriceRepository,
     "loadSeries" | "loadEvents" | "loadBenchmarkSeries"
@@ -102,19 +113,18 @@ export async function readValuedCompanies(
   input: { readonly today: string },
   dependencies: ValuedCompaniesDependencies,
 ): Promise<ValuedCompaniesReading> {
-  const [stored, state] = await Promise.all([
-    dependencies.runs.listLatestInWindow({
-      from: EARLIEST_AS_OF,
-      to: input.today,
-      methods: [...LISTED_METHODS],
-      statuses: ["computed", "requires_review", "rejected"],
-    }),
-    dependencies.universe.loadState({
-      indexId: SP500_INDEX_ID,
-      versions: "all",
-      limit: 50_000,
-    }),
-  ]);
+  const stored = await dependencies.runs.listLatestInWindow({
+    from: EARLIEST_AS_OF,
+    to: input.today,
+    methods: [...LISTED_METHODS],
+    statuses: ["computed", "requires_review", "rejected"],
+  });
+  const graph = await dependencies.subjects(
+    stored.map(({ subject }) => ({
+      legalEntityId: subject.legalEntityId,
+      listingId: subject.listingId,
+    })),
+  );
 
   const companies = await inBatches(
     stored,
@@ -136,7 +146,7 @@ export async function readValuedCompanies(
         const run = financial.data;
         const [closes, events] = await loadMarket();
         const market = financialMarketAt(run, closes, events);
-        const subject = subjectAt(state.graph, run);
+        const subject = subjectAt(graph, run);
 
         return {
           ticker: subject?.symbol ?? null,
@@ -171,7 +181,7 @@ export async function readValuedCompanies(
         events,
         fx: await loadRunFx(dependencies.prices, run),
       });
-      const subject = subjectAt(state.graph, run);
+      const subject = subjectAt(graph, run);
 
       return {
         ticker: subject?.symbol ?? null,

@@ -332,7 +332,7 @@ claude mcp add --scope local --transport http portal-local http://127.0.0.1:3120
 | `404`     | Runtime trabado, sin token válido o con los dos iguales: la ruta no existe (`TM-01`).                             |
 | `403`     | El pedido trae `Origin` (un navegador) o un `Host` fuera de la lista.                                             |
 | `401`     | Ni el `Bearer` ni el `?token=` de lectura coinciden (SHA-256 en tiempo constante); el completo en la URL tampoco. |
-| `429`     | Se agotó el tope diario de `portal-mcp`; `Retry-After` hasta las 00:00Z.                                          |
+| `429`     | Se agotó el tope diario de pedidos o de bytes de la base; `Retry-After` hasta las 00:00Z.                         |
 | `503`     | El owner frenó `portal-mcp` con el kill switch.                                                                   |
 
 `Host` válidos: en Vercel, los dominios que el deployment declara
@@ -341,10 +341,16 @@ sólo localhost. Un dominio propio necesitaría sumarse ahí.
 
 ## Tope diario y kill switch
 
-Cada pedido a `/mcp` cuenta en el presupuesto de `portal-mcp` (500 por día UTC,
+Cada pedido a `/mcp` cuenta en el presupuesto de `portal-mcp` (2.000 por día UTC,
 [ADR 0020](../architecture/adr/0020-source-daily-budget-kill-switch.md)), en la
 base de análisis. Una pregunta del asistente son unos pocos pedidos
 (`initialize`, `tools/list` y las llamadas).
+
+Aparte, lo que el MCP baja de la base tiene su tope, 300 MB por día UTC
+(`mcp-transfer-budget-1.1.0`,
+[ADR 0090](../architecture/adr/0090-database-transfer-budget.md)): pasado, `/mcp`
+responde `429` hasta las 00:00Z. El consumo de hoy está en
+`/configuracion/transferencia`.
 
 ```bash
 pnpm ingestion:sources --source portal-mcp                                   # uso de hoy

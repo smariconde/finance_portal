@@ -55,7 +55,10 @@ import { transferDayOf } from "@/modules/database-transfer/domain/transfer-month
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getTransferStore } from "@/server/persistence/get-transfer-store";
 import { recordDatabaseTransfer } from "@/server/transfer/record-database-transfer";
-import { runtimeDatabaseBytesRead } from "@/server/db/transfer-meter";
+import {
+  createTransferAttribution,
+  runtimeDatabaseBytesRead,
+} from "@/server/db/transfer-meter";
 import { loadStoredSectorDivergenceMatrix } from "@/server/divergences/load-sector-fiscal-endpoints";
 import { getAdrPairRepository } from "@/server/persistence/get-adr-pair-repository";
 import { getArgentinaIndicatorRepository } from "@/server/persistence/get-argentina-indicator-repository";
@@ -94,6 +97,9 @@ import {
   type OwnerMcpRequestDependencies,
 } from "./handle-owner-mcp-request";
 import type { OwnerMcpReaders } from "./owner-mcp-server";
+
+/** Uno por proceso: las llamadas superpuestas se reparten lo leído. */
+const databaseTransfer = createTransferAttribution(runtimeDatabaseBytesRead);
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -475,7 +481,7 @@ export function serveOwnerMcp(
     now: () => performance.now(),
     clock: () => new Date().toISOString(),
     log: logLine,
-    databaseBytesRead: runtimeDatabaseBytesRead,
+    databaseTransfer,
     transferToday: () =>
       getTransferStore().dayBytes(
         transferDayOf(new Date().toISOString()),

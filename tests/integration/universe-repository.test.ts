@@ -28,6 +28,7 @@ import { JPMORGAN_ADR_DEPOSITARY } from "@/modules/universe/domain/declared-fore
 import { planUniverseConstitution } from "@/modules/universe/domain/plan-universe-constitution";
 import { resolveConstituents } from "@/modules/universe/domain/resolve-constituents";
 import { createPostgresCedearRegistryRepository } from "@/server/db/postgres-cedear-registry-repository";
+import { createPostgresSubjectGraphReader } from "@/server/db/postgres-subject-graph-reader";
 import { createPostgresSymbolResolutionReader } from "@/server/db/postgres-symbol-resolution-reader";
 import { createPostgresUniverseRepository } from "@/server/db/postgres-universe-repository";
 import * as schema from "@/server/db/schema";
@@ -324,6 +325,77 @@ describe("universo S&P 500 sobre PostgreSQL", () => {
           resolvePositionIdentity(slim, symbol, query()).status === "resolved",
       ).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("nombra a los sujetos pedidos igual que el grafo entero, y sólo a ellos (F15-27)", async () => {
+    await constitute({
+      effectiveAt: LATER_EFFECTIVE_AT,
+      availableAt: LATER_AVAILABLE_AT,
+      assignments: FIXTURE_TICKER_ASSIGNMENTS.map((assignment) =>
+        assignment.ticker === "ANDES"
+          ? { ...assignment, name: "Andes Synthetic Holdings" }
+          : assignment,
+      ),
+    });
+    const { graph } = await repository.loadState({
+      indexId: FIXTURE_INDEX_ID,
+      versions: "all",
+    });
+    const symbol = graph.listingSymbols.find((row) => row.symbol === "ANDES")!;
+    const listing = graph.listings.find(
+      (row) => row.listingId === symbol.listingId,
+    )!;
+    const security = graph.securities.find(
+      (row) => row.securityId === listing.securityId,
+    )!;
+    const subject = {
+      legalEntityId: security.issuerLegalEntityId,
+      listingId: listing.listingId,
+    };
+    const reader = createPostgresSubjectGraphReader(database);
+    const slim = await reader.readSubjects([subject, subject]);
+    const byStart = <T extends { validFrom: string; recordedAt: string }>(
+      rows: readonly T[],
+    ) =>
+      [...rows].sort((left, right) =>
+        `${left.validFrom}${left.recordedAt}`.localeCompare(
+          `${right.validFrom}${right.recordedAt}`,
+        ),
+      );
+
+    // El renombre deja una versión cerrada: las dos tienen que venir.
+    expect(slim.legalEntities.length).toBeGreaterThan(1);
+    expect(byStart(slim.legalEntities)).toEqual(
+      byStart(
+        graph.legalEntities.filter(
+          (row) => row.legalEntityId === subject.legalEntityId,
+        ),
+      ),
+    );
+    expect(byStart(slim.listings)).toEqual(
+      byStart(
+        graph.listings.filter((row) => row.listingId === subject.listingId),
+      ),
+    );
+    expect(byStart(slim.listingSymbols)).toEqual(
+      byStart(
+        graph.listingSymbols.filter(
+          (row) => row.listingId === subject.listingId,
+        ),
+      ),
+    );
+    expect(slim.identifierAssignments.length).toBeGreaterThan(0);
+    expect(
+      slim.identifierAssignments.every(
+        (row) => row.subjectId === subject.legalEntityId,
+      ),
+    ).toBe(true);
+    expect(await reader.readSubjects([])).toEqual({
+      legalEntities: [],
+      listings: [],
+      listingSymbols: [],
+      identifierAssignments: [],
+    });
   });
 
   it("se niega a truncar el estado cuando supera su techo", async () => {
