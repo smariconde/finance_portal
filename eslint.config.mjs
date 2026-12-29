@@ -174,6 +174,37 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // ADR 0094: los ahorros personales son otra cartera. Comparten el cálculo de
+    // Patrimonio, nunca sus datos ni el módulo de trading.
+    files: ["src/modules/savings/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "decimal.js",
+              message:
+                "Usá src/modules/numeric/domain/decimal-policy.ts (ADR 0003).",
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                "@/server/*",
+                "@/modules/trading/*",
+                "@/modules/wealth/application/*",
+                "@/modules/wealth/infrastructure/*",
+              ],
+              message:
+                "El módulo de ahorros no importa el servidor, trading ni los datos de Patrimonio (ADR 0094).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".agents/skills/**",
     ".next/**",

@@ -81,7 +81,8 @@ export async function readableHolders(now: string): Promise<{
   };
 }
 
-async function companiesOf(
+/** También lo usa Ahorros: el sector es de la empresa, no de la cuenta. */
+export async function companiesOf(
   symbols: readonly string[],
   now: string,
 ): Promise<readonly CedearCompany[] | null> {

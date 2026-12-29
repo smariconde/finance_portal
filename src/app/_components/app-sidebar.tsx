@@ -13,6 +13,7 @@ import {
   NotebookTabs,
   PiggyBank,
   Settings2,
+  Sprout,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -52,6 +53,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   "/argentina": Landmark,
   "/inmuebles": House,
   "/patrimonio": PiggyBank,
+  "/ahorros": Sprout,
   "/cuenta": Wallet,
   "/plan": ListChecks,
   "/diario": NotebookPen,

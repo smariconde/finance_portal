@@ -36,7 +36,8 @@ import {
  * de cada sesión (migración `0004`); `F11-13`, las estrategias del screener
  * de Finviz (migración `0007`); `F16-02`, los titulares del patrimonio y su
  * conexión con IOL (migración `0009`, ADR 0093); `F16-03`, lo leído de cada
- * cuenta (migración `0010`).
+ * cuenta (migración `0010`); `F17-02`, los ahorros en Balanz (migración `0020`,
+ * ADR 0094).
  */
 
 function instant(name: string) {
@@ -1376,6 +1377,27 @@ export const wealthOrderRequests = pgTable(
     check(
       "wealth_order_requests_timeline_check",
       sql`${table.answeredAt} is null or ${table.answeredAt} >= ${table.requestedAt}`,
+    ),
+  ],
+);
+
+/**
+ * Ahorros personales en Balanz (`F17-02`, ADR 0094): la última lectura de cada día.
+ * Aparte de las cuentas de IOL y de Schwab; la cuenta es un HMAC, nunca su número.
+ */
+export const savingsSnapshots = pgTable(
+  "savings_snapshots",
+  {
+    on: date("on").primaryKey(),
+    accountKey: varchar("account_key", { length: 64 }).notNull(),
+    capturedAt: instant("captured_at").notNull(),
+    recordedAt: instant("recorded_at").notNull(),
+    reading: jsonb("reading").notNull(),
+  },
+  (table) => [
+    check(
+      "savings_snapshots_shape_check",
+      sql`${table.accountKey} ~ '^[0-9a-f]{64}$' and jsonb_typeof(${table.reading}) = 'object'`,
     ),
   ],
 );

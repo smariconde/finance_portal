@@ -8,6 +8,7 @@ import {
   parseMcpTokens,
 } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { CAPTURE_TOKEN_VARIABLE } from "@/modules/real-estate/domain/capture-token";
+import { SAVINGS_TOKEN_VARIABLE } from "@/modules/savings/domain/savings-token";
 import { parseTradingSecretKey } from "@/modules/account-security/domain/trading-secret-key";
 
 import { parseDatabaseTarget, sameDatabaseTarget } from "./database-target";
@@ -86,7 +87,8 @@ export type ConfigHealthItem = {
     | "schwab"
     | "wealth"
     | "mcp"
-    | "listingCapture";
+    | "listingCapture"
+    | "savings";
   label: string;
   status: ConfigStatus;
   message: string;
@@ -670,6 +672,77 @@ function inspectListingCapture(
   };
 }
 
+/**
+ * La dirección que recibe la cartera de Balanz (ADR 0094). Necesita la base de las
+ * cuentas, la clave con que se reconoce la cuenta y su propio token. `/ahorros` lee
+ * lo guardado aunque esto no esté listo.
+ */
+function inspectSavings(
+  environment: Environment,
+  runtime: RuntimeResolution,
+  trading: ConfigHealthItem,
+): ConfigHealthItem {
+  const item = (
+    status: ConfigStatus,
+    message: string,
+    missingVariables: string[] = [],
+  ): ConfigHealthItem => ({
+    id: "savings",
+    label: "Lectura de Ahorros",
+    status,
+    message,
+    missingVariables,
+  });
+  const configured = hasValue(environment[SAVINGS_TOKEN_VARIABLE]);
+
+  if (runtime.mode === "locked") {
+    return item("disabled", "Bloqueada mientras el runtime esté trabado.");
+  }
+  // `TM-14`: el token vive sólo en local y en Production.
+  if (environment.VERCEL_ENV === "preview") {
+    return configured
+      ? item(
+          "degraded",
+          "Preview no debe recibir el token de Ahorros; se ignora.",
+          [SAVINGS_TOKEN_VARIABLE],
+        )
+      : item("disabled", "Preview no recibe lecturas.");
+  }
+  if (trading.status !== "ready") {
+    return item(
+      "disabled",
+      "Necesita la base de trading, donde se guardan las lecturas.",
+    );
+  }
+
+  const token = parseMcpAccessToken(environment[SAVINGS_TOKEN_VARIABLE]);
+  const key = parseTradingSecretKey(environment.TRADING_SECRET_KEY);
+  const invalid = [
+    ...(!token.ok && token.problem !== "missing"
+      ? [SAVINGS_TOKEN_VARIABLE]
+      : []),
+    ...(!key.ok && key.problem !== "missing" ? ["TRADING_SECRET_KEY"] : []),
+  ];
+  if (invalid.length > 0) {
+    return item(
+      "degraded",
+      "El token tiene que ser base64url de al menos 32 bytes y la clave, 32 bytes en base64.",
+      invalid,
+    );
+  }
+  const missing = [
+    ...(token.ok ? [] : [SAVINGS_TOKEN_VARIABLE]),
+    ...(key.ok ? [] : ["TRADING_SECRET_KEY"]),
+  ];
+  return missing.length > 0
+    ? item(
+        "disabled",
+        "Sin su configuración, Torii no recibe la cartera de Balanz.",
+        missing,
+      )
+    : item("ready", "La extensión manda la cartera de Balanz con su token.");
+}
+
 export function getConfigHealth(environment: Environment): ConfigHealth {
   const runtime = resolveRuntime(environment);
   const trading = inspectTrading(environment, runtime);
@@ -686,6 +759,7 @@ export function getConfigHealth(environment: Environment): ConfigHealth {
       inspectWealth(environment, runtime, trading),
       inspectMcp(environment, runtime),
       inspectListingCapture(environment, runtime),
+      inspectSavings(environment, runtime, trading),
     ],
   };
 }
@@ -745,6 +819,16 @@ export function servesListingCapture(health: ConfigHealth): boolean {
     servesRealData(health) &&
     health.items.some(
       (item) => item.id === "listingCapture" && item.status === "ready",
+    )
+  );
+}
+
+/** Único predicado que abre `POST /api/ahorros/lectura` (ADR 0094). */
+export function servesSavingsReading(health: ConfigHealth): boolean {
+  return (
+    servesTradingData(health) &&
+    health.items.some(
+      (item) => item.id === "savings" && item.status === "ready",
     )
   );
 }

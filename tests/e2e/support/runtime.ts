@@ -56,6 +56,8 @@ export const SECRET_SENTINELS = {
   // El token de la captura de inmuebles (ADR 0089), con forma válida.
   // base64url de "sentinel-capture-token-32bytes!!".
   CAPTURE_TOKEN: "c2VudGluZWwtY2FwdHVyZS10b2tlbi0zMmJ5dGVzISE",
+  // El de la lectura de Ahorros (ADR 0094): "sentinel-savings-token-32bytes!!".
+  SAVINGS_TOKEN: "c2VudGluZWwtc2F2aW5ncy10b2tlbi0zMmJ5dGVzISE",
 } as const;
 
 export const SENTINEL_VALUES = Object.values(SECRET_SENTINELS);
@@ -124,6 +126,7 @@ export const ROUTES = {
   sectorMatrix: "/sectores/communication-services",
   sectorDivergences: "/sectores/communication-services/divergencias",
   argentina: "/argentina",
+  savings: "/ahorros",
   wealth: "/patrimonio",
   wealthFlows: "/patrimonio/renta-fija",
   wealthReturns: "/patrimonio/rendimiento",

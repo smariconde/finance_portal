@@ -53,6 +53,11 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     items: [{ href: "/patrimonio", label: "Patrimonio" }],
   },
   {
+    // Los ahorros del owner en Balanz (Fase 17, ADR 0094): otra plata que la familiar.
+    label: "Personal",
+    items: [{ href: "/ahorros", label: "Ahorros" }],
+  },
+  {
     // La cuenta Schwab y lo que se arma con ella (Fase 11, ADR 0076).
     label: "Trading",
     items: [

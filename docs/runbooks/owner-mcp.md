@@ -60,6 +60,10 @@ Una tarea programada del agente llama a
 lectura en curso, esperar un minuto. `no_connection`: hay que reconectar en
 Configuración → Patrimonio.
 
+Desde `F17-02` están los ahorros personales del owner en Balanz: `savings_positions`. Es otra
+cartera: no lleva titular y no se suma a la familiar. `context` dice de cuándo es la lectura,
+cuánto cambió en el día y si coincide con Balanz.
+
 Para operar, ver [Operar desde el agente](iol-connection.md#operar-desde-el-agente).
 
 Desde `F15-15`, una casa se audita: `get_record` en `full` trae dirección, enlaces,

@@ -1,4 +1,6 @@
 import type { EarningsReport } from "@/modules/market-calendar/domain/earnings-calendar";
+import { buildSavingsPortfolio } from "@/modules/savings/domain/savings-portfolio";
+import { syntheticSavingsReading } from "@/modules/savings/infrastructure/synthetic-savings";
 
 import { syntheticCompanies } from "./synthetic-companies";
 import { syntheticJournal } from "./synthetic-journal";
@@ -111,6 +113,14 @@ export async function syntheticPortal() {
     argentina: SYNTHETIC_ARGENTINA,
     notes: SYNTHETIC_NOTES,
     wealth: syntheticWealth(SYNTHETIC_NOW),
+    savings: async () =>
+      buildSavingsPortfolio({
+        reading: syntheticSavingsReading({
+          capturedAt: "2026-11-30T20:00:00.000Z",
+          on: "2026-11-30",
+        }),
+        sheets: new Map(),
+      }),
   };
 }
 

@@ -41,12 +41,15 @@ const PATH = "wealth-portfolio";
 const parse = (value: string) => parseDecimal(value, PATH);
 const cents = (value: Dec) => toFixedScale(value, 2, PATH);
 
+/** El valor de cada tenencia, si la fuente lo publica: IOL no, Balanz sí. */
+export type ValuedPosition = IolPosition & { readonly valueArs?: string };
+
 /** La foto de una cuenta: una por titular y día. */
 export type AccountSnapshot = {
   readonly on: string;
   readonly capturedAt: string;
   readonly balances: IolBalances;
-  readonly positions: readonly IolPosition[];
+  readonly positions: readonly ValuedPosition[];
   readonly reportedPositionsArs: string;
   readonly performance: IolPerformance;
 };
@@ -163,6 +166,11 @@ function valuesOf(snapshot: AccountSnapshot): {
   readonly difference: Dec;
 } {
   const reported = parse(snapshot.reportedPositionsArs);
+  const published = snapshot.positions.flatMap((row) =>
+    row.valueArs === undefined ? [] : [parse(row.valueArs)],
+  );
+  if (published.length > 0 && published.length === snapshot.positions.length)
+    return { values: published, difference: sum(published).minus(reported) };
   const byPrice = snapshot.positions.map((row) => {
     const lot = parse(row.lotSize);
     return divide(

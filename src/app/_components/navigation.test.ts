@@ -27,6 +27,13 @@ describe("breadcrumbsFor", () => {
     ]);
   });
 
+  it("los ahorros personales son una sección aparte de la familiar", () => {
+    expect(breadcrumbsFor("/ahorros")).toEqual([
+      { label: "Personal", href: null },
+      { label: "Ahorros", href: null },
+    ]);
+  });
+
   it("el inicio, el calendario, el cuaderno y la configuración no tienen sección", () => {
     expect(breadcrumbsFor("/")).toEqual([{ label: "Inicio", href: null }]);
     expect(breadcrumbsFor("/calendario")).toEqual([

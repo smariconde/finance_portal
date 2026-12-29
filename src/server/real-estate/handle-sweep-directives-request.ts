@@ -3,10 +3,10 @@ import "server-only";
 import { REAL_ESTATE_PORTAL_IDS } from "@/modules/real-estate/domain/listing-capture";
 import type { SweepDirectives } from "@/modules/real-estate/domain/sweep-directives";
 import type { RealEstatePortal } from "@/modules/real-estate/domain/listing-capture";
+import { plain } from "@/server/extension/extension-gate";
 
 import {
   admitExtensionRequest,
-  plain,
   type ExtensionGateDependencies,
 } from "./handle-listing-capture-request";
 

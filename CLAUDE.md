@@ -2371,6 +2371,24 @@ may still be confirmed; a lost answer is not retried. The link is never stored o
 `list_orders` reads IOL's operations of the last week. Full token only, and a holder with
 the assistant permission. The repo and fund replies are still unmeasured.
 
+Phase 17 ([ADR 0094](docs/architecture/adr/0094-personal-savings-balanz-extension.md),
+[runbook](docs/runbooks/balanz-ahorros.md)) is the owner's personal long-term savings in
+Balanz, a third portfolio next to Schwab (trading) and IOL (family): never add one to another,
+and never write its amounts, holdings or account number in this repository. Since `F17-02` (in
+progress until a real reading matches in Production, trading migration `0020`) `/ahorros`
+shows the last reading the extension sent; nobody fills anything in. `extensions/savings/`
+runs only on `clientes.balanz.com`: a MAIN-world script recognises one of the page's own
+queries, keeps its `Authorization` in that closure (never stored, never in a message) and asks
+one route, `estadodecuenta`, fixed by a test in `balanz-routes.ts`; adding a route is a
+reviewed decision. `savings-capture-cadence-1.0.0`: once an hour at most, six hours off after a
+403 or 429, one unsent reading kept and retried. `POST /api/ahorros/lectura` shares
+`src/server/extension/extension-gate.ts` with the listing endpoints and has its own
+`SAVINGS_TOKEN`, `Origin` and budget (`balanz-ahorros`, 60/day); the account is stored as an
+HMAC and another one is refused. `src/modules/savings/` reuses `buildWealthPortfolio` with
+other data: it sums in pesos and converts at Balanz's own MEP, never using its dollar total,
+which counts cable dollars one to one. The day change is Balanz's and hides on a day with
+deposits. The MCP dataset is `savings_positions` (`portal-mcp-tools-2.4.0`).
+
 Since `F11-10` (done 2026-12-22, ADR 0076 amendment, no migration) `/lecciones`
 teaches seven concepts and one lesson per code of `trading-setups-1.0.0`
 (`technical-lessons-1.0.0`; a declared setup without exactly one lesson breaks
@@ -2408,7 +2426,7 @@ archived ideas behind a toggle, greys them, and archives or restores per row
 
 The shell reads one map, `src/app/_components/navigation.ts`: Inicio and
 Calendario, «Análisis» (Valuación, Matrices, Argentina), «Trading» (Cuenta, Plan, Diario,
-Lecciones), «Familia» (Patrimonio) and Configuración at the sidebar's foot. The header shows where the
+Lecciones), «Familia» (Patrimonio), «Personal» (Ahorros) and Configuración at the sidebar's foot. The header shows where the
 owner is (`PageLocation`, built by `breadcrumbsFor`), not the brand again, and
 the home page is one card per section with a row per page. Nothing planned is
 listed: a page enters the map only once it exists.

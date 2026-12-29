@@ -24,11 +24,13 @@ import {
   wealthRun,
   writeEveryPart,
 } from "@/modules/wealth/application/wealth-account-store.contract";
+import { describeSavingsStoreContract } from "@/modules/savings/application/savings-store.contract";
 import { describeWealthAlertStoreContract } from "@/modules/wealth/application/wealth-alert-store.contract";
 import { describeWealthHolderStoreContract } from "@/modules/wealth/application/wealth-holder-store.contract";
 import { describeOrderRequestStoreContract } from "@/modules/wealth/application/order-request-store.contract";
 import { createPostgresOrderRequestStore } from "@/server/db/trading/postgres-order-request-store";
 import { createPostgresWealthAccountStore } from "@/server/db/trading/postgres-wealth-account-store";
+import { createPostgresSavingsStore } from "@/server/db/trading/postgres-savings-store";
 import { createPostgresWealthAlertStore } from "@/server/db/trading/postgres-wealth-alert-store";
 import { createPostgresWealthHolderStore } from "@/server/db/trading/postgres-wealth-holder-store";
 import type { RoundTrip } from "@/modules/trading/domain/trade-round-trips";
@@ -63,6 +65,7 @@ beforeEach(async () => {
   await client`delete from wealth_issuer_statements`;
   await client`delete from wealth_issuer_ratings`;
   await client`delete from wealth_alerts`;
+  await client`delete from savings_snapshots`;
   await client`delete from wealth_holder_deletions`;
   await client`delete from finviz_screener_strategies`;
   await client`delete from pre_market_trade_links`;
@@ -116,6 +119,10 @@ describeTradingRoutineStoreContract("trading postgres", () =>
 
 describeTradingRiskSettingsStoreContract("trading postgres", () =>
   createPostgresTradingRiskSettingsStore(database),
+);
+
+describeSavingsStoreContract("trading postgres", () =>
+  createPostgresSavingsStore(database),
 );
 
 describeWealthAlertStoreContract("trading postgres", () =>

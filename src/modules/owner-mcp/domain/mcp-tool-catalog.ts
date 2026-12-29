@@ -45,8 +45,10 @@
  * `2.3.0`: el plan de los titulares se retiró de Torii (owner, 2026-12-28) y con él
  * `wealth:plan` y `simulate` sobre un aporte. El plan lo arma el agente con las
  * tenencias, los cobros, la plata quieta y los bonos.
+ *
+ * `2.4.0` (`F17-02`): los ahorros personales del owner, `savings_positions`.
  */
-export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.3.0";
+export const PORTAL_MCP_TOOLS_VERSION = "portal-mcp-tools-2.4.0";
 
 /**
  * Tope de cada respuesta, en caracteres: Claude Code guarda en un archivo todo
@@ -89,7 +91,7 @@ export const MCP_TOOLS = [
     name: "query_data",
     title: "Consultar un dataset",
     description:
-      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events, notes (el cuaderno), wealth_positions, wealth_flows y wealth_returns (las cuentas de la familia en IOL) y bonds (ON, bonos y letras). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
+      "Filtrar, ordenar, agrupar y resumir (count, sum, mean, median, min, max, p25, p75) un dataset del catálogo en el servidor: companies, properties, property_comparables, trades, trade_ideas, sector_risk, sector_divergence, argentina_series, calendar_events, notes (el cuaderno), wealth_positions, wealth_flows y wealth_returns (las cuentas de la familia en IOL), savings_positions (los ahorros personales del owner en Balanz, aparte) y bonds (ON, bonos y letras). Usalo en lugar de hacer cuentas a mano. Los campos válidos están en get_guide dataset:<nombre>.",
   },
   {
     name: "get_record",

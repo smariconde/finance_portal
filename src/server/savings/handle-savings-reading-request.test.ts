@@ -1,0 +1,217 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { getConfigHealth } from "@/modules/configuration/domain/config-health";
+import type { SourceRequestVerdict } from "@/modules/ingestion/domain/source-budget";
+import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
+import { CAPTURE_EXTENSION_ORIGIN } from "@/modules/real-estate/domain/capture-request";
+import { savingsAccountKey } from "@/modules/savings/domain/savings-account-key";
+import {
+  SAVINGS_EXTENSION_ORIGIN,
+  SAVINGS_READING_VERSION,
+} from "@/modules/savings/domain/savings-reading";
+import { createInMemorySavingsStore } from "@/modules/savings/infrastructure/in-memory-savings-store";
+import { syntheticSavingsReading } from "@/modules/savings/infrastructure/synthetic-savings";
+
+import {
+  handleSavingsReadingRequest,
+  SAVINGS_SOURCE_ID,
+  type SavingsReadingDependencies,
+} from "./handle-savings-reading-request";
+
+const TOKEN = Buffer.alloc(32, 12).toString("base64url");
+const ACCOUNT = "987654321";
+const ENVIRONMENT = {
+  APP_MODE: "personal",
+  APP_RUNTIME_ACCESS: "local",
+  DATABASE_URL: "postgres://u:p@analysis:5432/analysis",
+  TRADING_DATABASE_URL: "postgres://u:p@trading:5432/trading",
+  TRADING_SECRET_KEY: Buffer.alloc(32, 7).toString("base64"),
+  SAVINGS_TOKEN: TOKEN,
+};
+
+function dependencies(overrides: Partial<SavingsReadingDependencies> = {}) {
+  const logs: unknown[] = [];
+  const store = createInMemorySavingsStore();
+  const storeFactory = vi.fn(() => store);
+  const consume = vi.fn(async (): Promise<SourceRequestVerdict> => ({
+    status: "allowed",
+    used: 1,
+    remaining: 59,
+  }));
+  const token = parseMcpAccessToken(TOKEN);
+  const deps: SavingsReadingDependencies = {
+    health: getConfigHealth(ENVIRONMENT),
+    tokenDigest: token.ok ? token.digest : null,
+    budget: { consume },
+    accountKeyOf: (account) => savingsAccountKey(Buffer.alloc(32, 1), account),
+    store: storeFactory,
+    requestId: "req-1",
+    clock: () => "2026-12-29T20:01:00.000Z",
+    log: (entry) => logs.push(entry),
+    ...overrides,
+  };
+  return { deps, logs, store, storeFactory, consume };
+}
+
+const body = (
+  reading: unknown = syntheticSavingsReading(),
+  account = ACCOUNT,
+) => ({
+  contract: SAVINGS_READING_VERSION,
+  account,
+  reading,
+});
+const post = (
+  payload: unknown,
+  headers: Record<string, string> = {},
+): Request =>
+  new Request("https://portal.example/api/ahorros/lectura", {
+    method: "POST",
+    headers: {
+      origin: SAVINGS_EXTENSION_ORIGIN,
+      "content-type": "application/json",
+      authorization: `Bearer ${TOKEN}`,
+      ...headers,
+    },
+    body: typeof payload === "string" ? payload : JSON.stringify(payload),
+  });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("POST /api/ahorros/lectura", () => {
+  it("guarda la lectura y recibirla dos veces no cambia nada", async () => {
+    const { deps, store, consume, logs } = dependencies();
+    const first = await handleSavingsReadingRequest(post(body()), deps);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("cache-control")).toBe("no-store");
+    expect(await first.json()).toEqual({
+      contract: SAVINGS_READING_VERSION,
+      outcome: "recorded",
+    });
+    expect(consume).toHaveBeenCalledWith(
+      SAVINGS_SOURCE_ID,
+      "2026-12-29T20:01:00.000Z",
+    );
+    const again = await handleSavingsReadingRequest(post(body()), deps);
+    expect(await again.json()).toMatchObject({ outcome: "unchanged" });
+    expect(await store.latest()).toEqual(syntheticSavingsReading());
+    // El registro no dice cuánto hay ni de quién es.
+    expect(JSON.stringify(logs)).not.toMatch(/987654321|4310001|SYNA/u);
+  });
+
+  it("otra cuenta se rechaza y lo anterior queda", async () => {
+    const { deps, store } = dependencies();
+    await handleSavingsReadingRequest(post(body()), deps);
+    const other = await handleSavingsReadingRequest(
+      post(
+        body(
+          syntheticSavingsReading({ capturedAt: "2026-12-29T20:00:30.000Z" }),
+          "111222333",
+        ),
+      ),
+      deps,
+    );
+    expect(other.status).toBe(409);
+    expect(await other.json()).toMatchObject({ outcome: "other_account" });
+    expect(await store.latest()).toEqual(syntheticSavingsReading());
+  });
+
+  it("lo que no encaja con el contrato se rechaza entero, sin abrir la base", async () => {
+    const reading = syntheticSavingsReading();
+    const invalid: readonly unknown[] = [
+      "no es json",
+      {},
+      { ...body(), extra: 1 },
+      body({ ...reading, extra: 1 }),
+      body({ ...reading, totalArs: 4310001 }),
+      body({ ...reading, mep: "0" }),
+      body({ ...reading, cash: [...reading.cash, reading.cash[0]] }),
+      body(reading, "no-es-una-cuenta"),
+      // Un reloj adelantado taparía las lecturas que vienen después.
+      body({
+        ...reading,
+        on: "2026-12-30",
+        capturedAt: "2026-12-30T20:00:00Z",
+      }),
+      // El día tiene que ser el de la captura en Buenos Aires.
+      body({ ...reading, on: "2026-12-28" }),
+    ];
+    for (const payload of invalid) {
+      const { deps, storeFactory } = dependencies();
+      const response = await handleSavingsReadingRequest(post(payload), deps);
+      expect(response.status, JSON.stringify(payload).slice(0, 60)).toBe(400);
+      expect(storeFactory).not.toHaveBeenCalled();
+    }
+  });
+
+  it("cada puerta responde antes de contar o abrir la base", async () => {
+    const cases: readonly [Request, number][] = [
+      [new Request("https://portal.example/api/ahorros/lectura"), 405],
+      [post(body(), { origin: "https://clientes.balanz.com" }), 403],
+      [post(body(), { origin: CAPTURE_EXTENSION_ORIGIN }), 403],
+      [post(body(), { authorization: "Bearer otro" }), 401],
+      [post(body(), { "content-type": "text/plain" }), 415],
+      [post("x".repeat(256 * 1024 + 1)), 413],
+    ];
+    for (const [request, status] of cases) {
+      const { deps, consume, storeFactory } = dependencies();
+      const response = await handleSavingsReadingRequest(request, deps);
+      expect(response.status).toBe(status);
+      expect(consume).not.toHaveBeenCalled();
+      expect(storeFactory).not.toHaveBeenCalled();
+    }
+  });
+
+  it("sin configuración o trabado, la dirección no existe", async () => {
+    for (const change of [
+      { APP_MODE: "locked" },
+      { SAVINGS_TOKEN: "" },
+      { TRADING_SECRET_KEY: "" },
+      { TRADING_DATABASE_URL: "" },
+    ]) {
+      const { deps, consume } = dependencies({
+        health: getConfigHealth({ ...ENVIRONMENT, ...change }),
+      });
+      const response = await handleSavingsReadingRequest(post(body()), deps);
+      expect(response.status).toBe(404);
+      expect(consume).not.toHaveBeenCalled();
+    }
+  });
+
+  it("el tope y el interruptor frenan antes de guardar", async () => {
+    const verdicts: readonly [SourceRequestVerdict, number][] = [
+      [
+        {
+          status: "daily_budget_exhausted",
+          used: 60,
+          limit: 60,
+          resumesAt: "2026-12-30T00:00:00.000Z",
+        } as SourceRequestVerdict,
+        429,
+      ],
+      [{ status: "source_disabled", reason: "pausa" }, 503],
+    ];
+    for (const [verdict, status] of verdicts) {
+      const { deps, storeFactory } = dependencies({
+        budget: { consume: async () => verdict },
+      });
+      const response = await handleSavingsReadingRequest(post(body()), deps);
+      expect(response.status).toBe(status);
+      expect(storeFactory).not.toHaveBeenCalled();
+    }
+  });
+
+  it("si la base falla no muestra detalles", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps } = dependencies({
+      store: () => {
+        throw new Error("postgres://secreto");
+      },
+    });
+    const response = await handleSavingsReadingRequest(post(body()), deps);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("Reading unavailable.");
+  });
+});

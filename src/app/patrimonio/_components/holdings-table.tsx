@@ -79,10 +79,13 @@ export function HoldingsTable({
   holdings,
   result,
   companies,
+  broker = "IOL",
 }: {
   readonly holdings: readonly Holding[];
   readonly result: WealthPortfolio["result"];
   readonly companies: readonly CedearCompany[];
+  /** De quién son el costo y el tipo de cada instrumento. */
+  readonly broker?: string;
 }) {
   const [sort, onSort] = useTableSort<SortKey>(
     { key: "value", direction: "descending" },
@@ -124,7 +127,7 @@ export function HoldingsTable({
           <InfoTip title="Cómo se mide el resultado">
             <p>
               Lo que vale hoy menos lo que costó, <strong>en pesos</strong>, con
-              el costo que informa IOL.
+              el costo que informa {broker}.
             </p>
             <p>
               No descuenta la suba del dólar ni la inflación, y no suma
@@ -272,7 +275,11 @@ export function HoldingsTable({
                         colSpan={6}
                         className="px-4 py-3 whitespace-normal"
                       >
-                        <HoldingDetail holding={holding} company={company} />
+                        <HoldingDetail
+                          holding={holding}
+                          company={company}
+                          broker={broker}
+                        />
                       </TableCell>
                     </TableRow>
                   ) : null}
@@ -289,9 +296,11 @@ export function HoldingsTable({
 function HoldingDetail({
   holding,
   company,
+  broker,
 }: {
   readonly holding: Holding;
   readonly company: CedearCompany | null;
+  readonly broker: string;
 }) {
   const etf =
     holding.assetClass === "cedear_etf" ? declaredEtf(holding.symbol) : null;
@@ -321,7 +330,7 @@ function HoldingDetail({
         : null,
     ],
     [
-      "En IOL",
+      `En ${broker}`,
       holding.assetClass === "unclassified"
         ? holding.sourceType || "sin tipo"
         : null,

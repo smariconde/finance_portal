@@ -126,6 +126,13 @@ import {
 } from "./trades-dataset";
 
 import {
+  SAVINGS_POSITIONS_DATASET,
+  savingsContext,
+  savingsRows,
+  savingsUnavailable,
+  type SavingsReader,
+} from "./savings-dataset";
+import {
   ACCOUNT_SOURCES,
   bondRows,
   BONDS_DATASET,
@@ -183,6 +190,8 @@ export type EngineReaders = {
   readonly notebook: (() => Promise<readonly Note[]>) | null;
   /** El patrimonio familiar (`F16-10`); `null` donde el runtime no lo sirve. */
   readonly wealth: WealthReaders | null;
+  /** Los ahorros personales (`F17-02`); `null` donde el runtime no los sirve. */
+  readonly savings: SavingsReader | null;
   /** El instante del pedido: decide qué predicción venció. */
   readonly now: () => string;
   /**
@@ -234,6 +243,7 @@ export const DATASETS: readonly DatasetSpec[] = [
   CALENDAR_EVENTS_DATASET,
   NOTES_DATASET,
   ...WEALTH_DATASETS,
+  SAVINGS_POSITIONS_DATASET,
 ];
 
 const envelope = {
@@ -363,6 +373,10 @@ export function createMcpEngine(input: {
   };
   const accountHolders = once(async () => requireWealth().holders());
   const portfolio = once(async () => requireWealth().portfolio());
+  const savings = once(async () => {
+    if (readers.savings === null) throw savingsUnavailable();
+    return readers.savings();
+  });
   /** Los titulares sin permiso, como filas que existen y no salen. */
   const withheldHolders = async () =>
     hiddenHolders(await accountHolders()).map((holder) => ({
@@ -487,6 +501,17 @@ export function createMcpEngine(input: {
         rows: noteRows(await resolvedNotes()),
         asOf: readers.now(),
       }),
+    },
+    {
+      spec: SAVINGS_POSITIONS_DATASET,
+      read: async () => {
+        const reading = await savings();
+        return {
+          rows: savingsRows(reading),
+          asOf: reading?.on ?? null,
+          context: savingsContext(reading, readers.now()),
+        };
+      },
     },
     {
       spec: WEALTH_POSITIONS_DATASET,
@@ -800,6 +825,15 @@ export function createMcpEngine(input: {
       };
     });
 
+    const savingsArea = await area(async () => {
+      const reading = await savings();
+      return {
+        status: "available" as const,
+        dataset: SAVINGS_POSITIONS_DATASET.name,
+        ...savingsContext(reading, readers.now()),
+      };
+    });
+
     return {
       ...envelope,
       areas: {
@@ -809,6 +843,7 @@ export function createMcpEngine(input: {
         calendar: calendarArea,
         notebook: notebookArea,
         wealth: wealthArea,
+        savings: savingsArea,
         sectors: {
           status: "on_request" as const,
           datasets: ["sector_risk", "sector_divergence"],

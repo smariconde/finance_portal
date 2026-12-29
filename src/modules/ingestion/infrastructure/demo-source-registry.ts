@@ -805,6 +805,33 @@ export const DEMO_SOURCE_REGISTRY: readonly SourceRegistryEntry[] =
       recordedAt: "2026-12-26T00:00:00.000Z",
     }),
     sourceRegistryEntrySchema.parse({
+      ...iolSource({
+        sourceId: "balanz-ahorros",
+        displayName: "Balanz — ahorros personales",
+        datasets: ["balanz.portfolio"],
+        endpoints: ["https://clientes.balanz.com/api/v1/estadodecuenta/"],
+        rateLimit:
+          "sin cuota publicada; una lectura por hora como mucho y 60 envíos/día internos",
+        expectedCadence: "cuando el owner entra a su cuenta de Balanz",
+        ownerNotes:
+          "La lee la extensión del owner con la sesión que él abrió; Torii no se conecta con Balanz ni recibe su credencial. Los términos no se leyeron por decisión del owner: es su cuenta y se leen sólo sus datos (ADR 0094).",
+      }),
+      owner: "Balanz Capital Valores S.A.U.",
+      canonicalUrl: "https://clientes.balanz.com/",
+      documentationUrls: ["https://clientes.balanz.com/"],
+      applicablePlan: "la cuenta del owner",
+      parserVersion: "balanz-estadodecuenta-1.0.0",
+      fixturePolicy:
+        "Respuestas sintéticas; ninguna de la cuenta en el repositorio.",
+      reviewedAt: "2026-12-29T00:00:00.000Z",
+      rightsReviewedAt: "2026-12-29T00:00:00.000Z",
+      reviewEvidence: [
+        "docs/architecture/adr/0094-personal-savings-balanz-extension.md",
+        "docs/data/provider-use-matrix.md",
+      ],
+      recordedAt: "2026-12-29T00:00:00.000Z",
+    }),
+    sourceRegistryEntrySchema.parse({
       sourceId: "damodaran-current-data",
       displayName: "Damodaran Online — datos actuales",
       owner: "Aswath Damodaran (NYU Stern)",

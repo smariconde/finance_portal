@@ -6,6 +6,8 @@ import { getConfigHealth } from "@/modules/configuration/domain/config-health";
 import { DEMO_SOURCE_REGISTRY } from "@/modules/ingestion/infrastructure/demo-source-registry";
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
 import { fixtureValuationReading } from "@/modules/owner-mcp/infrastructure/fixture-valuation-reading";
+import { buildSavingsPortfolio } from "@/modules/savings/domain/savings-portfolio";
+import { syntheticSavingsReading } from "@/modules/savings/infrastructure/synthetic-savings";
 import { syntheticTrade } from "@/modules/trading/application/schwab-transaction-store.contract";
 import { buildJournal } from "@/modules/trading/domain/journal";
 import {
@@ -138,6 +140,11 @@ describe("salidas del MCP", () => {
     const readers: OwnerMcpReaders = {
       now: () => SYNTHETIC_NOW,
       wealth: syntheticWealth(SYNTHETIC_NOW),
+      savings: async () =>
+        buildSavingsPortfolio({
+          reading: syntheticSavingsReading(),
+          sheets: new Map(),
+        }),
       notebook: notebook.list,
       companies: async () => ({
         version: "valued-companies-1.0.0" as never,
@@ -260,6 +267,7 @@ describe("salidas del MCP", () => {
       ["get_record", { ref: "stats:trading" }],
       ["query_data", { dataset: "wealth_positions" }],
       ["query_data", { dataset: "wealth_flows" }],
+      ["query_data", { dataset: "savings_positions" }],
       ["query_data", { dataset: "bonds" }],
       ["get_record", { ref: "wealth:cash" }],
       ["search", { text: "SYN", kinds: ["trade"] }],
