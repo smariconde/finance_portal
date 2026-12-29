@@ -2408,7 +2408,7 @@ from the IOL sheets, so `wealth-sync` also follows the issues held in Balanz (`a
 `savings_returns` and `savings_movements`. Files under `src/modules/savings/domain/` that the
 extension bundles must not use the `@` alias.
 
-Since `F17-05` (in progress until the owner's review, no migration) both returns pages
+Since `F17-05` (done 2026-12-29, no migration) both returns pages
 (`/ahorros/historia`, `/patrimonio/rendimiento`) share `ReturnsWorkspace`: the server sends the
 combined daily series (`wealthSeries`) and the browser measures the chosen period
 (`measureReturns`, `returns-window-1.0.0`: 1M to Todo, a calendar year or two dates), so changing

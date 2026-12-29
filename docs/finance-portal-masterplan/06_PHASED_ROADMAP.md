@@ -482,7 +482,7 @@ enlace: una extensión le pasa a Torii la cartera cuando el owner abre Balanz.
       fase (`F17-01`).
 - [x] La sección Ahorros y su extensión (`F17-02`).
 - [x] Su historia y cuánto rindió (`F17-03`).
-- [ ] Elegir el período del rendimiento (`F17-05`).
+- [x] Elegir el período del rendimiento (`F17-05`).
 - Una vista de conjunto de las tres carteras (`F17-04`): si el owner la pide.
 
 **Gate:** el total coincide con el que muestra Balanz el día de la lectura, con la diferencia
@@ -935,3 +935,4 @@ Agregar una fila al cerrar cada sesion. No borrar historia; corregir con una fil
 | 2026-12-29 | Fase 17, `F17-03` | `/ahorros/historia`: cuánto se puso, cuánto rindió, lo cobrado, lo que falta cobrar y cada movimiento, desde que se abrió la cuenta. La extensión trae todo sola, de a una consulta; no hay archivos que cargar. El asistente la lee en dos datasets nuevos. | `in_progress` | `src/modules/savings/`, `extensions/savings/`, migración de trading `0021`, enmienda de la ADR 0094, `docs/runbooks/balanz-ahorros.md` | La historia de la cuenta real en Production |
 | 2026-12-29 | Fase 17, `F17-03` | La extensión completó la historia de la cuenta real en Production, hasta la apertura. | `done` | Pantalla del owner, `/ahorros/historia` | `F17-05` |
 | 2026-12-29 | Fase 17, `F17-05` | El rendimiento de Ahorros y de Patrimonio se mide en el período que se elija: botones comunes, un año o dos fechas. Cambian cifras, gráfico y alternativas sin volver a leer la base. Sin migración. | `in_progress` | `returns-window.ts`, `measureReturns`, `returns-workspace.tsx` | La revisión del owner |
+| 2026-12-29 | Fase 17, `F17-05` | El owner revisó el selector de período en Production con sus datos. | `done` | PR #340 | `F17-04`, en espera |
