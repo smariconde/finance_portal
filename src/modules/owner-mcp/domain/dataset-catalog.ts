@@ -4,12 +4,13 @@
  * sección 2; `1.1.0` en `F14-03` suma trades, ideas, matrices, Argentina y
  * agenda; `1.2.0` en `F15-15`, la dirección de cada casa y
  * `property_comparables`; `1.4.0` en `F15-17`, los pares de la zona; `1.5.0` en
- * `F16-10`, el patrimonio familiar y la renta fija). Cada dataset declara qué es una fila, sus campos con unidad y
+ * `F16-10`, el patrimonio familiar y la renta fija; `1.7.0` en `F17-02`, los
+ * ahorros personales). Cada dataset declara qué es una fila, sus campos con unidad y
  * decimales, qué se puede filtrar, agrupar y sumar, de qué fuentes sale cada
  * campo y qué clase de dato es. `query_data` sólo acepta lo que está acá: nunca
  * SQL ni un nombre que el catálogo no declare (`TM-07`).
  */
-export const OWNER_MCP_DATASETS_VERSION = "owner-mcp-datasets-1.6.0";
+export const OWNER_MCP_DATASETS_VERSION = "owner-mcp-datasets-1.7.0";
 
 /** Qué clase de dato es un campo. */
 export const DATA_KINDS = [

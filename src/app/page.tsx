@@ -8,6 +8,7 @@ import {
   ListChecks,
   NotebookPen,
   PiggyBank,
+  Sprout,
   ShieldCheck,
   Wallet,
   type LucideIcon,
@@ -90,6 +91,15 @@ const familyLinks = [
     label: "Patrimonio",
     icon: PiggyBank,
     detail: "Las cuentas de IOL como una sola cartera, en dólar MEP",
+  },
+] as const;
+
+const personalLinks = [
+  {
+    href: "/ahorros",
+    label: "Ahorros",
+    icon: Sprout,
+    detail: "La cuenta personal de Balanz, a largo plazo",
   },
 ] as const;
 
@@ -193,6 +203,19 @@ export default async function HomePage({
               </CardHeader>
               <CardContent className="px-0">
                 <LinkList links={familyLinks} />
+              </CardContent>
+            </Card>
+          </section>
+
+          <section aria-labelledby="personal-title">
+            <Card className="gap-0">
+              <CardHeader className="border-b">
+                <CardTitle as="h2" id="personal-title">
+                  Personal
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-0">
+                <LinkList links={personalLinks} />
               </CardContent>
             </Card>
           </section>

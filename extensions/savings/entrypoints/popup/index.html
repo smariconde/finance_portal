@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ahorros: medición</title>
+    <title>Ahorros</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -14,39 +14,73 @@
       body {
         margin: 0;
         padding: 12px;
-        width: 340px;
+        width: 300px;
       }
       h1 {
         font-size: 14px;
         margin: 0 0 8px;
       }
-      p {
-        margin: 0 0 8px;
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 12px;
+        margin: 0 0 12px;
       }
-      ul {
-        list-style: none;
-        margin: 8px 0 0;
-        padding: 0;
-        max-height: 220px;
-        overflow: auto;
-      }
-      li {
+      dd {
+        margin: 0;
+        text-align: right;
         overflow-wrap: anywhere;
-        padding: 2px 0;
       }
-      button {
+      button,
+      input {
+        box-sizing: border-box;
         width: 100%;
         padding: 6px;
         font: inherit;
+      }
+      button {
         cursor: pointer;
+      }
+      details {
+        margin-top: 12px;
+      }
+      form {
+        display: grid;
+        gap: 8px;
+        margin-top: 8px;
       }
     </style>
   </head>
   <body>
-    <h1>Balanz · medición</h1>
-    <p id="status" role="status">Leyendo…</p>
-    <button id="save" type="button" disabled>Guardar medición</button>
-    <ul id="paths"></ul>
+    <h1>Torii · Ahorros</h1>
+    <dl>
+      <dt>Última lectura</dt>
+      <dd id="last-read">—</dd>
+      <dt>Enviada a Torii</dt>
+      <dd id="last-sent">—</dd>
+      <dt>Estado</dt>
+      <dd id="state" role="status">Leyendo…</dd>
+    </dl>
+    <button id="read" type="button">Actualizar ahora</button>
+    <details id="settings-box">
+      <summary>Conexión con Torii</summary>
+      <form id="settings">
+        <label>
+          Dirección
+          <input id="endpoint" type="url" required autocomplete="off" />
+        </label>
+        <label>
+          Clave
+          <input id="token" type="password" autocomplete="off" />
+        </label>
+        <label>
+          Bypass de Vercel
+          <input id="bypass" type="password" autocomplete="off" />
+        </label>
+        <button type="submit">Guardar</button>
+        <span id="settings-state" role="status"></span>
+      </form>
+    </details>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -69,6 +69,7 @@ describe("topes declarados", () => {
     expect(declaredDailyBudget("cafci-planilla")).toBe(6);
     expect(declaredDailyBudget("cnv-emisoras")).toBe(260);
     expect(declaredDailyBudget("fix-scr")).toBe(40);
+    expect(declaredDailyBudget("balanz-ahorros")).toBe(60);
     expect(declaredDailyBudget("bcr-cac-pizarra")).toBe(20);
     expect(declaredDailyBudget("bna-fx")).toBe(20);
     expect(declaredDailyBudget("magyp-estimaciones")).toBe(20);
@@ -84,6 +85,7 @@ describe("topes declarados", () => {
       "ambito-riesgo-pais",
       "ambito-riesgo-pais-cotizacion",
       "argentina-series-tiempo",
+      "balanz-ahorros",
       "bcr-cac-pizarra",
       "bcra-calendario-informes",
       "bcra-cambiarias-v1",

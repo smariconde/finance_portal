@@ -55,6 +55,7 @@ export function syntheticEngineReaders(
     }),
     now: () => portal.now,
     wealth: portal.wealth,
+    savings: portal.savings,
     notebook: notebook.list,
     companies: portal.companies.list,
     valuation: portal.companies.get,

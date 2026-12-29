@@ -10531,7 +10531,7 @@ Balanz, porque habría que guardarlos y no se conoce un modo de sólo lectura.
 - **Si la página no se puede leer:** queda soltar un archivo en `/ahorros`, y el owner decide
   si así le sirve.
 - **Hecho el 2026-12-29:** la extensión de medición (`extensions/savings/`,
-  `balanz-measure-1.0.0`, [guía](../runbooks/balanz-medicion.md)). Escucha `fetch` y
+  `balanz-measure-1.0.0`; `F17-02` la reemplazó). Escucha `fetch` y
   `XMLHttpRequest`, no lee el ingreso ni la sesión, y no tiene permisos ni adónde mandar
   datos. Probada en Chromium contra una página inventada y después en la cuenta real.
 - **Resultado:** la página pide todo por `fetch` y se puede leer. Todo cierra: el total, el
@@ -10556,9 +10556,9 @@ Balanz, porque habría que guardarlos y no se conoce un modo de sólo lectura.
 - **Resultado:** el owner entra a su cuenta de Balanz y `/ahorros` queda al día: cuánto hay en
   dólares y en pesos, cuánto está sin invertir, qué se tiene con su resultado contra el
   costo, y cómo se reparte por clase, moneda y sector. Nada que completar.
-- **La extensión:** aparte de la de inmuebles. Pide sola la cartera, los movimientos, la
-  evolución y los pagos de bonos con la sesión que el owner ya abrió: sólo consultas, de una
-  lista cerrada. No toca el ingreso, no lee la contraseña, y la credencial no sale de esa
+- **La extensión:** aparte de la de inmuebles. Pide sola la cartera con la sesión que el owner
+  ya abrió: una consulta, de una lista cerrada. Movimientos, evolución y pagos de bonos se
+  suman a la lista en `F17-03`. No toca el ingreso, no lee la contraseña, y la credencial no sale de esa
   pestaña (ADR 0094, Decisión 1).
 - **Aceptación:**
   - Módulo y tablas propios en la base de las cuentas. Patrimonio y Trading dan los mismos
@@ -10576,6 +10576,13 @@ Balanz, porque habría que guardarlos y no se conoce un modo de sólo lectura.
   - El asistente la lee por el MCP como un conjunto de datos aparte, y no existe forma de
     operar en ella.
 - **Controles:** `TM-02`, `TM-03`, `TM-05`, `TM-10`, `TM-12`, `TM-15`, `TM-16`, `TM-17`.
+- **Construido el 2026-12-29** ([runbook](../runbooks/balanz-ahorros.md), migración de trading
+  `0020`): el módulo `src/modules/savings/`, que usa el cálculo de Patrimonio con otros datos;
+  `POST /api/ahorros/lectura`; la página, en la sección Personal; la extensión definitiva, que
+  reemplaza a la de medición; y el dataset `savings_positions` del MCP. Probado con una cuenta
+  inventada de punta a punta: la extensión lee sola al entrar, no guarda ni manda la
+  credencial, y no repite al recargar.
+- **Falta para cerrar:** una lectura de la cuenta real en Production que coincida con Balanz.
 
 #### `F17-03` — la historia de Balanz
 

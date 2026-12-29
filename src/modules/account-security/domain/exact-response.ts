@@ -5,7 +5,7 @@ import {
   ExactJsonNumber,
   ExactJsonUnavailableError,
   parseJsonPreservingNumbers,
-} from "@/modules/fundamentals/domain/exact-json";
+} from "../../fundamentals/domain/exact-json";
 
 /**
  * Piezas comunes de los parsers de una cuenta de broker, Schwab o IOL (ADR 0076

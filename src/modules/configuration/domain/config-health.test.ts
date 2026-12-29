@@ -5,6 +5,7 @@ import {
   servesListingCapture,
   servesOwnerMcp,
   servesRealData,
+  servesSavingsReading,
   servesSchwabConnection,
   servesTradingData,
   servesWealthAccounts,
@@ -49,6 +50,11 @@ describe("getConfigHealth", () => {
       }),
       expect.objectContaining({
         id: "listingCapture",
+        status: "disabled",
+        missingVariables: [],
+      }),
+      expect.objectContaining({
+        id: "savings",
         status: "disabled",
         missingVariables: [],
       }),
@@ -728,6 +734,69 @@ describe("getConfigHealth", () => {
       };
       expect(item(preview)).toMatchObject({ status: "degraded" });
       expect(servesListingCapture(getConfigHealth(preview))).toBe(false);
+    });
+  });
+
+  /** La lectura de Ahorros (`F17-02`, ADR 0094): su token, la base y la clave. */
+  describe("lectura de Ahorros", () => {
+    const TOKEN = Buffer.alloc(32, 9).toString("base64url");
+    const READY = {
+      ...PRIVATE_LOCAL,
+      TRADING_DATABASE_URL: "postgres://u:p@trading:5432/trading",
+      TRADING_SECRET_KEY: Buffer.alloc(32, 7).toString("base64"),
+      SAVINGS_TOKEN: TOKEN,
+    };
+    const item = (environment: Record<string, string>) =>
+      getConfigHealth(environment).items.find(
+        (candidate) => candidate.id === "savings",
+      );
+
+    it("abre sólo con la base, la clave y su propio token", () => {
+      expect(servesSavingsReading(getConfigHealth(READY))).toBe(true);
+      for (const name of ["SAVINGS_TOKEN", "TRADING_SECRET_KEY"] as const) {
+        const without = { ...READY, [name]: "" };
+        expect(item(without)).toMatchObject({
+          status: "disabled",
+          missingVariables: [name],
+        });
+        expect(servesSavingsReading(getConfigHealth(without))).toBe(false);
+      }
+      expect(item({ ...READY, TRADING_DATABASE_URL: "" })).toMatchObject({
+        status: "disabled",
+      });
+      expect(
+        servesSavingsReading(
+          getConfigHealth({
+            ...READY,
+            SAVINGS_TOKEN: "",
+            CAPTURE_TOKEN: TOKEN,
+          }),
+        ),
+      ).toBe(false);
+    });
+
+    it("un token corto es una configuración rota y no se muestra", () => {
+      const broken = getConfigHealth({ ...READY, SAVINGS_TOKEN: "corto" });
+      expect(servesSavingsReading(broken)).toBe(false);
+      expect(broken.items.at(-1)).toMatchObject({
+        status: "degraded",
+        missingVariables: ["SAVINGS_TOKEN"],
+      });
+      expect(JSON.stringify(getConfigHealth(READY))).not.toContain(TOKEN);
+    });
+
+    it("trabado o en Preview no abre (`TM-14`)", () => {
+      expect(
+        servesSavingsReading(getConfigHealth({ SAVINGS_TOKEN: TOKEN })),
+      ).toBe(false);
+      const preview = {
+        ...READY,
+        APP_RUNTIME_ACCESS: "protected",
+        VERCEL: "1",
+        VERCEL_ENV: "preview",
+      };
+      expect(item(preview)).toMatchObject({ status: "degraded" });
+      expect(servesSavingsReading(getConfigHealth(preview))).toBe(false);
     });
   });
 });

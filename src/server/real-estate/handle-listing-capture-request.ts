@@ -5,7 +5,6 @@ import {
   type ConfigHealth,
 } from "@/modules/configuration/domain/config-health";
 import type { SourceBudgetStore } from "@/modules/ingestion/application/source-budget-store";
-import { bearerMatches } from "@/modules/owner-mcp/domain/mcp-access-token";
 import type { ListingStore } from "@/modules/real-estate/application/listing-store";
 import {
   CAPTURE_EXTENSION_ORIGIN,
@@ -19,6 +18,12 @@ import {
   type RemovalResponse,
 } from "@/modules/real-estate/domain/listing-removal-contract";
 import { parseListingCapture } from "@/modules/real-estate/domain/listing-capture";
+import {
+  admitExtension,
+  plain,
+  readBody,
+  type Denied,
+} from "@/server/extension/extension-gate";
 
 /**
  * La «fuente» que cuenta los pedidos de la extensión en el presupuesto
@@ -51,17 +56,6 @@ export type ListingCaptureLog = {
   readonly counts?: Readonly<Record<string, number>>;
 };
 
-export function plain(status: number, body: string, headers: HeadersInit = {}) {
-  return new Response(body, {
-    status,
-    headers: {
-      "Cache-Control": "no-store",
-      "Content-Type": "text/plain; charset=utf-8",
-      ...headers,
-    },
-  });
-}
-
 function json200(body: CaptureResponse | RemovalResponse) {
   return new Response(JSON.stringify(body), {
     status: 200,
@@ -72,127 +66,29 @@ function json200(body: CaptureResponse | RemovalResponse) {
   });
 }
 
-async function readBody(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_REQUEST_BODY_BYTES) return null;
-  const reader = request.body?.getReader();
-  if (reader === undefined) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_REQUEST_BODY_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder("utf-8", { fatal: false }).decode(
-    Buffer.concat(chunks),
-  );
-}
-
 export type ExtensionGateDependencies = Pick<
   ListingCaptureRequestDependencies,
   "health" | "tokenDigest" | "budget" | "clock"
 >;
 
-type Denied = { readonly response: Response; readonly outcome: string };
-
-/**
- * Las puertas que comparten los pedidos de la extensión —capturas y pedidos
- * del barrido—, en este orden: un runtime que no sirve datos o sin
- * `CAPTURE_TOKEN` (`404`, sin abrir una base), el `Origin` exacto de la
- * extensión (`403`), el token en tiempo constante (`401`), lo propio del
- * pedido (`beforeBudget`) y el tope diario con su kill switch (`429`, o `503`
- * con `X-Capture-State: disabled`). `null` es pasar.
- */
-export async function admitExtensionRequest(
+/** Las puertas compartidas, con el `Origin`, el token y el tope de inmuebles. */
+export function admitExtensionRequest(
   request: Request,
-  dependencies: ExtensionGateDependencies,
-  options: {
-    readonly beforeBudget?: () => Promise<Denied | null>;
-    /**
-     * Chrome no manda `Origin` en un `GET` del service worker de la extensión
-     * (medido el 2026-12-02: el barrido recibió 403). Para esos pedidos un
-     * `Origin` ausente pasa y uno ajeno no; el bearer sigue siendo obligatorio,
-     * y una página no puede ponerlo ni sacar el `Origin` de su `fetch`.
-     */
-    readonly originMayBeAbsent?: boolean;
-  } = {},
+  { health, tokenDigest, budget, clock }: ExtensionGateDependencies,
+  options: Parameters<typeof admitExtension>[2] = {},
 ): Promise<Denied | null> {
-  if (
-    !servesListingCapture(dependencies.health) ||
-    dependencies.tokenDigest === null
-  )
-    return { response: plain(404, "Not found."), outcome: "not_served" };
-
-  const origin = request.headers.get("origin");
-  if (
-    origin !== CAPTURE_EXTENSION_ORIGIN &&
-    !(origin === null && options.originMayBeAbsent === true)
-  )
-    return { response: plain(403, "Forbidden."), outcome: "origin_rejected" };
-
-  if (
-    !bearerMatches(
-      request.headers.get("authorization"),
-      dependencies.tokenDigest,
-    )
-  )
-    return {
-      response: plain(401, "Unauthorized.", { "WWW-Authenticate": "Bearer" }),
-      outcome: "unauthorized",
-    };
-
-  const own = (await options.beforeBudget?.()) ?? null;
-  if (own !== null) return own;
-
-  let verdict: Awaited<ReturnType<typeof dependencies.budget.consume>>;
-  try {
-    verdict = await dependencies.budget.consume(
-      LISTING_CAPTURE_SOURCE_ID,
-      dependencies.clock(),
-    );
-  } catch (error) {
-    // Sin poder contar no se escribe: el tope es parte del contrato (`TM-10`).
-    console.error(
-      "listing capture budget unreadable",
-      error instanceof Error ? error.name : typeof error,
-    );
-    return {
-      response: plain(503, "Capture unavailable."),
-      outcome: "budget_unreadable",
-    };
-  }
-  if (verdict.status === "daily_budget_exhausted") {
-    const seconds = Math.max(
-      1,
-      Math.ceil(
-        (Date.parse(verdict.resumesAt) - Date.parse(dependencies.clock())) /
-          1000,
-      ),
-    );
-    return {
-      response: plain(429, "Daily capture budget exhausted.", {
-        "Retry-After": String(seconds),
-      }),
-      outcome: verdict.status,
-    };
-  }
-  if (verdict.status !== "allowed") {
-    // El encabezado distingue el kill switch de una caída: la extensión deja
-    // de barrer por el día en vez de reintentar (`listing-sweep-1.0.0`).
-    return {
-      response: plain(503, "Capture disabled.", {
-        "X-Capture-State": "disabled",
-      }),
-      outcome: verdict.status,
-    };
-  }
-  return null;
+  return admitExtension(
+    request,
+    {
+      served: servesListingCapture(health),
+      tokenDigest,
+      origin: CAPTURE_EXTENSION_ORIGIN,
+      sourceId: LISTING_CAPTURE_SOURCE_ID,
+      budget,
+      clock,
+    },
+    options,
+  );
 }
 
 /**
@@ -253,7 +149,7 @@ export async function handleListingCaptureRequest(
           response: plain(415, "Unsupported media type."),
           outcome: "media_type",
         };
-      text = await readBody(request);
+      text = await readBody(request, MAX_REQUEST_BODY_BYTES);
       if (text === null)
         return {
           response: plain(413, "Payload too large."),

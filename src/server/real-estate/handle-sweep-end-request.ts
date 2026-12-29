@@ -1,10 +1,10 @@
 import "server-only";
 
 import type { LocatedEvaluationStatus } from "@/modules/real-estate/application/located-evaluation";
+import { plain } from "@/server/extension/extension-gate";
 
 import {
   admitExtensionRequest,
-  plain,
   type ExtensionGateDependencies,
 } from "./handle-listing-capture-request";
 

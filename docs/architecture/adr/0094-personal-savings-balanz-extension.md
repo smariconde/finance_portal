@@ -83,3 +83,18 @@ tenencia, sin ninguna diferencia.
 
 Guardar la contraseña, leer los mails, una hoja mantenida a mano, y leer sólo lo que la
 página muestra: obligaría al owner a recorrer las secciones cada vez.
+
+## Enmienda del 2026-12-29 (`F17-02`)
+
+- **Se abre una sola ruta, la cartera.** Movimientos, evolución y pagos de bonos se suman a la
+  lista con `F17-03`, que es quien los usa.
+- **La sesión se reconoce en una consulta que la propia página hace al entrar.** De ese pedido
+  se copian tres encabezados y el número de cuenta, y sólo si Balanz lo aceptó.
+- **Cadencia** (`savings-capture-cadence-1.0.0`): una lectura por hora como mucho, con la
+  pestaña a la vista. Un rechazo (403 o 429) pausa seis horas y el botón no lo saltea; otra
+  falla, media hora.
+- **La lectura espera en el navegador** hasta que Torii la recibe. La reemplaza la siguiente.
+- **La variación del día** es la que informa Balanz, y no se muestra si ese día entró o salió
+  plata: no está medido cómo la cuenta.
+- **Los saldos en dólares** entran por lo que valen en pesos. El cable en dólares MEP no es su
+  nominal, y por eso el total puede diferir del que Balanz muestra en dólares.

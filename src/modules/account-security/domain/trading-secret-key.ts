@@ -1,7 +1,7 @@
 import { hkdfSync } from "node:crypto";
 
 /**
- * La única clave propia de la base de las cuentas (trading y patrimonio)
+ * La única clave propia de la base de las cuentas (trading, patrimonio y ahorros)
  * ([ADR 0076](../../../../docs/architecture/adr/0076-schwab-read-only-account-trading-journal.md),
  * sección 5, y ADR 0093, sección 3): `TRADING_SECRET_KEY`, 32 bytes en base64.
  *
@@ -18,7 +18,9 @@ export type TradingKeyUse =
   | "quote-scope"
   // Patrimonio (ADR 0093): los tokens de IOL y la identidad de cada cuenta.
   | "iol-token-encryption"
-  | "wealth-account-hmac";
+  | "wealth-account-hmac"
+  // Ahorros (ADR 0094): la identidad de la cuenta de Balanz.
+  | "savings-account-hmac";
 
 const KEY_BYTES = 32;
 const SALT = Buffer.from("portal-financiero/trading", "utf8");
