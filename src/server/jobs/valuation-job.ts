@@ -113,6 +113,7 @@ import { getMarketExpectationsRepository } from "@/server/persistence/get-market
 import { getObservationRepository } from "@/server/persistence/get-observation-repository";
 import { getPriceRepository } from "@/server/persistence/get-price-repository";
 import { getValuationRunRepository } from "@/server/persistence/get-valuation-run-repository";
+import { getValuedCompaniesReaders } from "@/server/persistence/get-valued-companies-readers";
 import {
   outcomeForAssessment,
   outcomeForDataStep,
@@ -238,8 +239,7 @@ export async function readValuedCompaniesForRequest(): Promise<ValuedCompaniesRe
     { today: new Date().toISOString().slice(0, 10) },
     {
       runs: getValuationRunRepository(),
-      universe: getUniverseRepository(),
-      prices: getPriceRepository(),
+      ...getValuedCompaniesReaders(),
     },
   );
 }

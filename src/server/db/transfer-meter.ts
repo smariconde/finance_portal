@@ -92,3 +92,33 @@ export function attributeTransfer(input: {
   const bytes = Math.max(0, input.total - from);
   return { bytes, logged: Math.max(input.alreadyLogged, input.total) };
 }
+
+/**
+ * Reparte lo leído entre operaciones que se superponen en el mismo proceso
+ * (`F15-27`): dos herramientas del MCP en paralelo esperan la misma lectura, y
+ * restar antes y después en cada una la contaba dos veces.
+ */
+export type TransferAttribution = {
+  /** El punto de partida de una operación. */
+  readonly start: () => number;
+  /** Lo que le toca al terminar, sin lo ya atribuido a otra. */
+  readonly finish: (startedAt: number) => number;
+};
+
+export function createTransferAttribution(
+  bytesRead: () => number,
+): TransferAttribution {
+  let alreadyLogged = 0;
+  return {
+    start: bytesRead,
+    finish(startedAt) {
+      const { bytes, logged } = attributeTransfer({
+        startedAt,
+        total: bytesRead(),
+        alreadyLogged,
+      });
+      alreadyLogged = logged;
+      return bytes;
+    },
+  };
+}

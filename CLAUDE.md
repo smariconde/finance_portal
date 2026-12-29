@@ -1379,9 +1379,13 @@ and windowed in memory, and cache memory is estimated from the value
 `database_transfer_days` (migration `0088`, `runtime` and `mcp` scopes),
 `/configuracion/transferencia` reads the month (`database-transfer-month-1.0.0`:
 days before the counter are `null`, the pace is from its first day), Telegram
-warns once per month at 70 % and 90 % of 5 GB, and `mcp-transfer-budget-1.0.0`
-refuses `/mcp` with `429 transfer_budget_exhausted` past 50 MB a day. Going
-back to Neon's free plan: [runbook](docs/runbooks/neon-free-plan.md).
+warns once per month at 70 % and 90 % of 5 GB, and `mcp-transfer-budget-1.1.0`
+refuses `/mcp` with `429 transfer_budget_exhausted` past 300 MB a day (50 until
+`F15-27`). Going back to Neon's free plan:
+[runbook](docs/runbooks/neon-free-plan.md). Since `F15-27` the valued-companies list
+(`getValuedCompaniesReaders`) reads only its own subjects and each run's close,
+**outside** the cache on purpose, because the cache holds whole graphs and series;
+and overlapping MCP tools count a shared read once (`createTransferAttribution`).
 
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call
@@ -2051,7 +2055,7 @@ each source. Since `F11-17` (done; migration `0052`, connected from Production, 
 (health item «MCP del owner», `servesOwnerMcp`), `403` with an `Origin` or a
 `Host` outside the deployment's own domains, `401` unless the `Bearer`'s
 SHA-256 matches in constant time, and counts every request in `portal-mcp`
-(500/day, kill switch through `pnpm ingestion:sources`).
+(2,000/day since `F15-27`, kill switch through `pnpm ingestion:sources`).
 `portal-mcp-tools-1.2.0` (a rejected run carries `failure` with the engine's rules and fields since `F6-45`; every run carries `review` since `F6-51`) holds `list_valuations`, `get_valuation`,
 `list_trades` and `get_trade` over the pages' own readers, projected in
 `src/modules/owner-mcp/` with no internal IDs and never the account HMAC; a

@@ -369,9 +369,15 @@ function versionsAt<TVersion extends TemporalVersion>(
   );
 }
 
+/** Lo del grafo que nombra a un sujeto; `IdentityGraph` lo cumple. */
+export type SubjectGraph = Pick<
+  IdentityGraph,
+  "legalEntities" | "listings" | "listingSymbols" | "identifierAssignments"
+>;
+
 /** Nombre, mercado, símbolo y CIK del sujeto, al corte de la corrida. */
 export function subjectAt(
-  graph: IdentityGraph,
+  graph: SubjectGraph,
   run: Pick<ValuationRun, "subject" | "provenance">,
 ): ValuationResultSubject | null {
   const query = run.provenance.knowledge;

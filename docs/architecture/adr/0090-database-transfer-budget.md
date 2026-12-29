@@ -2,7 +2,7 @@
 
 - Estado: aceptada (2026-12-04)
 - Fecha: 2026-12-04
-- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03` y `F15-05` (secciones 10 y 11).
+- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03`, `F15-05` y `F15-27` (secciones 9 a 12).
 - Relacionadas: [ADR 0004](0004-personal-first-runtime.md) (runtime
   personal), [ADR 0005](0005-request-time-runtime-boundary.md) (el modo se
   resuelve en el request), [ADR 0057](0057-neon-hosted-postgres.md) (PostgreSQL
@@ -352,6 +352,28 @@ el plan pago, que el owner deja el 2027-01-01. Decisión:
 Bajar al free sigue el runbook
 [volver al plan free](../../runbooks/neon-free-plan.md): siete días contados
 con un ritmo de un mes de hasta 3,5 GB.
+
+### 12. El MCP de todos los días (`F15-27`, 2026-12-29)
+
+Con 50 MB el owner, su único usuario, se quedaba sin MCP a mitad del día: 55 MB
+el 28 con 27 consultas y 64 MB el 29 con 20, contra 77 y 49 pedidos de 500. Eran
+dos cosas además del número:
+
+- **La lista de empresas leía todo.** `get_overview` y `search` la usan, y en una
+  instancia nueva bajaba 5,39 MB: el grafo de identidad entero y la serie entera de
+  precios de cada empresa, para un nombre y un cierre. Ahora pide sólo esos
+  sujetos (con todas sus versiones; el corte sigue en memoria) y el cierre de ese
+  día, sin la caché, que guarda enteros. Medido contra Neon con 27 empresas: 2,15 MB
+  y la misma lista. Lo que queda son las corridas.
+- **Las llamadas en paralelo se contaban dos veces.** Cada herramienta restaba el
+  contador del proceso antes y después, así que dos que esperaban la misma lectura
+  la sumaban las dos. `createTransferAttribution` la cuenta una, como ya hacía el
+  total del runtime.
+- **Topes:** `mcp-transfer-budget-1.1.0` pasa a 300 MB por día y `portal-mcp` a 2.000
+  pedidos. Frenan a un agente en loop, no el uso de un día: un día desbocado cuesta
+  el 6 % de los 5 GB. No acotan el mes: 300 MB todos los días serían 9 GB, y de eso
+  avisan los umbrales del 70 % y el 90 %. Las escrituras (40) y las órdenes de IOL
+  (30) no cambian: nunca se agotaron.
 
 ## Alternativas descartadas
 

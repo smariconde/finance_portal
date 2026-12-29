@@ -2,7 +2,11 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
 
-import { attributeTransfer, createTransferMeter } from "./transfer-meter";
+import {
+  attributeTransfer,
+  createTransferAttribution,
+  createTransferMeter,
+} from "./transfer-meter";
 
 class FakeSocket extends EventEmitter {
   bytesRead = 0;
@@ -62,5 +66,21 @@ describe("attributeTransfer", () => {
     expect(
       attributeTransfer({ startedAt: 80, total: 80, alreadyLogged: 80 }).bytes,
     ).toBe(0);
+  });
+});
+
+describe("createTransferAttribution", () => {
+  it("counts a read shared by parallel operations once", () => {
+    let total = 10;
+    const attribution = createTransferAttribution(() => total);
+    const first = attribution.start();
+    const second = attribution.start();
+    total = 110;
+    expect(attribution.finish(first)).toBe(100);
+    expect(attribution.finish(second)).toBe(0);
+
+    const third = attribution.start();
+    total = 140;
+    expect(attribution.finish(third)).toBe(30);
   });
 });

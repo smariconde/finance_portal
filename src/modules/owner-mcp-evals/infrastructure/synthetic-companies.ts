@@ -301,7 +301,7 @@ export async function syntheticCompanies(
     list: () =>
       readValuedCompanies(
         { today: now.slice(0, 10) },
-        { runs, universe, prices },
+        { runs, subjects: async () => graph, prices },
       ),
     get: (ticker) =>
       readValuationResult(

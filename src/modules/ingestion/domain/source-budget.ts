@@ -121,9 +121,10 @@ export const SOURCE_DAILY_REQUEST_BUDGETS: Readonly<Record<string, number>> =
     tavily: 10,
     // El MCP del owner (ADR 0078) no sale a la red: cuenta cada pedido a `/mcp`
     // para que un loop del asistente no agote la Function ni la transferencia
-    // de Neon. Una sesión son unos pocos pedidos por pregunta; quinientos
-    // cubren un día de uso intenso. Se revisa con la medición del slice.
-    "portal-mcp": 500,
+    // de Neon. Cada herramienta son dos o tres pedidos; dos mil cubren un
+    // día entero de un agente trabajando (`F15-27`). Los bytes los acota
+    // `mcp-transfer-budget`.
+    "portal-mcp": 2_000,
     // Las escrituras del MCP (ADR 0091, sección 10): hoy las notas del
     // cuaderno (`F14-05`). Cuarenta por día alcanzan para una semana de
     // conversaciones; su kill switch deja el MCP de sólo lectura sin deploy.

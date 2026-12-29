@@ -16,9 +16,7 @@ import {
 
 const SUBJECT = buildDemoValuationRun();
 const TODAY = "2026-11-16";
-const universe = {
-  loadState: async () => ({ graph: DEMO_IDENTITY_GRAPH, memberships: [] }),
-};
+const subjects = async () => DEMO_IDENTITY_GRAPH;
 
 function uuid(index: number, prefix: string): string {
   return `${prefix.repeat(8)}-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -63,11 +61,26 @@ describe("readValuedCompanies", () => {
       [],
     );
 
+    const asked: unknown[] = [];
     const reading = await readValuedCompanies(
       { today: TODAY },
-      { runs, universe, prices },
+      {
+        runs,
+        subjects: async (wanted) => {
+          asked.push(...wanted);
+          return DEMO_IDENTITY_GRAPH;
+        },
+        prices,
+      },
     );
 
+    // Pide la identidad de lo listado, nunca el grafo entero (`F15-27`).
+    expect(asked).toEqual([
+      {
+        legalEntityId: SUBJECT.subject.legalEntityId,
+        listingId: SUBJECT.subject.listingId,
+      },
+    ]);
     expect(reading.version).toBe(VALUED_COMPANIES_VERSION);
     expect(reading.companies).toHaveLength(1);
     const [company] = reading.companies;
@@ -101,7 +114,7 @@ describe("readValuedCompanies", () => {
 
     const reading = await readValuedCompanies(
       { today: TODAY },
-      { runs, universe, prices: new InMemoryPriceRepository() },
+      { runs, subjects, prices: new InMemoryPriceRepository() },
     );
 
     expect(reading.companies).toHaveLength(2);
@@ -131,7 +144,7 @@ describe("readValuedCompanies", () => {
 
     const reading = await readValuedCompanies(
       { today: TODAY },
-      { runs, universe, prices: new InMemoryPriceRepository() },
+      { runs, subjects, prices: new InMemoryPriceRepository() },
     );
 
     expect(reading.companies).toHaveLength(1);
