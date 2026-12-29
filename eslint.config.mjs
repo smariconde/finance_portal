@@ -180,6 +180,8 @@ export default defineConfig([
     "coverage/**",
     "extensions/listings/.output/**",
     "extensions/listings/.wxt/**",
+    "extensions/savings/.output/**",
+    "extensions/savings/.wxt/**",
     "out/**",
     // El worker de MapLibre copiado tal cual (F13-10).
     "public/maps/**",
