@@ -15,7 +15,7 @@ import {
 } from "@/app/_components/data-table/table-sort";
 import { InfoTip } from "@/app/_components/info-tip";
 import { PercentChange } from "@/app/_components/price-change";
-import { TickerMark } from "@/app/_components/ticker-mark";
+import { CompanyMark } from "@/app/_components/company-mark";
 import { formatQuantity } from "@/app/_components/trading-format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -33,7 +33,11 @@ import {
   formatCalendarDate,
   formatSignedAmount,
 } from "@/modules/valuation/domain/display-format";
-import type { CedearCompany } from "@/modules/wealth/domain/cedear-company";
+import { companyLogoAssetUrl } from "@/modules/configuration/domain/company-logo";
+import {
+  holdingLogoTicker,
+  type CedearCompany,
+} from "@/modules/wealth/domain/cedear-company";
 import { declaredEtf } from "@/modules/wealth/domain/wealth-instrument";
 import type {
   Holding,
@@ -200,6 +204,7 @@ export function HoldingsTable({
               const id = `tenencia-${key.replace(/[^a-zA-Z0-9]/gu, "-")}`;
               const open = opened.has(key);
               const company = companyOf.get(holding.symbol) ?? null;
+              const logoTicker = holdingLogoTicker(holding, company);
               return (
                 <Fragment key={key}>
                   <TableRow className={cn(open && "border-b-0")}>
@@ -227,12 +232,16 @@ export function HoldingsTable({
                             open && "rotate-90",
                           )}
                         />
-                        {company === null ? null : (
-                          <TickerMark
-                            ticker={company.ticker}
-                            name={holding.name}
-                          />
-                        )}
+                        <CompanyMark
+                          ticker={holding.symbol}
+                          name={null}
+                          logoUrl={
+                            logoTicker === null
+                              ? null
+                              : companyLogoAssetUrl(logoTicker)
+                          }
+                          size="sm"
+                        />
                         <span className="flex min-w-0 flex-col">
                           <span className="font-medium">{holding.symbol}</span>
                           <span className="max-w-24 truncate text-xs text-muted-foreground sm:max-w-56">
