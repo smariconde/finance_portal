@@ -26,17 +26,35 @@ import {
   LAND_VALUE_LAYER,
   landValueAmountsSchema,
   landValueParcelSchema,
+  type LandValueAmount,
 } from "@/modules/real-estate/domain/land-value";
 import type { PropertyType } from "@/modules/real-estate/domain/listing-capture";
 import {
   locationReadingHash,
   locationReadingSchema,
   parcelAffirmed,
+  type LocationReading,
 } from "@/modules/real-estate/domain/listing-location";
 import { planParcelCorrection } from "@/modules/real-estate/domain/parcel";
 import { zoningQueryFileSchema } from "@/modules/real-estate/domain/zoning-query";
 import type { ZoningQuery } from "@/modules/real-estate/domain/zoning-resolution";
 
+import {
+  readWholeTable,
+  rowsOf,
+  type RowSource,
+  type RowTable,
+} from "@/server/read-cache/row-diff";
+
+import {
+  createListingRowSources,
+  type ListingRowTables,
+} from "./postgres-listing-store";
+import {
+  createPostgresRowSource,
+  rowDigest,
+  rowKey,
+} from "./postgres-row-source";
 import { toIngestionRunRow } from "./postgres-ingestion-run-repository";
 import * as schema from "./schema";
 
@@ -49,7 +67,6 @@ const {
   reGeoLayerFeatures: features,
   reGeoLayerReleases: releases,
   reListingLocations: locations,
-  reListingRevisions: revisions,
   reParcelVersions: parcelVersions,
   reParcels: parcels,
   rePointParcelLookups: lookups,
@@ -239,6 +256,233 @@ function rememberReleaseFeatures(
   }
 }
 
+type LocationRow = {
+  readonly listingId: string;
+  readonly inputHash: string;
+  readonly listingRevision: number;
+  readonly reading: unknown;
+};
+type GeocodeRow = { readonly addressKey: string; readonly result: unknown };
+type ParcelLookupRow = { readonly pointKey: string; readonly parcels: unknown };
+type LandValueRow = {
+  readonly pointKey: string;
+  /** La consulta es de la capa declarada; las de otra no cuentan. */
+  readonly declared: boolean;
+  readonly amounts: unknown;
+};
+
+export type LocationRowTables = {
+  readonly locations: RowTable<LocationRow>;
+  readonly geocodes: RowTable<GeocodeRow>;
+  readonly parcelLookups: RowTable<ParcelLookupRow>;
+  readonly landValues: RowTable<LandValueRow>;
+};
+
+/**
+ * La última fila de cada aviso, dirección o punto, leída por huella (`F15-29`,
+ * ADR 0090). La cadena de ubicación escribe de a cientos y se relee entre
+ * pasadas: cada relectura bajaba todo, unos 4 MB.
+ */
+export function createLocationRowSources(db: Database): {
+  readonly [K in keyof LocationRowTables]: RowSource<
+    LocationRowTables[K] extends RowTable<infer Row> ? Row : never
+  >;
+} {
+  return {
+    locations: createPostgresRowSource<LocationRow>(db, {
+      name: "location-store.locations",
+      dates: [],
+      latest: db
+        .selectDistinctOn([locations.listingId], {
+          listingId: locations.listingId,
+          inputHash: locations.inputHash,
+          listingRevision: locations.listingRevision,
+          reading: locations.reading,
+          key: rowKey(sql`${locations.listingId}::text`),
+          digest: rowDigest(locations),
+        })
+        .from(locations)
+        .orderBy(locations.listingId, desc(locations.revision))
+        .as("latest"),
+    }),
+    geocodes: createPostgresRowSource<GeocodeRow>(db, {
+      name: "location-store.geocodes",
+      dates: [],
+      latest: db
+        .selectDistinctOn([geocodes.addressKey], {
+          addressKey: geocodes.addressKey,
+          result: geocodes.result,
+          key: rowKey(sql`${geocodes.addressKey}::text`),
+          digest: rowDigest(geocodes),
+        })
+        .from(geocodes)
+        .orderBy(geocodes.addressKey, desc(geocodes.revision))
+        .as("latest"),
+    }),
+    parcelLookups: createPostgresRowSource<ParcelLookupRow>(db, {
+      name: "location-store.parcelLookups",
+      dates: [],
+      latest: db
+        .selectDistinctOn([lookups.pointKey], {
+          pointKey: lookups.pointKey,
+          parcels: lookups.parcels,
+          key: rowKey(sql`${lookups.pointKey}::text`),
+          digest: rowDigest(lookups),
+        })
+        .from(lookups)
+        .orderBy(lookups.pointKey, desc(lookups.revision))
+        .as("latest"),
+    }),
+    // Sólo los números: la nomenclatura de cada parcela no entra en el índice
+    // y pesaba cinco veces lo que se usa (`F15-28`).
+    landValues: createPostgresRowSource<LandValueRow>(db, {
+      name: "location-store.landValues",
+      dates: [],
+      latest: db
+        .selectDistinctOn([landValueLookups.pointKey], {
+          pointKey: landValueLookups.pointKey,
+          declared:
+            sql<boolean>`${landValueLookups.layer} = ${LAND_VALUE_LAYER}`.as(
+              "declared",
+            ),
+          amounts:
+            sql<unknown>`jsonb_path_query_array(${landValueLookups.parcels}, '$[*].arsPerM2')`.as(
+              "amounts",
+            ),
+          key: rowKey(sql`${landValueLookups.pointKey}::text`),
+          digest: rowDigest(landValueLookups),
+        })
+        .from(landValueLookups)
+        .orderBy(landValueLookups.pointKey, desc(landValueLookups.revision))
+        .as("latest"),
+    }),
+  };
+}
+
+/** Una fila que no cambió es el mismo objeto: se valida una sola vez. */
+function parsedOnce<Row extends object, Value>(
+  parse: (row: Row) => Value,
+): (row: Row) => Value {
+  const memo = new WeakMap<Row, { readonly value: Value }>();
+  return (row) => {
+    let known = memo.get(row);
+    if (known === undefined) {
+      known = { value: parse(row) };
+      memo.set(row, known);
+    }
+    return known.value;
+  };
+}
+
+const readingOf = parsedOnce((row: LocationRow) =>
+  locationReadingSchema.parse(row.reading),
+);
+const geocodeOf = parsedOnce((row: GeocodeRow) =>
+  georefResultSchema.parse(row.result),
+);
+const parcelsOf = parsedOnce((row: ParcelLookupRow) =>
+  parcelAtPointSchema.array().parse(row.parcels),
+);
+const landValueOf = parsedOnce((row: LandValueRow) =>
+  landValueAmountsSchema.parse(row.amounts).map((arsPerM2) => ({ arsPerM2 })),
+);
+
+export function landValuesFrom(
+  table: LocationRowTables["landValues"],
+): ReadonlyMap<string, readonly LandValueAmount[]> {
+  return new Map(
+    rowsOf(table)
+      .filter((row) => row.declared)
+      .map((row) => [row.pointKey, landValueOf(row)]),
+  );
+}
+
+/** La lectura de cada aviso, por su clave en el portal (`portal.id`). */
+export function listingLocationsFrom(
+  listings: ListingRowTables["listings"],
+  table: LocationRowTables["locations"],
+): ReadonlyMap<string, LocationReading> {
+  return new Map(
+    rowsOf(table).flatMap((row) => {
+      const listing = listings.get(row.listingId)?.row;
+      return listing === undefined
+        ? []
+        : [[`${listing.sourceId}.${listing.externalId}`, readingOf(row)]];
+    }),
+  );
+}
+
+/** El estado de ubicación a partir de sus tablas. */
+export async function assembleLocationState(
+  db: Database,
+  tables: LocationRowTables & Pick<ListingRowTables, "revisions">,
+): Promise<LocationState> {
+  const exclusions = schema.reListingExclusions;
+  const [declared, ownerExclusions] = await Promise.all([
+    db
+      .selectDistinctOn([queries.nomenclature], {
+        nomenclature: queries.nomenclature,
+        query: queries.query,
+      })
+      .from(queries)
+      .orderBy(queries.nomenclature, desc(queries.revision)),
+    db
+      .selectDistinctOn([exclusions.listingId], {
+        listingId: exclusions.listingId,
+        decision: exclusions.decision,
+      })
+      .from(exclusions)
+      .where(eq(exclusions.basis, "owner"))
+      .orderBy(exclusions.listingId, desc(exclusions.revision)),
+  ]);
+  // Un aviso que el owner excluyó (`F13-26`) no es mercado: no se ubica ni
+  // gasta cuota de las fuentes de ubicación.
+  const excludedIds = new Set(
+    ownerExclusions
+      .filter((row) => row.decision === "exclude")
+      .map((row) => row.listingId),
+  );
+  // Las revisiones vienen por aviso y número: queda la última de cada uno.
+  const latest = new Map(
+    rowsOf(tables.revisions).map((row) => [row.listingId, row]),
+  );
+  return {
+    listings: [...latest.values()]
+      .filter((row) => !excludedIds.has(row.listingId))
+      .map((row) => ({
+        listingId: row.listingId,
+        listing: {
+          revision: row.revision,
+          propertyType: row.propertyType as PropertyType,
+          addressDeclared: row.addressDeclared,
+          neighborhood: row.neighborhood,
+          latitude: row.latitude,
+          longitude: row.longitude,
+          landAreaM2: row.landAreaM2,
+        },
+      })),
+    readings: new Map(
+      rowsOf(tables.locations).map((row) => [
+        row.listingId,
+        { inputHash: row.inputHash, listingRevision: row.listingRevision },
+      ]),
+    ),
+    geocodes: new Map(
+      rowsOf(tables.geocodes).map((row) => [row.addressKey, geocodeOf(row)]),
+    ),
+    lookups: new Map(
+      rowsOf(tables.parcelLookups).map((row) => [row.pointKey, parcelsOf(row)]),
+    ),
+    landValues: landValuesFrom(tables.landValues),
+    queries: new Map(
+      declared.map((row) => [
+        row.nomenclature,
+        storedQuerySchema.parse(row.query) as ZoningQuery,
+      ]),
+    ),
+  };
+}
+
 export function createPostgresLocationStore(db: Database): LocationStore {
   const readHead = async (layerId: string) => {
     const [[release], [checked]] = await Promise.all([
@@ -272,141 +516,29 @@ export function createPostgresLocationStore(db: Database): LocationStore {
       sql`select pg_advisory_xact_lock(${LOCATION_LOCK_NAMESPACE}, hashtext(${key}))`,
     );
 
-  /** La última consulta de cada punto; sólo cuentan las de la capa declarada. */
-  const readLandValues = async () => {
-    const rows = await db
-      .selectDistinctOn([landValueLookups.pointKey], {
-        pointKey: landValueLookups.pointKey,
-        layer: landValueLookups.layer,
-        parcels: landValueLookups.parcels,
-      })
-      .from(landValueLookups)
-      .orderBy(landValueLookups.pointKey, desc(landValueLookups.revision));
-    return new Map(
-      rows
-        .filter((row) => row.layer === LAND_VALUE_LAYER)
-        .map((row) => [
-          row.pointKey,
-          landValueParcelSchema.array().parse(row.parcels),
-        ]),
-    );
-  };
-
   return {
-    async readState(): Promise<LocationState> {
+    async readState() {
+      const sources = createLocationRowSources(db);
       const [
-        unfiltered,
-        located,
-        coded,
-        looked,
-        declared,
-        landValues,
-        ownerExclusions,
+        revisionTable,
+        locationTable,
+        geocodeTable,
+        parcelTable,
+        landTable,
       ] = await Promise.all([
-        db
-          .selectDistinctOn([revisions.listingId], {
-            listingId: revisions.listingId,
-            revision: revisions.revision,
-            propertyType: revisions.propertyType,
-            addressDeclared: revisions.addressDeclared,
-            neighborhood: revisions.neighborhood,
-            latitude: revisions.latitude,
-            longitude: revisions.longitude,
-            landAreaM2: revisions.landAreaM2,
-          })
-          .from(revisions)
-          .orderBy(revisions.listingId, desc(revisions.revision)),
-        db
-          .selectDistinctOn([locations.listingId], {
-            listingId: locations.listingId,
-            inputHash: locations.inputHash,
-            listingRevision: locations.listingRevision,
-          })
-          .from(locations)
-          .orderBy(locations.listingId, desc(locations.revision)),
-        db
-          .selectDistinctOn([geocodes.addressKey], {
-            addressKey: geocodes.addressKey,
-            result: geocodes.result,
-          })
-          .from(geocodes)
-          .orderBy(geocodes.addressKey, desc(geocodes.revision)),
-        db
-          .selectDistinctOn([lookups.pointKey], {
-            pointKey: lookups.pointKey,
-            parcels: lookups.parcels,
-          })
-          .from(lookups)
-          .orderBy(lookups.pointKey, desc(lookups.revision)),
-        db
-          .selectDistinctOn([queries.nomenclature], {
-            nomenclature: queries.nomenclature,
-            query: queries.query,
-          })
-          .from(queries)
-          .orderBy(queries.nomenclature, desc(queries.revision)),
-        readLandValues(),
-        db
-          .selectDistinctOn([schema.reListingExclusions.listingId], {
-            listingId: schema.reListingExclusions.listingId,
-            decision: schema.reListingExclusions.decision,
-          })
-          .from(schema.reListingExclusions)
-          .where(eq(schema.reListingExclusions.basis, "owner"))
-          .orderBy(
-            schema.reListingExclusions.listingId,
-            desc(schema.reListingExclusions.revision),
-          ),
+        readWholeTable(createListingRowSources(db).revisions),
+        readWholeTable(sources.locations),
+        readWholeTable(sources.geocodes),
+        readWholeTable(sources.parcelLookups),
+        readWholeTable(sources.landValues),
       ]);
-      // Un aviso que el owner excluyó (`F13-26`) no es mercado: no se ubica
-      // ni gasta cuota de las fuentes de ubicación.
-      const excludedIds = new Set(
-        ownerExclusions
-          .filter((row) => row.decision === "exclude")
-          .map((row) => row.listingId),
-      );
-      const latest = unfiltered.filter(
-        (row) => !excludedIds.has(row.listingId),
-      );
-      return {
-        listings: latest.map((row) => ({
-          listingId: row.listingId,
-          listing: {
-            revision: row.revision,
-            propertyType: row.propertyType as PropertyType,
-            addressDeclared: row.addressDeclared,
-            neighborhood: row.neighborhood,
-            latitude: row.latitude,
-            longitude: row.longitude,
-            landAreaM2: row.landAreaM2,
-          },
-        })),
-        readings: new Map(
-          located.map((row) => [
-            row.listingId,
-            { inputHash: row.inputHash, listingRevision: row.listingRevision },
-          ]),
-        ),
-        geocodes: new Map(
-          coded.map((row) => [
-            row.addressKey,
-            georefResultSchema.parse(row.result),
-          ]),
-        ),
-        lookups: new Map(
-          looked.map((row) => [
-            row.pointKey,
-            parcelAtPointSchema.array().parse(row.parcels),
-          ]),
-        ),
-        landValues,
-        queries: new Map(
-          declared.map((row) => [
-            row.nomenclature,
-            storedQuerySchema.parse(row.query) as ZoningQuery,
-          ]),
-        ),
-      };
+      return assembleLocationState(db, {
+        revisions: revisionTable,
+        locations: locationTable,
+        geocodes: geocodeTable,
+        parcelLookups: parcelTable,
+        landValues: landTable,
+      });
     },
 
     async readLayerHead(layerId) {
@@ -635,25 +767,8 @@ export function createPostgresLocationStore(db: Database): LocationStore {
     },
 
     async listLandValueLookups() {
-      // Sólo los números: la nomenclatura de cada parcela no entra en el
-      // índice y pesaba cinco veces lo que se usa (`F15-28`, ADR 0090).
-      const rows = await db
-        .selectDistinctOn([landValueLookups.pointKey], {
-          pointKey: landValueLookups.pointKey,
-          declared: sql<boolean>`${landValueLookups.layer} = ${LAND_VALUE_LAYER}`,
-          amounts: sql<unknown>`jsonb_path_query_array(${landValueLookups.parcels}, '$[*].arsPerM2')`,
-        })
-        .from(landValueLookups)
-        .orderBy(landValueLookups.pointKey, desc(landValueLookups.revision));
-      return new Map(
-        rows
-          .filter((row) => row.declared)
-          .map((row) => [
-            row.pointKey,
-            landValueAmountsSchema
-              .parse(row.amounts)
-              .map((arsPerM2) => ({ arsPerM2 })),
-          ]),
+      return landValuesFrom(
+        await readWholeTable(createLocationRowSources(db).landValues),
       );
     },
 
@@ -754,24 +869,11 @@ export function createPostgresLocationStore(db: Database): LocationStore {
     },
 
     async listListingLocations() {
-      const rows = await db
-        .selectDistinctOn([locations.listingId], {
-          sourceId: schema.reListings.sourceId,
-          externalId: schema.reListings.externalId,
-          reading: locations.reading,
-        })
-        .from(locations)
-        .innerJoin(
-          schema.reListings,
-          eq(schema.reListings.listingId, locations.listingId),
-        )
-        .orderBy(locations.listingId, desc(locations.revision));
-      return new Map(
-        rows.map((row) => [
-          `${row.sourceId}.${row.externalId}`,
-          locationReadingSchema.parse(row.reading),
-        ]),
-      );
+      const [listingTable, locationTable] = await Promise.all([
+        readWholeTable(createListingRowSources(db).listings),
+        readWholeTable(createLocationRowSources(db).locations),
+      ]);
+      return listingLocationsFrom(listingTable, locationTable);
     },
 
     async readListingLocation(source, externalId) {

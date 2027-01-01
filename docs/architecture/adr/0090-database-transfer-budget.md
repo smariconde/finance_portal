@@ -2,7 +2,7 @@
 
 - Estado: aceptada (2026-12-04)
 - Fecha: 2026-12-04
-- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03`, `F15-05` y `F15-27` (secciones 9 a 12).
+- Alcance: Fase 10, `F10-08` a `F10-12`; enmiendas de `F15-03`, `F15-05`, `F15-27`, `F15-28` y `F15-29` (secciones 9 a 14).
 - Relacionadas: [ADR 0004](0004-personal-first-runtime.md) (runtime
   personal), [ADR 0005](0005-request-time-runtime-boundary.md) (el modo se
   resuelve en el request), [ADR 0057](0057-neon-hosted-postgres.md) (PostgreSQL
@@ -396,6 +396,43 @@ dos cosas además del número:
   escenarios y series, y no volver a pedir lo que ya está en la conversación. Un agente
   puede ignorarlas; lo que obliga es el tope.
 
+### 14. Inmuebles por huella, copia para arrancar y contador completo (`F15-29`, 2027-01-01)
+
+El 2027-01-01, antes de volver al plan free, la semana del 25 al 31 midió 1.328 MB
+en Neon contra 681 MB en el contador del portal: 5,7 GB a 30 días, arriba del
+límite. El faltante y el gasto tenían el mismo origen, la cadena que ubica y evalúa
+después de cada barrido, que crece con cada aviso (unos 120 nuevos por día).
+
+- **El contador perdía los trabajos.** Cada respuesta contaba desde su propio
+  comienzo, así que lo leído entre dos respuestas no se anotaba nunca. Ahora se
+  anota todo lo que el proceso bajó y nadie anotó, en cada respuesta y al terminar
+  cada trabajo (`flushDatabaseTransfer`, `afterResponse`; una prueba exige que
+  ningún trabajo use `after` directo). Siguen afuera los comandos de terminal y lo
+  que baje un trabajo que la plataforma corta por tiempo.
+- **Lectura por huella.** Neon factura lo que la base manda, no lo que recibe. El
+  portal manda la clave y la huella de cada fila que tiene (`hashtextextended` de la
+  fila entera) y la base contesta las que difieren y las que ya no están, en una
+  consulta. A diferencia de la lectura por diferencia de la sección 10, no supone
+  que la tabla sólo crezca: los avisos se editan cada vez que el barrido los ve. Son
+  siete tablas (avisos, revisiones, fotos, lecturas de ubicación, direcciones,
+  parcelas y valor de la tierra), cada una una sola vez por proceso.
+- **Copia para arrancar.** Una instancia nueva tenía que bajar todo. Después de
+  evaluar, cada tabla que se alejó de su copia (100 filas o el 5 %) se guarda
+  comprimida en `read_checkpoints` (migración `0095`); una instancia nueva baja la
+  copia y la diferencia. La copia es una caché: nunca decide un valor, y una vieja,
+  rota o de otra forma (las columnas pedidas) sólo hace bajar más.
+- **Dos corridas de evaluación** en lugar de siete: la vigente y la anterior. Siete
+  ocupaban 125 MB de 457.
+
+Medido en una copia local de Production (3.727 avisos), con el mismo hash de
+evaluación antes y después:
+
+| Lectura                                    | Antes    | Ahora   |
+| ------------------------------------------ | -------- | ------- |
+| Estado de ubicación tras cada escritura    | 4,17 MB  | 0,01 MB |
+| Evaluación después de un barrido           | 9,04 MB  | 0,16 MB |
+| Estado y evaluación en una instancia nueva | 15,03 MB | 4,20 MB |
+
 ## Alternativas descartadas
 
 - **Pasar a un plan pago o a otro proveedor gratuito:** el owner quiere free,
@@ -411,6 +448,7 @@ dos cosas además del número:
 
 ## Consecuencias
 
+- Un trabajo después de la respuesta se agenda con `afterResponse`, no con `after`.
 - Toda lectura nueva de una tabla grande tiene que decidir su forma y si entra
   a la caché; un render que relee una historia entera sin necesidad es un bug
   de costo.

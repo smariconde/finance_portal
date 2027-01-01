@@ -211,7 +211,7 @@ describe("PostgreSQL real-estate evaluation runs (F15-03, migration 0083)", () =
     ).rejects.toThrow("rollback-test-complete");
   });
 
-  it("records an ingestion run for the job and keeps only the last seven runs", async () => {
+  it("records an ingestion run for the job and keeps only the last runs", async () => {
     for (let minute = 1; minute <= EVALUATION_RUNS_KEPT + 2; minute += 1)
       await store.publish(publication(minute));
     const [{ count }] = await database

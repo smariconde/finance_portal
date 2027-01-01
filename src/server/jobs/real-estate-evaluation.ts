@@ -19,6 +19,7 @@ import {
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getIngestionJobStore } from "@/server/persistence/get-ingestion-job-store";
 import { getSourceBudgetStore } from "@/server/persistence/get-source-budget-store";
+import { saveReadCheckpoints } from "@/server/read-cache/runtime-row-tables";
 import { evaluateMarket } from "@/server/real-estate/evaluate-market";
 import { deliverAlertsForRun } from "@/server/real-estate/real-estate-alerts";
 
@@ -133,4 +134,5 @@ export async function runEvaluation(): Promise<void> {
         admitItem: createEvaluationAdmission({ budgets, now }),
       },
     );
+  if (open.length > 0) await saveReadCheckpoints();
 }

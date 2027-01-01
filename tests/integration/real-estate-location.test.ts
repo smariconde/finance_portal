@@ -426,15 +426,12 @@ describe("PostgreSQL land value lookups (F13-15, migration 0066)", () => {
     expect(rows.map((row) => row.revision).sort()).toEqual([1, 2]);
 
     const lookups = await store.listLandValueLookups();
-    // El índice viaja sin las parcelas; el estado del paso las trae enteras.
+    // El índice viaja sin las parcelas (F15-28), también en el estado del paso.
     expect(lookups.get(point)).toEqual([{ arsPerM2: 210_000 }]);
     expect(lookups.has(other)).toBe(false);
-    const whole = (await store.readState()).landValues;
-    expect(whole.get(point)).toEqual([
-      { nomenclature: NOMENCLATURE, arsPerM2: 210_000 },
-    ]);
-    // El mismo índice con una lectura y con la otra, en todos los puntos.
-    expect(landValueIndexes(lookups)).toEqual(landValueIndexes(whole));
+    const state = (await store.readState()).landValues;
+    expect(state).toEqual(lookups);
+    expect(landValueIndexes(state)).toEqual(landValueIndexes(lookups));
   });
 
   it("refuses a layer outside the declared pattern and a point key out of shape", async () => {

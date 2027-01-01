@@ -4,7 +4,10 @@
 El plan free de Neon trae por mes **5 GB de transferencia**, 100 CU-hora de
 cómputo y 1 GB de almacenamiento; al pasar la transferencia suspende la base
 hasta el mes siguiente. El portal se pasó el 2026-12-11, el owner subió a
-Launch el 2026-12-16 y quiere volver el **2027-01-01**.
+Launch el 2026-12-16 y quería volver el 2027-01-01. Ese día **no se cumplía**: la
+semana del 25 al 31 midió 1.328 MB en Neon (5,7 GB a 30 días). `F15-29` bajó lo que
+leen la ubicación y la evaluación de inmuebles; hay que medir siete días completos
+desde su deploy.
 
 ## Cuándo bajar
 
@@ -15,14 +18,13 @@ Las cuatro, mirando `/configuracion/transferencia` y la consola de Neon:
 2. **Ritmo de un mes ≤ 3,5 GB.** Es la meta, el 70 % del límite: deja 1,5 GB
    para un mes con más uso que la semana medida.
 3. **El contador no se queda corto.** El portal cuenta lo que el runtime bajó,
-   no los comandos corridos a mano ni lo que un job lee después de la última
-   respuesta de su instancia. Comparar la semana con el historial por hora de
+   trabajos incluidos desde `F15-29`, y no los comandos corridos a mano. Comparar la semana con el historial por hora de
    Neon (abajo): si Neon marca más de un 15 % por encima, buscar qué falta
    antes de bajar.
 4. **Cómputo y almacenamiento.** En la consola, el cómputo del mes a ritmo de
    30 días bajo 80 CU-hora (con la base despierta todo el día se midieron
    2,8–3,2 por día, ~90 al mes) y el almacenamiento bajo 0,8 GB (367 MB el
-   2026-12-17).
+   2026-12-17, 503 MB el 2027-01-01 antes de dejar dos evaluaciones).
 
 Si se cumplen, el owner baja el plan desde la consola de Neon (Billing). El
 agente no cambia planes.
@@ -38,6 +40,12 @@ neon api "/consumption_history/v2/projects?org_id=$ORG&from=<desde>Z&to=<hasta>Z
 Correrlo desde el checkout (mise fija Node 22) y nunca con `--output` que
 imprima cadenas de conexión. En el plan free esta API no responde: desde ahí
 la única cifra es la del portal y la consola.
+
+## Achicar el archivo
+
+Borrar filas deja el espacio libre para la tabla pero no lo devuelve. Después de un
+borrado grande, `VACUUM FULL <tabla>` con `DATABASE_DIRECT_URL` lo devuelve; bloquea
+esa tabla unos segundos.
 
 ## Lo que no hacer
 

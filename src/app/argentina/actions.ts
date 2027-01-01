@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 import { z } from "zod";
 
 import type { ArgentinaRefreshStatus } from "@/modules/argentina-dashboard/application/argentina-refresh";
@@ -56,7 +56,7 @@ export async function refreshArgentinaData(
     if (result.runWorker) {
       // After answering: the page does not wait for the download, it asks
       // again with this same action.
-      after(() => startArgentinaRefreshWorker());
+      afterResponse(() => startArgentinaRefreshWorker());
     }
     return result.status;
   } catch (error) {

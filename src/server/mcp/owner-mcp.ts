@@ -55,6 +55,7 @@ import {
 import { transferDayOf } from "@/modules/database-transfer/domain/transfer-month";
 import { getEvaluationStore } from "@/server/persistence/get-evaluation-store";
 import { getTransferStore } from "@/server/persistence/get-transfer-store";
+import { afterResponse } from "@/server/transfer/after-response";
 import { recordDatabaseTransfer } from "@/server/transfer/record-database-transfer";
 import {
   createTransferAttribution,
@@ -133,7 +134,7 @@ export function mcpAllowedHostnames(environment: Environment): string[] {
  * Sin filas de la forma de hoy, la corrida entera; sin corrida, el modelo vivo.
  */
 async function readProperties(): Promise<PropertiesTable> {
-  await requestEvaluation("surface_open", (task) => after(task));
+  await requestEvaluation("surface_open", (task) => afterResponse(task));
   const store = getEvaluationStore();
   const [stored, settings] = await Promise.all([
     store.readAssistantRows(),
@@ -470,7 +471,7 @@ export function serveOwnerMcp(
       // Un cambio guardado mueve los veredictos: otra corrida de evaluación
       // enseguida, después de responder (`F15-03`).
       const reevaluate = () =>
-        requestEvaluation("owner_change", (task) => after(task));
+        requestEvaluation("owner_change", (task) => afterResponse(task));
       const settings = getDealSettingsStore();
       const theses = getThesisStore();
       return {
@@ -497,7 +498,7 @@ export function serveOwnerMcp(
         ? async () => {
             const result = await refreshForAssistant();
             if (result.state !== "in_progress" && result.state !== "busy")
-              after(() => deliverWealthAlerts());
+              afterResponse(() => deliverWealthAlerts());
             return result;
           }
         : null,

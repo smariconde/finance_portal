@@ -174,10 +174,10 @@ describe("real-estate-evaluation-1.0.0: el ejecutor", () => {
     expect(context.store.runs()).toHaveLength(0);
   });
 
-  it("guarda las últimas siete corridas", async () => {
+  it("guarda la corrida vigente y la anterior", async () => {
     const context = setup();
     for (let index = 0; index < 9; index += 1) await publishOnce(context);
-    expect(context.store.runs()).toHaveLength(7);
+    expect(context.store.runs()).toHaveLength(2);
   });
 
   it("después de publicar corre las alertas con la corrida, y si fallan la corrida queda", async () => {

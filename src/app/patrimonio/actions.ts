@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 import { z } from "zod";
 
 import { servesWealthAccounts } from "@/modules/configuration/domain/config-health";
@@ -47,7 +47,7 @@ export async function syncWealth(input: unknown): Promise<SyncWealthResult> {
     });
     // Con las cuentas al día; los emisores no cambian ningún aviso.
     if (step.state === "fresh" && !request.data.issuers)
-      after(() => deliverWealthAlerts());
+      afterResponse(() => deliverWealthAlerts());
     return { state: step.state, at: new Date().toISOString() };
   } catch (error) {
     const reference = randomUUID();

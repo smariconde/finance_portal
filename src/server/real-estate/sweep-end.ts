@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 
 import type { ConfigHealth } from "@/modules/configuration/domain/config-health";
 import { parseMcpAccessToken } from "@/modules/owner-mcp/domain/mcp-access-token";
@@ -33,7 +33,7 @@ export function serveSweepEnd(
     },
     // Ubica lo que el barrido trajo y después evalúa (`F15-11`).
     requestEvaluation: () =>
-      requestEvaluationWhenLocated("sweep_end", (task) => after(task)),
+      requestEvaluationWhenLocated("sweep_end", (task) => afterResponse(task)),
     requestId: randomUUID(),
     clock: () => new Date().toISOString(),
     log: logLine,

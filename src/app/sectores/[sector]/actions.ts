@@ -1,6 +1,6 @@
 "use server";
 
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
@@ -70,7 +70,7 @@ export async function refreshSectorPrices(
     if (jobId !== null) {
       // Después de responder: la página no espera el minuto de descarga, la
       // consulta con la misma acción.
-      after(() => startPriceRefreshWorker(jobId));
+      afterResponse(() => startPriceRefreshWorker(jobId));
     }
 
     return result.status;
@@ -125,7 +125,7 @@ export async function downloadSectorDivergenceData(
 
     if (run !== null) {
       // Después de responder: la página consulta con la misma acción.
-      after(() => startSectorDivergenceWorker(run));
+      afterResponse(() => startSectorDivergenceWorker(run));
     }
 
     return result.status;

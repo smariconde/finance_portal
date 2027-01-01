@@ -7,6 +7,7 @@ import { createPostgresLocationStore } from "@/server/db/postgres-location-store
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
 import { cachedLocationStore } from "@/server/read-cache/cached-repositories";
 import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
+import { getRealEstateRowReads } from "@/server/read-cache/runtime-row-tables";
 
 let store: LocationStore | undefined;
 
@@ -20,6 +21,7 @@ export function getLocationStore(): LocationStore {
       cachedLocationStore(
         createPostgresLocationStore(getRuntimeDatabase()),
         getRuntimeReadCache(),
+        getRealEstateRowReads().locations,
       ),
   );
   return store;

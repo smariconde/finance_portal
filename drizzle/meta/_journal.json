@@ -666,6 +666,13 @@
       "when": 1797972818669,
       "tag": "0094_real_estate_apartment_buildings",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798842959537,
+      "tag": "0095_read_checkpoints",
+      "breakpoints": true
     }
   ]
 }

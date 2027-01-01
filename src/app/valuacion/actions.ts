@@ -1,6 +1,6 @@
 "use server";
 
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
@@ -72,7 +72,7 @@ export async function enqueueValuation(
     });
 
     if (result.runJobId !== null) {
-      after(() => startValuationWorker(result.runJobId!));
+      afterResponse(() => startValuationWorker(result.runJobId!));
     }
 
     return result.view;
@@ -133,7 +133,7 @@ export async function refreshConsensus(
     });
     if (result.runJobId !== null) {
       const jobId = result.runJobId;
-      after(() => startConsensusWorker(jobId));
+      afterResponse(() => startConsensusWorker(jobId));
     }
     return result.status;
   } catch (error) {
