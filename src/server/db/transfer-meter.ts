@@ -50,13 +50,42 @@ export function createTransferMeter(): TransferMeter {
   };
 }
 
-const runtimeMeter = createTransferMeter();
+/**
+ * El contador del proceso vive en `globalThis`: el empaquetado puede evaluar
+ * este módulo más de una vez, y dos copias contarían cada una lo suyo.
+ */
+const globalForTransfer = globalThis as typeof globalThis & {
+  financePortalTransfer?: { readonly meter: TransferMeter; recorded: number };
+};
+
+const runtimeTransfer = (globalForTransfer.financePortalTransfer ??= {
+  meter: createTransferMeter(),
+  recorded: 0,
+});
 
 /** Identifica la instancia en el log: cuántos requests reutilizan un proceso. */
 export const PROCESS_INSTANCE_ID = randomUUID().slice(0, 8);
 
 export function runtimeDatabaseBytesRead(): number {
-  return runtimeMeter.bytesRead();
+  return runtimeTransfer.meter.bytesRead();
+}
+
+/**
+ * Lo que este proceso bajó y nadie anotó todavía; queda como anotado
+ * (`F15-29`). Incluye lo que un trabajo leyó entre una respuesta y la
+ * siguiente: antes cada respuesta contaba desde su propio comienzo y eso se
+ * perdía, casi la mitad de lo que medía Neon.
+ */
+export function takeUnrecordedTransfer(
+  state: {
+    readonly meter: Pick<TransferMeter, "bytesRead">;
+    recorded: number;
+  } = runtimeTransfer,
+): number {
+  const total = state.meter.bytesRead();
+  const bytes = Math.max(0, total - state.recorded);
+  state.recorded = total;
+  return bytes;
 }
 
 /**
@@ -73,15 +102,13 @@ export function openMeteredSocket(options: MeteredSocketOptions): Socket {
       ? net.connect(options.path)
       : net.connect(options.port[0] ?? 5432, host);
   (socket as Socket & { host?: string }).host = host;
-  runtimeMeter.track(socket);
+  runtimeTransfer.meter.track(socket);
   return socket;
 }
 
 /**
- * Lo que una línea de log atribuye a un request: lo leído desde que empezó,
- * sin contar dos veces lo que ya se atribuyó a otro request concurrente del
- * mismo proceso. La suma de las líneas es exactamente lo leído; el reparto
- * entre requests superpuestos es aproximado.
+ * Lo que le toca a una operación: lo leído desde que empezó, sin contar dos
+ * veces lo que ya se atribuyó a otra concurrente del mismo proceso.
  */
 export function attributeTransfer(input: {
   readonly startedAt: number;

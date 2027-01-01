@@ -37,7 +37,7 @@ export type LocationState = {
   readonly geocodes: ReadonlyMap<string, GeorefResult>;
   readonly lookups: ReadonlyMap<string, readonly ParcelAtPoint[]>;
   /** El valor de la tierra alrededor de cada punto, sólo de la capa declarada. */
-  readonly landValues: ReadonlyMap<string, readonly LandValueParcel[]>;
+  readonly landValues: ReadonlyMap<string, readonly LandValueAmount[]>;
   readonly queries: ReadonlyMap<string, ZoningQuery>;
 };
 

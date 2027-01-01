@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
@@ -77,7 +77,7 @@ export async function saveDealSettings(
       revalidatePath("/inmuebles", "layout");
       revalidatePath("/configuracion/inmuebles");
       // Los números mueven cada veredicto: otra corrida enseguida (`F15-03`).
-      await requestEvaluation("owner_change", (task) => after(task));
+      await requestEvaluation("owner_change", (task) => afterResponse(task));
     }
     return result;
   } catch (error) {
@@ -200,7 +200,7 @@ export async function undoDealSettingsRevision(
       revalidatePath("/inmuebles", "layout");
       revalidatePath("/configuracion/inmuebles");
       // Los números mueven cada veredicto: otra corrida enseguida (`F15-03`).
-      await requestEvaluation("owner_change", (task) => after(task));
+      await requestEvaluation("owner_change", (task) => afterResponse(task));
     }
     return result;
   } catch (error) {
@@ -231,7 +231,7 @@ export async function undoThesisRevision(
       revalidatePath("/inmuebles", "layout");
       revalidatePath("/configuracion/inmuebles");
       // Los números mueven cada veredicto: otra corrida enseguida (`F15-03`).
-      await requestEvaluation("owner_change", (task) => after(task));
+      await requestEvaluation("owner_change", (task) => afterResponse(task));
     }
     return result;
   } catch (error) {

@@ -4973,6 +4973,29 @@ export const databaseTransferDays = pgTable(
 );
 
 /**
+ * Copia comprimida de una tabla que se lee por huella (`F15-29`, ADR 0090,
+ * sección 14). Es una caché, no un dato: borrarla sólo hace que la próxima
+ * lectura baje la tabla entera.
+ */
+export const readCheckpoints = pgTable(
+  "read_checkpoints",
+  {
+    source: varchar("source", { length: 80 }).primaryKey(),
+    shape: char("shape", { length: 64 }).notNull(),
+    rowCount: integer("row_count").notNull(),
+    payloadBrotli: text("payload_brotli").notNull(),
+    savedAt: instant("saved_at").notNull(),
+  },
+  (table) => [
+    check(
+      "read_checkpoints_shape_check",
+      sql`${table.shape} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check("read_checkpoints_row_count_check", sql`${table.rowCount} > 0`),
+  ],
+);
+
+/**
  * Un aviso por mes y umbral (`database-transfer-month-1.0.0`). La fila se
  * reclama antes de mandar, así dos respuestas que cruzan juntas avisan una vez.
  */

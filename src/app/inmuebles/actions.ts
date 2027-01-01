@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
+import { afterResponse } from "@/server/transfer/after-response";
 import { z } from "zod";
 
 import { servesRealData } from "@/modules/configuration/domain/config-health";
@@ -74,7 +74,8 @@ export async function refreshListingLocations(
     // Después de responder: la página no espera la descarga, vuelve a
     // preguntar con esta misma acción. Al quedar al día se evalúa
     // (`located-evaluation-1.0.0`).
-    if (result.runWorker) after(() => startLocatedEvaluation("surface_open"));
+    if (result.runWorker)
+      afterResponse(() => startLocatedEvaluation("surface_open"));
     return result.status;
   } catch (error) {
     // Sólo el tipo: el mensaje puede traer un host, un puerto o SQL (`TM-02`).
@@ -106,7 +107,7 @@ export async function refreshEvaluation(): Promise<EvaluationRefreshResult> {
   const health = await getRequestConfigHealth();
   if (!servesRealData(health)) return { state: "unavailable" };
   try {
-    const schedule = (task: () => Promise<void>) => after(task);
+    const schedule = (task: () => Promise<void>) => afterResponse(task);
     // Sin corrida que mostrar se evalúa ya: una página vacía no espera.
     if (!(await hasCurrentEvaluation()))
       return await requestEvaluation("surface_open", schedule);
@@ -122,7 +123,7 @@ export async function refreshEvaluation(): Promise<EvaluationRefreshResult> {
 
 /** Una decisión del owner que mueve la evaluación encola otra enseguida. */
 async function reevaluate(): Promise<void> {
-  await requestEvaluation("owner_change", (task) => after(task));
+  await requestEvaluation("owner_change", (task) => afterResponse(task));
 }
 
 const matchDecisionSchema = z

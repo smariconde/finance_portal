@@ -6,6 +6,7 @@ import {
   attributeTransfer,
   createTransferAttribution,
   createTransferMeter,
+  takeUnrecordedTransfer,
 } from "./transfer-meter";
 
 class FakeSocket extends EventEmitter {
@@ -82,5 +83,18 @@ describe("createTransferAttribution", () => {
     const third = attribution.start();
     total = 140;
     expect(attribution.finish(third)).toBe(30);
+  });
+});
+
+describe("takeUnrecordedTransfer", () => {
+  it("adds up to everything read, including between two responses", () => {
+    let total = 0;
+    const state = { meter: { bytesRead: () => total }, recorded: 0 };
+    total = 100; // la respuesta
+    expect(takeUnrecordedTransfer(state)).toBe(100);
+    total = 9_100; // un trabajo, sin ningún request abierto
+    total += 50; // la respuesta siguiente
+    expect(takeUnrecordedTransfer(state)).toBe(9_050);
+    expect(takeUnrecordedTransfer(state)).toBe(0);
   });
 });

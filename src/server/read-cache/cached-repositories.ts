@@ -52,6 +52,8 @@ import type { VersionedReadCache } from "./versioned-read-cache";
 export function cachedListingStore(
   store: ListingStore,
   cache: VersionedReadCache,
+  /** La lectura por huella (`F15-29`); sin ella, la entera del almacén. */
+  reads: Pick<ListingStore, "readMarket"> = store,
 ): ListingStore {
   return {
     ...store,
@@ -65,7 +67,7 @@ export function cachedListingStore(
           "re_listing_match_decisions",
           "re_listing_exclusions",
         ],
-        load: () => store.readMarket(),
+        load: () => reads.readMarket(),
       }),
   };
 }
@@ -73,6 +75,11 @@ export function cachedListingStore(
 export function cachedLocationStore(
   store: LocationStore,
   cache: VersionedReadCache,
+  /** Las lecturas por huella (`F15-29`); sin ellas, las enteras del almacén. */
+  reads: Pick<
+    LocationStore,
+    "readState" | "listListingLocations" | "listLandValueLookups"
+  > = store,
 ): LocationStore {
   return {
     ...store,
@@ -89,19 +96,19 @@ export function cachedLocationStore(
           "re_zoning_queries",
           "re_listing_exclusions",
         ],
-        load: () => store.readState(),
+        load: () => reads.readState(),
       }),
     listListingLocations: () =>
       cache.read({
         dataset: "location-store.listListingLocations",
         tables: ["re_listings", "re_listing_locations"],
-        load: () => store.listListingLocations(),
+        load: () => reads.listListingLocations(),
       }),
     listLandValueLookups: () =>
       cache.read({
         dataset: "location-store.listLandValueLookups",
         tables: ["re_point_land_value_lookups"],
-        load: () => store.listLandValueLookups(),
+        load: () => reads.listLandValueLookups(),
       }),
   };
 }

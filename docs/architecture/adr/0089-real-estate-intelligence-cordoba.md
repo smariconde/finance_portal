@@ -1584,8 +1584,8 @@ Decisiones:
    el render, y publica en una transacción `re_evaluation_runs` (corte, versión
    de cada tabla que leyó y hash de contenido) y una fila por unidad
    en `re_unit_evaluations`. Una corrida a medias nunca se publica. Se guardan
-   las últimas siete corridas y se borran las anteriores en la misma
-   transacción.
+   las últimas siete corridas (dos desde `F15-29`) y se borran las anteriores en
+   la misma transacción.
 2. **Qué la dispara.** Abrir una superficie pregunta, con la misma acción que
    pone al día las ubicaciones: si alguna tabla que la corrida leyó cambió de
    versión y no hubo capturas en los últimos 15 minutos, se encola. Así, un

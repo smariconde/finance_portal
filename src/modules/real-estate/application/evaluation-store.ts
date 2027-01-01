@@ -74,8 +74,12 @@ export type EvaluationPublication = {
   };
 };
 
-/** Cuántas corridas quedan guardadas: las anteriores se borran al publicar. */
-export const EVALUATION_RUNS_KEPT = 7;
+/**
+ * Cuántas corridas quedan guardadas: las anteriores se borran al publicar. La
+ * vigente y la anterior, que puede estar leyendo una página abierta; cada una
+ * ocupa unos 4 KB por casa y siete eran un cuarto de la base (`F15-29`).
+ */
+export const EVALUATION_RUNS_KEPT = 2;
 
 export type EvaluationStore = {
   /** La última corrida publicada, entera, o `null` si todavía no hubo. */

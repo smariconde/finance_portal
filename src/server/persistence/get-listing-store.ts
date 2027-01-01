@@ -7,6 +7,7 @@ import { createPostgresListingStore } from "@/server/db/postgres-listing-store";
 import { getRuntimeDatabase } from "@/server/db/runtime-client";
 import { cachedListingStore } from "@/server/read-cache/cached-repositories";
 import { getRuntimeReadCache } from "@/server/read-cache/runtime-read-cache";
+import { getRealEstateRowReads } from "@/server/read-cache/runtime-row-tables";
 
 let store: ListingStore | undefined;
 
@@ -20,6 +21,7 @@ export function getListingStore(): ListingStore {
       cachedListingStore(
         createPostgresListingStore(getRuntimeDatabase()),
         getRuntimeReadCache(),
+        getRealEstateRowReads().listings,
       ),
   );
   return store;

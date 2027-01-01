@@ -1391,6 +1391,17 @@ series use: a new series must declare it in `ARGENTINA_SERIES_NEEDS`. The agent 
 `dailyUsage` (always in `get_overview`, everywhere from 70 %), and past the cap `/mcp`
 still connects while every tool answers `transfer_budget_exhausted` without reading.
 
+Since `F15-29` (in progress until seven days are measured on Neon, ADR 0090 section 14,
+migration `0095`) the real-estate tables are read **by row digest**: Neon bills what the
+database sends, so `createPostgresRowSource` sends the key and `hashtextextended` of every
+row it holds and gets back only what differs or is gone. It assumes nothing about the
+table (listings are edited in place), and each of the seven tables is read once per process
+(`cached-row-tables.ts`), shared by the market and the location state. A new instance
+starts from a compressed copy in `read_checkpoints`, saved after an evaluation; it is a
+cache, never a source, and its `shape` is the query's own text. A job after the response is
+scheduled with `afterResponse`, never `after` (a test enforces it), or what it reads is not
+counted. Two evaluation runs are kept, not seven.
+
 ```bash
 pnpm ai:smoke                                      # plan: the ladder, each rung's worst case, today's spend; no call
 pnpm ai:smoke --rung 1 --apply                     # one real call: echo a random token, measure it
@@ -3001,7 +3012,8 @@ content hash, its `ingestion_runs` row) and one row per unit in
 `re_unit_evaluations` (verdict, best kind, margin, price, `passing_since`, and a
 `jsonb` with the unit's reading —best use **without** scenarios, `packBestUse`
 drops `best`/`second` and rebuilds them from `options`— plus what the card and
-map take from its listings, `UnitDisplay`); the last seven runs are kept.
+map take from its listings, `UnitDisplay`); the last two runs are kept
+(seven until `F15-29`).
 Opening `/inmuebles` or the map calls `refreshEvaluation` (no input): a run is
 enqueued when any input table moved since the last run and no listing was seen
 for 15 minutes (`settling` otherwise), and every owner decision that changes

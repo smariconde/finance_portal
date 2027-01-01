@@ -2,10 +2,20 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type {
+  ListingMarket,
   ListingRef,
   ListingStore,
   MarketListing,
@@ -42,6 +52,18 @@ import {
 import { PHOTO_DHASH_VERSION } from "@/modules/real-estate/domain/photo-dhash";
 import type { RentalTerms } from "@/modules/real-estate/domain/rental-terms";
 
+import {
+  readWholeTable,
+  rowsOf,
+  type RowSource,
+  type RowTable,
+} from "@/server/read-cache/row-diff";
+
+import {
+  createPostgresRowSource,
+  rowDigest,
+  rowKey,
+} from "./postgres-row-source";
 import * as schema from "./schema";
 
 type Database = PostgresJsDatabase<typeof schema>;
@@ -191,6 +213,168 @@ function listingOf(row: ListingRow) {
     canonicalUrl: row.canonicalUrl,
     firstSeenAt: row.firstSeenAt.toISOString(),
     lastSeenAt: row.lastSeenAt.toISOString(),
+  };
+}
+
+type FingerprintRow = {
+  readonly listingId: string;
+  readonly photoDhashes: string[];
+};
+
+/** Las tres tablas que crecen con cada aviso; las decisiones son decenas. */
+export type ListingRowTables = {
+  readonly listings: RowTable<ListingRow>;
+  readonly revisions: RowTable<RevisionRow>;
+  readonly fingerprints: RowTable<FingerprintRow>;
+};
+
+/** Revisión con ancho fijo: el orden de texto de la clave es el numérico. */
+const paddedRevision = (revision: unknown) =>
+  sql`lpad(${revision}::text, 6, '0')`;
+
+/** Las tablas del mercado, leídas por huella (`F15-29`, ADR 0090). */
+export function createListingRowSources(database: Database): {
+  readonly [K in keyof ListingRowTables]: RowSource<
+    ListingRowTables[K] extends RowTable<infer Row> ? Row : never
+  >;
+} {
+  const listings = schema.reListings;
+  const revisions = schema.reListingRevisions;
+  const fingerprints = schema.reListingPhotoFingerprints;
+  return {
+    listings: createPostgresRowSource<ListingRow>(database, {
+      name: "listing-store.listings",
+      dates: ["firstSeenAt", "lastSeenAt"],
+      latest: database
+        .select({
+          ...getTableColumns(listings),
+          key: rowKey(sql`${listings.listingId}::text`),
+          digest: rowDigest(listings),
+        })
+        .from(listings)
+        .as("latest"),
+    }),
+    revisions: createPostgresRowSource<RevisionRow>(database, {
+      name: "listing-store.revisions",
+      dates: ["observedAt", "recordedAt"],
+      latest: database
+        .select({
+          ...getTableColumns(revisions),
+          key: rowKey(
+            sql`${revisions.listingId}::text || ':' || ${paddedRevision(revisions.revision)}`,
+          ),
+          digest: rowDigest(revisions),
+        })
+        .from(revisions)
+        .as("latest"),
+    }),
+    fingerprints: createPostgresRowSource<FingerprintRow>(database, {
+      name: "listing-store.fingerprints",
+      dates: [],
+      latest: database
+        .selectDistinctOn([fingerprints.listingId], {
+          listingId: fingerprints.listingId,
+          photoDhashes: fingerprints.photoDhashes,
+          key: rowKey(sql`${fingerprints.listingId}::text`),
+          digest: rowDigest(fingerprints),
+        })
+        .from(fingerprints)
+        .orderBy(fingerprints.listingId, desc(fingerprints.revision))
+        .as("latest"),
+    }),
+  };
+}
+
+/** Una fila que no cambió es el mismo objeto: su revisión se arma una vez. */
+const revisionMemo = new WeakMap<RevisionRow, ListingRevision>();
+
+function knownRevisionOf(row: RevisionRow): ListingRevision {
+  let revision = revisionMemo.get(row);
+  if (revision === undefined) {
+    revision = revisionOf(row);
+    revisionMemo.set(row, revision);
+  }
+  return revision;
+}
+
+/** El mercado a partir de sus tablas; las decisiones del owner se leen acá. */
+export async function assembleListingMarket(
+  database: Database,
+  tables: ListingRowTables,
+): Promise<ListingMarket> {
+  const decisions = schema.reListingMatchDecisions;
+  const [decisionRows, exclusionRows] = await Promise.all([
+    database
+      .selectDistinctOn([decisions.listingA, decisions.listingB])
+      .from(decisions)
+      .orderBy(
+        decisions.listingA,
+        decisions.listingB,
+        desc(decisions.revision),
+      ),
+    database.select().from(schema.reListingExclusions),
+  ]);
+  const chains = new Map<string, ListingRevision[]>();
+  for (const row of rowsOf(tables.revisions)) {
+    const chain = chains.get(row.listingId);
+    const revision = knownRevisionOf(row);
+    if (chain === undefined) chains.set(row.listingId, [revision]);
+    else chain.push(revision);
+  }
+  const hashes = new Map(
+    rowsOf(tables.fingerprints).map((row) => [row.listingId, row.photoDhashes]),
+  );
+  const refs = new Map<string, ListingRef>();
+  const market: MarketListing[] = [];
+  for (const row of rowsOf(tables.listings)) {
+    const chain = chains.get(row.listingId);
+    if (chain === undefined) continue;
+    refs.set(row.listingId, {
+      source: row.sourceId as RealEstatePortal,
+      externalId: row.externalId,
+    });
+    market.push({
+      ...listingOf(row),
+      revisions: chain,
+      photoDhashes: hashes.get(row.listingId) ?? [],
+      portalSequence: row.portalSequence,
+      coverPhotoUrl: row.coverPhotoUrl,
+      sellerTags: (row.sellerTags as SellerTag[] | null) ?? null,
+      rentalTerms: (row.rentalTerms as RentalTerms | null) ?? null,
+    });
+  }
+  const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap((row) => {
+    const a = refs.get(row.listingA);
+    const b = refs.get(row.listingB);
+    return a === undefined || b === undefined
+      ? []
+      : [
+          {
+            a,
+            b,
+            decision: row.decision as StoredMatchDecision["decision"],
+            decidedAt: row.decidedAt.toISOString(),
+          },
+        ];
+  });
+  const exclusionsOf = new Map<string, ExclusionRow[]>();
+  for (const row of exclusionRows) {
+    const rows = exclusionsOf.get(row.listingId);
+    if (rows === undefined) exclusionsOf.set(row.listingId, [row]);
+    else rows.push(row);
+  }
+  const ownerExclusions: StoredExclusion[] = [...exclusionsOf].flatMap(
+    ([listingId, rows]) => {
+      const listing = refs.get(listingId);
+      return listing === undefined
+        ? []
+        : [{ listing, latest: latestEntriesOf(rows) }];
+    },
+  );
+  return {
+    listings: market,
+    decisions: ownerDecisions,
+    exclusions: ownerExclusions,
   };
 }
 
@@ -525,95 +709,19 @@ export function createPostgresListingStore(database: Database): ListingStore {
     },
 
     async readMarket() {
-      const [
-        listingRows,
-        revisionRows,
-        fingerprintRows,
-        decisionRows,
-        exclusionRows,
-      ] = await Promise.all([
-        database.select().from(listings),
-        database
-          .select()
-          .from(revisions)
-          .orderBy(revisions.listingId, asc(revisions.revision)),
-        database
-          .selectDistinctOn([fingerprints.listingId])
-          .from(fingerprints)
-          .orderBy(fingerprints.listingId, desc(fingerprints.revision)),
-        database
-          .selectDistinctOn([decisions.listingA, decisions.listingB])
-          .from(decisions)
-          .orderBy(
-            decisions.listingA,
-            decisions.listingB,
-            desc(decisions.revision),
-          ),
-        database.select().from(exclusions),
-      ]);
-      const chains = new Map<string, ListingRevision[]>();
-      for (const row of revisionRows) {
-        const chain = chains.get(row.listingId);
-        if (chain === undefined) chains.set(row.listingId, [revisionOf(row)]);
-        else chain.push(revisionOf(row));
-      }
-      const hashes = new Map(
-        fingerprintRows.map((row) => [row.listingId, row.photoDhashes]),
+      const sources = createListingRowSources(database);
+      const [listingTable, revisionTable, fingerprintTable] = await Promise.all(
+        [
+          readWholeTable(sources.listings),
+          readWholeTable(sources.revisions),
+          readWholeTable(sources.fingerprints),
+        ],
       );
-      const refs = new Map<string, ListingRef>();
-      const market: MarketListing[] = [];
-      for (const row of listingRows) {
-        const chain = chains.get(row.listingId);
-        if (chain === undefined) continue;
-        refs.set(row.listingId, {
-          source: row.sourceId as RealEstatePortal,
-          externalId: row.externalId,
-        });
-        market.push({
-          ...listingOf(row),
-          revisions: chain,
-          photoDhashes: hashes.get(row.listingId) ?? [],
-          portalSequence: row.portalSequence,
-          coverPhotoUrl: row.coverPhotoUrl,
-          sellerTags: (row.sellerTags as SellerTag[] | null) ?? null,
-          rentalTerms: (row.rentalTerms as RentalTerms | null) ?? null,
-        });
-      }
-      const ownerDecisions: StoredMatchDecision[] = decisionRows.flatMap(
-        (row) => {
-          const a = refs.get(row.listingA);
-          const b = refs.get(row.listingB);
-          return a === undefined || b === undefined
-            ? []
-            : [
-                {
-                  a,
-                  b,
-                  decision: row.decision as StoredMatchDecision["decision"],
-                  decidedAt: row.decidedAt.toISOString(),
-                },
-              ];
-        },
-      );
-      const exclusionsOf = new Map<string, ExclusionRow[]>();
-      for (const row of exclusionRows) {
-        const rows = exclusionsOf.get(row.listingId);
-        if (rows === undefined) exclusionsOf.set(row.listingId, [row]);
-        else rows.push(row);
-      }
-      const ownerExclusions: StoredExclusion[] = [...exclusionsOf].flatMap(
-        ([listingId, rows]) => {
-          const listing = refs.get(listingId);
-          return listing === undefined
-            ? []
-            : [{ listing, latest: latestEntriesOf(rows) }];
-        },
-      );
-      return {
-        listings: market,
-        decisions: ownerDecisions,
-        exclusions: ownerExclusions,
-      };
+      return assembleListingMarket(database, {
+        listings: listingTable,
+        revisions: revisionTable,
+        fingerprints: fingerprintTable,
+      });
     },
 
     async recordMatchDecision({ a, b, decision, decidedAt }) {
